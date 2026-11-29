@@ -21,7 +21,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
+const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", "gallery-agent-icons": "/?gallery=agent.icons.sheet", "gallery-agent-hues": "/?gallery=agent.avatar.hues", ...Object.fromEntries(["working", "thought", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
 const SCENARIOS = ["normal", "loading", "offline", "blip", "module-offline", "errors", "empty", "long", "many", "asking"];
 /** Width by height; the portrait monitor is 1080x1920. */
 const SIZES = { "1440": [1440, 900], "900": [900, 700], "1920": [1920, 1080], "1080x1920": [1080, 1920] };
@@ -81,6 +81,26 @@ const pressActive = (key) => `document.activeElement.dispatchEvent(new KeyboardE
 const dragCard = (title, tile, blocked) => `(() => { const card = [...document.querySelectorAll("[data-card]")].find((c) => c.getAttribute("aria-label") === ${JSON.stringify(title)}); const r = card.getBoundingClientRect(); const t = document.querySelectorAll("[data-drop]")[${tile}].getBoundingClientRect(); card.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, clientX: r.x + r.width / 2, clientY: r.y + 60 })); window.dispatchEvent(new PointerEvent("pointermove", { clientX: r.x + r.width / 2 + 20, clientY: r.y + 90 })); window.dispatchEvent(new PointerEvent("pointermove", { clientX: t.x + t.width / 2, clientY: t.y + t.height / 2 })); ${blocked ? "" : ""} 0 })()`;
 /** Releases the press {@link dragCard} started over the `tile`th day tile. */
 const dragRelease = (tile) => `(() => { const t = document.querySelectorAll("[data-drop]")[${tile}].getBoundingClientRect(); window.dispatchEvent(new PointerEvent("pointerup", { clientX: t.x + t.width / 2, clientY: t.y + t.height / 2 })); 0 })()`;
+
+/** The presence flows: the rail, the thread header, the Hath list and graph and the popover for agents in each presence state, and the `thinking` scenario's streamed thoughts over time (the script repeats every 20 s). */
+function presenceJobs() {
+  const job = (name, scenario, route, steps, { settleMs = 2500, height = 900, width = 1440 } = {}) => ({ name: `flow-presence-${name}~${scenario}`, url: `${ORIGIN}${route}${route.includes("?") ? "&" : "?"}fixtures=${scenario}`, width, height, settleMs, steps });
+  const shots = (tag, scenario, times) => times.flatMap((t, i) => [{ wait: i === 0 ? t : t - times[i - 1] }, { shot: `flow-presence-${tag}~${scenario}~${t}ms.png` }]);
+  return [
+    job("rail", "normal", "/", [{ wait: 600 }, { shot: "flow-presence-rail~normal.png" }]),
+    job("rail-narrow", "normal", "/", [{ wait: 600 }, { shot: "flow-presence-rail-narrow~normal.png" }], { width: 700 }),
+    job("thread", "normal", "/", [{ eval: sidebarRow("finance-specialist") }, { wait: 900 }, { shot: "flow-presence-thread~normal.png" }]),
+    job("thread-idle", "normal", "/", [{ eval: sidebarRow("health-specialist") }, { wait: 900 }, { shot: "flow-presence-thread-idle~normal.png" }]),
+    job("list", "normal", "/hath?view=list", [{ wait: 900 }, { shot: "flow-presence-list~normal.png" }]),
+    job("list-narrow", "normal", "/hath?view=list", [{ wait: 900 }, { shot: "flow-presence-list-narrow~normal.png" }], { width: 760, height: 700 }),
+    job("graph-hover", "normal", "/hath", [{ hover: 'circle[aria-label="Open finance-specialist"]' }, { wait: 500 }, { shot: "flow-presence-graph-hover~normal.png" }]),
+    job("tile", "normal", "/", [{ wait: 800 }, { shot: "flow-presence-tile~normal.png" }]),
+    job("sheet-working", "thinking", "/hath?agent=finance-specialist", shots("sheet-working", "thinking", [2000, 4600, 7500])),
+    job("rail-thinking", "thinking", "/", shots("rail-thinking", "thinking", [2200, 4600, 7000, 9800, 17500])),
+    job("thread-thinking", "thinking", "/", [{ eval: sidebarRow("finance-specialist") }, ...shots("thread-thinking", "thinking", [2200, 4600, 7000, 9800, 17500])]),
+    job("thread-thinking-narrow", "thinking", "/", [{ eval: sidebarRow("finance-specialist") }, ...shots("thread-thinking-narrow", "thinking", [2400, 7000])], { width: 600 }),
+  ];
+}
 
 /** Scripted flows: each opens something, then captures its frames and runs the checks. */
 function flowJobs(scenario) {
@@ -538,7 +558,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario));
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }
