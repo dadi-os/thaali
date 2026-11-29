@@ -33,7 +33,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function mount(agentId: string, standing: Parameters<typeof AgentSheetPanel>[0]["standing"] = null) {
+async function mount(agentId: string, thought: string | null = null) {
   const agent = agents("normal").find((candidate) => candidate.id === agentId)!;
   const tasks = agent.sessions.tasks.map((task) => ({ task: { ...task, status: nasTasks("normal").find((candidate) => candidate.task === task.id)!.status }, question: "" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -42,7 +42,7 @@ async function mount(agentId: string, standing: Parameters<typeof AgentSheetPane
       <QueryClientProvider client={client}>
         <AgentSheetPanel
           agent={agent}
-          standing={standing}
+          thought={thought}
           live={undefined}
           stop={{ pending: false, result: null, error: null }}
           onStop={() => undefined}
@@ -90,10 +90,22 @@ describe("AgentSheetPanel", () => {
   });
 
   it("says Reply in the header, as the one action, when the thread waits on Ankur", async () => {
-    await mount("health-specialist", { status: "needs_input", content: "Move gym?", at: new Date().toISOString() });
+    await mount("health-specialist");
     expect([...host.querySelectorAll("header button")].map((button) => button.textContent)).toContain("Reply");
     expect(host.textContent).not.toContain("Open thread");
     expect(host.textContent).toContain("Asked you");
+  });
+
+  it("says what a working agent does now and the tail of its thinking, from Hath's presence", async () => {
+    await mount("finance-specialist", "…both charges match the budget");
+    expect(host.textContent).toContain("Reading piazza.com");
+    expect(host.textContent).toContain("Thinking");
+    expect(host.textContent).toContain("both charges match the budget");
+  });
+
+  it("names what a waiting agent waits on from presence: helpers by kind and page, agents by name", async () => {
+    await mount("networking-specialist");
+    expect(host.textContent).toContain("a browser helper (linkedin.com), career-manager");
   });
 
   it("draws no actions row at all for an agent with nothing to stop", async () => {

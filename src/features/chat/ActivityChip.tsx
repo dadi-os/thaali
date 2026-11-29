@@ -1,18 +1,16 @@
 import { useRef } from "react";
 import { AnimatePresence, motion, useAnimationFrame, useReducedMotion } from "motion/react";
 import { EASE, FAST_S, SLOW_S } from "../../shared/motion";
-import { agentState, STATE_LABEL } from "../agents/agentState";
-import type { AgentRunning } from "../../types/hath";
+import type { PresenceState } from "../../types/hath";
 
 export type ActivityChipProps = {
-  /** The open agent's `running` block. */
-  running: AgentRunning;
+  /** The open agent's presence state; undefined until the agent is listed. */
+  state: PresenceState | undefined;
 };
 
-/** The thread's one activity word: `working` while the agent's loop runs, `waiting` once it ended with a watch, null at rest. Never names a tool or a target. */
-export function activityLabel(running: AgentRunning): string | null {
-  const state = agentState({ running });
-  return state === "idle" ? null : STATE_LABEL[state];
+/** The thread's one activity word: `working` while the agent's loop runs, `waiting` once it ended with a watch, null otherwise. Never names a tool or a target. */
+export function activityLabel(state: PresenceState | undefined): string | null {
+  return state === "working" || state === "waiting" ? state : null;
 }
 
 const BOX_W = 25;
@@ -64,9 +62,9 @@ export function ProcessingMark() {
  * Soft glass pill that floats above the composer while the agent works or waits. Working shows the flowing dots with
  * `working`; waiting is a still, quieter pill that only says `waiting`.
  */
-export function ActivityChip({ running }: ActivityChipProps) {
-  const label = activityLabel(running);
-  const working = running.working;
+export function ActivityChip({ state }: ActivityChipProps) {
+  const label = activityLabel(state);
+  const working = state === "working";
   return (
     <AnimatePresence initial={false}>
       {label ? (

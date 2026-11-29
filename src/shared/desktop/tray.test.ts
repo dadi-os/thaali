@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agentsStatusText, workingAgents, type TrayAgent, type TraySnapshot } from "./tray";
 
-const agent = (id: string, working: boolean): TrayAgent => ({ id, name: id, active: true, running: { working } });
+const agent = (id: string, working: boolean): TrayAgent => ({ id, name: id, active: true, presence: { state: working ? "working" : "idle" } });
 const snapshot = (agents: TraySnapshot["agents"], meshConnected = true): TraySnapshot => ({ meshConnected, updateInstalling: false, unread: false, agents });
 
 describe("the Agents menu", () => {

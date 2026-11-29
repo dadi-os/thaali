@@ -1,9 +1,11 @@
 import { encodeQuote, withQuote } from "../../shared/components/Thread/replyQuote";
 import type {
   AgentDetail,
+  AgentPresence,
   AgentRecord,
   AgentRunning,
   DurableMessage,
+  HathEvent,
   HathHealth,
   JobLedger,
   RoutineList,
@@ -15,6 +17,35 @@ import { ago, DAY, HOUR, MIN } from "./time";
 
 /** One agent of the tree: id, parent and the first line of its prompt. */
 type AgentSeed = readonly [id: string, parent: string | null, role: string];
+
+/**
+ * The icon each fixture agent chose, as a key of the catalogue. `robostangs-manager` has none: one of the agents made before icons that
+ * Hath's backfill has not reached yet, shown as its initials.
+ */
+const ICON_OF: Readonly<Record<string, string | null>> = {
+  "career-manager": "briefcase",
+  "networking-specialist": "handshake",
+  "resume-specialist": "document",
+  "recruiter-specialist": "envelope",
+  "project-manager": "checklist",
+  "dadi-project-manager": "rocket",
+  "robostangs-manager": null,
+  "coding-manager": "code",
+  "browser-manager": "globe",
+  "education-specialist": "graduation-cap",
+  "cse-300-specialist": "book",
+  "cse-335-specialist": "notebook",
+  "schedule-specialist": "calendar",
+  "health-specialist": "heart-pulse",
+  "efficiency-specialist": "clock",
+  "finance-specialist": "wallet",
+  "iah-241-specialist-archive-1010": "palette",
+  "application-manager-archive-1010": "inbox",
+  "cse-431-specialist-archive-1011": "terminal",
+};
+
+/** The icons one-shot workers and the long-named agent chose, cycled by their number. */
+const WORKER_ICONS = ["magnifier", "compass", "map", "globe", "cloud", "bug", "puzzle", "key", "star", "flag", "folder", "sparkles"] as const;
 
 const TREE: readonly AgentSeed[] = [
   ["career-manager", null, "You run Ankur's job search: applications, networking, resumes and recruiters."],
@@ -116,17 +147,56 @@ function ledgerFor(scenario: Scenario, id: string): JobLedger | null {
   return null;
 }
 
-/** An agent's `running` block: the one loop, what it waits on, and the ledger of its job. */
+/** An agent's `running` block: the ledger of its job. */
 function runningFor(scenario: Scenario, id: string): AgentRunning {
-  const job = ledgerFor(scenario, id);
-  const tasks = agentTasks(scenario, id).filter((t) => t.status !== "asleep");
-  const asking = tasks.find((t) => t.status === "asking");
-  const waits = id === "networking-specialist" || id === "coding-manager";
-  return {
-    working: id === "finance-specialist",
-    waiting_on: waits ? { targets: id === "coding-manager" ? ["task/terminal/c5728f"] : [asking?.id ?? "task/browser/d41e07", "career-manager"], since: ago(id === "coding-manager" ? 30_000 : 3 * MIN), wakes_by: ago(-15 * MIN) } : null,
-    job,
-  };
+  return { job: ledgerFor(scenario, id) };
+}
+
+/** What an agent's newest message to Ankur leaves open, read from its thread as Hath reads it from the messages table. */
+function standingFor(scenario: Scenario, id: string): AgentPresence["standing"] {
+  const thread = messages(scenario, id);
+  const newest = thread[thread.length - 1];
+  if (newest === undefined || newest.from_agent_id === null || (newest.status !== "needs_input" && newest.status !== "blocked")) {
+    return null;
+  }
+  return { status: newest.status, seq: newest.seq, content: newest.content.slice(0, 400), at: newest.created_at };
+}
+
+/** The presence of the agent that works in the fixtures: the sentence a tool in flight gives. */
+export const WORKING_ACTIVITY = "Reading piazza.com";
+
+/** An agent's presence as Hath serves it: working, waiting on helpers and an agent, stopped, or idle, each with the sentence Hath words for it. */
+function presenceFor(scenario: Scenario, id: string): AgentPresence {
+  const standing = standingFor(scenario, id);
+  if (id === "finance-specialist" || id === "cse-335-specialist") {
+    return { state: "working", activity: id === "finance-specialist" ? WORKING_ACTIVITY : "Searching the web for “CSE 335 syllabus fall 2026”", waiting_on: [], standing, since: ago(2 * MIN) };
+  }
+  if (id === "networking-specialist") {
+    const asking = agentTasks(scenario, id).find((t) => t.status === "asking");
+    return {
+      state: "waiting",
+      activity: "Waiting on a browser helper (linkedin.com) and career-manager",
+      waiting_on: [
+        { kind: "helper", task: asking?.id ?? "task/browser/d41e07", helper: "browser", status: asking?.status ?? "asking", host: "linkedin.com" },
+        { kind: "agent", agent_id: "career-manager" },
+      ],
+      standing,
+      since: ago(3 * MIN),
+    };
+  }
+  if (id === "coding-manager") {
+    return { state: "waiting", activity: "Waiting on a terminal helper", waiting_on: [{ kind: "helper", task: "task/terminal/c5728f", helper: "terminal", status: "working", host: null }], standing, since: ago(30_000) };
+  }
+  if (id === "efficiency-specialist") {
+    return { state: "stopped", activity: null, waiting_on: [], standing, since: ago(6 * MIN) };
+  }
+  return { state: "idle", activity: null, waiting_on: [], standing, since: null };
+}
+
+/** The icon an agent chose: its own, or a worker's by number. */
+function iconOf(id: string, i: number): string | null {
+  const own = ICON_OF[id];
+  return own !== undefined ? own : WORKER_ICONS[i % WORKER_ICONS.length]!;
 }
 
 function record(scenario: Scenario, [id, parent, role]: AgentSeed, i: number): AgentRecord {
@@ -136,7 +206,9 @@ function record(scenario: Scenario, [id, parent, role]: AgentSeed, i: number): A
     system_prompt: systemPrompt(role),
     parent_agent_id: parent,
     active: !id.includes("-archive-"),
+    icon: iconOf(id, i),
     running: runningFor(scenario, id),
+    presence: presenceFor(scenario, id),
     sessions: { tasks: agentTasks(scenario, id) },
     created_at: ago((40 - (i % 30)) * DAY),
     updated_at: ago((i % 9) * HOUR),
@@ -345,4 +417,36 @@ export function routines(agentId: string): RoutineList {
     return { routines: [routine(ROUTINE_MORNING(agentId), "Application sweep", "Read the recruiter mail the specialists flagged, update the tracker, and list what needs Ankur's yes.", "09:00", ["mon", "tue", "wed", "thu", "fri"], 20, 4)], reminders: [] };
   }
   return { routines: [], reminders: [] };
+}
+
+/** One step of the `thinking` scenario: Hath sends `event` this many ms after the stream opens (the script repeats). */
+export type ScriptedEvent = { afterMs: number; event: HathEvent };
+
+/** How long the `thinking` script runs before it starts again. */
+export const THINKING_PERIOD_MS = 20_000;
+
+/**
+ * finance-specialist's run as the event stream tells it: a thought that grows by the second, a tool's sentence, the next step's thought, and the
+ * end of the run, which clears it. Presences carry exactly what Hath's `presenceOf` would for each moment.
+ */
+export function thinkingScript(): ScriptedEvent[] {
+  const agent_id = "finance-specialist";
+  const wake_id = "live-wake";
+  const working = (activity: string | null): AgentPresence => ({ state: "working", activity, waiting_on: [], standing: null, since: ago(2 * MIN) });
+  const thought = (step: number, text: string): HathEvent => ({ type: "agent_thought", agent_id, wake_id, step, text, at: ago(0) });
+  const presence = (value: AgentPresence): HathEvent => ({ type: "agent_presence", agent_id, presence: value, at: ago(0) });
+  return [
+    { afterMs: 0, event: { type: "wake_started", agent_id, wake_id, reason: { kind: "message", ref: null }, at: ago(0) } },
+    { afterMs: 100, event: presence(working("Thinking")) },
+    { afterMs: 1_200, event: thought(1, "The task is to check two pending Chase charges against what I expect before Friday.") },
+    { afterMs: 3_000, event: thought(1, "…two pending Chase charges against what I expect before Friday. I should read the October statement first, then the budget sheet.") },
+    { afterMs: 5_200, event: presence(working("Reading chase.com")) },
+    { afterMs: 6_500, event: thought(2, "The statement lists Spotify at $12.40 and the gym at $38.00.") },
+    { afterMs: 8_800, event: thought(2, "…Spotify at $12.40 and the gym at $38.00. Both match the budget lines, so neither is a surprise.") },
+    { afterMs: 10_500, event: presence(working("Searching memory")) },
+    { afterMs: 12_000, event: thought(3, "Ankur asked before Friday, so one short message with both charges is enough.") },
+    { afterMs: 14_500, event: presence(working("Replying")) },
+    { afterMs: 16_000, event: { type: "wake_ended", agent_id, wake_id, outcome: "yielded", at: ago(0) } },
+    { afterMs: 16_100, event: presence({ state: "idle", activity: null, waiting_on: [], standing: null, since: null }) },
+  ];
 }

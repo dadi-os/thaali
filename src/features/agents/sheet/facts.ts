@@ -1,6 +1,6 @@
-import type { AgentRecord, AgentTask } from "../../../types/hath";
+import type { AgentRecord, PresenceTarget } from "../../../types/hath";
 import { formatClock, formatDay } from "../../../shared/lib/ux/time";
-import { briefOf, type Standing } from "./brief";
+import { briefOf } from "./brief";
 
 /** One labelled fact of the agent popover's facts block. */
 export type Fact = {
@@ -15,6 +15,8 @@ export type Fact = {
   wrap?: boolean;
   /** A message: a stacked value that may take four lines. */
   long?: boolean;
+  /** The value is live: it fades in whenever it changes. */
+  live?: boolean;
 };
 
 /** How long, in the fewest honest words: `under a minute`, `4 min`, `2 h 10 min`, `3 d`. */
@@ -53,13 +55,12 @@ function clockOf(iso: string, now: number): string {
   return same ? formatClock(iso) : `${formatDay(iso)}, ${formatClock(iso)}`;
 }
 
-/** What a wait names in words: an agent by name, a helper task by its kind (`a terminal helper`), never an address; the Helper tasks card says what each is for. */
-export function targetWords(target: string, tasks: AgentTask[], nameOf: (id: string | null) => string): string {
-  if (!target.startsWith("task/")) {
-    return nameOf(target);
+/** What a wait names in words: an agent by name, a helper by its kind and the page it is on (`a browser helper (piazza.com)`), never an address; the Helper tasks card says what each is for. */
+export function targetWords(target: PresenceTarget, nameOf: (id: string | null) => string): string {
+  if (target.kind === "agent") {
+    return nameOf(target.agent_id);
   }
-  const kind = tasks.find((task) => task.id === target)?.kind ?? (target.startsWith("task/terminal/") ? "terminal" : "browser");
-  return `a ${kind} helper`;
+  return `a ${target.helper} helper${target.host === null ? "" : ` (${target.host})`}`;
 }
 
 /** The one situation line of the popover: what is true of the agent now, in its tone. */
@@ -67,36 +68,33 @@ export type AgentSituation = { tone: "live" | "wait" | "late" | "rest"; text: st
 
 /**
  * The agent's situation in one line, the most pressing first: it needs Ankur's answer, it is blocked, it was stopped, its answer
- * is overdue, it works (with how long), it waits (with how long), or it is idle (with how long).
+ * is overdue, it works (with how long), it waits, or it is idle.
  */
-export function situationOf(agent: Pick<AgentRecord, "id" | "running" | "updated_at">, standing: Standing | null, now: number): AgentSituation {
+export function situationOf(agent: Pick<AgentRecord, "id" | "running" | "presence">, now: number): AgentSituation {
+  const { standing, state, since } = agent.presence;
   if (standing !== null) {
     return standing.status === "blocked" ? { tone: "late", text: "Blocked" } : { tone: "wait", text: "Needs your input" };
   }
-  const brief = briefOf(agent, now);
-  const { job, waiting_on: waiting } = agent.running;
-  if (brief.tone === "stopped") {
-    return { tone: "late", text: `Stopped ${relative(job!.stopped!.at, now)}` };
+  if (state === "stopped") {
+    return { tone: "late", text: `Stopped ${relative(since!, now)}` };
   }
-  if (brief.answerBy?.overdue === true) {
-    return { tone: "late", text: brief.answerBy.label };
+  const answerBy = briefOf(agent, now).answerBy;
+  if (answerBy?.overdue === true) {
+    return { tone: "late", text: answerBy.label };
   }
-  if (brief.tone === "working") {
-    return { tone: "live", text: job === null ? "Working" : `Working · ${duration(now - Date.parse(job.opened.at))}` };
+  if (state === "working") {
+    return { tone: "live", text: since === null ? "Working" : `Working · ${duration(now - Date.parse(since))}` };
   }
-  if (brief.tone === "waiting" && waiting !== null) {
-    return { tone: "wait", text: "Waiting" };
-  }
-  return { tone: "rest", text: "Idle" };
+  return state === "waiting" ? { tone: "wait", text: "Waiting" } : { tone: "rest", text: "Idle" };
 }
 
 /** What the popover's facts block says of the agent. */
 export type FactInput = {
-  agent: Pick<AgentRecord, "id" | "running" | "updated_at" | "sessions" | "created_at">;
+  agent: Pick<AgentRecord, "id" | "running" | "presence" | "updated_at" | "created_at">;
   /** The agent's parent, when it has one the page knows: the "Reports to" fact. */
   parent?: Pick<AgentRecord, "id" | "name"> | null;
-  /** What the agent's newest message to Ankur leaves open: the first fact, in the agent's own words. */
-  standing?: Standing | null;
+  /** The tail of the thinking of the step in flight, when the agent works and has streamed some. */
+  thought?: string | null;
   /** The counts of the wake running now, when one does. */
   counts: { tool_calls: number; messages_sent: number } | undefined;
   nameOf: (id: string | null) => string;
@@ -107,12 +105,19 @@ export type FactInput = {
  * The agent's facts: each a label and a value that states something true, in the order the popovers keep. Nothing is
  * listed because hath returned it: no ids, no empty rows, a count only when the agent did that much.
  */
-export function agentFacts({ agent, counts, nameOf, now, parent = null, standing = null }: FactInput): Fact[] {
+export function agentFacts({ agent, counts, nameOf, now, parent = null, thought = null }: FactInput): Fact[] {
   const brief = briefOf(agent, now);
-  const { job, waiting_on: waiting } = agent.running;
+  const { job } = agent.running;
+  const { standing, activity, waiting_on: waiting, since } = agent.presence;
   const facts: Fact[] = [];
   if (standing !== null) {
     facts.push({ label: standing.status === "blocked" ? "Stuck on" : "Asked you", value: standing.content.replace(/\s+/g, " ").trim(), hint: relative(standing.at, now), wrap: true, long: true });
+  }
+  if (brief.tone === "working" && activity !== null) {
+    facts.push({ label: "Now", value: activity, live: true });
+  }
+  if (brief.tone === "working" && thought !== null) {
+    facts.push({ label: "Thinking", value: thought, wrap: true, live: true });
   }
   if (job !== null && brief.ask !== null) {
     const routine = brief.ask.routine;
@@ -127,8 +132,8 @@ export function agentFacts({ agent, counts, nameOf, now, parent = null, standing
     const parts = [counts.tool_calls > 0 ? `${counts.tool_calls} tool ${counts.tool_calls === 1 ? "call" : "calls"}` : null, counts.messages_sent > 0 ? `${counts.messages_sent} ${counts.messages_sent === 1 ? "message" : "messages"} sent` : null].filter((part) => part !== null);
     facts.push({ label: "So far", value: parts.join(" · ") });
   }
-  if (brief.tone === "waiting" && waiting !== null) {
-    facts.push({ label: "Waiting on", value: waiting.targets.map((target) => targetWords(target, agent.sessions.tasks, nameOf)).join(", "), hint: `for ${duration(now - Date.parse(waiting.since))}`, wrap: true });
+  if (brief.tone === "waiting" && waiting.length > 0) {
+    facts.push({ label: "Waiting on", value: waiting.map((target) => targetWords(target, nameOf)).join(", "), hint: since === null ? undefined : `for ${duration(now - Date.parse(since))}`, wrap: true });
   }
   if (brief.tone === "stopped" && job?.stopped != null) {
     facts.push({ label: "Stopped", value: `by ${job.stopped.by === "ankur" ? "you" : nameOf(job.stopped.by)}`, hint: relative(job.stopped.at, now) });

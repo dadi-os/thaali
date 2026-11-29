@@ -21,6 +21,7 @@ import {
 import { TrayIcon } from "@tauri-apps/api/tray";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { dispatchDesktopShell } from "../../contexts/desktopShell";
+import type { AgentPresence } from "../../types/hath";
 import { isTauriRuntime } from "./runtime";
 import unreadMarkUrl from "../../assets/tray-unread.png";
 
@@ -34,7 +35,7 @@ export type TrayAgent = {
   id: string;
   name: string;
   active: boolean;
-  running: { working: boolean };
+  presence: { state: AgentPresence["state"] };
 };
 
 /** Live list, still loading, or last fetch failed. */
@@ -54,7 +55,7 @@ export type TraySnapshot = {
 
 /** The agents the Agents menu lists: those whose loop is running, since the rest have nothing to show. */
 export function workingAgents(agents: TrayAgent[]): TrayAgent[] {
-  return agents.filter((agent) => agent.running.working);
+  return agents.filter((agent) => agent.presence.state === "working");
 }
 
 /** Items we mutate after install. Held so updates do not depend on Menu.get. */

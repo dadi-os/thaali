@@ -64,7 +64,7 @@ import { createChaaviClient } from "./shared/api/chaavi";
 import { createNasClient } from "./shared/api/nas";
 import { YAAD, HATH, NAS, CHAAVI, CHAAVI_VAULT, GHAR } from "./shared/api/constants";
 import type { Transport } from "./shared/api/transport";
-import type { AgentRecord, AgentRunning } from "./types/hath";
+import type { AgentRecord } from "./types/hath";
 
 describe("formatRelative", () => {
   it("formats minutes ago", () => {
@@ -132,12 +132,11 @@ describe("chatSidebar thread", () => {
 
 describe("activity chip", () => {
   it("says only working or waiting, never a tool count or a wait target, and nothing at rest", () => {
-    const at = (running: Partial<AgentRunning>) => ({ working: false, waiting_on: null, job: null, ...running });
-    expect(activityLabel(at({}))).toBeNull();
-    expect(activityLabel(at({ working: true }))).toBe("working");
-    const waiting_on = { targets: ["task/browser/3", "bob", "carol"], since: "2026-10-28T14:20:00Z", wakes_by: "2026-10-28T14:50:00Z" };
-    expect(activityLabel(at({ waiting_on }))).toBe("waiting");
-    expect(activityLabel(at({ working: true, waiting_on }))).toBe("working");
+    expect(activityLabel(undefined)).toBeNull();
+    expect(activityLabel("idle")).toBeNull();
+    expect(activityLabel("stopped")).toBeNull();
+    expect(activityLabel("working")).toBe("working");
+    expect(activityLabel("waiting")).toBe("waiting");
   });
 });
 

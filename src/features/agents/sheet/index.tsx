@@ -5,19 +5,12 @@ import type { AgentRecord } from "../../../types/hath";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { AGENTS_QUERY_KEY, fetchAgents } from "../../../shared/hooks/useEvents";
 import { openAgent } from "../../../contexts/chat";
-import { getLiveWakes, getRunning, subscribeRunning } from "../../../contexts/running";
-import { standingOf } from "./brief";
+import { getLiveWakes, getPresence, getThoughts, subscribePresence } from "../../../contexts/presence";
 import { AgentSheetPanel, type SheetFeed, type StopState } from "./Panel";
-import { useWakeList, useWake } from "./useWakes";
 import type { SheetTask } from "./HelperTasks";
 
 /** How often the sheet's relative words are measured again. */
 const TICK_MS = 30_000;
-
-/** How many of the newest human-thread messages are read for what the thread still waits on. */
-const STANDING_MESSAGES = 5;
-/** How many of the newest wakes are read for it when the thread route carries no message status. */
-const STANDING_WAKES = 3;
 
 /** What a query is showing as a {@link SheetFeed}: its data once read, nothing while it loads, or its error. */
 function feedOf<T>(query: { data: T | undefined; error: Error | null }): SheetFeed<T> {
@@ -44,8 +37,9 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const queryClient = useQueryClient();
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
-  const running = useSyncExternalStore(subscribeRunning, getRunning);
-  const liveWakes = useSyncExternalStore(subscribeRunning, getLiveWakes);
+  const presences = useSyncExternalStore(subscribePresence, getPresence);
+  const liveWakes = useSyncExternalStore(subscribePresence, getLiveWakes);
+  const thoughts = useSyncExternalStore(subscribePresence, getThoughts);
   const [stop, setStop] = useState<StopState>({ pending: false, result: null, error: null });
   const [now, setNow] = useState(() => Date.now());
 
@@ -60,10 +54,6 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
 
   const agents = useQuery({ queryKey: AGENTS_QUERY_KEY, queryFn: fetchAgents, enabled: connected });
   const routines = useQuery({ queryKey: ["agent-routines", agentId], queryFn: () => hath.listRoutines(agentId), enabled: connected });
-  const thread = useQuery({ queryKey: ["agent-messages", agentId, "standing"], queryFn: async () => (await hath.listMessages(agentId, { limit: STANDING_MESSAGES })).messages, enabled: connected });
-  const wakes = useWakeList(agentId, connected);
-  const recent = (wakes.data?.pages[0]?.wakes ?? []).slice(0, STANDING_WAKES);
-  const wakeDetails = [useWake(agentId, recent[0]?.id ?? null, connected), useWake(agentId, recent[1]?.id ?? null, connected), useWake(agentId, recent[2]?.id ?? null, connected)];
   const detail = useQuery({ queryKey: ["agent", agentId], queryFn: () => hath.getAgent(agentId), enabled: connected });
   const tasks = useQuery({ queryKey: ["nas", "tasks"], queryFn: () => nas.listTasks(), enabled: connected });
 
@@ -71,10 +61,10 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   if (listed === undefined) {
     return null;
   }
-  const agent: AgentRecord = { ...listed, ...detail.data, running: running[agentId] ?? detail.data?.running ?? listed.running };
+  const agent: AgentRecord = { ...listed, ...detail.data, presence: presences[agentId] ?? listed.presence };
   const parent = agents.data?.find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null;
   const nameOf = (id: string | null) => (id === null ? "Ankur" : (agents.data?.find((candidate) => candidate.id === id)?.name ?? id));
-  const standing = thread.data === undefined ? null : standingOf(thread.data, wakeDetails.flatMap((query) => query.data ?? []));
+  const thought = agent.presence.state === "working" ? (thoughts[agentId]?.text ?? null) : null;
   const refreshRoutines = () => queryClient.invalidateQueries({ queryKey: ["agent-routines"] });
   const stopAgent = async () => {
     setStop({ pending: true, result: null, error: null });
@@ -109,7 +99,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       agent={agent}
       tasks={sheetTasks}
       onHaltTask={haltTask}
-      standing={standing}
+      thought={thought}
       live={liveWakes[agentId]}
       stop={stop}
       onStop={() => void stopAgent()}

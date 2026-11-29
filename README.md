@@ -26,7 +26,7 @@ thaali/
     features/<domain>/      data hooks, derivations and flows owned by one place: agents, chat (the chat rail), chaavi, ghar, home (the Tile frame), logs, memory, onboarding (setup code, provisioning, forget device), system, planner
     contexts/               app-wide state every layer assumes: connection, what each agent is running, chat, drafts, toasts, takeover, the box path the file explorer is open at (`files`), dock requests, the desktop shell
     shared/
-      ui/                   primitives with no domain knowledge: Button, IconButton, Pill, Segmented, Chip, Switch, Icon (the one icon set), Card, Badge, Skeleton, Truncate, AgentName, Expandable, CopyButton
+      ui/                   primitives with no domain knowledge: Button, IconButton, Pill, Segmented, Chip, Switch, Icon (the one icon set), Card, Badge, Skeleton, Truncate, AgentName (with the agent's avatar when given its icon), AgentAvatar (the agent's catalogue icon in a tile hued by its name, initials while it has none), CalmLine (one quiet line that crossfades, held at least 2.2 s), Expandable, CopyButton
       overlay/              everything that floats, on one dismiss stack: Modal (the one centred frame, with a frosting scrim, that Dialog, ConfirmDialog and PreviewModal are built on; no side sheets), MenuSurface (the one menu), AnchoredMenu, ContextMenuHost, Popover, Tooltip, Toast
       interaction/          the desktop input system: scroll edge fades, scoped select all, the one context menu (useContextActions), Action lists, shortcuts, the dismiss stack
       motion/               the only place a duration, easing, spring or enter/exit shape is chosen
@@ -197,7 +197,7 @@ Pin is `TS_VER` (default `v1.82.0`). Required before `tauri build` / `tauri dev`
 
 ## Capabilities
 
-What the desktop app does today, read from the code (paths are from the repository root). States: L loading, E empty, O dadi unreachable, M module down (service answers 502), X error with Retry, S stale last answer kept with a Retry banner, - not applicable. Counts: 134 capabilities across 16 surfaces; every `nas`/`hath`/`yaad`/`chaavi`/`ghar`/`planner` call is in `shared/api/`.
+What the desktop app does today, read from the code (paths are from the repository root). States: L loading, E empty, O dadi unreachable, M module down (service answers 502), X error with Retry, S stale last answer kept with a Retry banner, - not applicable. Counts: 135 capabilities across 16 surfaces; every `nas`/`hath`/`yaad`/`chaavi`/`ghar`/`planner` call is in `shared/api/`.
 
 ### Shell
 
@@ -233,6 +233,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
 | Tile grid | Six tiles (Hath, Yaad, Planner, Ghar, Chaavi, System): 4 x 4 on a wide page, 2 x 3 when the page container is 951 px or narrower, five rows in portrait; each tile measures itself and draws as many rows as fit; a click opens its page; tiles rise in 60 ms apart | `src/pages/HomePage.tsx`, `src/features/home/Tile.tsx`, `src/shared/theme/tokens.css` | none | L E O M X |
+| Agent presence and icons | Every agent shows its icon (the 73-key catalogue in `src/shared/lib/agentIcon`, checked in and held to Hath's `GET /icons` by a test; fetched once per run and logged when Hath is ahead) and what Hath says it is doing: working, waiting, stopped or idle from `presence`, never derived here. Working agents show their live activity (`Reading piazza.com`) and the tail of their thinking as one quiet line over the rail preview, under the thread header's name, in the Hath list's Now column, under a hovered graph node and in the agent sheet; the thread pill stays `working` or `waiting`. A Stopped filter joins the Hath chips | `src/contexts/presence.ts`, `src/shared/ui/AgentAvatar.tsx`, `src/shared/ui/CalmLine.tsx`, `src/features/agents/agentState.ts` | Hath GET /agents (`icon`, `presence`), GET /icons, SSE `agent_presence`, `agent_thought` | L E O X |
 | Hath tile | See the active agents as a live graph with a N working / M agents summary; click a node for the agent popover | `src/features/agents/HathTile.tsx` | Hath GET /agents (+ SSE) | L E O X |
 | Yaad tile | See counts of People, Places, Plans, Tasks (click opens /yaad?kind=) and the most-used memories | `src/features/memory/YaadTile.tsx` | Yaad POST /graph, GET /counts | L E O M X |
 | Planner tile | See today's plans on a timeline with Free gaps, earlier/later counts, a progress bar on the plan running now, a day recap and the tasks done line; right-click a plan for its actions | `src/features/planner/PlannerWidget.tsx`, `src/features/planner/widget.ts` | Yaad POST /planner/plans, POST /planner/tasks | L E O M X |
@@ -439,7 +440,9 @@ What the desktop app does today, read from the code (paths are from the reposito
 
 | Layer | Component | What it is for |
 | --- | --- | --- |
-| `shared/ui` | AgentName | an agent's full name, wrapping at any character |
+| `shared/ui` | AgentName | an agent's full name, wrapping at any character, with its avatar when the caller has the icon |
+| `shared/ui` | AgentAvatar | an agent's icon in a soft rounded tile (24, 32, 40, 56 px) whose hue comes from the name's hash; initials when Hath has no icon for it yet |
+| `shared/ui` | CalmLine | one fixed-height line replaced by crossfade, never faster than 2.2 s; Reduced Motion swaps it with no fade |
 | `shared/ui` | Badge | task status badge (asking reads as waiting on its agent) |
 | `shared/ui` | Breadcrumb | keyboard-navigable path with collapsing middle steps |
 | `shared/ui` | Button, IconButton, Pill, ButtonGroup, SplitButton | the controls: tones sage/quiet/fill/danger, icon-only, filter pill with count, grouped, split with menu |

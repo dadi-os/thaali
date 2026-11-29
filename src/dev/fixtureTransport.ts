@@ -1,5 +1,6 @@
 import { ApiError } from "../shared/api/errors";
 import type { ConnectionState, Transport } from "../shared/api/transport";
+import { thinkingScript, THINKING_PERIOD_MS } from "./fixtures/hath";
 import { Fixtures, type Host } from "./fixtures/routes";
 import { LIVE_HOSTS, liveAllowed, liveProxyPath, type LiveHost } from "./liveAllow";
 import type { Scenario } from "./scenario";
@@ -190,10 +191,34 @@ export class FixtureTransport implements Transport {
     });
   }
 
+  /** Plays the `thinking` script onto a Hath event stream, over and over, and returns the function that stops it. */
+  private playThinking(entry: Stream): () => void {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const round = () => {
+      for (const { afterMs, event } of thinkingScript()) {
+        const timer = setTimeout(() => {
+          timers.delete(timer);
+          entry.onEvent(event);
+        }, afterMs);
+        timers.add(timer);
+      }
+      const next = setTimeout(round, THINKING_PERIOD_MS);
+      timers.add(next);
+    };
+    round();
+    return () => {
+      for (const timer of timers) {
+        clearTimeout(timer);
+      }
+    };
+  }
+
   stream(opts: { baseUrl: string; path: string; onEvent: (data: unknown) => void; onClose?: () => void }): () => void {
     const entry: Stream = { host: hostOf(opts.baseUrl), path: opts.path, onEvent: opts.onEvent, onClose: opts.onClose };
     this.streams.add(entry);
+    const stopScript = this.scenario === "thinking" && entry.host === "hath" && entry.path === "/events" ? this.playThinking(entry) : null;
     return () => {
+      stopScript?.();
       this.streams.delete(entry);
     };
   }

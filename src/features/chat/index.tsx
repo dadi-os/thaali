@@ -44,11 +44,12 @@ import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote"
 import { useDismiss } from "../../shared/interaction/dismiss";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import {
-  getRunning,
+  getPresence,
+  getThoughts,
   isRouting,
   setLocalSend,
-  subscribeRunning,
-} from "../../contexts/running";
+  subscribePresence,
+} from "../../contexts/presence";
 import {
   filesToDraftAttachments,
   MAX_ATTACHMENTS,
@@ -76,6 +77,7 @@ import {
 import { Dock } from "./Dock";
 import { ConversationList, WIDE_ROW_PX } from "./list";
 import { ActivityChip } from "./ActivityChip";
+import { statusLine } from "../agents/agentState";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
 import { ThreadView } from "./thread";
 import { ThreadSkeleton } from "./thread/ThreadSkeleton";
@@ -128,11 +130,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const chat = useSyncExternalStore(subscribeChat, getChatState, getChatState);
-  const running = useSyncExternalStore(
-    subscribeRunning,
-    getRunning,
-    getRunning,
-  );
+  const presences = useSyncExternalStore(subscribePresence, getPresence, getPresence);
+  const thoughts = useSyncExternalStore(subscribePresence, getThoughts, getThoughts);
 
   const [draftAttachments, setDraftAttachments] = useState<DraftAttachment[]>(
     [],
@@ -237,8 +236,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     });
   useDismiss({ open: quoted !== null && viewingThread, onDismiss: () => openAgentId && dropQuote(openAgentId) });
 
-  const openRunning = openAgentId ? running[openAgentId] : undefined;
-  const busy = viewingThread && openRunning?.working === true;
+  const openPresence = openAgentId ? presences[openAgentId] : undefined;
+  const busy = viewingThread && openPresence?.state === "working";
 
   const scrollToBottom = useEffectEvent((behavior: ScrollBehavior = "auto") => {
     const el = scrollRef.current;
@@ -641,6 +640,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const liveTerminal = useLingering(picked.terminal, PIN_LINGER_MS);
   const showHostPin = viewingThread && (liveBrowser !== null || liveTerminal !== null);
 
+  const icons = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, agent.icon]));
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
 
   const dockRequests = useSyncExternalStore(subscribeDock, getDockRequests, getDockRequests);
@@ -695,6 +695,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
           <ThreadHeader
             onBack={backToList}
             title={openAgentRecord ? openAgentRecord.name : null}
+            icon={openAgentRecord?.icon ?? null}
+            quiet={openPresence === undefined ? null : statusLine(openPresence, openAgentId === null ? undefined : thoughts[openAgentId])}
             error={openAgentView?.kind === "error" ? openAgentView.message : null}
             onOpenDetails={openAgentId === null ? undefined : (anchor) => setDetails({ id: openAgentId, anchor })}
           />
@@ -757,7 +759,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 working={busy}
                 quote={quoted === null ? null : { author: quoted.from_user ? "You" : openAgentRecord?.name ?? "", text: quoteText(quoted.content) }}
                 onDropQuote={() => dropQuote(openAgentId ?? "")}
-                above={<ActivityChip running={openRunning ?? { working: false, waiting_on: null, job: null }} />}
+                above={<ActivityChip state={openPresence?.state} />}
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}
@@ -781,7 +783,9 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             historyStatus={chat.historyStatus}
             historyError={chat.historyError}
             onRetry={() => void hydrateHistory()}
-            running={running}
+            presences={presences}
+            thoughts={thoughts}
+            icons={icons}
             unread={chat.unread}
             offline={!connected}
             wide={rail.width >= WIDE_ROW_PX}

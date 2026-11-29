@@ -23,6 +23,7 @@ export const SCENARIOS = [
   "refused",
   "chat-rich",
   "live",
+  "thinking",
 ] as const;
 
 /** One of {@link SCENARIOS}. */

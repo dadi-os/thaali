@@ -10,7 +10,7 @@ import { Button } from "../../shared/ui/Button";
 import { OfflineNotice } from "../../shared/states/OfflineNotice";
 import type { DraftAttachment } from "../../shared/lib/content/attachments";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
-import type { RunningMap } from "../../contexts/running";
+import type { PresenceMap } from "../../contexts/presence";
 import type { Scenario } from "../scenario";
 import * as hath from "../fixtures/hath";
 import { CASES } from "./cases";
@@ -31,9 +31,14 @@ function unreadOf(scenario: Scenario): Record<string, number> {
   return Object.fromEntries(hath.threads(scenario).map((t) => [t.agent_id, t.unread]));
 }
 
-/** What the fixtures' agents are running, per agent. */
-function runningOf(scenario: Scenario): RunningMap {
-  return Object.fromEntries(hath.agents(scenario).map((a) => [a.id, a.running]));
+/** What the fixtures' agents are doing, per agent. */
+function presenceOf(scenario: Scenario): PresenceMap {
+  return Object.fromEntries(hath.agents(scenario).map((a) => [a.id, a.presence]));
+}
+
+/** The fixtures' agents' icons, per agent. */
+function iconsOf(scenario: Scenario): Record<string, string | null> {
+  return Object.fromEntries(hath.agents(scenario).map((a) => [a.id, a.icon]));
 }
 
 /** The user's messages to one agent in the fixtures: the draft texts the dock cases type. */
@@ -75,7 +80,9 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
         historyStatus={history}
         historyError={error ?? null}
         onRetry={noop}
-        running={runningOf(scenario)}
+        presences={presenceOf(scenario)}
+        thoughts={{}}
+        icons={iconsOf(scenario)}
         unread={unreadOf(scenario)}
         offline={offline}
         wide={width >= 440}
@@ -142,10 +149,11 @@ CASES["rail.handle.focus"] = () => <Rail scenario="normal" width={300} history="
 CASES["rail.handle.drag"] = () => <Rail scenario="normal" width={300} history="ready" handle={{ dragging: true }} />;
 
 const ROW = conversationsOf("normal").find((c) => c.agent_id === SELECTED)!;
+const ROW_ICON = hath.agents("normal").find((a) => a.id === SELECTED)!.icon;
 const ROW_UNREAD = hath.threads("normal").find((t) => t.agent_id === SELECTED)!.unread;
 const row = (selected: boolean, wide: boolean) => () => (
   <div style={{ width: 300, padding: "0 4px" }}>
-    <RailRow conversation={ROW} unread={ROW_UNREAD} working selected={selected} wide={wide} now={Date.now()} onOpen={noop} onOpenInHath={noop} />
+    <RailRow conversation={ROW} unread={ROW_UNREAD} working icon={ROW_ICON} quiet={hath.WORKING_ACTIVITY} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onOpenInHath={noop} />
   </div>
 );
 CASES["rail.row.rest"] = row(false, false);

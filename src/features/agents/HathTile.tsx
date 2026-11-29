@@ -4,13 +4,13 @@ import { isMeshOnline } from "../../shared/api";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { AGENTS_QUERY_KEY, fetchAgents } from "../../shared/hooks/useEvents";
 import { useModuleState } from "../../shared/hooks/useModuleState";
-import { getRunning, subscribeRunning } from "../../contexts/running";
+import { getPresence, subscribePresence } from "../../contexts/presence";
 import type { AgentRecord } from "../../types/hath";
 import { tileNotice } from "../home/notice";
 import { Tile, type TileGeometry } from "../home/Tile";
 import { AgentGraph2D } from "./AgentGraph2D";
 import { AgentPopover } from "./AgentPopover";
-import { agentState, isLive, type AgentState } from "./agentState";
+import { isLive, type AgentState } from "./agentState";
 
 /** More agents than this are drawn small and only their roots are named. */
 const MANY_AGENTS = 40;
@@ -52,17 +52,18 @@ function GhostGraph({ width, height }: { width: number; height: number }) {
 type BodyProps = {
   agents: AgentRecord[];
   stateOf: (agent: AgentRecord) => AgentState;
+  activityOf: (agent: AgentRecord) => string | null;
   geometry: TileGeometry;
   /** A node was clicked: show that agent's details beside it. */
   onPick: (agent: AgentRecord, anchor: DOMRect) => void;
 };
 
 /** The agent graph alone: working agents pulse in sage and a click on a node opens it on the Hath page. */
-function Body({ agents, stateOf, geometry, onPick }: BodyProps) {
+function Body({ agents, stateOf, activityOf, geometry, onPick }: BodyProps) {
   const many = agents.length > MANY_AGENTS;
   return (
     <div className="relative min-h-0 min-w-0 flex-1">
-      <AgentGraph2D agents={agents} stateOf={stateOf} width={geometry.iw} height={Math.max(60, geometry.bh)} labels="live" reserve={many ? "roots" : "all"} nodeScale={many ? 0.7 : geometry.iw > 420 ? 1 : 0.85} onPick={onPick} />
+      <AgentGraph2D agents={agents} stateOf={stateOf} activityOf={activityOf} width={geometry.iw} height={Math.max(60, geometry.bh)} labels="live" reserve={many ? "roots" : "all"} nodeScale={many ? 0.7 : geometry.iw > 420 ? 1 : 0.85} onPick={onPick} />
     </div>
   );
 }
@@ -77,9 +78,10 @@ export function HathTile({ order }: { order: number }) {
     enabled: isMeshOnline(connection),
     select: (agents) => agents.filter((agent) => agent.active),
   });
-  const live = useSyncExternalStore(subscribeRunning, getRunning, getRunning);
+  const live = useSyncExternalStore(subscribePresence, getPresence, getPresence);
   const state = useModuleState(query, (agents) => agents.length === 0);
-  const stateOf = (agent: AgentRecord) => agentState(agent, live[agent.id]);
+  const presenceOf = (agent: AgentRecord) => live[agent.id] ?? agent.presence;
+  const stateOf = (agent: AgentRecord) => presenceOf(agent).state;
   const agents = state.kind === "ready" ? state.data : [];
   const working = agents.filter((agent) => isLive(stateOf(agent))).length;
   return (
@@ -98,7 +100,7 @@ export function HathTile({ order }: { order: number }) {
         </div>
       )}
     >
-      {(g) => <Body agents={agents} stateOf={stateOf} geometry={g} onPick={(agent, anchor) => setPicked({ id: agent.id, anchor })} />}
+      {(g) => <Body agents={agents} stateOf={stateOf} activityOf={(agent) => presenceOf(agent).activity} geometry={g} onPick={(agent, anchor) => setPicked({ id: agent.id, anchor })} />}
     </Tile>
       <AgentPopover agentId={picked === null ? null : picked.id} anchor={picked === null ? null : picked.anchor} onSelect={(id) => setPicked((current) => (current === null ? null : { id, anchor: current.anchor }))} onClose={() => setPicked(null)} />
     </>

@@ -9,7 +9,8 @@ import { ScrollEdge } from "../../shared/ui/ScrollEdge";
 import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
-import type { RunningMap } from "../../contexts/running";
+import type { PresenceMap, Thought } from "../../contexts/presence";
+import { quietLine } from "../agents/agentState";
 
 /** The rail width from which a row shows two lines of its last message. */
 export const WIDE_ROW_PX = 440;
@@ -30,8 +31,12 @@ export type ConversationListProps = {
   historyError: string | null;
   /** Reload the conversations after a failed load. */
   onRetry: () => void;
-  /** What each agent is running: a working agent's row opens with a pulsing dot. */
-  running: RunningMap;
+  /** What each agent is doing: a working agent's row opens with a pulsing dot and says what it does. */
+  presences: PresenceMap;
+  /** The live thought of each agent whose step is in flight. */
+  thoughts: Record<string, Thought>;
+  /** Each agent's icon key (null for an agent without one yet), by id. */
+  icons: Record<string, string | null>;
   /** Messages to you held while you were busy, per agent. */
   unread: Record<string, number>;
   /** The mesh is out of reach: the last answers stay, dimmed. */
@@ -57,7 +62,9 @@ export function ConversationList({
   historyStatus,
   historyError,
   onRetry,
-  running,
+  presences,
+  thoughts,
+  icons,
   unread,
   offline,
   wide,
@@ -142,7 +149,9 @@ export function ConversationList({
                       key={conv.agent_id}
                       conversation={conv}
                       unread={unread[conv.agent_id] ?? 0}
-                      working={running[conv.agent_id]?.working === true}
+                      working={presences[conv.agent_id]?.state === "working"}
+                      icon={icons[conv.agent_id] ?? null}
+                      quiet={presences[conv.agent_id]?.state === "working" ? quietLine(presences[conv.agent_id]!, thoughts[conv.agent_id]) : null}
                       selected={conv.agent_id === selectedAgentId}
                       wide={wide}
                       now={now}

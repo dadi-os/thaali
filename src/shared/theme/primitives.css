@@ -922,3 +922,22 @@
   border-radius: 20px;
   animation: message-flash 1.4s ease-out;
 }
+
+/* An agent's tile: its icon in a hue taken from the name's hash, light on the bone and deep on the dark ground. */
+.agent-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: oklch(94.5% 0.03 var(--h));
+  color: oklch(41% 0.075 var(--h));
+}
+
+@media (prefers-color-scheme: dark) {
+  .agent-avatar {
+    background: oklch(32% 0.042 var(--h));
+    color: oklch(84% 0.075 var(--h));
+  }
+}

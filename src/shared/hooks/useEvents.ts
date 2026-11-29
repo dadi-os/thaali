@@ -16,17 +16,18 @@ import {
   upsertConversation,
 } from "../../contexts/chat";
 import {
-  applyWakeEvent,
   clearRouterRuns,
   endRouterRun,
   hasLocalSend,
+  queueLiveEvent,
+  seedPresenceFromAgents,
   seedRouterRuns,
-  seedRunningFromAgents,
   startRouterRun,
-} from "../../contexts/running";
+} from "../../contexts/presence";
 import { pushToast } from "../../contexts/toasts";
 import { logLine } from "../lib/log";
 import { notifyAgentMessage } from "../desktop/notify";
+import { catalogueGap } from "../lib/agentIcon/catalogue";
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
@@ -61,6 +62,8 @@ function isHathEvent(data: unknown): data is HathEvent {
     type === "router_failed" ||
     type === "agent_spawned" ||
     type === "agent_modified" ||
+    type === "agent_presence" ||
+    type === "agent_thought" ||
     type === "thread_read" ||
     type === "schedules_changed" ||
     type === "sessions_changed"
@@ -83,10 +86,32 @@ function logSearchText(message: string): string {
   return message.split(/["\\\n]/)[0]!.trim();
 }
 
-/** GET /agents, seeding each agent's running state so it never reads older than the list a view shows. Every view's agents query reads through this. */
+let catalogueChecked = false;
+
+/**
+ * GET /icons, once per run: Hath serves the catalogue with its version, and a key or version this build's checked-in copy lacks means Hath
+ * shipped before this app did (the contract ships a key to the clients first), so it is logged as an error. A failed read is logged and read again on the next connect.
+ */
+async function checkIconCatalogue(): Promise<void> {
+  if (catalogueChecked) {
+    return;
+  }
+  try {
+    const served = await hath.listIcons();
+    catalogueChecked = true;
+    const { missing, newer } = catalogueGap(served);
+    if (missing.length > 0 || newer) {
+      logLine("error", `Hath serves icon catalogue v${served.version}; this build cannot draw: ${missing.join(", ") || "(no key, newer version)"}`, "agent_icon_catalogue_ahead");
+    }
+  } catch (err) {
+    logLine("warn", err instanceof Error ? err.message : String(err), "agent_icon_catalogue_failed");
+  }
+}
+
+/** GET /agents, seeding each agent's presence so it never reads older than the list a view shows. Every view's agents query reads through this. */
 export async function fetchAgents(): Promise<AgentRecord[]> {
   const { agents } = await hath.listAgents();
-  seedRunningFromAgents(agents);
+  seedPresenceFromAgents(agents);
   return agents;
 }
 
@@ -216,8 +241,13 @@ export function useEvents(): void {
         return;
       }
 
+      if (data.type === "agent_presence" || data.type === "agent_thought") {
+        queueLiveEvent(data);
+        return;
+      }
+
       if (data.type === "wake_started" || data.type === "wake_ended" || data.type === "wake_activity") {
-        applyWakeEvent(data);
+        queueLiveEvent(data);
         void queryClient.invalidateQueries({ queryKey: wakeKey(data.agent_id, data.wake_id) });
         if (data.type === "wake_activity") {
           return;
@@ -307,6 +337,7 @@ export function useEvents(): void {
         return;
       }
       void hydrateHistory();
+      void checkIconCatalogue();
 
       unwatchStream = transport.onConnectionChange((state) => {
         if (gen !== generation) {

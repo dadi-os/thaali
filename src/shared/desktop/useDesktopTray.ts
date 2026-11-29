@@ -14,11 +14,11 @@ import { logLine } from "../lib/log";
 import { getChatState, openAgent, subscribeChat } from "../../contexts/chat";
 import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import {
-  getRunning,
-  seedRunningFromAgents,
-  subscribeRunning,
-  type RunningMap,
-} from "../../contexts/running";
+  getPresence,
+  seedPresenceFromAgents,
+  subscribePresence,
+  type PresenceMap,
+} from "../../contexts/presence";
 
 /**
  * Map a React Query result into an explicit tray list state (no silent empty arrays).
@@ -53,7 +53,7 @@ export function useDesktopTray(opts: {
   const { state, disconnect } = useConnection();
   const update = useDesktopUpdate();
   const online = isMeshOnline(state);
-  const [running, setRunning] = useState<RunningMap>(() => getRunning());
+  const [presences, setPresences] = useState<PresenceMap>(() => getPresence());
   const unread = useSyncExternalStore(subscribeChat, () => Object.values(getChatState().unread).some((count) => count > 0));
 
   const onProvision = useEffectEvent(opts.onProvision);
@@ -69,13 +69,13 @@ export function useDesktopTray(opts: {
     queryKey: AGENTS_QUERY_KEY,
     queryFn: async () => {
       const { agents } = await hath.listAgents();
-      seedRunningFromAgents(agents);
+      seedPresenceFromAgents(agents);
       return agents;
     },
     enabled: online,
   });
 
-  useEffect(() => subscribeRunning(setRunning), []);
+  useEffect(() => subscribePresence(setPresences), []);
 
   useEffect(() => {
     return subscribeDesktopShell((action) => {
@@ -124,7 +124,7 @@ export function useDesktopTray(opts: {
               id: a.id,
               name: a.name,
               active: a.active,
-              running: running[a.id] ?? a.running,
+              presence: presences[a.id] ?? a.presence,
             })),
           }
         : online
@@ -150,6 +150,6 @@ export function useDesktopTray(opts: {
     agentsQuery.data,
     agentsQuery.isError,
     agentsQuery.isSuccess,
-    running,
+    presences,
   ]);
 }

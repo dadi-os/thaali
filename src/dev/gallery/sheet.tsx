@@ -1,7 +1,6 @@
 import * as hath from "../fixtures/hath";
 import { nasTasks } from "../fixtures/tasks";
 import { AgentSheetPanel, type StopState } from "../../features/agents/sheet/Panel";
-import { standingOf } from "../../features/agents/sheet/brief";
 import type { Scenario } from "../scenario";
 import { CASES } from "./cases";
 
@@ -38,8 +37,8 @@ function sheet({ scenario, agentId, stop = idle }: SheetCase) {
         agent={agent}
         tasks={tasks}
         onHaltTask={resolved}
-        standing={standingOf(hath.messages(scenario, agentId), [])}
-        live={agent.running.working ? { wakeId: "live", counts: { tool_calls: 7, messages_sent: 0, messages_received: 1 } } : undefined}
+        thought={agent.presence.state === "working" ? THOUGHT : null}
+        live={agent.presence.state === "working" ? { wakeId: "live", counts: { tool_calls: 7, messages_sent: 0, messages_received: 1 } } : undefined}
         stop={stop}
         onStop={noop}
         routines={{ kind: "ready", items: hath.routines(agentId) }}
@@ -55,6 +54,9 @@ function sheet({ scenario, agentId, stop = idle }: SheetCase) {
     </div>
   );
 }
+
+/** The tail of thinking the working sheet shows. */
+const THOUGHT = "…Spotify at $12.40 and the gym at $38.00. Both match the budget lines, so neither is a surprise.";
 
 CASES["agent.sheet.working"] = () => sheet({ scenario: "normal", agentId: "finance-specialist" });
 CASES["agent.sheet.waiting"] = () => sheet({ scenario: "asking", agentId: "networking-specialist" });

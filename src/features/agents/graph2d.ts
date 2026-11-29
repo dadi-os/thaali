@@ -233,7 +233,7 @@ export function viewForest(forest: { nodes: ForestNode[]; links: ForestLink[] },
   for (const n of order.filter((candidate) => !reserved(candidate))) {
     place(n, (other) => other.depth === 1);
   }
-  const wanted = (n: ForestNode) => labels === "all" || (labels === "live" && n.state !== "idle") || (labels === "roots" && n.depth === 1);
+  const wanted = (n: ForestNode) => labels === "all" || (labels === "live" && (n.state === "working" || n.state === "waiting")) || (labels === "roots" && n.depth === 1);
   const focus = (group: ForestNode[]): Map<ForestNode, GraphLabel> => {
     const members = new Set(group);
     const claimed = nodes.filter((n) => wanted(n) && !members.has(n)).map((n) => boxOf(n, names.get(n)!.right, names.get(n)!.dy));

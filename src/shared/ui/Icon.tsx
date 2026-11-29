@@ -64,11 +64,82 @@ const PATHS = {
   download: "M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14",
 } as const;
 
-/** The name of one icon in the set. */
-export type IconName = keyof typeof PATHS;
 
-/** Every icon name, in the order the set lists them. */
-export const ICON_NAMES = Object.keys(PATHS) as IconName[];
+/** Glyphs only the agent icon catalogue draws, in the same grid and stroke; the catalogue's other keys reuse the set above. */
+const AGENT_PATHS = {
+  briefcase: "M4 8h16a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM9 8V6a1 1 0 011-1h4a1 1 0 011 1v2M3 13h18",
+  building: "M6 21V4a1 1 0 011-1h10a1 1 0 011 1v17M3 21h18M10 7h.01M14 7h.01M10 11h.01M14 11h.01M10 21v-4h4v4",
+  handshake: "M2 9h3v7H2zM19 9h3v7h-3zM5 10l4-2 3 1.5L15 8l4 2M5 15l3.5 3a1.6 1.6 0 002.3-2.2M10.5 17l1.5 1.5a1.6 1.6 0 002.3-2.2L12 14M13 12l2.5 2.5",
+  chart: "M4 4v16h16M8 16v-5M12 16V8M16 16v-3",
+  target: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM12 12h.01",
+  trophy: "M8 4h8v5a4 4 0 01-8 0zM8 6H4v1a3 3 0 003 3M16 6h4v1a3 3 0 01-3 3M12 13v4M8 20h8M10 17h4",
+  megaphone: "M4 10v4a1 1 0 001 1h2l8 4V5L7 9H5a1 1 0 00-1 1zM19 9a4 4 0 010 6M7 15l1 5h2l-1-4.5",
+  "graduation-cap": "M12 5L2 10l10 5 10-5zM6 12.5V17c0 1.2 2.7 2.5 6 2.5s6-1.3 6-2.5v-4.5M22 10v5",
+  book: "M4 5.5A1.5 1.5 0 015.5 4H19v14H5.5A1.5 1.5 0 004 19.5zM4 19.5A1.5 1.5 0 005.5 21H19v-3",
+  notebook: "M6 3h12a1 1 0 011 1v16a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zM9 3v18M12 8h4M12 12h4",
+  flask: "M9 3h6M10 3v6.2L4.6 18.4A1.5 1.5 0 005.9 21h12.2a1.5 1.5 0 001.3-2.6L14 9.2V3M7.5 15h9",
+  calculator: "M6 3h12a1 1 0 011 1v16a1 1 0 01-1 1H6a1 1 0 01-1-1V4a1 1 0 011-1zM8 7h8v3H8zM8.5 14h.01M12 14h.01M15.5 14h.01M8.5 17.5h.01M12 17.5h.01M15.5 17.5h.01",
+  globe: "M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.5 3.5 5.5 3.5 9S14.5 18.5 12 21c-2.5-2.5-3.5-5.5-3.5-9S9.5 5.5 12 3z",
+  music: "M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z",
+  palette: "M12 3a9 9 0 100 18c1.2 0 2-.8 2-1.8 0-.5-.2-.9-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1 .8-1.8 1.8-1.8H17a4 4 0 004-4c0-4.4-4-8-9-8zM7.5 11h.01M10 7.5h.01M14.5 7.5h.01",
+  leaf: "M20 4C10 5 5 11 5 19c8 0 14-5 15-15zM5 19c2-5 5-8 9-10",
+  dollar: "M12 21a9 9 0 100-18 9 9 0 000 18zM14.8 9.2c-.4-1-1.5-1.7-2.8-1.7-1.6 0-2.8.9-2.8 2.1 0 3 5.8 1.6 5.8 4.4 0 1.2-1.2 2.1-2.9 2.1-1.4 0-2.5-.7-2.9-1.8M12 6v1.5M12 16.5V18",
+  wallet: "M4 7a2 2 0 002 2h13a1 1 0 011 1v9a1 1 0 01-1 1H6a2 2 0 01-2-2zM4 7a2 2 0 012-2h10v4M16.5 14h.01",
+  bank: "M3 10l9-6 9 6zM6 13v5M10 13v5M14 13v5M18 13v5M4 21h16",
+  heart: "M12 20s-8-4.8-8-11a4.5 4.5 0 018-2.7A4.5 4.5 0 0120 9c0 6.2-8 11-8 11z",
+  "heart-pulse": "M12 20s-8-4.8-8-11a4.5 4.5 0 018-2.7A4.5 4.5 0 0120 9c0 6.2-8 11-8 11zM6.5 12.5H9l1.5-3 3 5 1.5-2h2.5",
+  pill: "M10.5 20.5a4.95 4.95 0 01-7-7l10-10a4.95 4.95 0 017 7zM8.5 8.5l7 7",
+  dumbbell: "M6 7v10M3.5 9.5v5M18 7v10M20.5 9.5v5M6 12h12",
+  stethoscope: "M6 3v6a4 4 0 008 0V3M5 3h2M13 3h2M10 13v2a5 5 0 0010 0v-1M20 10a2 2 0 100 4 2 2 0 000-4z",
+  bed: "M3 19V6M3 15h18v4M21 15v-2a3 3 0 00-3-3h-7v5M7 12.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z",
+  "fork-knife": "M6 3v5a2 2 0 004 0V3M8 10v11M17 21V3c-2 1-3.5 4-3.5 7 0 1.5 1.5 2.5 3.5 2.5",
+  shield: "M12 3l8 3v6c0 4.5-3.3 7.8-8 9-4.7-1.2-8-4.5-8-9V6z",
+  wrench: "M15 4.5a4.5 4.5 0 00-4 6L4 17.5A1.8 1.8 0 006.5 20l7-7a4.5 4.5 0 006-4l-3 3-2.5-.5-.5-2.5 3-3A4.5 4.5 0 0015 4.5z",
+  gear: "M10.5 3h3l.5 2.5 1.8.8 2.2-1.4 2.1 2.1-1.4 2.2.8 1.8 2.5.5v3l-2.5.5-.8 1.8 1.4 2.2-2.1 2.1-2.2-1.4-1.8.8-.5 2.5h-3l-.5-2.5-1.8-.8-2.2 1.4-2.1-2.1 1.4-2.2-.8-1.8L3 13.5v-3l2.5-.5.8-1.8-1.4-2.2 2.1-2.1 2.2 1.4 1.8-.8zM12 15a3 3 0 100-6 3 3 0 000 6z",
+  cart: "M3 4h2.5l2 11h10l2-8H7M9.5 20h.01M17 20h.01",
+  gift: "M4 10h16v10H4zM3 7h18v3H3zM12 7v13M12 7c-1-3-5-3.5-5-1.5S10 7 12 7zM12 7c1-3 5-3.5 5-1.5S14 7 12 7z",
+  envelope: "M4 5h16a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zM3 7l9 6.5L21 7",
+  chat: "M4 5h16a1 1 0 011 1v10a1 1 0 01-1 1h-8l-5 4v-4H4a1 1 0 01-1-1V6a1 1 0 011-1z",
+  phone: "M6.5 3h3L11 7.5 9 9a11 11 0 006 6l1.5-2 4.5 1.5v3a2 2 0 01-2 2A16 16 0 014 5a2 2 0 012-2z",
+  film: "M4 4h16v16H4zM8 4v16M16 4v16M4 8h4M4 12h4M4 16h4M16 8h4M16 12h4M16 16h4",
+  gamepad: "M7 8h10a5 5 0 015 5v1.5a2.5 2.5 0 01-4.3 1.7L16 14.5H8l-1.7 1.7A2.5 2.5 0 012 14.5V13a5 5 0 015-5zM7 11v3M5.5 12.5h3M15.5 12h.01M17.5 13.5h.01",
+  plane: "M12 3c1 0 1.5 1 1.5 2v4.5L21 14v2l-7.5-2V19l2 1.5V22L12 21l-3.5 1v-1.5l2-1.5v-5L3 16v-2l7.5-4.5V5c0-1 .5-2 1.5-2z",
+  car: "M5 17H4a1 1 0 01-1-1v-4l2.2-5.1A1.5 1.5 0 016.6 6h10.8a1.5 1.5 0 011.4.9L21 12v4a1 1 0 01-1 1h-1M8 17h8M3 12h18M7.5 14.5h.01M16.5 14.5h.01",
+  map: "M3 6l6-2.5L15 6l6-2.5v14L15 20.5 9 18l-6 2.5zM9 3.5V18M15 6v14.5",
+  suitcase: "M5 8h14a1 1 0 011 1v10a1 1 0 01-1 1H5a1 1 0 01-1-1V9a1 1 0 011-1zM9 8V5.5a1 1 0 011-1h4a1 1 0 011 1V8M9 12v4M15 12v4",
+  compass: "M12 21a9 9 0 100-18 9 9 0 000 18zM15.5 8.5l-2 5-5 2 2-5z",
+  code: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
+  database: "M12 8c4.4 0 8-1.3 8-3s-3.6-3-8-3-8 1.3-8 3 3.6 3 8 3zM4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  rocket: "M12 3c3 2 5 5.5 5 9l-2 3H9l-2-3c0-3.5 2-7 5-9zM12 11a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM7.5 13L5 15v4l3.5-1.5M16.5 13L19 15v4l-3.5-1.5M10 18l2 3 2-3",
+  bug: "M12 20a5 5 0 01-5-5v-3a5 5 0 0110 0v3a5 5 0 01-5 5zM12 7v13M9 7a3 3 0 016 0M3 12h4M17 12h4M4 6l3 3M20 6l-3 3M4 19l3-3M20 19l-3-3",
+  puzzle: "M10 5V4a2 2 0 114 0v1h4a1 1 0 011 1v4h-1a2 2 0 100 4h1v4a1 1 0 01-1 1h-4v-1a2 2 0 10-4 0v1H6a1 1 0 01-1-1v-4h1a2 2 0 100-4H5V6a1 1 0 011-1z",
+  cloud: "M7 18a4 4 0 01-.5-8A6 6 0 0117.7 9 4.5 4.5 0 0117 18z",
+  sparkles: "M10 4l1.8 4.7 4.7 1.8-4.7 1.8L10 17l-1.8-4.7L3.5 10.5l4.7-1.8zM18 3v4M16 5h4M18 15v4M16 17h4",
+  people: "M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20a6.5 6.5 0 0113 0M16 4.3a3.5 3.5 0 010 6.4M18 14a6.5 6.5 0 013.5 6",
+  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
+  checklist: "M10 6h11M10 12h11M10 18h11M3.5 6L5 7.5 7.5 5M3.5 12L5 13.5 7.5 11M3.5 18L5 19.5 7.5 17",
+  inbox: "M3 13l3-8h12l3 8v5a1 1 0 01-1 1H4a1 1 0 01-1-1zM3 13h5l1 2h6l1-2h5",
+  paw: "M12 14c-2.5 0-5 2.5-5 4.5 0 1.5 1.5 2 2.5 1.5 1-.5 1.5-.5 2.5-.5s1.5 0 2.5.5c1 .5 2.5 0 2.5-1.5 0-2-2.5-4.5-5-4.5zM6 12a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM10 8.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM14 8.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3zM18 12a1.5 1.5 0 100-3 1.5 1.5 0 000 3z",
+  flame: "M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-2.6 1.6-4.3 3-5.8.4 1.3 1 2 1.8 2.4C10.2 8 11 5.5 13 3c.5 3.5 5.5 6 5.5 11.8C18.5 18.4 15.9 21 12 21z",
+  scale: "M12 3v18M7 21h10M4 7h16M6 7l-3 7a3 3 0 006 0zM18 7l-3 7a3 3 0 006 0z",
+} as const;
+
+/** The name of one UI icon in the set. */
+export type UiIconName = keyof typeof PATHS;
+
+/** The name of one glyph only the agent icon catalogue draws. */
+export type AgentGlyphName = keyof typeof AGENT_PATHS;
+
+/** The name of one icon in the set. */
+export type IconName = UiIconName | AgentGlyphName;
+
+/** Every UI icon name, in the order the set lists them. */
+export const ICON_NAMES = Object.keys(PATHS) as UiIconName[];
+
+/** Every glyph the agent catalogue adds to the set. */
+export const AGENT_GLYPH_NAMES = Object.keys(AGENT_PATHS) as AgentGlyphName[];
+
+const ALL_PATHS: Record<IconName, string> = { ...PATHS, ...AGENT_PATHS };
 
 export type IconProps = {
   name: IconName;
@@ -93,7 +164,7 @@ export function Icon({ name, size = 16, style }: IconProps) {
       aria-hidden="true"
       style={{ flex: "none", ...style }}
     >
-      <path d={PATHS[name]} />
+      <path d={ALL_PATHS[name]} />
     </svg>
   );
 }

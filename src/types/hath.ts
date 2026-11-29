@@ -100,15 +100,6 @@ export type AgentSessions = {
   tasks: AgentTask[];
 };
 
-/** What an agent is waiting on after its wake ended, and since when. */
-export type AgentWaiting = {
-  targets: string[];
-  /** ISO time the wait began. */
-  since: string;
-  /** ISO time the wait times out and hath wakes the agent with the facts. */
-  wakes_by: string;
-};
-
 /**
  * One piece of work an agent is on, as the agent's wake sees it (`running.job` on GET /agents):
  * opened by a message, closed when the requester has been told. The answer to "what is it doing
@@ -137,13 +128,49 @@ export type JobLedger = {
   stopped: { at: string; by: string } | null;
 };
 
-/** `running` on an agent row: one loop, so one flag. */
+/** `running` on an agent row: the job ledger. What the agent is doing now is its {@link AgentPresence}. */
 export type AgentRunning = {
-  /** The agent's loop is running a step now. */
-  working: boolean;
-  waiting_on: AgentWaiting | null;
   /** The job of the agent's current wake, or null. */
   job: JobLedger | null;
+};
+
+/** What an agent is doing, as Hath derives it (working, then stopped, then waiting, else idle); no client re-derives it. */
+export type PresenceState = "working" | "stopped" | "waiting" | "idle";
+
+/** One thing a waiting agent waits on: another agent, or a helper task with what Nas says of it now. */
+export type PresenceTarget =
+  | { kind: "agent"; agent_id: string }
+  | {
+      kind: "helper";
+      /** The task's address, such as `task/browser/3f2a`. */
+      task: string;
+      helper: "browser" | "terminal";
+      /** Null when Nas no longer lists the task. */
+      status: TaskStatus | null;
+      /** The host of the page in front, for a browser; null when there is none. */
+      host: string | null;
+    };
+
+/** The agent's newest human-thread message when it is its own and asks for input or says it is blocked. */
+export type PresenceStanding = {
+  status: Extract<MessageStatus, "needs_input" | "blocked">;
+  seq: number;
+  /** The message clipped to 400 characters. */
+  content: string;
+  at: string;
+};
+
+/** `presence` on every agent record: the one source of what an agent is doing. */
+export type AgentPresence = {
+  state: PresenceState;
+  /** One short sentence (`Reading piazza.com`, `Waiting on a browser helper (piazza.com)`), never model-written; null when stopped, idle, or before a run's first call. */
+  activity: string | null;
+  /** What it waits on, in the watch's order; empty unless waiting. */
+  waiting_on: PresenceTarget[];
+  /** What its newest message to Ankur leaves open; independent of `state`. */
+  standing: PresenceStanding | null;
+  /** When it entered `state`; null when idle. */
+  since: string | null;
 };
 
 /** Flat agent row from GET /agents. */
@@ -153,7 +180,13 @@ export type AgentRecord = {
   system_prompt: string;
   parent_agent_id: string | null;
   active: boolean;
+  /**
+   * The icon an agent chose, a key of the icon catalogue (`GET /icons`). Null only for an agent made
+   * before icons that has none yet, until Hath's phase B makes it required: the avatar shows initials.
+   */
+  icon: string | null;
   running: AgentRunning;
+  presence: AgentPresence;
   sessions: AgentSessions;
   created_at: string;
   updated_at: string;
@@ -348,6 +381,7 @@ export type HathEvent =
       agent_id: string;
       parent_agent_id: string | null;
       name: string;
+      icon: string;
       at: string;
     }
   | {
@@ -355,8 +389,13 @@ export type HathEvent =
       agent_id: string;
       name: string;
       active: boolean;
+      icon: string | null;
       at: string;
     }
+  /** An agent's presence changed; Hath sends it at most once a second per agent, only when it differs from the last one sent. */
+  | { type: "agent_presence"; agent_id: string; presence: AgentPresence; at: string }
+  /** The tail (at most 280 characters, one line, a leading `…` when cut) of the summarized thinking of the agent's step in flight. */
+  | { type: "agent_thought"; agent_id: string; wake_id: string; step: number; text: string; at: string }
   | {
       type: "device_command";
       command_id: string;
@@ -365,3 +404,9 @@ export type HathEvent =
       args: Record<string, unknown>;
       at: string;
     };
+
+/** GET /icons: the catalogue's version and its keys, in catalogue order. */
+export type AgentIconCatalogue = {
+  version: number;
+  icons: string[];
+};

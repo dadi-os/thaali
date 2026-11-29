@@ -1,7 +1,7 @@
 import type { NasTask } from "../../shared/api/nas";
 import { applyCommand } from "../../features/ghar/model";
 import type { GharCommand, GharCommissionJob, GharDevice, GharTag } from "../../types/ghar";
-import type { AgentTask, PostMessageResponse, RoutineList, StopResult, ThreadReadMark } from "../../types/hath";
+import type { AgentPresence, AgentTask, PostMessageResponse, RoutineList, StopResult, ThreadReadMark } from "../../types/hath";
 import type { QueryRequest } from "../../types/yaad";
 import type { AttendedRequest, PlansRequest, TaskDoneRequest, TasksRequest } from "../../types/planner";
 import type { Scenario } from "../scenario";
@@ -9,6 +9,7 @@ import * as chaavi from "./chaavi";
 import { FixtureFiles } from "./files";
 import * as ghar from "./ghar";
 import * as hath from "./hath";
+import { icons } from "./icons";
 import * as nas from "./nas";
 import { nasTasks } from "./tasks";
 import { plans, setAttended, setTaskDone, tasks } from "./planner";
@@ -83,6 +84,7 @@ export class Fixtures {
     const agent = /^\w+ \/agents\/([^/]+)(\/\w+)?$/.exec(route);
     if (route === "GET /health") return hath.health();
     if (route === "GET /agents") return { agents: hath.agents(s).map((a) => this.stoppedAgent(a)) };
+    if (route === "GET /icons") return icons();
     if (route === "GET /threads") return { threads: hath.threads(s) };
     if (route === "POST /devices/presence") {
       return { ...(body as { node_name: string; platform: string; app_version: string }), at: ago(0) };
@@ -153,11 +155,12 @@ export class Fixtures {
   }
 
   /** An agent as it reads after Ankur stopped it: its loop ended and its job says it was stopped. */
-  private stoppedAgent<T extends { id: string; running: { working: boolean; job: { stopped: { at: string; by: string } | null } | null } }>(agent: T): T {
+  private stoppedAgent<T extends { id: string; running: { job: { stopped: { at: string; by: string } | null } | null }; presence: AgentPresence }>(agent: T): T {
     if (!this.stopped.has(agent.id) || agent.running.job === null) {
       return agent;
     }
-    return { ...agent, running: { ...agent.running, working: false, job: { ...agent.running.job, stopped: { at: ago(0), by: "ankur" } } } };
+    const at = ago(0);
+    return { ...agent, running: { ...agent.running, job: { ...agent.running.job, stopped: { at, by: "ankur" } } }, presence: { ...agent.presence, state: "stopped", activity: null, waiting_on: [], since: at } };
   }
 
   private stop(agentId: string): StopResult {

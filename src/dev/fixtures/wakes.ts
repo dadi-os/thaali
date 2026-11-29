@@ -121,8 +121,8 @@ function build(agentId: string, n: number, running: boolean, waiting: boolean): 
 /** Every wake of a fixture agent, newest first; the newest is running while the agent's loop runs. */
 function wakesOf(scenario: Scenario, agentId: string): FixtureWake[] {
   const agent = agents(scenario).find((candidate) => candidate.id === agentId);
-  const running = agent?.running.working === true;
-  const waiting = agent?.running.waiting_on != null;
+  const running = agent?.presence.state === "working";
+  const waiting = agent?.presence.state === "waiting";
   return Array.from({ length: WAKE_COUNT }, (_, n) => build(agentId, n, running, waiting));
 }
 

@@ -28,8 +28,8 @@ export interface ThreadViewProps {
   onDismiss: (seq: number) => void;
   /** Display name of the open agent, for the empty state. */
   agentName: string;
-  /** Open agent's record once loaded; adds spawn time to the empty state. */
-  agent?: AgentRecord;
+  /** Open agent's record: its icon and spawn time in the empty state. */
+  agent: AgentRecord;
   /**
    * History fetch outcome for this thread: null while loading, then either
    * settled (`error` null) or failed with the server message.

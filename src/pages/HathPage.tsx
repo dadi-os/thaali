@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { AgentGraph2D } from "../features/agents/AgentGraph2D";
 import { AgentList } from "../features/agents/AgentList";
-import { agentMark, agentState, isLive, keepsState, STATE_FILTERS, type StateFilter } from "../features/agents/agentState";
+import { agentMark, isLive, keepsState, STATE_FILTERS, type StateFilter } from "../features/agents/agentState";
 import { AgentPopover } from "../features/agents/AgentPopover";
 import { isMeshOnline } from "../shared/api";
 import { Card } from "../shared/ui/Card";
@@ -21,7 +21,7 @@ import { Page } from "../shared/layout/Page";
 import { failureProps } from "../shared/lib/ux/moduleState";
 import { formatRelative } from "../shared/lib/ux/time";
 import { agentsMatching, pickedMatch } from "../features/agents/search";
-import { getRunning, subscribeRunning } from "../contexts/running";
+import { getPresence, subscribePresence } from "../contexts/presence";
 import type { AgentRecord } from "../types/hath";
 
 /** More agents than this are drawn small, with only their roots named. */
@@ -101,7 +101,7 @@ function Legend() {
 export function HathPage() {
   const { state: connection } = useConnection();
   const [params, setParams] = useSearchParams();
-  const live = useSyncExternalStore(subscribeRunning, getRunning, getRunning);
+  const live = useSyncExternalStore(subscribePresence, getPresence, getPresence);
 
   const query = useQuery({
     queryKey: AGENTS_QUERY_KEY,
@@ -111,8 +111,10 @@ export function HathPage() {
   });
   const state = useModuleState(query, (agents) => agents.length === 0);
   const agents = state.kind === "ready" ? state.data : [];
-  const stateOf = (agent: AgentRecord) => agentState(agent, live[agent.id]);
-  const markOf = (agent: AgentRecord) => agentMark(live[agent.id] ?? agent.running, Date.now());
+  const presenceOf = (agent: AgentRecord) => live[agent.id] ?? agent.presence;
+  const stateOf = (agent: AgentRecord) => presenceOf(agent).state;
+  const markOf = (agent: AgentRecord) => agentMark(agent.running, stateOf(agent), Date.now());
+  const activityOf = (agent: AgentRecord) => presenceOf(agent).activity;
   const states = agents.map(stateOf);
   const view: View = params.get("view") === "list" ? "list" : "graph";
   const selectedId = params.get("agent");
@@ -177,7 +179,7 @@ export function HathPage() {
       </Card>
     );
   } else if (view === "list") {
-    content = <AgentList agents={agents} stateOf={stateOf} selectedId={selectedId} dimmed={dimmed} onPick={pick} />;
+    content = <AgentList agents={agents} presenceOf={presenceOf} selectedId={selectedId} dimmed={dimmed} onPick={pick} />;
   } else {
     content = (
       <Card style={{ flex: 1, minHeight: 0, position: "relative" }}>
@@ -187,6 +189,7 @@ export function HathPage() {
               agents={agents}
               stateOf={stateOf}
               markOf={markOf}
+              activityOf={activityOf}
               width={size.width}
               height={size.height}
               labels={many ? "roots" : "all"}
