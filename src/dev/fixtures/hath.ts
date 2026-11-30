@@ -369,6 +369,9 @@ function richThread(row: (seq: number, fromUser: boolean, content: string, minut
     row(1138, true, withQuote("An older message that is no longer loaded in this thread", "Following up on that one"), 0.8),
     row(1140, true, `[statement.pdf](box:///var/home/dadi/Inbox/2026-11/statement.pdf)\n${withQuote("Noted. I will check again on the 3rd when Spotify renews.", "Here is the October statement").trim()}`, 0.6),
     row(1139, true, encodeQuote("Noted. I will check again on the 3rd when Spotify renews.").trimEnd(), 0.5),
+    row(1141, false, "Statement saved to Documents.", 0.4, { status: "done" }),
+    row(1142, false, "Budget sheet updated with October.", 0.3, { status: "done" }),
+    row(1143, false, "Nothing else is due this week.", 0.2, { status: "done" }),
   );
   return rows;
 }

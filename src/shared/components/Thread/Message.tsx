@@ -27,44 +27,48 @@ export type MessageBubbleProps = {
   onCancel?: () => void;
   /** Scroll to the message this one's quote came from; absent when that message is not loaded. */
   onJumpToQuote?: () => void;
+  /**
+   * Where the message sits against the one before it: an agent message after an agent message opens with its time on a
+   * fading line (`separated`), and two quick agent one-liners sit closer (`tight`). Left out, the message is first.
+   */
+  rhythm?: { separated: boolean; tight: boolean };
 };
 
 /** The row every message sits in: it rises in when it arrives live, fades out when it leaves, and right-click offers the message's actions, including Reply. */
-function MessageRow({ message, live, dim = false, className, children }: { message: ChatMessage; live: boolean; dim?: boolean; className: string; children: ReactNode }) {
+function MessageRow({ message, live, dim = false, tight = false, className, children }: { message: ChatMessage; live: boolean; dim?: boolean; tight?: boolean; className: string; children: ReactNode }) {
   const context = useContextActions(() => messageActions(message));
   return (
     <motion.div
       {...RISE}
       {...context}
       data-message-key={messageKey(message)}
+      data-tight={tight ? "" : undefined}
       initial={live ? RISE.initial : false}
       animate={{ ...RISE.animate, opacity: dim ? 0.7 : 1 }}
-      className={className}
+      className={`thread-row ${className}`}
     >
       {children}
     </motion.div>
   );
 }
 
-/** Single chat row: quiet user pill or agent markdown, each with its time; a reply opens with the quote of the message it answers. Copying is the right-click menu's (Copy text, Copy as Markdown) or a selection's. */
-export function MessageBubble({ message, live = false, onRetry, onCancel, onJumpToQuote }: MessageBubbleProps) {
+/** Single chat row: quiet user pill with its time under it, or agent markdown opened by its time; a reply opens with the quote of the message it answers. Copying is the right-click menu's (Copy text, Copy as Markdown) or a selection's. */
+export function MessageBubble({ message, live = false, onRetry, onCancel, onJumpToQuote, rhythm = { separated: false, tight: false } }: MessageBubbleProps) {
   if (message.from_user) {
     return <UserBubble message={message} live={live} onRetry={onRetry} onCancel={onCancel} onJumpToQuote={onJumpToQuote} />;
   }
-  return <AgentBubble message={message} live={live} onJumpToQuote={onJumpToQuote} />;
+  return <AgentBubble message={message} live={live} onJumpToQuote={onJumpToQuote} separated={rhythm.separated} tight={rhythm.tight} />;
 }
 
 type MessageMetaProps = {
   /** The message the line describes. */
   message: ChatMessage;
-  /** Side of the thread the line sits on. */
-  align: "start" | "end";
 };
 
 /** Quiet line under a bubble: when it was sent (the full date on hover). */
-function MessageMeta({ message, align }: MessageMetaProps) {
+function MessageMeta({ message }: MessageMetaProps) {
   return (
-    <div className={`flex items-center gap-0.5 px-1 text-[12px] text-ink-muted ${align === "end" ? "flex-row-reverse" : ""}`}>
+    <div className="flex flex-row-reverse items-center gap-0.5 px-1 text-[12px] text-ink-muted">
       <time dateTime={message.at} title={formatAbsolute(message.at)}>
         {formatMessageTime(message.at)}
       </time>
@@ -126,23 +130,30 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
             </motion.p>
           ) : null}
         </AnimatePresence>
-        <MessageMeta message={message} align="end" />
+        <MessageMeta message={message} />
       </div>
     </MessageRow>
   );
 }
 
-/** Left-aligned agent row: the reply as rendered markdown from the first frame, with its time under it. */
-function AgentBubble({ message, live, onJumpToQuote }: { message: ChatMessage; live: boolean; onJumpToQuote?: () => void }) {
+/**
+ * Left-aligned agent row: its time opens it, then the reply as rendered Markdown from the first frame; no name (the thread is
+ * one agent's) and no time under it. After another agent message the time sits on a line fading to the right, midway between
+ * the two: the gap above the time row equals the gap below it (`--thread-gap`, `--thread-gap-tight` for a quick burst of
+ * one-liners), so the thread keeps one even rhythm.
+ */
+function AgentBubble({ message, live, onJumpToQuote, separated, tight }: { message: ChatMessage; live: boolean; onJumpToQuote?: () => void; separated: boolean; tight: boolean }) {
   const { files, quote, body } = parseReply(message.content);
   return (
-    <MessageRow message={message} live={live} className="flex max-w-[min(96%,40rem)] flex-col gap-1 text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
-      <div data-selectable>
+    <MessageRow message={message} live={live} tight={tight} className="flex max-w-[min(96%,40rem)] flex-col text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
+      <time dateTime={message.at} title={formatAbsolute(message.at)} className="thread-time" data-line={separated ? "" : undefined}>
+        {formatMessageTime(message.at)}
+      </time>
+      <div data-selectable className="thread-agent-text">
         {files === "" ? null : <MarkdownBody content={files} />}
         {quote === null ? null : <QuoteBlock text={quote} onJump={onJumpToQuote} />}
         <SettledMarkdown content={body} />
       </div>
-      <MessageMeta message={message} align="start" />
     </MessageRow>
   );
 }

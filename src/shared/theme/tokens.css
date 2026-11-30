@@ -16,6 +16,10 @@
   --sage-deep-hover: #4c5944;
   --sage-deep-press: #414d3a;
   --sage-line: #b9c9ab;
+  /* The thread's one rhythm: the even gap between message blocks (and around the time row that opens an agent message), the tighter one for a quick burst of agent one-liners, and the fading line between agent messages. */
+  --thread-gap: 20px;
+  --thread-gap-tight: 12px;
+  --thread-line: var(--sage-line);
   --sage-faint: rgba(143, 163, 130, 0.13);
   --sage-fill: rgba(143, 163, 130, 0.1);
   --sage-active: rgba(143, 163, 130, 0.18);
@@ -149,6 +153,8 @@
     --sage-deep-hover: #d3e0c8;
     --sage-deep-press: #deead5;
     --sage-line: #3d4a38;
+    /* The dark sage-line nearly vanishes under the thread's fading line. */
+    --thread-line: color-mix(in srgb, var(--sage) 40%, transparent);
     --sage-faint: rgba(154, 175, 140, 0.12);
     --sage-fill: rgba(154, 175, 140, 0.1);
     --sage-active: rgba(154, 175, 140, 0.18);

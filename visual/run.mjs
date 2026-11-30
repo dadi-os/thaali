@@ -225,6 +225,37 @@ function threadSearchJobs() {
 }
 
 /**
+ * The thread's rhythm (`--flow thread-rhythm`), on the `chat-rich` thread in the default (300 px) and widest (560 px) rail:
+ * the newest messages (his bubbles, an agent reply after him with its time alone, then a burst of agent one-liners on
+ * fading lines) and the middle of the thread (long replies after long replies). Each capture reads back every gap in px
+ * between consecutive blocks, and above and below each time row, so evenness is measured rather than eyeballed.
+ */
+function threadRhythmJobs() {
+  const measure = `(() => { const rows = [...document.querySelectorAll(".thread-list > .thread-row")]; const out = []; for (let i = 1; i < rows.length; i++) { const prev = rows[i - 1].getBoundingClientRect(); const row = rows[i]; const time = row.querySelector(":scope > .thread-time"); const text = row.querySelector(":scope > .thread-agent-text"); const r = row.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight) continue; const kind = (rows[i - 1].querySelector(".thread-time") ? "agent" : "you") + ">" + (time ? (time.hasAttribute("data-line") ? "agent-line" : "agent-time") : "you") + (row.hasAttribute("data-tight") ? "-tight" : ""); out.push(kind + " " + Math.round(r.top - prev.bottom) + (time ? "/" + Math.round(text.getBoundingClientRect().top - time.getBoundingClientRect().bottom) : "")); } return out.join(" | "); })()`;
+  const job = (tag, rail) => ({
+    name: `flow-thread-rhythm-${tag}`,
+    url: `${ORIGIN}/?fixtures=chat-rich`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [
+      { eval: `localStorage.setItem("thaali.railWidth", "${rail}"); 0` },
+      { eval: "location.reload(); 0" },
+      { wait: 2500 },
+      { eval: sidebarRow("schedule-specialist") },
+      { wait: 1500 },
+      { shot: `flow-thread-rhythm-${tag}~newest.png` },
+      { eval: measure },
+      { eval: `(() => { const p = document.querySelector(".thread-list").closest(".scroll"); p.scrollTop = p.scrollHeight * 0.55; })(); 0` },
+      { wait: 600 },
+      { shot: `flow-thread-rhythm-${tag}~middle.png` },
+      { eval: measure },
+    ],
+  });
+  return [job("rail", 300), job("wide", 560)];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -711,7 +742,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

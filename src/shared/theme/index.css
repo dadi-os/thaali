@@ -175,6 +175,45 @@ body {
   }
 }
 
+/* ── Thread rhythm ────────────────────────────────────────────── */
+
+/* Every block in the thread sits one even gap from the one before it; a quick burst of agent one-liners uses the tight gap. */
+.thread-list > * + * {
+  margin-top: var(--thread-gap);
+}
+
+.thread-list > [data-tight] {
+  margin-top: var(--thread-gap-tight);
+}
+
+/* The time that opens an agent message, with the same gap below as above, so after another agent message its line sits midway between the two. */
+.thread-time {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: var(--thread-gap);
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+[data-tight] > .thread-time {
+  margin-bottom: var(--thread-gap-tight);
+}
+
+.thread-time[data-line]::after {
+  content: "";
+  flex: 1;
+  max-width: 320px;
+  height: 1px;
+  background: linear-gradient(90deg, var(--thread-line), transparent 85%);
+}
+
+.thread-agent-text .chat-md {
+  gap: 0.5em;
+}
+
 /* ── Chat markdown ────────────────────────────────────────────── */
 
 .chat-md {

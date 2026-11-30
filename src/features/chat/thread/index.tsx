@@ -9,6 +9,7 @@ import { MessageBubble } from "../../../shared/components/Thread/Message";
 import { parseReply, quotes } from "../../../shared/components/Thread/replyQuote";
 import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
+import { rhythmOf } from "./rhythm";
 
 /** Messages drawn when a thread opens, and added by each press on the button above them. */
 const PAGE = 40;
@@ -151,7 +152,7 @@ export function ThreadView({
         }`}
         style={{ paddingTop: headerPad + 16, paddingBottom: composerPad }}
       >
-        <motion.div className="flex flex-col gap-4" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
+        <motion.div className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
           {!ready ? null : hidden > 0 ? (
             <button type="button" className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={() => setShown((count) => count + PAGE)}>
               {`Show ${Math.min(PAGE, hidden)} earlier ${Math.min(PAGE, hidden) === 1 ? "message" : "messages"}`}
@@ -165,6 +166,7 @@ export function ThreadView({
               <MessageBubble
                 key={messageKey(msg)}
                 message={msg}
+                rhythm={rhythmOf(drawn[index - 1], msg)}
                 live={liveRef.current.has(messageKey(msg))}
                 onRetry={
                   msg.from_user ? () => onRetry(msg) : undefined
