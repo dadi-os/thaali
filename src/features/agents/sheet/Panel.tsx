@@ -7,13 +7,13 @@ import { AgentName } from "../../../shared/ui/AgentName";
 import { CALM_DWELL_MS, useDwelled } from "../../../shared/ui/CalmLine";
 import { FADE, RISE } from "../../../shared/motion";
 import { countNoun } from "../../../shared/lib/ux/plural";
-import { InsetCard, KeyValue, PopoverActions, PopoverBody, PopoverFacts, PopoverHeader, Situation } from "../../../shared/components/Module";
+import { InsetCard, KeyValue, PopoverActions, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
 import type { LiveWake } from "../../../contexts/presence";
 import { Charter } from "./Charter";
 import { AgentLink } from "./AgentLink";
 import { Activity } from "./Activity";
 import { HelperTasks, type SheetTask } from "./HelperTasks";
-import { agentFacts, situationOf } from "./facts";
+import { agentFacts } from "./facts";
 import { RoutineRow } from "./RoutineRow";
 import { activeRoutines } from "./routines";
 import { StopButton, StopConfirm, type StopState } from "./StopRow";
@@ -81,7 +81,7 @@ function routinesCount(feed: SheetFeed<{ routines: Routine[]; reminders: Reminde
 }
 
 /**
- * The agent's popover, on the one anatomy every popover keeps: its name over one situation chip; the facts block (what it was
+ * The agent's popover, on the one anatomy every popover keeps: its name and primary action, centred and pinned; the facts block (what it was
  * asked, when the answer is due, who it asked, what it told and saved, when it checks back); the actions row (Open thread, Stop);
  * then inset sections: what the thread waits on, helper tasks, wakes, routines and reminders, and what the agent is. It draws what
  * it is given; {@link AgentSheet} reads the agent, routines and tasks, and the timeline reads its own wakes.
@@ -90,7 +90,6 @@ export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onH
   const [confirming, setConfirming] = useState(false);
   const { standing } = agent.presence;
   const calmThought = useDwelled(thought, CALM_DWELL_MS);
-  const situation = situationOf(agent, now);
   const facts = agentFacts({ agent, counts: live?.counts, nameOf, now, parent, thought: calmThought });
   const { job } = agent.running;
   const stoppable = agent.presence.state === "working" || (job !== null && job.stopped === null);
@@ -101,7 +100,6 @@ export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onH
     <Card className="min-h-0 w-full flex-1" style={{ border: "none", background: "transparent", boxShadow: "none", borderRadius: 0 }}>
       <PopoverHeader
         title={<AgentName name={agent.name} icon={agent.icon} avatarSize={40} />}
-        situation={<Situation tone={situation.tone}>{situation.text}</Situation>}
         action={
           <Button tone={standing === null ? "sage" : "fill"} size="sm" onClick={onOpenThread}>
             {standing === null ? "Open thread" : "Reply"}

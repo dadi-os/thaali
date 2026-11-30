@@ -77,7 +77,6 @@ import {
 import { Dock } from "./Dock";
 import { ConversationList, WIDE_ROW_PX } from "./list";
 import { ActivityChip } from "./ActivityChip";
-import { statusLine } from "../agents/agentState";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
 import { ThreadView } from "./thread";
 import { ThreadSkeleton } from "./thread/ThreadSkeleton";
@@ -696,7 +695,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             onBack={backToList}
             title={openAgentRecord ? openAgentRecord.name : null}
             icon={openAgentRecord?.icon}
-            quiet={openPresence === undefined ? null : statusLine(openPresence, openAgentId === null ? undefined : thoughts[openAgentId])}
             error={openAgentView?.kind === "error" ? openAgentView.message : null}
             onOpenDetails={openAgentId === null ? undefined : (anchor) => setDetails({ id: openAgentId, anchor })}
           />

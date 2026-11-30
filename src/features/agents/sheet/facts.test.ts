@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPresence, AgentRecord, JobLedger } from "../../../types/hath";
-import { agentFacts, duration, relative, situationOf, targetWords } from "./facts";
+import { agentFacts, duration, relative, targetWords } from "./facts";
 
 const NOW = Date.parse("2026-11-15T12:00:00Z");
 const iso = (minutes: number) => new Date(NOW + minutes * 60_000).toISOString();
@@ -25,19 +25,6 @@ describe("time words", () => {
     expect(relative(iso(-4), NOW)).toBe("4 min ago");
     expect(relative(iso(20), NOW)).toBe("in 20 min");
     expect(relative(iso(0), NOW)).toBe("just now");
-  });
-});
-
-describe("situationOf: one line", () => {
-  it("puts what needs Ankur first, then stopped, overdue, working, waiting, idle", () => {
-    const standing = (status: "needs_input" | "blocked") => ({ status, seq: 5, content: "?", at: iso(-1) });
-    expect(situationOf(agent({ running: { job: job() }, presence: { standing: standing("needs_input") } }), NOW)).toEqual({ tone: "wait", text: "Needs your input" });
-    expect(situationOf(agent({ presence: { standing: standing("blocked") } }), NOW)).toEqual({ tone: "late", text: "Blocked" });
-    expect(situationOf(agent({ running: { job: job({ stopped: { at: iso(-6), by: "ankur" } }) }, presence: { state: "stopped", since: iso(-6) } }), NOW)).toEqual({ tone: "late", text: "Stopped 6 min ago" });
-    expect(situationOf(agent({ running: { job: job({ answer_by: iso(-4) }) }, presence: { state: "working", since: iso(-4) } }), NOW)).toEqual({ tone: "late", text: "Answer 4m overdue" });
-    expect(situationOf(agent({ running: { job: job() }, presence: { state: "working", since: iso(-4) } }), NOW)).toEqual({ tone: "live", text: "Working · 4 min" });
-    expect(situationOf(agent({ presence: { state: "waiting", since: iso(-3) } }), NOW)).toEqual({ tone: "wait", text: "Waiting" });
-    expect(situationOf(agent(), NOW)).toEqual({ tone: "rest", text: "Idle" });
   });
 });
 

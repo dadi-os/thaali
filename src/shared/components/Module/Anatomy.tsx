@@ -5,29 +5,24 @@ import { SectionHeader } from "./Sheet";
 
 /** Props of {@link PopoverHeader}. */
 export type PopoverHeaderProps = {
-  /** The identity: the title already drawn (a plan's title, a task's, an agent's name). It wraps at any character and never truncates. */
+  /** The identity: the title already drawn (an agent's avatar and name). It wraps at any character and never truncates. */
   title: ReactNode;
-  /** The one situation line: what is true of this thing now ("Now · 12 min left", "Working · 4 min", "Past due"), drawn with {@link Situation}. Plain type, never a pill. */
-  situation?: ReactNode;
-  /** The popover's primary action, on the top row between the name and the close control: a small `Button` ("Open thread", "Reply"). */
+  /** The popover's primary action, centred under the name: a small `Button` ("Open thread", "Reply"). */
   action?: ReactNode;
   /** Closes the popover; no control is drawn without it. */
   onClose?: () => void;
 };
 
 /**
- * The head of every popover: identity over exactly one situation line, the primary action (a small Button) and the close control at the right. 20 px sides, 20 px
- * above, 12 px below; the title is 19 px semibold on 28 px lines, the situation sits 6 px under it.
+ * The pinned head of a popover, and nothing else: the identity centred, the primary action centred under it, and the close control in the corner.
+ * 20 px sides, 20 px above, 12 px below; the title is 19 px semibold on 28 px lines.
  */
-export function PopoverHeader({ title, situation, action, onClose }: PopoverHeaderProps) {
+export function PopoverHeader({ title, action, onClose }: PopoverHeaderProps) {
   return (
-    <header className="flex flex-none items-start gap-3 px-5 pt-5 pb-3">
-      <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-        <div className="min-w-0 text-[19px] leading-7 font-semibold tracking-[-0.015em]">{title}</div>
-        {situation}
-      </div>
-      {action === undefined ? null : <div className="flex flex-none pt-0.5">{action}</div>}
-      {onClose ? <IconButton icon="close" label="Close" onClick={onClose} /> : null}
+    <header className="relative flex flex-none flex-col items-center gap-3 px-12 pt-5 pb-3">
+      <div className="min-w-0 text-center text-[19px] leading-7 font-semibold tracking-[-0.015em]">{title}</div>
+      {action === undefined ? null : <div className="flex flex-none">{action}</div>}
+      {onClose ? <IconButton icon="close" label="Close" onClick={onClose} className="absolute top-3 right-3" /> : null}
     </header>
   );
 }
@@ -96,27 +91,5 @@ export function InsetCard({ title, count, action, children }: InsetCardProps) {
       <SectionHeader title={title} count={count} action={action} />
       {children}
     </section>
-  );
-}
-
-/** How a {@link Situation} reads: the dot's colour and the phrase's. `late` is for what is past its time or cannot go on. */
-export type SituationTone = "live" | "wait" | "late" | "rest";
-
-const DOT: Record<SituationTone, string> = { live: "bg-sage", wait: "bg-tide", late: "bg-[var(--late-ink)]", rest: "bg-ink-ghost" };
-
-/** Props of {@link Situation}. */
-export type SituationProps = {
-  tone: SituationTone;
-  /** The short phrase, with its fact: "Working · 4 min", "Starts in 25 min", "Past due by 2 days". */
-  children: ReactNode;
-};
-
-/** The situation line of a popover's header: a 7 px coloured dot and one short phrase in 13.5 px medium type. Not a pill. */
-export function Situation({ tone, children }: SituationProps) {
-  return (
-    <span className={`flex items-center gap-2 text-[13.5px] font-medium ${tone === "late" ? "text-[var(--late-ink)]" : "text-ink"}`}>
-      <span className={`size-[7px] flex-none rounded-full ${DOT[tone]}`} />
-      {children}
-    </span>
   );
 }

@@ -1,6 +1,4 @@
 import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
-import { REVEAL } from "../../../shared/motion";
 import { isActiveTask } from "../sessions";
 import type { AgentTask } from "../../../types/hath";
 import { InsetCard } from "../../../shared/components/Module";
@@ -34,18 +32,17 @@ export type HelperTasksProps = {
 
 /**
  * The agent's helper tasks: a row each for the ones doing something (a click opens its live view) and, while the task can still
- * be stopped, a Stop that asks first. Idle, asleep and stopped ones wait behind a `Show N idle` toggle that eases them open, and all
- * of them do when none is active. A refused stop is a toast with the reason in plain words, and the row stays as it was.
+ * be stopped, a Stop that asks first. While any task is active only the active ones are listed; when none is, the idle, asleep and stopped ones are, and
+ * there is no toggle either way. A refused stop is a toast with the reason in plain words, and the row stays as it was.
  */
 export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [halting, setHalting] = useState<string | null>(null);
-  const [showIdle, setShowIdle] = useState(false);
   if (tasks.length === 0) {
     return null;
   }
   const active = tasks.filter(({ task }) => isActiveTask(task.status));
-  const idle = tasks.filter(({ task }) => !isActiveTask(task.status));
+  const shown = active.length > 0 ? active : tasks;
   const stop = async (taskId: string) => {
     setHalting(taskId);
     try {
@@ -82,22 +79,8 @@ export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
     </div>
   );
   return (
-    <InsetCard title="Helper tasks" count={active.length === tasks.length ? `${active.length} active` : `${active.length} of ${tasks.length} active`}>
-      {active.map(row)}
-      {idle.length === 0 ? null : (
-        <>
-          <AnimatePresence initial={false}>
-            {showIdle ? (
-              <motion.div key="idle" {...REVEAL} className="flex flex-col overflow-hidden">
-                {idle.map(row)}
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-          <Button tone="quiet" size="sm" aria-expanded={showIdle} style={{ alignSelf: "flex-start" }} onClick={() => setShowIdle(!showIdle)}>
-            {showIdle ? "Hide idle" : `Show ${idle.length} idle`}
-          </Button>
-        </>
-      )}
+    <InsetCard title="Helper tasks" count={active.length > 0 ? `${active.length} active` : `${tasks.length} idle`}>
+      {shown.map(row)}
     </InsetCard>
   );
 }

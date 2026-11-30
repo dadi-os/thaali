@@ -1,6 +1,7 @@
 import * as hath from "../fixtures/hath";
 import { nasTasks } from "../fixtures/tasks";
 import { AgentSheetPanel, type StopState } from "../../features/agents/sheet/Panel";
+import type { SheetTask } from "../../features/agents/sheet/HelperTasks";
 import type { Scenario } from "../scenario";
 import { CASES } from "./cases";
 
@@ -15,22 +16,30 @@ type SheetCase = {
   agentId: string;
   /** How the Stop control stands. */
   stop?: StopState;
+  /** Helper tasks added to the agent's own, as `[hex, status]`: a mix the fixtures do not hold. */
+  extra?: ReadonlyArray<readonly [string, SheetTask["task"]["status"]]>;
+  /** Whether the agent's own tasks are left out. */
+  bare?: boolean;
 };
 
 /** The sheet of one fixture agent, as tall as the popover grows. */
-function sheet({ scenario, agentId, stop = idle }: SheetCase) {
+function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: SheetCase) {
   const agent = hath.agents(scenario).find((candidate) => candidate.id === agentId);
   if (agent === undefined) {
     throw new Error(`no fixture agent ${agentId}`);
   }
   const nas = nasTasks(scenario);
-  const tasks = agent.sessions.tasks.map((task) => {
+  const own = bare ? [] : agent.sessions.tasks;
+  const tasks: SheetTask[] = own.map((task) => {
     const live = nas.find((candidate) => candidate.task === task.id);
     if (live === undefined) {
       throw new Error(`no Nas task ${task.id}`);
     }
     return { task: { ...task, status: live.status }, question: live.state };
   });
+  for (const [hex, status] of extra) {
+    tasks.push({ task: { id: `task/browser/${hex}`, kind: "browser", status, purpose: `Check ${hex} listing`, current: "example.com", last_activity: new Date(Date.now() - 40 * 60_000).toISOString() }, question: "" });
+  }
   return (
     <div style={{ display: "flex", width: 440, height: 620 }}>
       <AgentSheetPanel
@@ -65,3 +74,6 @@ CASES["agent.sheet.stopped"] = () => sheet({ scenario: "normal", agentId: "effic
 CASES["agent.sheet.needs-input"] = () => sheet({ scenario: "normal", agentId: "health-specialist" });
 CASES["agent.sheet.blocked"] = () => sheet({ scenario: "normal", agentId: "cse-300-specialist" });
 CASES["agent.sheet.idle"] = () => sheet({ scenario: "normal", agentId: "career-manager" });
+CASES["agent.sheet.tasks-mixed"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["f00d42", "working"], ["d4e5f6", "asleep"]] });
+CASES["agent.sheet.tasks-idle"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["d4e5f6", "asleep"]] });
+CASES["agent.sheet.tasks-none"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true });

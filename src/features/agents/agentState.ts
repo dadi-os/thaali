@@ -37,12 +37,6 @@ export function quietLine(presence: AgentPresence, thought: Thought | undefined)
   return presence.state === "working" && thought !== undefined ? thought.text : presence.activity;
 }
 
-/** `quietLine`, or the state's own word (`Idle`, `Stopped`, `Working`) when there is no line: a surface that always has room for one says something true. */
-export function statusLine(presence: AgentPresence, thought: Thought | undefined): string {
-  const word = STATE_LABEL[presence.state];
-  return quietLine(presence, thought) ?? `${word[0]!.toUpperCase()}${word.slice(1)}`;
-}
-
 /** The chips that narrow the agents by what they are doing, and the states each one keeps. */
 export const STATE_FILTERS = {
   All: ["working", "waiting", "stopped", "idle"],

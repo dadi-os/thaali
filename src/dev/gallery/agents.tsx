@@ -3,10 +3,9 @@ import { AGENT_ICON_KEYS } from "../../shared/lib/agentIcon/catalogue";
 import { AGENT_ICON_GLYPHS } from "../../shared/lib/agentIcon/glyphs";
 import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { Icon } from "../../shared/ui/Icon";
-import { WORKING_ACTIVITY } from "../fixtures/hath";
 import { CASES } from "./cases";
 
-/** The agent avatar's cases: every catalogue icon bare at 16 px and in its tile at 24, 32, 40 and 56, and the thread header with its quiet line. */
+/** The agent avatar's cases: every catalogue icon bare at 16 px and in its tile at 24, 32, 40 and 56, and the thread header. */
 
 CASES["agent.icons.sheet"] = () => (
   <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px 16px", width: 1000, padding: 16, color: "var(--ink)" }}>
@@ -34,12 +33,11 @@ CASES["agent.avatar.hues"] = () => (
   </div>
 );
 
-const header = (quiet: string | null, width: number) => () => (
+const header = (title: string, icon: string, width: number) => () => (
   <div style={{ position: "relative", width, height: 80 }}>
-    <ThreadHeader onBack={() => undefined} title="finance-specialist" icon="wallet" quiet={quiet} onOpenDetails={() => undefined} />
+    <ThreadHeader onBack={() => undefined} title={title} icon={icon} onOpenDetails={() => undefined} />
   </div>
 );
-CASES["thread.header.working"] = header(WORKING_ACTIVITY, 360);
-CASES["thread.header.thought"] = header("…Spotify at $12.40 and the gym at $38.00. Both match the budget lines, so neither is a surprise.", 360);
-CASES["thread.header.idle"] = header("Idle", 360);
-CASES["thread.header.narrow"] = header(WORKING_ACTIVITY, 260);
+CASES["thread.header.working"] = header("finance-specialist", "wallet", 360);
+CASES["thread.header.idle"] = header("health-specialist", "heart-pulse", 360);
+CASES["thread.header.narrow"] = header("finance-specialist", "wallet", 260);

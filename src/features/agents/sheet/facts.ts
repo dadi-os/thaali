@@ -63,31 +63,6 @@ export function targetWords(target: PresenceTarget, nameOf: (id: string | null) 
   return `a ${target.helper} helper${target.host === null ? "" : ` (${target.host})`}`;
 }
 
-/** The one situation line of the popover: what is true of the agent now, in its tone. */
-export type AgentSituation = { tone: "live" | "wait" | "late" | "rest"; text: string };
-
-/**
- * The agent's situation in one line, the most pressing first: it needs Ankur's answer, it is blocked, it was stopped, its answer
- * is overdue, it works (with how long), it waits, or it is idle.
- */
-export function situationOf(agent: Pick<AgentRecord, "id" | "running" | "presence">, now: number): AgentSituation {
-  const { standing, state, since } = agent.presence;
-  if (standing !== null) {
-    return standing.status === "blocked" ? { tone: "late", text: "Blocked" } : { tone: "wait", text: "Needs your input" };
-  }
-  if (state === "stopped") {
-    return { tone: "late", text: `Stopped ${relative(since!, now)}` };
-  }
-  const answerBy = briefOf(agent, now).answerBy;
-  if (answerBy?.overdue === true) {
-    return { tone: "late", text: answerBy.label };
-  }
-  if (state === "working") {
-    return { tone: "live", text: since === null ? "Working" : `Working · ${duration(now - Date.parse(since))}` };
-  }
-  return state === "waiting" ? { tone: "wait", text: "Waiting" } : { tone: "rest", text: "Idle" };
-}
-
 /** What the popover's facts block says of the agent. */
 export type FactInput = {
   agent: Pick<AgentRecord, "id" | "running" | "presence" | "updated_at" | "created_at">;
