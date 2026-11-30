@@ -89,13 +89,6 @@ describe("AgentSheetPanel", () => {
     expect(close === -1 || close > open).toBe(true);
   });
 
-  it("says Reply in the header, as the one action, when the thread waits on Ankur", async () => {
-    await mount("health-specialist");
-    expect([...host.querySelectorAll("header button")].map((button) => button.textContent)).toContain("Reply");
-    expect(host.textContent).not.toContain("Open thread");
-    expect(host.textContent).toContain("Asked you");
-  });
-
   it("says what a working agent does now and the tail of its thinking, from Hath's presence", async () => {
     await mount("finance-specialist", "…both charges match the budget");
     expect(host.textContent).toContain("Reading piazza.com");

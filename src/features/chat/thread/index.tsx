@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type RefObject, type UIEvent } from "react
 import { AnimatePresence, motion } from "motion/react";
 import { FADE } from "../../../shared/motion";
 import type { AgentRecord } from "../../../types/hath";
-import { latestAgentStatus, messageKey, type ChatMessage } from "../../../contexts/chat";
+import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { trackIncoming } from "../incoming";
 import { ScrollEdge } from "../../../shared/ui/ScrollEdge";
 import { MessageBubble } from "../../../shared/components/Thread/Message";
@@ -107,8 +107,6 @@ export function ThreadView({
   const hidden = Math.max(0, messages.length - shown);
   const drawn = hidden > 0 ? messages.slice(hidden) : messages;
   const isEmpty = messages.length === 0;
-  const standing = latestAgentStatus(messages);
-  const newestAgent = [...messages].reverse().find((msg) => msg.seq >= 0 && !msg.from_user);
 
   return (
     <div className="absolute inset-0">
@@ -166,7 +164,6 @@ export function ThreadView({
                 onCancel={
                   msg.failed ? () => onDismiss(msg.seq) : undefined
                 }
-                standing={msg === newestAgent ? standing : null}
                 onJumpToQuote={original === null ? undefined : () => flashMessage(scrollRef.current, original)}
               />
               );

@@ -88,7 +88,6 @@ function routinesCount(feed: SheetFeed<{ routines: Routine[]; reminders: Reminde
  */
 export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onHaltTask, routines, onCancelRoutine, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [confirming, setConfirming] = useState(false);
-  const { standing } = agent.presence;
   const calmThought = useDwelled(thought, CALM_DWELL_MS);
   const facts = agentFacts({ agent, counts: live?.counts, nameOf, now, parent, thought: calmThought });
   const { job } = agent.running;
@@ -101,8 +100,8 @@ export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onH
       <PopoverHeader
         title={<AgentName name={agent.name} icon={agent.icon} avatarSize={40} />}
         action={
-          <Button tone={standing === null ? "sage" : "fill"} size="sm" onClick={onOpenThread}>
-            {standing === null ? "Open thread" : "Reply"}
+          <Button tone="sage" size="sm" onClick={onOpenThread}>
+            Open thread
           </Button>
         }
         onClose={onClose}

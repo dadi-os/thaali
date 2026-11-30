@@ -71,7 +71,6 @@ function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<WakeEn
           {notice ? "Note from hath" : received ? "From " : "To "}
           {notice ? null : <span data-selectable className="font-semibold [overflow-wrap:anywhere]"><AgentLink agentId={counterpartId} name={nameOf(counterpartId)} onSelect={onSelectAgent} /></span>}
         </span>
-        {entry.message.status === "needs_input" ? <span className="font-medium text-tide-ink">· needs input</span> : entry.message.status === "blocked" ? <span className="font-medium text-error">· blocked</span> : null}
       </span>
       <div data-selectable className={`max-w-[92%] min-w-0 rounded-[12px] border px-3 py-2 text-[13px] leading-[18px] ${notice ? "border-dashed border-rule bg-transparent text-ink-muted" : received ? "border-transparent bg-sage-fill" : "border-glass-border bg-bone-raised"}`}>
         <Expand lines={5} lineHeight={18} open={open} onToggle={() => setOpen(!open)}>

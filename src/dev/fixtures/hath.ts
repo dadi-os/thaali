@@ -151,24 +151,13 @@ function runningFor(scenario: Scenario, id: string): AgentRunning {
   return { job: ledgerFor(scenario, id) };
 }
 
-/** What an agent's newest message to Ankur leaves open, read from its thread as Hath reads it from the messages table. */
-function standingFor(scenario: Scenario, id: string): AgentPresence["standing"] {
-  const thread = messages(scenario, id);
-  const newest = thread[thread.length - 1];
-  if (newest === undefined || newest.from_agent_id === null || (newest.status !== "needs_input" && newest.status !== "blocked")) {
-    return null;
-  }
-  return { status: newest.status, seq: newest.seq, content: newest.content.slice(0, 400), at: newest.created_at };
-}
-
 /** The presence of the agent that works in the fixtures: the sentence a tool in flight gives. */
 export const WORKING_ACTIVITY = "Reading piazza.com";
 
 /** An agent's presence as Hath serves it: working, waiting on helpers and an agent, stopped, or idle, each with the sentence Hath words for it. */
 function presenceFor(scenario: Scenario, id: string): AgentPresence {
-  const standing = standingFor(scenario, id);
   if (id === "finance-specialist" || id === "cse-335-specialist") {
-    return { state: "working", activity: id === "finance-specialist" ? WORKING_ACTIVITY : "Searching the web for “CSE 335 syllabus fall 2026”", waiting_on: [], standing, since: ago(2 * MIN) };
+    return { state: "working", activity: id === "finance-specialist" ? WORKING_ACTIVITY : "Searching the web for “CSE 335 syllabus fall 2026”", waiting_on: [], standing: null, since: ago(2 * MIN) };
   }
   if (id === "networking-specialist") {
     const asking = agentTasks(scenario, id).find((t) => t.status === "asking");
@@ -179,17 +168,17 @@ function presenceFor(scenario: Scenario, id: string): AgentPresence {
         { kind: "helper", task: asking?.id ?? "task/browser/d41e07", helper: "browser", status: asking?.status ?? "asking", host: "linkedin.com" },
         { kind: "agent", agent_id: "career-manager" },
       ],
-      standing,
+      standing: null,
       since: ago(3 * MIN),
     };
   }
   if (id === "coding-manager") {
-    return { state: "waiting", activity: "Waiting on a terminal helper", waiting_on: [{ kind: "helper", task: "task/terminal/c5728f", helper: "terminal", status: "working", host: null }], standing, since: ago(30_000) };
+    return { state: "waiting", activity: "Waiting on a terminal helper", waiting_on: [{ kind: "helper", task: "task/terminal/c5728f", helper: "terminal", status: "working", host: null }], standing: null, since: ago(30_000) };
   }
   if (id === "efficiency-specialist") {
-    return { state: "stopped", activity: null, waiting_on: [], standing, since: ago(6 * MIN) };
+    return { state: "stopped", activity: null, waiting_on: [], standing: null, since: ago(6 * MIN) };
   }
-  return { state: "idle", activity: null, waiting_on: [], standing, since: null };
+  return { state: "idle", activity: null, waiting_on: [], standing: null, since: null };
 }
 
 /** The icon an agent chose: its own, or a worker's by number. */

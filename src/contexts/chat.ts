@@ -640,14 +640,3 @@ export function ingestLiveMessage(agentId: string, msg: ChatMessage): void {
   }
   appendMessage(agentId, msg);
 }
-
-/**
- * What the agent's newest message to you says about its job, as far as the loaded thread
- * knows: `needs_input` (it is parked on your answer), `blocked`, `done`, or null. A message
- * from you after it settles the question.
- */
-export function latestAgentStatus(messages: ChatMessage[]): MessageStatus | null {
-  const confirmed = messages.filter((m) => m.seq >= 0 && !m.failed);
-  const newest = confirmed[confirmed.length - 1];
-  return newest === undefined || newest.from_user ? null : (newest.status ?? null);
-}

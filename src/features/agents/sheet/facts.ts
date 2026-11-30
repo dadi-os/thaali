@@ -83,11 +83,8 @@ export type FactInput = {
 export function agentFacts({ agent, counts, nameOf, now, parent = null, thought = null }: FactInput): Fact[] {
   const brief = briefOf(agent, now);
   const { job } = agent.running;
-  const { standing, activity, waiting_on: waiting, since } = agent.presence;
+  const { activity, waiting_on: waiting, since } = agent.presence;
   const facts: Fact[] = [];
-  if (standing !== null) {
-    facts.push({ label: standing.status === "blocked" ? "Stuck on" : "Asked you", value: standing.content.replace(/\s+/g, " ").trim(), hint: relative(standing.at, now), wrap: true, long: true });
-  }
   if (brief.tone === "working" && activity !== null) {
     facts.push({ label: "Now", value: activity, live: true });
   }

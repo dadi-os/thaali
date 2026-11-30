@@ -6,7 +6,6 @@ import { RISE } from "../../motion";
 import { useContextActions } from "../../interaction/contextMenu";
 import { formatAbsolute } from "../../lib/ux/time";
 import { BOX_SCHEME } from "../../lib/content/boxLink";
-import type { MessageStatus } from "../../../types/hath";
 import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { MarkdownBody } from "../Markdown";
 import { messageActions } from "./actions";
@@ -27,11 +26,6 @@ export type MessageBubbleProps = {
   onRetry?: () => void;
   /** Remove a failed user message. */
   onCancel?: () => void;
-  /**
-   * What the thread still waits on from the agent's newest message (`needs_input`, `blocked`); given
-   * only to that message, since a later message from you settles it.
-   */
-  standing?: MessageStatus | null;
   /** Scroll to the message this one's quote came from; absent when that message is not loaded. */
   onJumpToQuote?: () => void;
 };
@@ -54,11 +48,11 @@ function MessageRow({ message, live, dim = false, className, children }: { messa
 }
 
 /** Single chat row: quiet user pill or agent markdown, each with its time and a copy button; a reply opens with the quote of the message it answers. */
-export function MessageBubble({ message, live = false, onRetry, onCancel, standing = null, onJumpToQuote }: MessageBubbleProps) {
+export function MessageBubble({ message, live = false, onRetry, onCancel, onJumpToQuote }: MessageBubbleProps) {
   if (message.from_user) {
     return <UserBubble message={message} live={live} onRetry={onRetry} onCancel={onCancel} onJumpToQuote={onJumpToQuote} />;
   }
-  return <AgentBubble message={message} live={live} standing={standing} onJumpToQuote={onJumpToQuote} />;
+  return <AgentBubble message={message} live={live} onJumpToQuote={onJumpToQuote} />;
 }
 
 type MessageMetaProps = {
@@ -145,7 +139,7 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
 }
 
 /** Left-aligned agent row: the reply as rendered markdown from the first frame, with its time and a copy button under it. */
-function AgentBubble({ message, live, standing, onJumpToQuote }: { message: ChatMessage; live: boolean; standing: MessageStatus | null; onJumpToQuote?: () => void }) {
+function AgentBubble({ message, live, onJumpToQuote }: { message: ChatMessage; live: boolean; onJumpToQuote?: () => void }) {
   const { files, quote, body } = parseReply(message.content);
   return (
     <MessageRow message={message} live={live} className="group/msg flex max-w-[min(96%,40rem)] flex-col gap-1 text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
@@ -154,11 +148,6 @@ function AgentBubble({ message, live, standing, onJumpToQuote }: { message: Chat
         {quote === null ? null : <QuoteBlock text={quote} onJump={onJumpToQuote} />}
         <SettledMarkdown content={body} />
       </div>
-      {standing === "needs_input" ? (
-        <span role="status" className="flex items-center gap-1.5 text-[12.5px] font-medium text-tide-ink"><span className="size-1.5 rounded-full bg-tide" />Needs your input</span>
-      ) : standing === "blocked" ? (
-        <span role="status" className="flex items-center gap-1.5 text-[12.5px] font-medium text-error"><span className="size-1.5 rounded-full bg-error" />Blocked</span>
-      ) : null}
       <MessageMeta message={message} copyLabel="Copy response" align="start" />
     </MessageRow>
   );

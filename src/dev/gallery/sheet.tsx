@@ -71,8 +71,6 @@ CASES["agent.sheet.working"] = () => sheet({ scenario: "normal", agentId: "finan
 CASES["agent.sheet.waiting"] = () => sheet({ scenario: "asking", agentId: "networking-specialist" });
 CASES["agent.sheet.overdue"] = () => sheet({ scenario: "normal", agentId: "coding-manager" });
 CASES["agent.sheet.stopped"] = () => sheet({ scenario: "normal", agentId: "efficiency-specialist" });
-CASES["agent.sheet.needs-input"] = () => sheet({ scenario: "normal", agentId: "health-specialist" });
-CASES["agent.sheet.blocked"] = () => sheet({ scenario: "normal", agentId: "cse-300-specialist" });
 CASES["agent.sheet.idle"] = () => sheet({ scenario: "normal", agentId: "career-manager" });
 CASES["agent.sheet.tasks-mixed"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["f00d42", "working"], ["d4e5f6", "asleep"]] });
 CASES["agent.sheet.tasks-idle"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["d4e5f6", "asleep"]] });

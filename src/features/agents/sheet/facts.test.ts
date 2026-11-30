@@ -49,12 +49,6 @@ describe("agentFacts: only true, labelled facts", () => {
     ]);
   });
 
-  it("puts the agent's own words first when its message waits on Ankur", () => {
-    const facts = agentFacts({ agent: agent({ presence: { standing: { status: "needs_input", seq: 9, content: "Move gym to Friday?", at: iso(-12) } } }), counts: undefined, nameOf, now: NOW });
-    expect(facts[0]).toMatchObject({ label: "Asked you", value: "Move gym to Friday?", hint: "12 min ago", long: true });
-    expect(agentFacts({ agent: agent({ presence: { standing: { status: "blocked", seq: 9, content: "Cannot sign in.", at: iso(-1) } } }), counts: undefined, nameOf, now: NOW })[0]!.label).toBe("Stuck on");
-  });
-
   it("puts Created right under Last active with how long ago in weeks", () => {
     const facts = agentFacts({ agent: agent(), counts: undefined, nameOf, now: NOW });
     expect(facts.map((fact) => fact.label).slice(-2)).toEqual(["Last active", "Created"]);
