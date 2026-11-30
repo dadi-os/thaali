@@ -6,15 +6,16 @@ import { Icon } from "../../shared/ui/Icon";
 import { WORKING_ACTIVITY } from "../fixtures/hath";
 import { CASES } from "./cases";
 
-/** The agent avatar's cases: every catalogue icon bare at 16 px and in its tile at 24 and 40, the initials, and the thread header with its quiet line. */
+/** The agent avatar's cases: every catalogue icon bare at 16 px and in its tile at 24, 32, 40 and 56, the initials, and the thread header with its quiet line. */
 
 CASES["agent.icons.sheet"] = () => (
-  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "14px 18px", width: 760, color: "var(--ink)" }}>
+  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px 16px", width: 1000, padding: 16, color: "var(--ink)" }}>
     {AGENT_ICON_KEYS.map((key) => (
       <div key={key} style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
         <Icon name={AGENT_ICON_GLYPHS[key]} size={16} />
-        <AgentAvatar name={key} icon={key} size={24} />
-        <AgentAvatar name={key} icon={key} size={40} />
+        {([24, 32, 40, 56] as const).map((size) => (
+          <AgentAvatar key={size} name={key} icon={key} size={size} />
+        ))}
         <span title={key} style={{ fontSize: 11, color: "var(--ink-muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{key}</span>
       </div>
     ))}

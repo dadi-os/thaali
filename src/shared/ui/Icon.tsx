@@ -69,7 +69,7 @@ const PATHS = {
 const AGENT_PATHS = {
   briefcase: "M4 8h16a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM9 8V6a1 1 0 011-1h4a1 1 0 011 1v2M3 13h18",
   building: "M6 21V4a1 1 0 011-1h10a1 1 0 011 1v17M3 21h18M10 7h.01M14 7h.01M10 11h.01M14 11h.01M10 21v-4h4v4",
-  handshake: "M2 9h3v7H2zM19 9h3v7h-3zM5 10l4-2 3 1.5L15 8l4 2M5 15l3.5 3a1.6 1.6 0 002.3-2.2M10.5 17l1.5 1.5a1.6 1.6 0 002.3-2.2L12 14M13 12l2.5 2.5",
+  handshake: "M2 9h3v7H2zM19 9h3v7h-3zM5 10l4-2 3 1.5L15 8l4 2M5 15l3.5 3a1.6 1.6 0 002.3-2.2M10.5 17l1.5 1.5a1.6 1.6 0 002.3-2.2L12 14",
   chart: "M4 4v16h16M8 16v-5M12 16V8M16 16v-3",
   target: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 16.5a4.5 4.5 0 100-9 4.5 4.5 0 000 9zM12 12h.01",
   trophy: "M8 4h8v5a4 4 0 01-8 0zM8 6H4v1a3 3 0 003 3M16 6h4v1a3 3 0 01-3 3M12 13v4M8 20h8M10 17h4",
@@ -141,8 +141,18 @@ export const AGENT_GLYPH_NAMES = Object.keys(AGENT_PATHS) as AgentGlyphName[];
 
 const ALL_PATHS: Record<IconName, string> = { ...PATHS, ...AGENT_PATHS };
 
+/** The path data of one icon, on the 24 px grid. */
+export function iconPath(name: IconName): string {
+  return ALL_PATHS[name];
+}
+
+/** Where a glyph is drawn inside the grid: the point of its path that sits at the centre, and the factor it is scaled by. */
+export type IconFit = { cx: number; cy: number; scale: number };
+
 export type IconProps = {
   name: IconName;
+  /** Re-centres and rescales the glyph about the middle of the grid, keeping the stroke at its usual weight. */
+  fit?: IconFit;
   /** Width and height in px. */
   size?: number;
   /** Extra inline style, merged after `flex: none`. */
@@ -150,7 +160,7 @@ export type IconProps = {
 };
 
 /** One icon from the set; it never shrinks inside a flex row and is hidden from assistive technology. */
-export function Icon({ name, size = 16, style }: IconProps) {
+export function Icon({ name, size = 16, fit, style }: IconProps) {
   return (
     <svg
       width={size}
@@ -158,13 +168,13 @@ export function Icon({ name, size = 16, style }: IconProps) {
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={fit ? 1.8 / fit.scale : 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       style={{ flex: "none", ...style }}
     >
-      <path d={ALL_PATHS[name]} />
+      <path d={ALL_PATHS[name]} transform={fit ? `translate(12 12) scale(${fit.scale}) translate(${-fit.cx} ${-fit.cy})` : undefined} />
     </svg>
   );
 }

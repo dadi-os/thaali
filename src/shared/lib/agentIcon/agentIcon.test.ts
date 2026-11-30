@@ -4,6 +4,8 @@ import { AGENT_GLYPH_NAMES, ICON_NAMES } from "../../ui/Icon";
 import { AGENT_HUES, agentHue, agentInitials } from "./appearance";
 import { AGENT_ICON_KEYS, AGENT_ICON_VERSION, catalogueGap, isAgentIconKey } from "./catalogue";
 import { AGENT_ICON_GLYPHS } from "./glyphs";
+import { pathBounds } from "./pathBounds";
+import { iconPath } from "../../ui/Icon";
 
 describe("the checked-in icon catalogue", () => {
   const served = icons();
@@ -53,5 +55,22 @@ describe("an agent's look", () => {
     expect(agentInitials("career-manager")).toBe("CM");
     expect(agentInitials("cse-300-specialist")).toBe("CS");
     expect(agentInitials("dadi")).toBe("D");
+  });
+});
+
+describe("path bounds", () => {
+  it("measures lines, relative commands and arcs", () => {
+    expect(pathBounds("M2 3h4v5H2z")).toMatchObject({ x0: 2, x1: 6, y0: 3, y1: 8, cx: 4, cy: 5.5 });
+    const circle = pathBounds("M12 21a9 9 0 100-18 9 9 0 000 18z");
+    expect(circle.cx).toBeCloseTo(12, 1);
+    expect(circle.width).toBeCloseTo(18, 1);
+  });
+
+  it("is measurable for every glyph the catalogue draws", () => {
+    for (const glyph of new Set(Object.values(AGENT_ICON_GLYPHS))) {
+      const box = pathBounds(iconPath(glyph));
+      expect(box.width, glyph).toBeGreaterThan(8);
+      expect(box.height, glyph).toBeGreaterThan(8);
+    }
   });
 });
