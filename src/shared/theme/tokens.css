@@ -2,17 +2,15 @@
   /* Ground */
   --bone: #fafaf7;
   --bone-raised: #f7f9f4;
-  --field-bloom: radial-gradient(
-    ellipse 55% 50% at 18% 78%,
-    rgba(143, 163, 130, 0.16) 0%,
-    transparent 58%
-  ),
-    radial-gradient(
-      ellipse 40% 35% at 82% 22%,
-      rgba(185, 201, 171, 0.1) 0%,
-      transparent 55%
-    ),
+  /* Light ground: green pooling top left, cool light top right, warm bone in the middle and sage low left, as on the phone. */
+  --field-bloom: radial-gradient(ellipse 60% 55% at 6% 8%, rgba(150, 190, 140, 0.3) 0%, transparent 62%),
+    radial-gradient(ellipse 50% 45% at 96% 6%, rgba(150, 195, 215, 0.26) 0%, transparent 60%),
+    radial-gradient(ellipse 55% 45% at 52% 58%, rgba(238, 210, 165, 0.2) 0%, transparent 62%),
+    radial-gradient(ellipse 55% 50% at 14% 92%, rgba(143, 163, 130, 0.2) 0%, transparent 60%),
     linear-gradient(180deg, #fafaf7 0%, #f7f9f4 100%);
+  --bloom-low: color-mix(in srgb, var(--sage) 30%, transparent);
+  --bloom-high: color-mix(in srgb, #96c3d7 34%, transparent);
+  --bloom-mid: color-mix(in srgb, #eed2a5 30%, transparent);
 
   /* Sage; the text-bearing inks are darkened to pass 4.5:1 */
   --sage: #8fa382;
@@ -145,6 +143,9 @@
     --field-bloom: radial-gradient(ellipse 55% 50% at 18% 78%, rgba(143, 163, 130, 0.14) 0%, transparent 58%),
       radial-gradient(ellipse 40% 35% at 82% 22%, rgba(92, 107, 82, 0.18) 0%, transparent 55%),
       linear-gradient(180deg, #161814 0%, #121410 100%);
+    --bloom-low: color-mix(in srgb, var(--sage) 30%, transparent);
+    --bloom-high: color-mix(in srgb, var(--sage-line) 42%, transparent);
+    --bloom-mid: color-mix(in srgb, var(--bone-raised) 70%, transparent);
 
     --sage: #9aaf8c;
     --sage-text: #a8b89a;
@@ -716,7 +717,7 @@
   bottom: -26%;
   width: 72%;
   height: 78%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--sage) 30%, transparent), transparent);
+  background: radial-gradient(closest-side, var(--bloom-low), transparent);
 }
 
 .field-bloom__pool--high {
@@ -724,7 +725,7 @@
   top: -24%;
   width: 56%;
   height: 62%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--sage-line) 42%, transparent), transparent);
+  background: radial-gradient(closest-side, var(--bloom-high), transparent);
   animation-duration: 23s;
   animation-delay: -7s;
 }
@@ -734,7 +735,7 @@
   top: 34%;
   width: 46%;
   height: 46%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--bone-raised) 70%, transparent), transparent);
+  background: radial-gradient(closest-side, var(--bloom-mid), transparent);
   animation-duration: 29s;
   animation-delay: -12s;
 }

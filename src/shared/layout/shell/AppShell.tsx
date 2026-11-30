@@ -9,6 +9,7 @@ import { ForgetDeviceDialog } from "../../../features/onboarding/ForgetDevice";
 import { OfflinePill } from "./OfflinePill";
 import { Onboarding, type BootState } from "../../../features/onboarding";
 import { ProvisionOverlay } from "../../../features/onboarding/ProvisionOverlay";
+import { FieldBloom } from "../FieldBloom";
 import { TitleBar } from "./TitleBar";
 import { useShortcut } from "../../interaction/shortcuts";
 import { ContextMenuHost } from "../../overlay/ContextMenuHost";
@@ -82,7 +83,10 @@ export function AppShell() {
     (boot.status !== "ready" || needsProvisioning || state === "disconnected" || state === "connecting");
 
   return (
-    <div className="relative flex h-full flex-col overflow-hidden" style={{ background: "var(--field-bloom)" }}>
+    <div className="relative isolate flex h-full flex-col overflow-hidden">
+      <div aria-hidden className="absolute inset-0 -z-10">
+        <FieldBloom />
+      </div>
       <TitleBar wordmark={!showOnboarding} notice={<OfflinePill />} onHome={() => navigate("/")} />
 
       <div className="relative flex min-h-0 flex-1">
