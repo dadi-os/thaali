@@ -28,6 +28,9 @@ export const LEAVE_S = 0.16;
 /** A spring for things that follow the pointer or settle into place: lively, no overshoot beyond a hair. */
 export const SPRING = { type: "spring", stiffness: 520, damping: 42, mass: 0.8 } as const;
 
+/** The Now grid reflowing as agents start, finish and are read: tiles entering, leaving and gliding to new places (Khisso's 0.6 s response, 0.8 damping). */
+export const SPRING_REFLOW = { type: "spring", stiffness: 110, damping: 17, mass: 1 } as const;
+
 /** A softer spring for a selection indicator sliding between options. */
 export const SPRING_GLIDE = { type: "spring", stiffness: 420, damping: 38, mass: 0.85 } as const;
 

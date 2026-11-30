@@ -20,6 +20,8 @@ export type ConfirmDialogProps = {
   pending?: boolean;
   /** Why the last attempt failed, kept on the dialog until the next attempt. */
   error?: string | null;
+  /** False centres it over the whole window instead of the surface it is placed in. */
+  scoped?: boolean;
   /** Cancel, Escape or the scrim. */
   onCancel: () => void;
   /** The confirming button. */
@@ -27,9 +29,10 @@ export type ConfirmDialogProps = {
 };
 
 /** A yes or no before something that cannot be taken back or that costs: a mark, the question, what follows, Cancel and the confirming button. */
-export function ConfirmDialog({ open, title, detail, confirmLabel, tone = "danger", icon = "trash", pending = false, error = null, onCancel, onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog({ open, title, detail, confirmLabel, tone = "danger", icon = "trash", pending = false, error = null, scoped = true, onCancel, onConfirm }: ConfirmDialogProps) {
   return (
     <Dialog
+      scoped={scoped}
       open={open}
       onClose={onCancel}
       title={title}

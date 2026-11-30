@@ -17,6 +17,8 @@ export type Fact = {
   long?: boolean;
   /** The value is live: it fades in whenever it changes. */
   live?: boolean;
+  /** The value is read in full however long it is (the live thinking, up to Hath's 280 characters), updating in place. */
+  full?: boolean;
 };
 
 /** How long, in the fewest honest words: `under a minute`, `4 min`, `2 h 10 min`, `3 d`. */
@@ -89,7 +91,7 @@ export function agentFacts({ agent, counts, nameOf, now, parent = null, thought 
     facts.push({ label: "Now", value: activity, live: true });
   }
   if (brief.tone === "working" && thought !== null) {
-    facts.push({ label: "Thinking", value: thought, wrap: true, live: true });
+    facts.push({ label: "Thinking", value: thought, wrap: true, full: true });
   }
   if (job !== null && brief.ask !== null) {
     const routine = brief.ask.routine;

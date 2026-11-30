@@ -4,7 +4,6 @@ import { Button, TextLink } from "../../../shared/ui/Button";
 import { Card } from "../../../shared/ui/Card";
 import { AnimatePresence, motion } from "motion/react";
 import { AgentName } from "../../../shared/ui/AgentName";
-import { CALM_DWELL_MS, useDwelled } from "../../../shared/ui/CalmLine";
 import { FADE, RISE } from "../../../shared/motion";
 import { countNoun } from "../../../shared/lib/ux/plural";
 import { InsetCard, KeyValue, PopoverActions, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
@@ -88,8 +87,7 @@ function routinesCount(feed: SheetFeed<{ routines: Routine[]; reminders: Reminde
  */
 export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onHaltTask, routines, onCancelRoutine, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [confirming, setConfirming] = useState(false);
-  const calmThought = useDwelled(thought, CALM_DWELL_MS);
-  const facts = agentFacts({ agent, counts: live?.counts, nameOf, now, parent, thought: calmThought });
+  const facts = agentFacts({ agent, counts: live?.counts, nameOf, now, parent, thought });
   const { job } = agent.running;
   const stoppable = agent.presence.state === "working" || (job !== null && job.stopped === null);
   const names = routines.kind === "ready" ? routines.items : { routines: [], reminders: [] };
@@ -110,7 +108,7 @@ export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onH
         {facts.length === 0 ? null : (
           <PopoverFacts>
             {facts.map((fact) => (
-              <KeyValue key={fact.label} label={fact.label} hint={fact.hint} tone={fact.tone} wrap={fact.wrap} lines={fact.long === true ? 4 : 2} selectable>
+              <KeyValue key={fact.label} label={fact.label} hint={fact.hint} tone={fact.tone} wrap={fact.wrap} lines={fact.full === true ? "all" : fact.long === true ? 4 : 2} selectable>
                 {fact.agentId !== undefined ? (
                   <AgentLink agentId={fact.agentId} name={fact.value} onSelect={onSelectAgent} />
                 ) : fact.live === true ? (

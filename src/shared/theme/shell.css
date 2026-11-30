@@ -370,29 +370,40 @@
     background: var(--sage-active);
   }
 
-  .rail-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--sage);
-    flex: none;
-    animation: ui-pulse 1.4s ease-in-out infinite;
+  /* A Now tile: the orb, the full name and one line, centred; the whole tile is the target, its hover and focus are the shared fill and ring. */
+  .now-tile {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 6px 9px;
+    border-radius: 14px;
+    background: transparent;
   }
 
-  .rail-badge {
-    min-width: 20px;
-    height: 20px;
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--sage-deep);
-    color: var(--bone);
-    font-size: 12px;
-    font-weight: 600;
+  .now-tile[aria-current="true"] {
+    background: var(--sage-active);
+  }
+
+  .now-orb {
+    position: relative;
     display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    font-variant-numeric: tabular-nums;
+  }
+
+  .now-orb > .agent-avatar {
+    transition: width var(--slow) var(--ease), height var(--slow) var(--ease), border-radius var(--slow) var(--ease);
+  }
+
+  /* The lane mark on the orb's shoulder, in the thread pill's glass. */
+  .now-mark {
+    position: absolute;
+    right: -14px;
+    bottom: -6px;
+    display: flex;
+    transform-origin: left top;
+    padding: 2px 5px;
+    border-radius: 999px;
   }
 
   /* The list runs under the search and the dock and dissolves into the rail's own color just before each, so rows slip beneath them. */

@@ -22,6 +22,8 @@ export type DialogProps = {
   width?: number;
   /** A press on the scrim and Escape do not close it, for a dialog whose work is in flight. */
   locked?: boolean;
+  /** Centred over the surface it is placed in (the default), or false for over the whole window, for a dialog asked from a narrow surface such as the rail. */
+  scoped?: boolean;
 };
 
 /**
@@ -29,9 +31,9 @@ export type DialogProps = {
  * titled column inside it. Escape and the scrim close it through the shared dismiss stack, so a menu opened over it
  * closes first.
  */
-export function Dialog({ open, onClose, title, subtitle, mark, children, footer, width = 380, locked = false }: DialogProps) {
+export function Dialog({ open, onClose, title, subtitle, mark, children, footer, width = 380, locked = false, scoped = true }: DialogProps) {
   return (
-    <Modal scoped open={open} onClose={onClose} label={title} locked={locked} panelClassName="dialog-panel" panelStyle={{ width }}>
+    <Modal scoped={scoped} open={open} onClose={onClose} label={title} locked={locked} panelClassName="dialog-panel" panelStyle={{ width }}>
       {mark}
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ fontSize: 17, fontWeight: 600 }}>{title}</span>

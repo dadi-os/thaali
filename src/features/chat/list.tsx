@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
+import { useQueryClient } from "@tanstack/react-query";
+import { hath } from "../../shared/api";
+import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
 import { ConversationRow } from "../../shared/components/Thread/ConversationRow";
+import type { SurfaceActionDeps } from "../../shared/components/Thread/actions";
+import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
 import { groupByDay } from "../../shared/components/Thread/format";
 import { FADE } from "../../shared/motion";
 import { StateView } from "../../shared/states/ModuleState";
@@ -9,8 +14,9 @@ import { ScrollEdge } from "../../shared/ui/ScrollEdge";
 import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
-import type { PresenceMap, Thought } from "../../contexts/presence";
-import { quietLine } from "../agents/agentState";
+import type { PresenceMap } from "../../contexts/presence";
+import { NowSection } from "./NowGrid";
+import { splitNow } from "./now";
 
 /** The rail width from which a row shows two lines of its last message. */
 export const WIDE_ROW_PX = 440;
@@ -31,10 +37,8 @@ export type ConversationListProps = {
   historyError: string | null;
   /** Reload the conversations after a failed load. */
   onRetry: () => void;
-  /** What each agent is doing: a working agent's row opens with a pulsing dot and says what it does. */
+  /** What each agent is doing: the ones that work or wait are in Now, with Hath's activity. */
   presences: PresenceMap;
-  /** The live thought of each agent whose step is in flight. */
-  thoughts: Record<string, Thought>;
   /** Each agent's icon key, by id. */
   icons: Record<string, string>;
   /** Messages to you held while you were busy, per agent. */
@@ -46,12 +50,18 @@ export type ConversationListProps = {
   /** Reference instant in ms since epoch. */
   now: number;
   onOpenAgent: (agentId: string) => void;
+  /** Open an agent's details popover beside `anchor`. */
+  onShowDetails: (agentId: string, anchor: DOMRect) => void;
   onDismissKeyboard: () => void;
 };
 
+/** The agent Stop is being asked about, and the state of that ask. */
+type Stopping = { agentId: string; name: string; pending: boolean; error: string | null };
+
 /**
- * The conversation list: a search over agent names, then the conversations under the day of
- * their last message. Before the first load it holds skeleton rows in the rows' shape; a
+ * The conversation list: a search over agent names, then Now (a tile for each agent that works, waits or holds unread
+ * replies, or All quiet), then everyone else under the day of their last message; the search narrows both, and no agent
+ * is in both. Before the first load it holds skeleton rows in the rows' shape; a
  * failed first load or an empty list says so in the middle of the list; the rows stay, dimmed,
  * while the mesh is out of reach. The search and the router dock float as glass over the list,
  * which runs the full height beneath them: rows scroll under both and show through the glass.
@@ -63,23 +73,43 @@ export function ConversationList({
   historyError,
   onRetry,
   presences,
-  thoughts,
   icons,
   unread,
   offline,
   wide,
   now,
   onOpenAgent,
+  onShowDetails,
   onDismissKeyboard,
 }: ConversationListProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
+  const [stopping, setStopping] = useState<Stopping | null>(null);
   const needle = query.trim().toLowerCase();
   const shown = needle ? conversations.filter((conv) => conv.agent_name.toLowerCase().includes(needle)) : conversations;
   const none = conversations.length === 0;
   const loading = none && (historyStatus === "idle" || historyStatus === "loading");
   const failed = none && historyStatus === "error";
   const state = loading ? "loading" : failed ? "failed" : none ? "none" : shown.length === 0 ? "no-match" : "rows";
+  const { now: live, rest } = splitNow(shown, presences, unread);
+  const actionsOf = (conv: Conversation): SurfaceActionDeps => ({
+    unread: unread[conv.agent_id] ?? 0,
+    working: presences[conv.agent_id]?.state === "working",
+    onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
+    onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name, pending: false, error: null }),
+  });
+  const stop = async (target: Stopping) => {
+    setStopping({ ...target, pending: true, error: null });
+    try {
+      const result = await hath.stopAgent(target.agentId);
+      await queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
+      const halt = result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ");
+      setStopping(halt === "" ? null : { ...target, pending: false, error: halt });
+    } catch (failure) {
+      setStopping({ ...target, pending: false, error: failure instanceof Error ? failure.message : String(failure) });
+    }
+  };
 
   return (
     <div className="relative min-h-0 flex-1">
@@ -105,7 +135,8 @@ export function ConversationList({
           />
         </label>
       </div>
-      <div
+      <motion.div
+        layoutScroll
         data-edge-fade="off"
         className={`scroll absolute inset-0 flex flex-col overflow-y-auto ${offline ? "opacity-[.62] saturate-[.7]" : ""}`}
         onClick={onDismissKeyboard}
@@ -140,7 +171,19 @@ export function ConversationList({
               </div>
             ) : (
               <div className="flex flex-col gap-0.5 px-1">
-                {groupByDay(shown, now).flatMap((group) => [
+                {live.length > 0 || needle === "" ? (
+                  <NowSection
+                    tiles={live}
+                    presences={presences}
+                    unread={unread}
+                    icons={icons}
+                    selectedAgentId={selectedAgentId}
+                    onOpen={onOpenAgent}
+                    onShowDetails={onShowDetails}
+                    actionsOf={actionsOf}
+                  />
+                ) : null}
+                {groupByDay(rest, now).flatMap((group) => [
                   <span key={`day:${group.label}`} className="ui-label px-3 pt-3 pb-1.5">
                     {group.label}
                   </span>,
@@ -148,15 +191,13 @@ export function ConversationList({
                     <ConversationRow
                       key={conv.agent_id}
                       conversation={conv}
-                      unread={unread[conv.agent_id] ?? 0}
-                      working={presences[conv.agent_id]?.state === "working"}
                       icon={icons[conv.agent_id]}
-                      quiet={presences[conv.agent_id]?.state === "working" ? quietLine(presences[conv.agent_id]!, thoughts[conv.agent_id]) : null}
                       selected={conv.agent_id === selectedAgentId}
                       wide={wide}
                       now={now}
                       onOpen={() => onOpenAgent(conv.agent_id)}
-                      onOpenInHath={() => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` })}
+                      onShowDetails={(anchor) => onShowDetails(conv.agent_id, anchor)}
+                      actions={actionsOf(conv)}
                     />
                   )),
                 ])}
@@ -164,7 +205,19 @@ export function ConversationList({
             )}
           </motion.div>
         </AnimatePresence>
-      </div>
+      </motion.div>
+      <ConfirmDialog
+        open={stopping !== null}
+        title={`Stop ${stopping?.name ?? ""}?`}
+        detail="Ends the run and its helper tasks."
+        confirmLabel={stopping?.pending === true ? "Stopping…" : "Stop"}
+        icon="power"
+        scoped={false}
+        pending={stopping?.pending === true}
+        error={stopping?.error ?? null}
+        onCancel={() => setStopping(null)}
+        onConfirm={() => stopping !== null && void stop(stopping)}
+      />
     </div>
   );
 }

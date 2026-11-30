@@ -1,46 +1,56 @@
 import { hath } from "../../api";
 import { copyText } from "../../desktop/clipboard";
-import type { ActionList } from "../../interaction/actions";
+import { tidyActions, type ActionList } from "../../interaction/actions";
 import { requestReply } from "../../../contexts/reply";
 import { plainText } from "./format";
 import { applyThreadRead, getChatState, seqToMark, type ChatMessage, type Conversation } from "../../../contexts/chat";
 
 /** What a conversation's actions need from the surface that shows it. */
 export type ConversationActionDeps = {
-  /** Messages to you the conversation holds unread. */
+  /** Messages to you the conversation holds unread: Mark as read is offered only then. */
   unread: number;
+  /** The agent's loop is running: Stop is offered only then. */
+  working: boolean;
   /** Open the conversation's thread in the rail. */
   onOpenThread: () => void;
+  /** Open the agent's details popover. */
+  onShowDetails: () => void;
   /** Open the agent in the Hath page. */
   onOpenInHath: () => void;
+  /** Ask to stop the working agent; the surface confirms before it stops. */
+  onStop: () => void;
 };
 
-/** Mark a conversation read through its newest confirmed message, as opening it would. */
+/** What a surface that draws a conversation (a Now tile, a rail row) is handed for its menu: it adds its own Open thread and the details anchored to itself. */
+export type SurfaceActionDeps = Omit<ConversationActionDeps, "onOpenThread" | "onShowDetails">;
+
+/** Mark a conversation read through its newest confirmed message, as opening it would; a thread not yet loaded is asked for its newest message first. */
 async function markRead(agentId: string): Promise<void> {
   const state = getChatState();
-  const seq = seqToMark(state.threads[agentId] ?? [], state.readSeq[agentId]);
-  if (seq === null) {
-    throw new Error("The thread's messages are not loaded; open it once to mark it read.");
+  const held = seqToMark(state.threads[agentId] ?? [], state.readSeq[agentId]);
+  const seq = held ?? Math.max(-1, ...(await hath.listMessages(agentId, { limit: 1 })).messages.map((m) => m.seq));
+  if (seq < 0) {
+    throw new Error("This thread has no messages to mark read.");
   }
   const mark = await hath.markThreadRead(agentId, seq);
   applyThreadRead(mark.agent_id, mark.read_seq, mark.unread);
 }
 
-/** The actions on a conversation, declared once for its right-click menu: open its thread, open the agent in Hath, mark it read. */
+/**
+ * The actions on a conversation, declared once for the right-click menu of its Now tile and its rail row: open its thread,
+ * the agent's details, the agent in Hath; mark it read while it holds unread replies; stop it while it works; copy its name.
+ */
 export function conversationActions(conversation: Conversation, deps: ConversationActionDeps): ActionList {
-  return [
+  return tidyActions([
     { id: "conversation.open", label: "Open thread", icon: "chevron", run: deps.onOpenThread },
+    { id: "conversation.details", label: "Agent details", icon: "info", run: deps.onShowDetails },
     { id: "conversation.hath", label: "Open in Hath", icon: "graph", run: deps.onOpenInHath },
     "separator",
-    {
-      id: "conversation.read",
-      label: "Mark read",
-      icon: "check",
-      disabledReason: deps.unread > 0 ? undefined : "Nothing unread",
-      run: () => markRead(conversation.agent_id),
-    },
+    ...(deps.unread > 0 ? [{ id: "conversation.read", label: "Mark as read", icon: "check" as const, run: () => markRead(conversation.agent_id) }] : []),
+    ...(deps.working ? [{ id: "conversation.stop", label: "Stop", icon: "power" as const, destructive: true, run: deps.onStop }] : []),
+    "separator",
     { id: "conversation.copy-name", label: "Copy agent name", icon: "copy", run: () => copyText(conversation.agent_name) },
-  ];
+  ]);
 }
 
 /** The actions on a message, declared once for its right-click menu: reply to it, copy it as the text it reads as, or copy its Markdown source. */

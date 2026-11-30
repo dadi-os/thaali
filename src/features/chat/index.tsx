@@ -45,7 +45,6 @@ import { useDismiss } from "../../shared/interaction/dismiss";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import {
   getPresence,
-  getThoughts,
   isRouting,
   setLocalSend,
   subscribePresence,
@@ -130,7 +129,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const connected = isMeshOnline(connection);
   const chat = useSyncExternalStore(subscribeChat, getChatState, getChatState);
   const presences = useSyncExternalStore(subscribePresence, getPresence, getPresence);
-  const thoughts = useSyncExternalStore(subscribePresence, getThoughts, getThoughts);
 
   const [draftAttachments, setDraftAttachments] = useState<DraftAttachment[]>(
     [],
@@ -782,13 +780,13 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             historyError={chat.historyError}
             onRetry={() => void hydrateHistory()}
             presences={presences}
-            thoughts={thoughts}
             icons={icons}
             unread={chat.unread}
             offline={!connected}
             wide={rail.width >= WIDE_ROW_PX}
             now={Date.now()}
             onOpenAgent={openAgent}
+            onShowDetails={(id, anchor) => setDetails({ id, anchor })}
             onDismissKeyboard={dismissKeyboard}
           />
           <Dock

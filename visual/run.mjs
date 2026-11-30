@@ -106,6 +106,56 @@ function presenceJobs() {
 }
 
 /**
+ * The rail's Now grid (`--flow now`): every gallery count (0, 1, 2, 3, 4, 6, 12 live agents) at the narrowest, default and widest
+ * rail and the long names; then, in the app, the grid reflowing as an agent starts, another finishes and a third is read, with
+ * a tile's position sampled every frame (`window.__tileSamples`, printed into results) so the frames prove it glides rather
+ * than jumps; then hover, keyboard focus moved by the arrow keys, the right-click menu and Stop's confirmation.
+ */
+function nowJobs() {
+  const gallery = [0, 1, 2, 3, 4, 6, 12].flatMap((n) => [260, 300, 560].map((w) => `${n}.${w}`)).concat(["long.300", "long.260"]);
+  const cases = gallery.map((c) => ({ name: `flow-now-case-${c}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${c}`, width: c.endsWith("560") ? 600 : 360, height: 860, settleMs: 1500, steps: [{ shot: `flow-now-case-${c}.png` }, { checks: "settled" }] }));
+  const presence = (agent_id, state, activity = null) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], standing: null, since: null } });
+  /** Records the rect of the tile named `name` each time it moves. */
+  const sample = (name) =>
+    `(() => { window.__tileSamples = []; let last = null; const tick = () => { const tile = [...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)})); const r = tile?.getBoundingClientRect(); const at = r ? Math.round(r.left) + "," + Math.round(r.top) : null; if (at !== last) { window.__tileSamples.push([performance.now() | 0, at]); last = at; } requestAnimationFrame(tick); }; tick(); })(); 0`;
+  const frames = (tag, times) => times.flatMap((t, i) => [{ wait: i === 0 ? t : t - times[i - 1] }, { shot: `flow-now-${tag}~${t}ms.png` }]);
+  const tile = (name) => `[...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)}))`;
+  const reflow = {
+    name: "flow-now-reflow",
+    url: `${ORIGIN}/?fixtures=normal`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [
+      { shot: "flow-now-reflow~start.png" },
+      { eval: sample("health-specialist") },
+      { eval: presence("schedule-specialist", "working", "Searching memory") },
+      ...frames("start-agent", [90, 220, 400, 1200]),
+      { eval: presence("coding-manager", "idle") },
+      ...frames("finish-agent", [90, 220, 400, 1200]),
+      { eval: emit({ type: "thread_read", agent_id: "career-manager", read_seq: 1180, unread: 0 }) },
+      ...frames("read-agent", [90, 220, 400, 1200]),
+      { eval: "JSON.stringify(window.__tileSamples)" },
+      { hover: ".now-tile" },
+      { wait: 300 },
+      { shot: "flow-now-hover.png" },
+      { eval: `${tile("finance-specialist")}.focus(); document.documentElement.dataset.input = "keyboard"; 0` },
+      { eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); 0` },
+      { wait: 300 },
+      { shot: "flow-now-focus-arrow.png" },
+      { eval: `document.activeElement.getAttribute("aria-label") + " | focus-visible " + document.activeElement.matches(":focus-visible") + " | outline " + getComputedStyle(document.activeElement).outlineStyle + " | input " + document.documentElement.dataset.input` },
+      { eval: `(() => { const b = ${tile("finance-specialist")}.getBoundingClientRect(); ${tile("finance-specialist")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.x + b.width / 2, clientY: b.y + b.height / 2 })); })(); 0` },
+      { wait: 400 },
+      { shot: "flow-now-menu.png" },
+      { eval: clickText("[role=menuitem]", "Stop") },
+      { wait: 600 },
+      { shot: "flow-now-stop-confirm.png" },
+    ],
+  };
+  return [...cases, reflow];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -592,7 +642,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

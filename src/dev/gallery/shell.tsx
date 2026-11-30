@@ -73,40 +73,42 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
   const ref = useRef<HTMLTextAreaElement>(null);
   const conversations = history === "loading" || history === "error" ? [] : conversationsOf(scenario);
   return (
-    <aside className="rail" style={{ width, height: 840 }}>
-      <ConversationList
-        conversations={conversations}
-        selectedAgentId={selected ? SELECTED : null}
-        historyStatus={history}
-        historyError={error ?? null}
-        onRetry={noop}
-        presences={presenceOf(scenario)}
-        thoughts={{}}
-        icons={iconsOf(scenario)}
-        unread={unreadOf(scenario)}
-        offline={offline}
-        wide={width >= 440}
-        now={Date.now()}
-        onOpenAgent={noop}
-        onDismissKeyboard={noop}
-      />
-      <Dock
-        open={false}
-        routing={routing}
-        offline={offline}
-        draft=""
-        onDraft={noop}
-        attachments={[]}
-        onRemoveAttachment={noop}
-        onPickFiles={noop}
-        onAttach={noop}
-        onOpen={noop}
-        onClose={noop}
-        onSend={noop}
-        textareaRef={ref}
-      />
-      <ResizeHandle rail={handleOf(width, handle.dragging)} />
-    </aside>
+    <MemoryRouter>
+      <aside className="rail" style={{ width, height: 840 }}>
+        <ConversationList
+          conversations={conversations}
+          selectedAgentId={selected ? SELECTED : null}
+          historyStatus={history}
+          historyError={error ?? null}
+          onRetry={noop}
+          presences={presenceOf(scenario)}
+          icons={iconsOf(scenario)}
+          unread={unreadOf(scenario)}
+          offline={offline}
+          wide={width >= 440}
+          now={Date.now()}
+          onOpenAgent={noop}
+          onShowDetails={noop}
+          onDismissKeyboard={noop}
+        />
+        <Dock
+          open={false}
+          routing={routing}
+          offline={offline}
+          draft=""
+          onDraft={noop}
+          attachments={[]}
+          onRemoveAttachment={noop}
+          onPickFiles={noop}
+          onAttach={noop}
+          onOpen={noop}
+          onClose={noop}
+          onSend={noop}
+          textareaRef={ref}
+        />
+        <ResizeHandle rail={handleOf(width, handle.dragging)} />
+      </aside>
+    </MemoryRouter>
   );
 }
 
@@ -137,6 +139,64 @@ CASES["shell.pageheader.hover"] = () => (
 for (const width of [260, 300, 420, 560]) {
   CASES[`rail.normal.${width}`] = () => <Rail scenario="normal" width={width} history="ready" selected />;
 }
+/** The agents a Now case draws from, with what each is doing in turn: working through a tool, waiting, thinking, or at rest with unread replies. */
+const NOW_AGENTS = ["finance-specialist", "networking-specialist", "career-manager", "cse-335-specialist", "health-specialist", "coding-manager", "schedule-specialist", "resume-specialist", "dadi-project-manager", "education-specialist", "browser-manager", "robostangs-manager"];
+const NOW_LONG = "application-wells-fargo-technology-summer-internship-software-engineering";
+const NOW_ACTIVITIES = ["Reading gradescope.com", "Thinking", "Searching memory", "Searching the web for “CSE 335 syllabus fall 2026”"];
+const NOW_IDLE = ["efficiency-specialist", "recruiter-specialist", "cse-300-specialist", "project-manager"];
+
+/** The presence of the `i`th live agent of a Now case. */
+function livePresence(i: number): PresenceMap[string] {
+  const kind = i % 4;
+  if (kind === 1) {
+    return { state: "waiting", activity: "Waiting on career-manager", waiting_on: [{ kind: "agent", agent_id: "career-manager" }], standing: null, since: new Date().toISOString() };
+  }
+  if (kind === 3) {
+    return { state: "idle", activity: null, waiting_on: [], standing: null, since: null };
+  }
+  return { state: "working", activity: NOW_ACTIVITIES[((i >> 1) + (i >> 2)) % NOW_ACTIVITIES.length]!, waiting_on: [], standing: null, since: new Date().toISOString() };
+}
+
+/** The rail with `count` live agents in Now (the first one's name the long one when `long`) over four at rest, or All quiet. */
+function NowRail({ count, width, long = false }: { count: number; width: number; long?: boolean }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  const live = NOW_AGENTS.slice(0, count).map((id, i) => (long && i === 0 ? NOW_LONG : id));
+  const conversations: Conversation[] = [...live, ...NOW_IDLE].map((id, i) => ({ agent_id: id, agent_name: id, last_message: hath.threads("normal")[i % 8]!.last_message, last_at: new Date(Date.now() - (i * 41 + 3) * 60_000).toISOString(), from_user: i % 3 === 1 }));
+  const presences: PresenceMap = Object.fromEntries(live.map((id, i) => [id, livePresence(i)]));
+  const unread = Object.fromEntries(live.map((id, i) => [id, i % 4 === 3 ? (i % 3) + 1 : i === 0 ? 2 : 0]));
+  return (
+    <MemoryRouter>
+      <aside className="rail" style={{ width, height: 840 }}>
+        <ConversationList
+          conversations={conversations}
+          selectedAgentId={null}
+          historyStatus="ready"
+          historyError={null}
+          onRetry={noop}
+          presences={presences}
+          icons={{ ...iconsOf("normal"), [NOW_LONG]: "briefcase", "recruiter-specialist": "envelope", "project-manager": "rocket" }}
+          unread={unread}
+          offline={false}
+          wide={width >= 440}
+          now={Date.now()}
+          onOpenAgent={noop}
+          onShowDetails={noop}
+          onDismissKeyboard={noop}
+        />
+        <Dock open={false} routing={false} offline={false} draft="" onDraft={noop} attachments={[]} onRemoveAttachment={noop} onPickFiles={noop} onAttach={noop} onOpen={noop} onClose={noop} onSend={noop} textareaRef={ref} />
+      </aside>
+    </MemoryRouter>
+  );
+}
+
+for (const count of [0, 1, 2, 3, 4, 6, 12]) {
+  for (const width of [260, 300, 560]) {
+    CASES[`rail.now.${count}.${width}`] = () => <NowRail count={count} width={width} />;
+  }
+}
+CASES["rail.now.long.300"] = () => <NowRail count={3} width={300} long />;
+CASES["rail.now.long.260"] = () => <NowRail count={6} width={260} long />;
+
 CASES["rail.loading.300"] = () => <Rail scenario="normal" width={300} history="loading" />;
 CASES["rail.empty.300"] = () => <Rail scenario="empty" width={300} history="ready" />;
 CASES["rail.offline.300"] = () => <Rail scenario="normal" width={300} history="ready" offline />;
@@ -150,10 +210,9 @@ CASES["rail.handle.drag"] = () => <Rail scenario="normal" width={300} history="r
 
 const ROW = conversationsOf("normal").find((c) => c.agent_id === SELECTED)!;
 const ROW_ICON = hath.agents("normal").find((a) => a.id === SELECTED)!.icon;
-const ROW_UNREAD = hath.threads("normal").find((t) => t.agent_id === SELECTED)!.unread;
 const row = (selected: boolean, wide: boolean) => () => (
   <div style={{ width: 300, padding: "0 4px" }}>
-    <RailRow conversation={ROW} unread={ROW_UNREAD} working icon={ROW_ICON} quiet={hath.WORKING_ACTIVITY} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onOpenInHath={noop} />
+    <RailRow conversation={ROW} icon={ROW_ICON} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onShowDetails={noop} actions={{ unread: 0, working: false, onOpenInHath: noop, onStop: noop }} />
   </div>
 );
 CASES["rail.row.rest"] = row(false, false);

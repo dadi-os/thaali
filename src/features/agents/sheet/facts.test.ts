@@ -72,12 +72,12 @@ describe("agentFacts: only true, labelled facts", () => {
     expect(facts.find((fact) => fact.label === "Waiting on")).toMatchObject({ value: "a terminal helper, bob", hint: "for 3 min" });
   });
 
-  it("says what a working agent does now and the tail of its thinking, and nothing of either when it does not work", () => {
+  it("says what a working agent does now and all of the tail of its thinking, and nothing of either when it does not work", () => {
     const working = agent({ presence: { state: "working", activity: "Reading piazza.com", since: iso(-1) } });
     const facts = agentFacts({ agent: working, counts: undefined, nameOf, now: NOW, thought: "…the statement lists both charges" });
-    expect(facts.slice(0, 2).map((fact) => [fact.label, fact.value, fact.live])).toEqual([
-      ["Now", "Reading piazza.com", true],
-      ["Thinking", "…the statement lists both charges", true],
+    expect(facts.slice(0, 2).map((fact) => [fact.label, fact.value, fact.live === true, fact.full === true])).toEqual([
+      ["Now", "Reading piazza.com", true, false],
+      ["Thinking", "…the statement lists both charges", false, true],
     ]);
     const idle = agentFacts({ agent: agent({ presence: { activity: "Reading piazza.com" } }), counts: undefined, nameOf, now: NOW, thought: "stale" });
     expect(idle.map((fact) => fact.label)).toEqual(["Last active", "Created"]);

@@ -26,7 +26,7 @@ CASES["agent.icons.sheet"] = () => (
 const ORB_NAMES = ["career-manager", "networking-specialist", "resume-specialist", "finance-specialist", "health-specialist", "coding-manager", "browser-manager", "schedule-specialist"];
 const ORB_ICONS = ["briefcase", "handshake", "document", "wallet", "heart-pulse", "code", "globe", "calendar"];
 
-/** The glass orb on the bloom at every size, and eight rail rows on the rail's ground with one selected and some unread. */
+/** The glass orb on the bloom at every size, and eight rail rows on the rail's ground with one selected. */
 CASES["agent.avatar.glass"] = () => (
   <div style={{ display: "flex", gap: 24, padding: 16 }}>
     <div style={{ position: "relative", width: 420, padding: 20, borderRadius: 20, overflow: "hidden", display: "flex", flexDirection: "column", gap: 14 }}>
@@ -44,15 +44,13 @@ CASES["agent.avatar.glass"] = () => (
         <ConversationRow
           key={name}
           conversation={{ agent_id: name, agent_name: name, last_message: "Done: the weekly summary is in your inbox.", last_at: new Date(Date.now() - i * 3_600_000).toISOString(), from_user: i % 3 === 0 }}
-          unread={i === 1 ? 3 : i === 4 ? 12 : 0}
-          working={i === 2}
           icon={ORB_ICONS[i]}
-          quiet={null}
           selected={i === 3}
           wide={false}
           now={Date.now()}
           onOpen={() => undefined}
-          onOpenInHath={() => undefined}
+          onShowDetails={() => undefined}
+          actions={{ unread: 0, working: false, onOpenInHath: () => undefined, onStop: () => undefined }}
         />
       ))}
     </div>

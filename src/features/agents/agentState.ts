@@ -1,5 +1,4 @@
-import type { AgentPresence, AgentRunning, PresenceState } from "../../types/hath";
-import type { Thought } from "../../contexts/presence";
+import type { AgentRunning, PresenceState } from "../../types/hath";
 
 /** What an agent is doing, as Hath's `presence.state` says it. Nothing here derives it. */
 export type AgentState = PresenceState;
@@ -27,14 +26,6 @@ export function agentMark(running: AgentRunning, state: AgentState, now: number)
     return null;
   }
   return job.answer_by !== null && job.told.length === 0 && Date.parse(job.answer_by) < now ? "overdue" : null;
-}
-
-/**
- * The one quiet line a surface shows under an agent's name: the step's live thought while it works (when it has one), else Hath's activity sentence (the tool in flight, or what a waiting agent waits on).
- * Null when there is nothing true to say.
- */
-export function quietLine(presence: AgentPresence, thought: Thought | undefined): string | null {
-  return presence.state === "working" && thought !== undefined ? thought.text : presence.activity;
 }
 
 /** The chips that narrow the agents by what they are doing, and the states each one keeps. */

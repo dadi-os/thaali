@@ -5,14 +5,15 @@ import { logLine } from "../lib/log";
 import { glyphFit } from "../lib/agentIcon/glyphFit";
 import { Icon } from "./Icon";
 
-/** The tile sizes in px: a list row's, a rail row's, a sheet's, an empty thread's. */
-export type AgentAvatarSize = 24 | 32 | 40 | 56;
+/** The tile sizes in px: a list row's, a rail row's, a sheet's, an empty thread's; a Now tile takes any side from 32 up. */
+export type AgentAvatarSize = number;
 
 /**
  * Even corner radius and glyph box of each tile size. The radius is about 36% of the tile, between the
- * row and card radii; the glyph box is 80% of it, so the drawn glyph keeps the same inset on all sides.
+ * row and card radii; the glyph box is 80% of it, so the drawn glyph keeps the same inset on all sides. Any other side
+ * takes the same proportions.
  */
-const SHAPE: Record<AgentAvatarSize, { radius: number; glyph: number }> = {
+const SHAPE: Record<number, { radius: number; glyph: number }> = {
   24: { radius: 8, glyph: 20 },
   32: { radius: 12, glyph: 26 },
   40: { radius: 14, glyph: 32 },
@@ -41,7 +42,7 @@ export function AgentAvatar({ icon, size = 24 }: AgentAvatarProps) {
       logLine("error", `agent icon "${icon}" is not in this build's catalogue`, "agent_icon_unknown");
     }
   }, [unknown, icon]);
-  const shape = SHAPE[size];
+  const shape = SHAPE[size] ?? { radius: Math.round(size * 0.36), glyph: Math.round(size * 0.8) };
   return (
     <span
       aria-hidden="true"
