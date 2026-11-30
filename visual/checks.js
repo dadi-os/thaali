@@ -110,6 +110,8 @@ window.__runChecks = function () {
     }
     if (s.transitionDuration === "0s" && el.matches("button,a[href],[role=button],[tabindex]") && !el.disabled) add("interactive-without-transition", el, "no CSS transition on an interactive element");
   }
+  const viewerError = [...document.querySelectorAll("*")].find((el) => el.children.length === 0 && /^Could not (color|read|open|show|play) /.test(el.textContent.trim()));
+  if (viewerError) found["viewer-error"] = [{ el: viewerError.tagName.toLowerCase(), text: viewerError.textContent.trim().slice(0, 120), rect: [0, 0, 0, 0], detail: "a file viewer is showing its error text" }];
   const mounts = window.__mounts.filter((m) => !m.animated);
   if (mounts.length) found["mounted-without-animation"] = mounts.slice(0, 40).map((m) => ({ el: m.el, text: m.text, rect: [0, 0, m.w, m.h], detail: "appeared with no animation, opacity or transform change" }));
   const counts = Object.fromEntries(Object.entries(found).map(([k, v]) => [k, v.length]));

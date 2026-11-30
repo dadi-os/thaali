@@ -70,7 +70,7 @@ CASES["files.link.message"] = () => (
 );
 
 /** The viewer's body for a file of `name` holding `text`, as the explorer draws it, for the colored-code cases. */
-function CodeView({ name, mediaType, text }: { name: string; mediaType: string; text: string }) {
+function CodeView({ name, mediaType, text, source: asSource = false }: { name: string; mediaType: string; text: string; source?: boolean }) {
   const source: FileSource = {
     key: `gallery:${name}`,
     name,
@@ -81,6 +81,12 @@ function CodeView({ name, mediaType, text }: { name: string; mediaType: string; 
     loadBlob: () => Promise.resolve(new Blob([text])),
   };
   const view = useFileView(source);
+  const { setMode } = view;
+  useEffect(() => {
+    if (asSource) {
+      setMode("source");
+    }
+  }, [asSource, setMode]);
   return (
     <div style={{ display: "flex", width: 640, height: 260 }}>
       <FileViewBody view={view} />
@@ -94,8 +100,13 @@ const CODE = {
   md: ["lecture-09.md", "text/markdown", "# Lecture 9\n\n- **Paging** and `TLB` misses\n"],
   tex: ["paper.tex", "text/x-tex", "\\section{Intro}\nWe show $x^2$ holds.\n"],
   makefile: ["Makefile", "text/plain", "all:\n\tgo build ./...\n"],
+  xml: ["layout.xml", "application/xml", "<?xml version=\"1.0\"?>\n<note id=\"1\">\n  <to>Ankur</to>\n  <!-- hi -->\n</note>\n"],
+  json: ["config.json", "application/json", "{\n  \"name\": \"dadi\",\n  \"ports\": [80, 443]\n}\n"],
+  swift: ["App.swift", "text/x-swift", "import SwiftUI\n\nstruct Home: View {\n    var body: some View { Text(\"hi\") }\n}\n"],
+  noext: ["LICENSE", "application/octet-stream", "Permission is hereby granted, free of charge.\n"],
   constructor: ["constructor", "text/plain", "a plain file named like an Object property\n"],
 };
 for (const [key, [name, mediaType, text]] of Object.entries(CODE)) {
   CASES[`files.code.${key}`] = () => <CodeView name={name!} mediaType={mediaType!} text={text!} />;
 }
+CASES["files.code.mdsource"] = () => <CodeView name={CODE.md[0]} mediaType={CODE.md[1]} text={CODE.md[2]} source />;

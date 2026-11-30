@@ -409,7 +409,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
-| Visual loop | npm run visual captures every page x scenario x width in WKWebView with DOM checks and scripted flows | `visual/run.mjs`, `visual/snap.swift`, `visual/checks.js` | typed fixtures | - |
+| Visual loop | npm run visual captures every page x scenario x width in WKWebView with DOM checks and scripted flows; `--prod` runs it against a minified, code-split build, and the `gallery-code-*` pages fail the run if a viewer shows its error text | `visual/run.mjs`, `visual/snap.swift`, `visual/checks.js` | typed fixtures | - |
 | Fixtures | ?fixtures=<scenario> swaps the transport for typed fixtures (normal, loading, offline, connecting, blip, module-offline, errors, empty, long, many, asking, planner-busy, planner-done, planner-week, planner-free, planner-edges, planner-tasks-error, tasks-error, errors-error) | `src/dev/fixtureTransport.ts`, `src/dev/fixtures/` | none | - |
 | Fidelity gate | npm run fidelity compares app and design frames pixel- and DOM-wise | `visual/fidelity/run.mjs`, `visual/fidelity/compare.mjs` | none | - |
 | Parity script | npm run parity fails when an API call the baseline made is no longer made, unless listed in approved drops | `scripts/parity.mjs`, `scripts/parity-approved-drops.json` | none | - |

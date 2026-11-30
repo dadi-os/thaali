@@ -4,7 +4,10 @@
  * each capture, and writes screenshots, results.json and report.md under `--out`.
  *
  * Usage: node visual/run.mjs --out <dir> [--pages hath,system] [--scenarios normal,asking]
- *        [--widths 1440,900x700,1080x1920] [--interact] [--flows]
+ *        [--widths 1440,900x700,1080x1920] [--interact] [--flows] [--prod]
+ *
+ * `--prod` serves a production-shaped (minified, code-split) build instead of the dev server; the code-viewer pages (`gallery-code-*`) then also catch bundling faults.
+ * The run fails when a viewer shows its error text (`viewer-error` finding).
  *
  * `--polish` runs only the refinement captures (thread pill, thread scroll edges (blur does not render in WKWebView), System tile, Home timeline tile, Hath hover, Day view and its rail
  * at three sizes, session popovers with long content at the window's edges, Month, Segmented states); set `SNAP_DARK=1` for the dark scheme.
@@ -21,7 +24,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", "gallery-agent-icons": "/?gallery=agent.icons.sheet", "gallery-agent-glass": "/?gallery=agent.avatar.glass", ...Object.fromEntries(["working", "tasks-mixed", "tasks-idle", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
+const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", "gallery-agent-icons": "/?gallery=agent.icons.sheet", "gallery-agent-glass": "/?gallery=agent.avatar.glass", ...Object.fromEntries(["working", "tasks-mixed", "tasks-idle", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "mdsource", "xml", "json", "swift", "noext", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
 const SCENARIOS = ["normal", "loading", "offline", "blip", "module-offline", "errors", "empty", "long", "many", "asking"];
 /** Width by height; the portrait monitor is 1080x1920. */
 const SIZES = { "1440": [1440, 900], "900": [900, 700], "1920": [1920, 1080], "1080x1920": [1080, 1920] };
@@ -637,7 +640,7 @@ function report(results) {
 const opts = args();
 const outDir = resolve(opts.out);
 mkdirSync(outDir, { recursive: true });
-const server = await ensureServer();
+const server = await ensureServer({ prod: opts.prod === true });
 try {
   const bin = ensureTool("snap.swift", "snap");
   const planFile = join(outDir, "plan.json");
@@ -647,6 +650,11 @@ try {
   if (run.status !== 0) throw new Error(`snapshot tool exited ${run.status}`);
   writeFileSync(join(outDir, "report.md"), report(JSON.parse(readFileSync(resultsFile, "utf8"))));
   console.log(`wrote ${join(outDir, "report.md")}`);
+  const failed = JSON.parse(readFileSync(resultsFile, "utf8")).filter((r) => r.checks.some((c) => (c.counts["viewer-error"] ?? 0) > 0));
+  if (failed.length > 0) {
+    process.exitCode = 1;
+    console.error(`viewer error text on: ${failed.map((r) => r.name).join(", ")}`);
+  }
 } finally {
   if (server) process.kill(-server.pid);
 }

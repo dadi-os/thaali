@@ -21,6 +21,17 @@ const isTauriCli = Boolean(
 export default defineConfig(() => ({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
+  build: {
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // Shiki and the highlighter built on it (@streamdown/code) form an import cycle when the splitter puts them in
+          // separate chunks: @streamdown/code then runs before Shiki's tables exist and every file fails to color. One chunk has no cycle.
+          groups: [{ name: "shiki", test: /node_modules[\\/](shiki|@shikijs|@streamdown[\\/]code)[\\/]/ }],
+        },
+      },
+    },
+  },
   define: {
     __THAALI_APP_VERSION__: JSON.stringify(packageJson.version),
   },

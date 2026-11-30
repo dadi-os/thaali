@@ -26,10 +26,21 @@ async function serverUp() {
   }
 }
 
-/** Starts the visual dev server unless one is already up; returns the child to stop afterwards, or null. */
-export async function ensureServer() {
+/**
+ * Starts the visual dev server unless one is already up; returns the child to stop afterwards, or null. With `prod`, it instead builds the app
+ * as a minified, code-split bundle (the shape the packaged app ships in, with the dev-only gallery and fixtures left on) and serves that, since a
+ * bundling fault such as a chunk cycle shows only there.
+ */
+export async function ensureServer({ prod = false } = {}) {
   if (await serverUp()) return null;
-  const child = spawn("npx", ["vite", "--config", "vite.visual.config.ts"], { cwd: root, stdio: "ignore", detached: true });
+  let args = ["vite", "--config", "vite.visual.config.ts"];
+  if (prod) {
+    const dist = join(here, ".build", "dist");
+    const built = spawnSync("npx", ["vite", "build", "--mode", "development", "--outDir", dist, "--emptyOutDir"], { cwd: root, stdio: "ignore", env: { ...process.env, NODE_ENV: "development" } });
+    if (built.status !== 0) throw new Error("vite build for the visual loop failed");
+    args = ["vite", "preview", "--outDir", dist, "--host", "127.0.0.1", "--port", String(PORT), "--strictPort"];
+  }
+  const child = spawn("npx", args, { cwd: root, stdio: "ignore", detached: true });
   for (let i = 0; i < 60; i++) {
     if (await serverUp()) return child;
     await new Promise((r) => setTimeout(r, 500));
