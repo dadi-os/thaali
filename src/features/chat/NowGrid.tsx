@@ -6,7 +6,7 @@ import type { AgentPresence } from "../../types/hath";
 import { conversationActions, type SurfaceActionDeps } from "../../shared/components/Thread/actions";
 import { useSize } from "../../shared/hooks/useSize";
 import { useContextActions } from "../../shared/interaction/contextMenu";
-import { BREATH_S, FADE, SPRING_REFLOW } from "../../shared/motion";
+import { FADE, SPRING_REFLOW } from "../../shared/motion";
 import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { AgentName } from "../../shared/ui/AgentName";
 import { CalmLine } from "../../shared/ui/CalmLine";
@@ -30,25 +30,30 @@ export type NowSectionProps = {
 };
 
 /**
- * Now, at the top of the rail: a glass tile for each agent that works, waits or holds unread replies, or All quiet when none
- * does. Few agents get large orbs and many smaller ones in more columns; tiles spring in, out and to their new places as
- * agents start, finish and are read, and the section's height follows on the same spring so the list below glides too.
- * Reduced motion moves everything at once.
+ * Now, at the top of the rail while at least one agent works, waits or holds unread replies: a glass tile for each. The list
+ * mounts it only then, inside AnimatePresence, so it opens from nothing and closes back to nothing on the reflow spring and
+ * the list below glides with it; there is no empty state. Few agents get large orbs and many smaller ones in more columns;
+ * tiles spring in, out and to their new places as agents start, finish and are read, and the section's height follows on
+ * the same spring. Reduced motion moves everything at once.
  */
 export function NowSection(props: NowSectionProps) {
   const reduced = useReducedMotion() ?? false;
   const [inner, size] = useSize<HTMLDivElement>();
+  const transition = reduced ? { duration: 0 } : SPRING_REFLOW;
   return (
-    <section aria-label="Now" className="flex flex-col">
-      <span className="ui-label px-3 pt-1 pb-1.5">Now</span>
-      <motion.div initial={false} animate={{ height: size.height === 0 ? "auto" : size.height }} transition={reduced ? { duration: 0 } : SPRING_REFLOW} className="overflow-hidden">
-        <div ref={inner} className="pb-2">
-          <AnimatePresence mode="wait" initial={false}>
-            {props.tiles.length === 0 ? <NowQuiet key="quiet" /> : <NowGrid key="grid" {...props} />}
-          </AnimatePresence>
-        </div>
-      </motion.div>
-    </section>
+    <motion.section
+      aria-label="Now"
+      initial={{ height: 0, opacity: 0 }}
+      animate={{ height: size.height === 0 ? "auto" : size.height, opacity: 1 }}
+      exit={{ height: 0, opacity: 0 }}
+      transition={transition}
+      className="flex-none overflow-hidden"
+    >
+      <div ref={inner} className="flex flex-col pb-2">
+        <span className="ui-label px-3 pt-1 pb-1.5">Now</span>
+        <NowGrid {...props} />
+      </div>
+    </motion.section>
   );
 }
 
@@ -75,7 +80,7 @@ function NowGrid({ tiles, presences, unread, icons, selectedAgentId, onOpen, onS
   };
 
   return (
-    <motion.div {...FADE} ref={box} role="group" aria-label="Agents working, waiting or with unread replies" className="relative flex flex-wrap justify-center px-1.5" style={{ gap: NOW_GAP_PX }} onKeyDown={onKeyDown}>
+    <div ref={box} role="group" aria-label="Agents working, waiting or with unread replies" className="relative flex flex-wrap justify-center px-1.5" style={{ gap: NOW_GAP_PX }} onKeyDown={onKeyDown}>
       <AnimatePresence mode="popLayout" initial={false}>
         {tiles.map((conv) => (
           <NowTile
@@ -101,7 +106,7 @@ function NowGrid({ tiles, presences, unread, icons, selectedAgentId, onOpen, onS
           />
         ))}
       </AnimatePresence>
-    </motion.div>
+    </div>
   );
 }
 
@@ -171,29 +176,6 @@ function NowTile({ conversation, presence, unread, icon, plan, selected, tabbabl
           <CalmLine text={nowLine(presence, unread)} height={plan.text === 14 ? 19 : 17} className={`relative w-full text-center text-ink-muted ${text}`} />
         </span>
       </button>
-    </motion.div>
-  );
-}
-
-/** Now with nobody in it: Dadi's દ in the glass orb, breathing slowly (still under reduced motion) and two words that say so. A designed state, not an absence. */
-function NowQuiet() {
-  const reduced = useReducedMotion() ?? false;
-  return (
-    <motion.div {...FADE} role="status" className="flex flex-col items-center gap-2 px-3 pt-2 pb-1 text-center">
-      <motion.span
-        className="relative flex"
-        animate={reduced ? undefined : { scale: [1, 1.04, 1] }}
-        transition={reduced ? undefined : { duration: BREATH_S * 2, ease: "easeInOut", repeat: Infinity }}
-      >
-        <AgentAvatar icon={undefined} size={44} />
-        <span aria-hidden className="rail-mark-dadi absolute inset-0 flex items-center justify-center text-[22px] text-sage-text">
-          દ
-        </span>
-      </motion.span>
-      <span className="flex flex-col">
-        <span className="text-[14px] leading-[19px] font-semibold">All quiet</span>
-        <span className="text-[14px] leading-[19px] text-ink-muted">Nobody is working or waiting</span>
-      </span>
     </motion.div>
   );
 }

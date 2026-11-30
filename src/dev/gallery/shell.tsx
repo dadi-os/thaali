@@ -157,7 +157,7 @@ function livePresence(i: number): PresenceMap[string] {
   return { state: "working", activity: NOW_ACTIVITIES[((i >> 1) + (i >> 2)) % NOW_ACTIVITIES.length]!, waiting_on: [], standing: null, since: new Date().toISOString() };
 }
 
-/** The rail with `count` live agents in Now (the first one's name the long one when `long`) over four at rest, or All quiet. */
+/** The rail with `count` live agents in Now (the first one's name the long one when `long`) over four at rest; with none, the plain list. */
 function NowRail({ count, width, long = false }: { count: number; width: number; long?: boolean }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const live = NOW_AGENTS.slice(0, count).map((id, i) => (long && i === 0 ? NOW_LONG : id));

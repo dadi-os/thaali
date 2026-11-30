@@ -118,6 +118,9 @@ function nowJobs() {
   /** Records the rect of the tile named `name` each time it moves. */
   const sample = (name) =>
     `(() => { window.__tileSamples = []; let last = null; const tick = () => { const tile = [...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)})); const r = tile?.getBoundingClientRect(); const at = r ? Math.round(r.left) + "," + Math.round(r.top) : null; if (at !== last) { window.__tileSamples.push([performance.now() | 0, at]); last = at; } requestAnimationFrame(tick); }; tick(); })(); 0`;
+  /** Records the top of the rail row named `name` each time it moves (null while it is pinned). */
+  const sampleRow = (name) =>
+    `(() => { window.__rowSamples = []; let last; const tick = () => { const row = [...document.querySelectorAll(".rail-row")].find((el) => el.textContent.startsWith(${JSON.stringify(name)})); const top = row ? Math.round(row.getBoundingClientRect().top) : null; if (top !== last) { window.__rowSamples.push([performance.now() | 0, top]); last = top; } requestAnimationFrame(tick); }; tick(); })(); 0`;
   const frames = (tag, times) => times.flatMap((t, i) => [{ wait: i === 0 ? t : t - times[i - 1] }, { shot: `flow-now-${tag}~${t}ms.png` }]);
   const tile = (name) => `[...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)}))`;
   const reflow = {
@@ -136,6 +139,20 @@ function nowJobs() {
       { eval: emit({ type: "thread_read", agent_id: "career-manager", read_seq: 1180, unread: 0 }) },
       ...frames("read-agent", [90, 220, 400, 1200]),
       { eval: "JSON.stringify(window.__tileSamples)" },
+      { eval: sampleRow("efficiency-specialist") },
+      { eval: [presence("finance-specialist", "idle"), presence("schedule-specialist", "idle"), presence("networking-specialist", "idle")].join(";") },
+      { eval: emit({ type: "thread_read", agent_id: "finance-specialist", read_seq: 1300, unread: 0 }) },
+      { eval: emit({ type: "thread_read", agent_id: "health-specialist", read_seq: 1181, unread: 0 }) },
+      ...frames("unpin-all", [90, 220, 400, 1200]),
+      { eval: presence("efficiency-specialist", "working", "Reading gradescope.com") },
+      ...frames("pin-first", [90, 220, 400, 1200]),
+      { eval: "JSON.stringify(window.__rowSamples)" },
+      { eval: presence("efficiency-specialist", "idle") },
+      { wait: 1200 },
+      { eval: presence("finance-specialist", "working", "Reading piazza.com") },
+      { eval: presence("schedule-specialist", "working", "Searching memory") },
+      { eval: presence("networking-specialist", "waiting") },
+      { wait: 1500 },
       { hover: ".now-tile" },
       { wait: 300 },
       { shot: "flow-now-hover.png" },

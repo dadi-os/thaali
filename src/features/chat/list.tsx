@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { hath } from "../../shared/api";
 import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
@@ -8,7 +8,7 @@ import { ConversationRow } from "../../shared/components/Thread/ConversationRow"
 import type { SurfaceActionDeps } from "../../shared/components/Thread/actions";
 import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
 import { groupByDay } from "../../shared/components/Thread/format";
-import { FADE } from "../../shared/motion";
+import { FADE, SPRING_REFLOW } from "../../shared/motion";
 import { StateView } from "../../shared/states/ModuleState";
 import { ScrollEdge } from "../../shared/ui/ScrollEdge";
 import { Icon } from "../../shared/ui/Icon";
@@ -60,8 +60,9 @@ type Stopping = { agentId: string; name: string; pending: boolean; error: string
 
 /**
  * The conversation list: a search over agent names, then Now (a tile for each agent that works, waits or holds unread
- * replies, or All quiet), then everyone else under the day of their last message; the search narrows both, and no agent
- * is in both. Before the first load it holds skeleton rows in the rows' shape; a
+ * replies; there only while one does), then everyone else under the day of their last message. An agent pins itself into
+ * Now as it starts, waits or gets a reply (its row collapses while its tile grows in) and unpins back into its place the
+ * same way; the search narrows both, and no agent is in both. Before the first load it holds skeleton rows in the rows' shape; a
  * failed first load or an empty list says so in the middle of the list; the rows stay, dimmed,
  * while the mesh is out of reach. The search and the router dock float as glass over the list,
  * which runs the full height beneath them: rows scroll under both and show through the glass.
@@ -86,6 +87,7 @@ export function ConversationList({
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [stopping, setStopping] = useState<Stopping | null>(null);
+  const reduced = useReducedMotion() ?? false;
   const needle = query.trim().toLowerCase();
   const shown = needle ? conversations.filter((conv) => conv.agent_name.toLowerCase().includes(needle)) : conversations;
   const none = conversations.length === 0;
@@ -99,6 +101,13 @@ export function ConversationList({
     onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
     onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name, pending: false, error: null }),
   });
+  /** A row (or day heading) pinning itself into Now or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
+  const pin = {
+    initial: { height: 0, opacity: 0 },
+    animate: { height: "auto", opacity: 1 },
+    exit: { height: 0, opacity: 0 },
+    transition: reduced ? { duration: 0 } : SPRING_REFLOW,
+  };
   const stop = async (target: Stopping) => {
     setStopping({ ...target, pending: true, error: null });
     try {
@@ -170,37 +179,41 @@ export function ConversationList({
                 <StateView kind="empty" title="No agent matches" detail={`Nothing is called “${query.trim()}”.`} />
               </div>
             ) : (
-              <div className="flex flex-col gap-0.5 px-1">
-                {live.length > 0 || needle === "" ? (
-                  <NowSection
-                    tiles={live}
-                    presences={presences}
-                    unread={unread}
-                    icons={icons}
-                    selectedAgentId={selectedAgentId}
-                    onOpen={onOpenAgent}
-                    onShowDetails={onShowDetails}
-                    actionsOf={actionsOf}
-                  />
-                ) : null}
-                {groupByDay(rest, now).flatMap((group) => [
-                  <span key={`day:${group.label}`} className="ui-label px-3 pt-3 pb-1.5">
-                    {group.label}
-                  </span>,
-                  ...group.items.map((conv) => (
-                    <ConversationRow
-                      key={conv.agent_id}
-                      conversation={conv}
-                      icon={icons[conv.agent_id]}
-                      selected={conv.agent_id === selectedAgentId}
-                      wide={wide}
-                      now={now}
-                      onOpen={() => onOpenAgent(conv.agent_id)}
-                      onShowDetails={(anchor) => onShowDetails(conv.agent_id, anchor)}
-                      actions={actionsOf(conv)}
+              <div className="flex flex-col px-1">
+                <AnimatePresence initial={false}>
+                  {live.length > 0 ? (
+                    <NowSection
+                      key="now"
+                      tiles={live}
+                      presences={presences}
+                      unread={unread}
+                      icons={icons}
+                      selectedAgentId={selectedAgentId}
+                      onOpen={onOpenAgent}
+                      onShowDetails={onShowDetails}
+                      actionsOf={actionsOf}
                     />
-                  )),
-                ])}
+                  ) : null}
+                  {groupByDay(rest, now).flatMap((group) => [
+                    <motion.div key={`day:${group.label}`} {...pin} className="flex-none overflow-hidden">
+                      <span className="ui-label block px-3 pt-3 pb-1.5">{group.label}</span>
+                    </motion.div>,
+                    ...group.items.map((conv) => (
+                      <motion.div key={conv.agent_id} {...pin} className="flex-none overflow-hidden pb-0.5">
+                        <ConversationRow
+                          conversation={conv}
+                          icon={icons[conv.agent_id]}
+                          selected={conv.agent_id === selectedAgentId}
+                          wide={wide}
+                          now={now}
+                          onOpen={() => onOpenAgent(conv.agent_id)}
+                          onShowDetails={(anchor) => onShowDetails(conv.agent_id, anchor)}
+                          actions={actionsOf(conv)}
+                        />
+                      </motion.div>
+                    )),
+                  ])}
+                </AnimatePresence>
               </div>
             )}
           </motion.div>
