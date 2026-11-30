@@ -19,17 +19,16 @@ import { ago, DAY, HOUR, MIN } from "./time";
 type AgentSeed = readonly [id: string, parent: string | null, role: string];
 
 /**
- * The icon each fixture agent chose, as a key of the catalogue. `robostangs-manager` has none: one of the agents made before icons that
- * Hath's backfill has not reached yet, shown as its initials.
+ * The icon each fixture agent chose, as a key of the catalogue.
  */
-const ICON_OF: Readonly<Record<string, string | null>> = {
+const ICON_OF: Readonly<Record<string, string>> = {
   "career-manager": "briefcase",
   "networking-specialist": "handshake",
   "resume-specialist": "document",
   "recruiter-specialist": "envelope",
   "project-manager": "checklist",
   "dadi-project-manager": "rocket",
-  "robostangs-manager": null,
+  "robostangs-manager": "gear",
   "coding-manager": "code",
   "browser-manager": "globe",
   "education-specialist": "graduation-cap",
@@ -194,7 +193,7 @@ function presenceFor(scenario: Scenario, id: string): AgentPresence {
 }
 
 /** The icon an agent chose: its own, or a worker's by number. */
-function iconOf(id: string, i: number): string | null {
+function iconOf(id: string, i: number): string {
   const own = ICON_OF[id];
   return own !== undefined ? own : WORKER_ICONS[i % WORKER_ICONS.length]!;
 }

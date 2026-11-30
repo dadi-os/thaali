@@ -695,7 +695,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
           <ThreadHeader
             onBack={backToList}
             title={openAgentRecord ? openAgentRecord.name : null}
-            icon={openAgentRecord?.icon ?? null}
+            icon={openAgentRecord?.icon}
             quiet={openPresence === undefined ? null : statusLine(openPresence, openAgentId === null ? undefined : thoughts[openAgentId])}
             error={openAgentView?.kind === "error" ? openAgentView.message : null}
             onOpenDetails={openAgentId === null ? undefined : (anchor) => setDetails({ id: openAgentId, anchor })}

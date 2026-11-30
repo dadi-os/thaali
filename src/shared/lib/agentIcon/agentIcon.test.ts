@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { icons } from "../../../dev/fixtures/icons";
 import { AGENT_GLYPH_NAMES, ICON_NAMES } from "../../ui/Icon";
-import { AGENT_HUES, agentHue, agentInitials } from "./appearance";
+import { AGENT_HUES, agentHue } from "./appearance";
 import { AGENT_ICON_KEYS, AGENT_ICON_VERSION, catalogueGap, isAgentIconKey } from "./catalogue";
 import { AGENT_ICON_GLYPHS } from "./glyphs";
 import { pathBounds } from "./pathBounds";
@@ -48,13 +48,6 @@ describe("an agent's look", () => {
       expect(AGENT_HUES).toContain(hue);
     }
     expect(hues.size).toBeGreaterThanOrEqual(4);
-  });
-
-  it("takes initials from the first two words' letters and skips numbers", () => {
-    expect(agentInitials("networking-specialist")).toBe("NS");
-    expect(agentInitials("career-manager")).toBe("CM");
-    expect(agentInitials("cse-300-specialist")).toBe("CS");
-    expect(agentInitials("dadi")).toBe("D");
   });
 });
 

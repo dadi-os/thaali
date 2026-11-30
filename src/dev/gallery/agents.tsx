@@ -6,7 +6,7 @@ import { Icon } from "../../shared/ui/Icon";
 import { WORKING_ACTIVITY } from "../fixtures/hath";
 import { CASES } from "./cases";
 
-/** The agent avatar's cases: every catalogue icon bare at 16 px and in its tile at 24, 32, 40 and 56, the initials, and the thread header with its quiet line. */
+/** The agent avatar's cases: every catalogue icon bare at 16 px and in its tile at 24, 32, 40 and 56, and the thread header with its quiet line. */
 
 CASES["agent.icons.sheet"] = () => (
   <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "12px 16px", width: 1000, padding: 16, color: "var(--ink)" }}>
@@ -27,7 +27,7 @@ CASES["agent.avatar.hues"] = () => (
     {[24, 32, 40, 56].map((size) => (
       <div key={size} style={{ display: "flex", gap: 10 }}>
         {["career-manager", "networking-specialist", "resume-specialist", "recruiter-specialist", "project-manager", "coding-manager", "browser-manager", "education-specialist", "schedule-specialist", "health-specialist", "efficiency-specialist", "finance-specialist"].map((name, i) => (
-          <AgentAvatar key={name} name={name} icon={i % 5 === 4 ? null : AGENT_ICON_KEYS[(i * 7) % AGENT_ICON_KEYS.length]!} size={size as 24 | 32 | 40 | 56} />
+          <AgentAvatar key={name} name={name} icon={AGENT_ICON_KEYS[(i * 7) % AGENT_ICON_KEYS.length]!} size={size as 24 | 32 | 40 | 56} />
         ))}
       </div>
     ))}

@@ -37,7 +37,7 @@ function presenceOf(scenario: Scenario): PresenceMap {
 }
 
 /** The fixtures' agents' icons, per agent. */
-function iconsOf(scenario: Scenario): Record<string, string | null> {
+function iconsOf(scenario: Scenario): Record<string, string> {
   return Object.fromEntries(hath.agents(scenario).map((a) => [a.id, a.icon]));
 }
 

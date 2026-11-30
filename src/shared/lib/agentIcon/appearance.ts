@@ -14,12 +14,3 @@ function hash(name: string): number {
 export function agentHue(name: string): number {
   return AGENT_HUES[hash(name) % AGENT_HUES.length]!;
 }
-
-/** The letters of an agent's first two words (`networking-specialist` is `NS`); words with no letter, such as the number in an id, are skipped. */
-export function agentInitials(name: string): string {
-  const words = name.split(/[^\p{L}]+/u).filter((word) => word !== "");
-  return words
-    .slice(0, 2)
-    .map((word) => word[0]!.toUpperCase())
-    .join("");
-}

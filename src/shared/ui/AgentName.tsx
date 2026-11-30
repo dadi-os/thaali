@@ -7,8 +7,8 @@ export type AgentNameProps = {
   className?: string;
   /** The name can be selected and copied; false inside a row or button that is itself pressed. */
   selectable?: boolean;
-  /** The agent's icon key, or null for an agent that has none yet: given, the avatar is drawn before the name. Left out, only the name is. */
-  icon?: string | null;
+  /** The agent's icon key: given, the avatar is drawn before the name. Left out, only the name is. */
+  icon?: string;
   /** The size of the avatar, when there is one. */
   avatarSize?: AgentAvatarSize;
 };

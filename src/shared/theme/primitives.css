@@ -929,8 +929,6 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  font-weight: 600;
-  letter-spacing: 0.02em;
   background: oklch(94.5% 0.03 var(--h));
   color: oklch(41% 0.075 var(--h));
 }

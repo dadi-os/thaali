@@ -35,8 +35,8 @@ export type ConversationListProps = {
   presences: PresenceMap;
   /** The live thought of each agent whose step is in flight. */
   thoughts: Record<string, Thought>;
-  /** Each agent's icon key (null for an agent without one yet), by id. */
-  icons: Record<string, string | null>;
+  /** Each agent's icon key, by id. */
+  icons: Record<string, string>;
   /** Messages to you held while you were busy, per agent. */
   unread: Record<string, number>;
   /** The mesh is out of reach: the last answers stay, dimmed. */
@@ -150,7 +150,7 @@ export function ConversationList({
                       conversation={conv}
                       unread={unread[conv.agent_id] ?? 0}
                       working={presences[conv.agent_id]?.state === "working"}
-                      icon={icons[conv.agent_id] ?? null}
+                      icon={icons[conv.agent_id]}
                       quiet={presences[conv.agent_id]?.state === "working" ? quietLine(presences[conv.agent_id]!, thoughts[conv.agent_id]) : null}
                       selected={conv.agent_id === selectedAgentId}
                       wide={wide}

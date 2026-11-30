@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { agentHue, agentInitials } from "../lib/agentIcon/appearance";
+import { agentHue } from "../lib/agentIcon/appearance";
 import { isAgentIconKey } from "../lib/agentIcon/catalogue";
 import { AGENT_ICON_GLYPHS } from "../lib/agentIcon/glyphs";
 import { logLine } from "../lib/log";
@@ -10,14 +10,14 @@ import { Icon, iconPath, type IconFit, type IconName } from "./Icon";
 export type AgentAvatarSize = 24 | 32 | 40 | 56;
 
 /**
- * Even corner radius, glyph box and initials size of each tile size. The radius is about 36% of the tile, between the
+ * Even corner radius and glyph box of each tile size. The radius is about 36% of the tile, between the
  * row and card radii; the glyph box is 80% of it, so the drawn glyph keeps the same inset on all sides.
  */
-const SHAPE: Record<AgentAvatarSize, { radius: number; glyph: number; initials: number }> = {
-  24: { radius: 8, glyph: 20, initials: 11 },
-  32: { radius: 12, glyph: 26, initials: 12 },
-  40: { radius: 14, glyph: 32, initials: 14 },
-  56: { radius: 20, glyph: 44, initials: 20 },
+const SHAPE: Record<AgentAvatarSize, { radius: number; glyph: number }> = {
+  24: { radius: 8, glyph: 20 },
+  32: { radius: 12, glyph: 26 },
+  40: { radius: 14, glyph: 32 },
+  56: { radius: 20, glyph: 44 },
 };
 
 /** How far a glyph's path extent (its longer side, in grid units) is brought to, so every glyph reads about as large as the next. */
@@ -41,20 +41,20 @@ function glyphFit(name: IconName): IconFit {
 export type AgentAvatarProps = {
   /** The agent's name: its hash sets the tile's hue and its first letters stand in for a missing icon. */
   name: string;
-  /** The catalogue key the agent chose; null only for an agent made before icons, shown as its initials until Hath makes the icon required. */
-  icon: string | null;
+  /** The catalogue key the agent chose; undefined only while the agent list has not reached a conversation, which shows the bare tile. */
+  icon: string | undefined;
   size?: AgentAvatarSize;
 };
 
 const reported = new Set<string>();
 
 /**
- * An agent's icon in a soft rounded tile tinted by a hue from its name. A key this build cannot draw shows the initials
+ * An agent's icon in a soft rounded tile tinted by a hue from its name. A key this build cannot draw shows the bare tile
  * and is logged once, so the gap in the checked-in catalogue is seen rather than hidden.
  */
 export function AgentAvatar({ name, icon, size = 24 }: AgentAvatarProps) {
-  const known = icon !== null && isAgentIconKey(icon);
-  const unknown = icon !== null && !known;
+  const known = icon !== undefined && isAgentIconKey(icon);
+  const unknown = icon !== undefined && !known;
   useEffect(() => {
     if (unknown && !reported.has(icon)) {
       reported.add(icon);
@@ -66,9 +66,9 @@ export function AgentAvatar({ name, icon, size = 24 }: AgentAvatarProps) {
     <span
       aria-hidden="true"
       className="agent-avatar"
-      style={{ "--h": agentHue(name), width: size, height: size, borderRadius: shape.radius, fontSize: shape.initials } as React.CSSProperties}
+      style={{ "--h": agentHue(name), width: size, height: size, borderRadius: shape.radius } as React.CSSProperties}
     >
-      {known ? <Icon name={AGENT_ICON_GLYPHS[icon]} size={shape.glyph} fit={glyphFit(AGENT_ICON_GLYPHS[icon])} /> : agentInitials(name)}
+      {known ? <Icon name={AGENT_ICON_GLYPHS[icon]} size={shape.glyph} fit={glyphFit(AGENT_ICON_GLYPHS[icon])} /> : null}
     </span>
   );
 }

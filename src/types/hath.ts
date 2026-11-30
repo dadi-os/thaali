@@ -180,11 +180,8 @@ export type AgentRecord = {
   system_prompt: string;
   parent_agent_id: string | null;
   active: boolean;
-  /**
-   * The icon an agent chose, a key of the icon catalogue (`GET /icons`). Null only for an agent made
-   * before icons that has none yet, until Hath's phase B makes it required: the avatar shows initials.
-   */
-  icon: string | null;
+  /** The icon the agent chose, a key of the icon catalogue (`GET /icons`); Hath requires one. */
+  icon: string;
   running: AgentRunning;
   presence: AgentPresence;
   sessions: AgentSessions;
@@ -389,7 +386,7 @@ export type HathEvent =
       agent_id: string;
       name: string;
       active: boolean;
-      icon: string | null;
+      icon: string;
       at: string;
     }
   /** An agent's presence changed; Hath sends it at most once a second per agent, only when it differs from the last one sent. */

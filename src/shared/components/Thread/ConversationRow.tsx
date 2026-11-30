@@ -17,7 +17,8 @@ export type ConversationRowProps = {
   /** The agent's loop is running: a pulsing dot opens the row. */
   working: boolean;
   /** The agent's icon key; null for an agent that has none yet. */
-  icon: string | null;
+  /** The agent's icon key; undefined while the agent list has not reached this conversation. */
+  icon: string | undefined;
   /** What the working agent is doing or thinking, as one quiet line over the preview; null when it does not work. The row never changes height for it. */
   quiet: string | null;
   selected: boolean;

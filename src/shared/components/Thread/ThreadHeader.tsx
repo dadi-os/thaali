@@ -16,7 +16,8 @@ export type ThreadHeaderProps = {
   /** The agent's full name; null while it loads, which shows a breathing empty bubble. */
   title: string | null;
   /** The agent's icon key, or null for an agent that has none yet. */
-  icon: string | null;
+  /** The agent's icon key; undefined while the agent is still loading. */
+  icon: string | undefined;
   /** The quiet line under the name: what the agent is doing or thinking, or its state at rest. It always takes its line, so the bubble never changes size; null once the agent is not yet listed. */
   quiet: string | null;
   /** Why the name could not be loaded, shown in the bubble in place of it. */
