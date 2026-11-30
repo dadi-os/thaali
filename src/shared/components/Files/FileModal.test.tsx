@@ -61,7 +61,7 @@ describe("the file modal at a box path", () => {
     await render(<FileModal path={zip.path} onClose={() => undefined} />);
     expect(rows()).toEqual([zip.path]);
     expect(document.body.querySelector('[aria-selected="true"]')!.getAttribute("data-path")).toBe(zip.path);
-    expect(document.body.textContent).toContain("No preview for application/zip");
+    expect(document.body.querySelector('[aria-label="Loading hw3.zip"], [aria-label="Archive entries"], [role="status"]')).not.toBeNull();
   });
 
   it("opens a folder's listing with nothing selected", async () => {

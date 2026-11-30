@@ -12,6 +12,7 @@ The desktop app for dadi: macOS, Windows, and Linux. Thaali is its internal name
 - Dwar (indirect via Hath/Yaad)
 - The dadi network (system `tailscaled` TUN + MagicDNS)
 - Fonts: Inter, Geist Mono and Noto Sans Gujarati (the દાદી wordmark) are bundled as local woff2 files in `src/assets/fonts` (never a system font), with `font-display: block`; the Gujarati 500 and 600 are preloaded in `index.html`. Noto Sans Gujarati is under the SIL Open Font License 1.1, whose text is [OFL-NotoSansGujarati.txt](src/assets/fonts/OFL-NotoSansGujarati.txt) next to the font
+- File viewer libraries, each lazy-loaded on first use of its kind: `pdfjs-dist` (PDF, Apache-2.0), `docx-preview` (Word, Apache-2.0), `pptx-preview` (PowerPoint, ISC), `@e965/xlsx` (the SheetJS 0.20.3 release, Apache-2.0; npm's own `xlsx` is stale and has known parsing CVEs, so this republished mirror of SheetJS's CDN build is used), `fflate` (gzip, MIT). `scripts/make-viewer-fixtures.mjs` regenerates the small sample files the gallery cases open
 - Markdown: `streamdown` with `@streamdown/code` (Shiki), `@streamdown/math` (KaTeX, whose CSS is imported directly) and `@streamdown/mermaid`, pinned to exact versions; `react-markdown` + `remark-gfm` for one-line previews
 
 ## Layout
@@ -315,7 +316,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Folder tree and breadcrumb | Folder tree (collapses behind a toggle when narrow), breadcrumb with arrow keys, name filter | `src/shared/components/Files/Explorer/Explorer.tsx`, `src/shared/components/Files/Explorer/FolderTree.tsx`, `src/shared/ui/Breadcrumb.tsx` | Nas GET /fs/list | L E |
 | File list | Sortable by name/modified/size, multi-select, arrows, Enter opens, Backspace goes up, Space previews, Cmd/Ctrl+C copies links, drop Mac files to upload | `src/shared/components/Files/Explorer/FileList.tsx`, `src/shared/components/Files/Explorer/listing.ts` | Nas GET /fs/list, POST /fs/upload | E X |
 | File actions | Open, Copy link, Copy path, Save to this Mac, Rename, Move to..., New folder, Move to trash (right-click and menu button) | `src/shared/components/Files/fileActions.ts`, `src/shared/components/Files/Explorer/MovePicker.tsx` | Nas POST /fs/move, /fs/mkdir, /fs/trash, GET /fs/raw | X |
-| Viewer | Syntax-coloured code with line numbers and copy; Markdown rendered or source; images; PDF; other files as a card; Download | `src/shared/components/Files/FilePreview.tsx` | Nas GET /fs/raw | L X |
+| Viewer | Opens nearly any file, each kind loading only when first opened and with no network: syntax-coloured code with line numbers and copy, Markdown rendered or source, Jupyter notebooks, images (svg, ico, heic and avif where the web view draws them), video and audio (web view player, range-streamed), PDF (pdf.js, so it reads the same on every OS), Word (docx-preview, no script runs), spreadsheets xlsx, xls, ods, csv and tsv (SheetJS: read-only grid, sheet tabs, sticky header, virtualised, 25 MB and 100,000-row caps said aloud), PowerPoint slides (pptx-preview), zip, tar and gzip listings (fflate, nothing extracted); every state, failures and unsupported formats included, names its reason and offers Open with default app, Download and Copy | `src/shared/components/Files/FilePreview.tsx`, `src/shared/components/Files/viewers/` | Nas GET /fs/raw | L X |
 | Pick mode | From the composer, select files/folders and Insert links | `src/shared/components/Files/FileModal.tsx`, `src/features/chat/inbox.ts` | Nas GET /fs/list | - |
 
 ### Yaad (memory)
@@ -467,7 +468,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | `shared/overlay` | Popover | anchored floating panel with placement and hover zones |
 | `shared/overlay` | Toast | notice with tone, module mark, count and action |
 | `shared/overlay` | Tooltip | hover/focus bubble |
-| `shared/components` | Files (FileModal, FileLink, Explorer, FilePreview, fileActions) | box explorer, box:// links, viewer and the file action list |
+| `shared/components` | Files (FileModal, FileLink, Explorer, FilePreview, viewers/, fileActions) | box explorer, box:// links, the universal viewer (a lazy viewer per kind, one notice and Open with default app for failures) and the file action list |
 | `shared/components` | Graph (ForceGraph, GraphSpace) | 3D force graph with focus, reveal bloom and labels |
 | `shared/components` | Markdown (MarkdownBody, ChatLink) | message and file Markdown with math, code, Mermaid and box links |
 | `shared/components` | Module (Stat, MeterRow, StatusChip, TileList, FooterPill, Sheet, Anatomy) | tile and popover building blocks: counts, meters, chips, rows, headers, InsetCard |

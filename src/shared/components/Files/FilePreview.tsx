@@ -1,13 +1,24 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactElement } from "react";
 import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { nas } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { Segmented } from "../../ui/Segmented";
 import { IconButton } from "../../ui/Button";
 import { MarkdownBody } from "../Markdown";
-import { attachmentSizeLabel, isTextMediaType } from "../../lib/content/attachments";
+import { attachmentSizeLabel } from "../../lib/content/attachments";
 import { saveFile } from "../../desktop/download";
 import type { NasFileEntry } from "../../../types/nas";
+import { extensionOf, viewKind } from "./viewers/kinds";
+import { ImageView } from "./viewers/Image";
+import { MediaView } from "./viewers/Media";
+import { OpenWithButton, ViewerBoundary, ViewerNotice } from "./viewers/Notice";
+
+const PdfView = lazy(() => import("./viewers/Pdf"));
+const DocxView = lazy(() => import("./viewers/Docx"));
+const SheetView = lazy(() => import("./viewers/Sheet"));
+const PptxView = lazy(() => import("./viewers/Pptx"));
+const ArchiveView = lazy(() => import("./viewers/Archive"));
+const NotebookView = lazy(() => import("./viewers/Notebook"));
 
 /** The color themes the viewer highlights with, in light and dark. */
 const THEMES = { light: "github-light", dark: "github-dark" } as const;
@@ -16,7 +27,12 @@ const THEMES = { light: "github-light", dark: "github-dark" } as const;
 const HIGHLIGHT_MAX_CHARS = 400_000;
 
 /** Grammars for extensions Shiki does not alias itself. */
-const EXT_LANG: Record<string, string> = { h: "c", hpp: "cpp", env: "shellscript", txt: "text" };
+const EXT_LANG: Record<string, string> = {
+  h: "c",
+  hpp: "cpp",
+  env: "shellscript",
+  txt: "text",
+};
 
 /** Grammars for files whose extension names no grammar (or that have none), by media type. */
 const MEDIA_LANG: Record<string, string> = {
@@ -34,9 +50,6 @@ const MEDIA_LANG: Record<string, string> = {
   "text/csv": "csv",
 };
 
-/** How the viewer shows a file. */
-type ViewKind = "image" | "pdf" | "markdown" | "text" | "binary";
-
 /** Markdown files read rendered by default and can flip to their source. */
 type MarkdownMode = "rendered" | "source";
 
@@ -45,23 +58,10 @@ const MARKDOWN_MODES: Array<{ value: MarkdownMode; label: string }> = [
   { value: "source", label: "Source" },
 ];
 
-/** Extensions read as Markdown whatever media type the file was stored with. */
-const MARKDOWN_EXTS = new Set(["md", "markdown"]);
+import type { FileSource } from "./viewers/source";
+import type { ViewKind } from "./viewers/kinds";
 
-/** A file the viewer can show, from the box. */
-export type FileSource = {
-  /** Names the file's cached reads; it changes when the bytes do. */
-  key: string;
-  name: string;
-  mediaType: string;
-  size: number;
-  /** What an image or PDF is loaded from; called only when the file is drawn. */
-  url: () => string;
-  /** The file as text. */
-  loadText: () => Promise<string>;
-  /** The file's bytes, for saving it. */
-  loadBlob: () => Promise<Blob>;
-};
+export type { FileSource };
 
 /** A file on the box as a {@link FileSource}; the key carries its modified time, so a file replaced in place is read again. */
 export function boxSource(entry: NasFileEntry): FileSource {
@@ -76,39 +76,32 @@ export function boxSource(entry: NasFileEntry): FileSource {
   };
 }
 
-/** Which body the viewer renders for a file, by its media type and, for Markdown, its extension. */
-function viewKind(mediaType: string, filename: string): ViewKind {
-  if (mediaType.startsWith("image/")) {
-    return "image";
-  }
-  if (mediaType === "application/pdf") {
-    return "pdf";
-  }
-  if (mediaType === "text/markdown" || MARKDOWN_EXTS.has(extensionOf(filename))) {
-    return "markdown";
-  }
-  return isTextMediaType(mediaType) ? "text" : "binary";
-}
-
-/** The file's extension (or its whole name when it has none, e.g. Dockerfile), lowercased. */
-function extensionOf(filename: string): string {
-  const lower = filename.toLowerCase();
-  return lower.includes(".") ? lower.slice(lower.lastIndexOf(".") + 1) : lower;
-}
-
 /** The own value of `table` at `key`: a file named like an Object property (`constructor`, `toString`) has no entry. */
-function own<Value>(table: Record<string, Value>, key: string): Value | undefined {
-  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
+function own<Value>(
+  table: Record<string, Value>,
+  key: string,
+): Value | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key)
+    ? table[key]
+    : undefined;
 }
 
 /**
  * Color `text` as HTML with Shiki, picking the grammar from the extension, then the media
  * type, else plain text. Shiki loads on first use, with only the grammar this file needs.
  */
-export async function highlight(text: string, filename: string, mediaType: string): Promise<string> {
+export async function highlight(
+  text: string,
+  filename: string,
+  mediaType: string,
+): Promise<string> {
   const { bundledLanguages, codeToHtml } = await import("shiki");
   const ext = extensionOf(filename);
-  const lang = own(EXT_LANG, ext) ?? (Object.prototype.hasOwnProperty.call(bundledLanguages, ext) ? ext : (own(MEDIA_LANG, mediaType) ?? "text"));
+  const lang =
+    own(EXT_LANG, ext) ??
+    (Object.prototype.hasOwnProperty.call(bundledLanguages, ext)
+      ? ext
+      : (own(MEDIA_LANG, mediaType) ?? "text"));
   return codeToHtml(text, {
     lang,
     themes: THEMES,
@@ -133,7 +126,7 @@ export type FileView = {
 /** Read `source` for the viewer: its text (when it is text) and the Shiki-colored text of code and Markdown source. */
 export function useFileView(source: FileSource): FileView {
   const kind = viewKind(source.mediaType, source.name);
-  const textual = kind === "text" || kind === "markdown";
+  const textual = kind === "text" || kind === "markdown" || kind === "notebook";
   const [mode, setMode] = useState<MarkdownMode>("rendered");
   const text = useQuery({
     queryKey: ["file-text", source.key],
@@ -151,15 +144,29 @@ export function useFileView(source: FileSource): FileView {
       return highlight(text.data, source.name, source.mediaType);
     },
     staleTime: Infinity,
-    enabled: colored && text.data !== undefined && text.data.length <= HIGHLIGHT_MAX_CHARS,
+    enabled:
+      colored &&
+      text.data !== undefined &&
+      text.data.length <= HIGHLIGHT_MAX_CHARS,
   });
   const lines = text.data === undefined ? null : text.data.split("\n").length;
   const meta = [
     extensionOf(source.name).toUpperCase(),
-    lines === null ? null : `${lines.toLocaleString()} ${lines === 1 ? "line" : "lines"}`,
+    lines === null
+      ? null
+      : `${lines.toLocaleString()} ${lines === 1 ? "line" : "lines"}`,
     attachmentSizeLabel(source.mediaType, source.size),
   ].filter((part) => part !== null);
-  return { source, kind, textual, mode, setMode, text, html, meta: meta.join(" · ") };
+  return {
+    source,
+    kind,
+    textual,
+    mode,
+    setMode,
+    text,
+    html,
+    meta: meta.join(" · "),
+  };
 }
 
 /** The viewer's controls: the Markdown rendered/source switch, copy for text and download. */
@@ -167,49 +174,130 @@ export function FileViewActions({ view }: { view: FileView }) {
   const { source, kind, mode, setMode, text } = view;
   return (
     <>
-      {kind === "markdown" ? <Segmented options={MARKDOWN_MODES} value={mode} onChange={setMode} label="Markdown view" size="sm" /> : null}
+      {kind === "markdown" ? (
+        <Segmented
+          options={MARKDOWN_MODES}
+          value={mode}
+          onChange={setMode}
+          label="Markdown view"
+          size="sm"
+        />
+      ) : null}
       <div className="flex shrink-0 items-center gap-1">
-        {view.textual && text.data !== undefined ? <CopyButton text={text.data} label={`Copy ${source.name}`} size={36} /> : null}
+        {view.textual && text.data !== undefined ? (
+          <CopyButton
+            text={text.data}
+            label={`Copy ${source.name}`}
+            size={36}
+          />
+        ) : null}
+        <OpenWithButton source={source} />
         <DownloadButton source={source} text={text.data} />
       </div>
     </>
   );
 }
 
-/** The viewer's body for the file's kind: the image, the PDF, the code colored by its language with line numbers, rendered Markdown (or its source), or a card for any other file. */
+/** The panel while a viewer's code loads. */
+function ViewerLoading({ name }: { name: string }) {
+  return (
+    <span
+      aria-label={`Loading ${name}`}
+      className="m-6 block h-40 animate-pulse rounded bg-rule/60"
+    />
+  );
+}
+
+/** What each kind that is not read as text is called in a failure message. */
+const KIND_WORD = {
+  image: "image",
+  video: "video",
+  audio: "audio",
+  pdf: "PDF",
+  docx: "document",
+  sheet: "spreadsheet",
+  pptx: "presentation",
+  archive: "archive",
+  notebook: "notebook",
+} as const;
+
+/** The viewer's body for the file's kind: the image, video or audio, the PDF, document, spreadsheet, slides or archive listing (each loaded when first opened), the code colored by its language with line numbers, rendered Markdown (or its source), or a notice with the default-app button for any other file. */
 export function FileViewBody({ view }: { view: FileView }) {
   const { source, kind, mode, text, html } = view;
+  const lazyBody = (body: ReactElement) => (
+    <ViewerBoundary
+      source={source}
+      what={KIND_WORD[kind as keyof typeof KIND_WORD]}
+    >
+      <Suspense fallback={<ViewerLoading name={source.name} />}>
+        {body}
+      </Suspense>
+    </ViewerBoundary>
+  );
   return (
     <div className="scroll min-h-0 flex-1 overflow-auto">
       {kind === "image" ? (
-        <div className="file-sheet__canvas flex items-center justify-center">
-          <img src={source.url()} alt={source.name} className="block max-h-[calc(88vh-3rem)] max-w-full object-contain" />
-        </div>
+        <ImageView source={source} />
+      ) : kind === "video" || kind === "audio" ? (
+        <MediaView source={source} kind={kind} />
       ) : kind === "pdf" ? (
-        <iframe title={source.name} src={source.url()} className="size-full border-0" />
+        lazyBody(<PdfView source={source} />)
+      ) : kind === "docx" ? (
+        lazyBody(<DocxView source={source} />)
+      ) : kind === "sheet" ? (
+        lazyBody(<SheetView source={source} />)
+      ) : kind === "pptx" ? (
+        lazyBody(<PptxView source={source} />)
+      ) : kind === "archive" ? (
+        lazyBody(<ArchiveView source={source} />)
       ) : kind === "binary" ? (
-        <div className="flex h-full flex-col items-center justify-center gap-1.5 px-6 text-center">
-          <p className="text-[14px] text-ink">No preview for {source.mediaType}</p>
-          <p className="text-[12px] text-ink-ghost">Download it to open it on this computer.</p>
-        </div>
+        <ViewerNotice
+          source={source}
+          title={`No preview for ${source.mediaType || "this kind of file"}`}
+          detail="The viewer does not read this format."
+        />
       ) : text.isError ? (
-        <p data-selectable className="px-6 py-5 text-[13px] text-error">{text.error.message}</p>
+        <ViewerNotice
+          source={source}
+          title="Could not read this file"
+          detail={text.error.message}
+        />
       ) : text.data === undefined ? (
-        <div aria-label={`Loading ${source.name}`} className="flex flex-col gap-2.5 px-6 py-6">
+        <div
+          aria-label={`Loading ${source.name}`}
+          className="flex flex-col gap-2.5 px-6 py-6"
+        >
           {[72, 54, 88, 40, 66].map((width) => (
-            <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
+            <span
+              key={width}
+              className="h-2.5 animate-pulse rounded-full bg-rule/60"
+              style={{ width: `${width}%` }}
+            />
           ))}
         </div>
+      ) : kind === "notebook" ? (
+        lazyBody(<NotebookView source={source} text={text.data} />)
       ) : kind === "markdown" && mode === "rendered" ? (
-        <div data-selectable className="max-w-[780px] px-6 py-6 text-[15px] leading-[1.65] text-ink">
+        <div
+          data-selectable
+          className="max-w-[780px] px-6 py-6 text-[15px] leading-[1.65] text-ink"
+        >
           <MarkdownBody content={text.data} />
         </div>
       ) : html.isError ? (
-        <p data-selectable className="px-5 py-4 text-[13px] text-error">Could not color this file: {html.error.message}</p>
+        <p data-selectable className="px-5 py-4 text-[13px] text-error">
+          Could not color this file: {html.error.message}
+        </p>
       ) : html.data !== undefined ? (
-        <div data-selectable className={`code-view font-mono ${kind === "markdown" ? "code-view--wrap" : ""}`} dangerouslySetInnerHTML={{ __html: html.data }} />
+        <div
+          data-selectable
+          className={`code-view font-mono ${kind === "markdown" ? "code-view--wrap" : ""}`}
+          dangerouslySetInnerHTML={{ __html: html.data }}
+        />
       ) : (
-        <pre data-selectable className="code-view__plain font-mono">{text.data}</pre>
+        <pre data-selectable className="code-view__plain font-mono">
+          {text.data}
+        </pre>
       )}
     </div>
   );
@@ -238,7 +326,10 @@ function DownloadButton({ source, text }: DownloadButtonProps) {
     setError(null);
     setState("saving");
     try {
-      const blob = text !== undefined ? new Blob([text], { type: source.mediaType }) : await source.loadBlob();
+      const blob =
+        text !== undefined
+          ? new Blob([text], { type: source.mediaType })
+          : await source.loadBlob();
       await saveFile(source.name, blob);
       setState("saved");
     } catch (err: unknown) {
@@ -250,7 +341,12 @@ function DownloadButton({ source, text }: DownloadButtonProps) {
   return (
     <span className="inline-flex items-center gap-1">
       {error ? (
-        <span role="alert" data-selectable className="max-w-[16rem] truncate text-[11px] text-error" title={error}>
+        <span
+          role="alert"
+          data-selectable
+          className="max-w-[16rem] truncate text-[11px] text-error"
+          title={error}
+        >
           Download failed: {error}
         </span>
       ) : null}
@@ -261,7 +357,9 @@ function DownloadButton({ source, text }: DownloadButtonProps) {
         iconSize={15}
         disabled={state === "saving"}
         onClick={() => void save()}
-        className={state === "saved" ? "text-sage-deep" : error ? "text-error" : ""}
+        className={
+          state === "saved" ? "text-sage-deep" : error ? "text-error" : ""
+        }
       />
     </span>
   );

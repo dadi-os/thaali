@@ -26,3 +26,19 @@ export async function saveFile(filename: string, blob: Blob): Promise<void> {
   link.click();
   URL.revokeObjectURL(url);
 }
+
+/**
+ * Open `blob` as `filename` in the computer's default app for that kind of file. Tauri saves it into the Downloads folder (the same
+ * click-only command a download uses) and hands the saved path to the system; a browser has no such hand-off, so it downloads the file instead.
+ * Failures propagate — callers must surface them.
+ */
+export async function openWithDefaultApp(filename: string, blob: Blob): Promise<void> {
+  if (!isTauriRuntime()) {
+    await saveFile(filename, blob);
+    return;
+  }
+  const [{ invoke }, { openPath }] = await Promise.all([import("@tauri-apps/api/core"), import("@tauri-apps/plugin-opener")]);
+  const name = btoa(String.fromCharCode(...new TextEncoder().encode(filename)));
+  const path = await invoke<string>("save_download", new Uint8Array(await blob.arrayBuffer()), { headers: { filename: name } });
+  await openPath(path);
+}
