@@ -21,7 +21,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", "gallery-agent-icons": "/?gallery=agent.icons.sheet", "gallery-agent-glass": "/?gallery=agent.avatar.glass", ...Object.fromEntries(["working", "tasks-mixed", "tasks-idle", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
+const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", "gallery-agent-icons": "/?gallery=agent.icons.sheet", "gallery-agent-glass": "/?gallery=agent.avatar.glass", ...Object.fromEntries(["working", "tasks-mixed", "tasks-idle", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
 const SCENARIOS = ["normal", "loading", "offline", "blip", "module-offline", "errors", "empty", "long", "many", "asking"];
 /** Width by height; the portrait monitor is 1080x1920. */
 const SIZES = { "1440": [1440, 900], "900": [900, 700], "1920": [1920, 1080], "1080x1920": [1080, 1920] };
@@ -99,6 +99,26 @@ function presenceJobs() {
     job("rail-thinking", "thinking", "/", shots("rail-thinking", "thinking", [2200, 4600, 7000, 9800, 17500])),
     job("thread-thinking", "thinking", "/", [{ eval: sidebarRow("finance-specialist") }, ...shots("thread-thinking", "thinking", [2200, 4600, 7000, 9800, 17500])]),
     job("thread-thinking-narrow", "thinking", "/", [{ eval: sidebarRow("finance-specialist") }, ...shots("thread-thinking-narrow", "thinking", [2400, 7000])], { width: 600 }),
+  ];
+}
+
+/**
+ * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
+ * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
+ * (11:39 for a minute) whose frames show the list advancing.
+ */
+function plannerWidgetJobs() {
+  const job = (name, route, steps, settleMs = 2500) => ({ name: `flow-planner-widget-${name}`, url: `${ORIGIN}${route}`, width: 1440, height: 900, settleMs, steps });
+  /** Records the top of the widget row titled `title` each time it moves, so the report shows whether it glided or jumped. */
+  const sampleRow = (title) =>
+    `(() => { window.__rowSamples = []; let last = null; const tick = () => { const row = [...document.querySelectorAll("[data-plan]")].find((el) => el.textContent.includes(${JSON.stringify(title)})); const top = row ? Math.round(row.getBoundingClientRect().top * 10) / 10 : null; if (top !== last) { window.__rowSamples.push([performance.now() | 0, top]); last = top; } requestAnimationFrame(tick); }; tick(); })(); 0`;
+  const read = `(() => { const fill = document.querySelector(".planner-progress__fill"); const dot = document.querySelector(".planner-live--on"); return JSON.stringify({ at: performance.now() | 0, scale: fill && getComputedStyle(fill).transform, ring: dot && getComputedStyle(dot, "::after").opacity }); })()`;
+  const frames = (tag, times) => times.flatMap((t, i) => [{ wait: i === 0 ? t : t - times[i - 1] }, { shot: `flow-planner-widget-${tag}~${t}ms.png` }, { eval: read }]);
+  return [
+    job("motion", "/?clock=11:00&fixtures=normal", frames("motion", [1000, 1700, 4000])),
+    job("loading", "/?clock=11:00&fixtures=loading", frames("loading", [1500])),
+    job("tasks-failed", "/?clock=11:00&fixtures=planner-tasks-error", frames("tasks-failed", [12000])),
+    job("advance", "/?clock=11:39&fixtures=normal", [{ eval: sampleRow("Study block") }, ...frames("advance", [1000, 62000]), { eval: "JSON.stringify(window.__rowSamples)" }], 2500),
   ];
 }
 
@@ -569,7 +589,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

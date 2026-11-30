@@ -137,6 +137,22 @@ function busy(day: Date): Draft[] {
   });
 }
 
+/** The widget's hard cases on every day: all-day plans, a plan running into the day from the night before and one running out of it, long titles, attended, missed and declined plans, and a video call. */
+function edges(day: Date): Draft[] {
+  const next = new Date(day.getTime() + 86_400_000);
+  return [
+    { id: "fair", title: "Career fair", start: at(day, 0, 0), end: at(day, 23, 59), allDay: true, owner: "recruiter-specialist" },
+    { id: "conf", title: "Midwest Systems Conference", start: at(day, 0, 0), end: at(next, 23, 59), allDay: true, owner: "schedule-specialist" },
+    { id: "night", title: "Overnight build watch", start: at(day, 23, 30), end: at(next, 0, 45), owner: "coding-manager" },
+    { id: "standup", title: "Standup", start: at(day, 8, 0), end: at(day, 8, 40), attended: true, owner: "schedule-specialist" },
+    { id: "office", title: "Office hours with Professor Kowalczyk about the final project proposal and its grading rubric", start: at(day, 9, 0), end: at(day, 9, 45), attended: false, place: ROOM_1345, owner: "cse-300-specialist" },
+    { id: "review", title: "Design review", start: at(day, 10, 0), end: at(day, 11, 30), place: ZOOM, owner: "coding-manager" },
+    { id: "mixer", title: "Department mixer", start: at(day, 11, 0), end: at(day, 12, 0), rsvp: "no", place: ROOM_1345, owner: "schedule-specialist" },
+    { id: "lunch", title: "Lunch with Priya", start: at(day, 13, 0), end: at(day, 14, 0), place: CAFE, owner: "schedule-specialist" },
+    { id: "reading", title: "Antidisestablishmentarianism_reading_group_notes_with_no_spaces_to_break_on", start: at(day, 16, 0), end: at(day, 17, 0), owner: "education-specialist" },
+  ];
+}
+
 /** Yaad `POST /planner/plans`: every plan touching `[from, to)`, earliest first. */
 export function plans(scenario: Scenario, request: PlansRequest): { items: Plan[] } {
   if (scenario === "empty") {
@@ -150,7 +166,8 @@ export function plans(scenario: Scenario, request: PlansRequest): { items: Plan[
   const day = startOfDay(new Date(from.getTime() - 86_400_000));
   while (day.getTime() < to.getTime()) {
     const isToday = dateKey(day) === dateKey(now);
-    for (const draft of crowded && isToday ? busy(day) : ordinary(day, scenario === "planner-week")) {
+    const drafts = scenario === "planner-edges" ? edges(day) : scenario === "planner-free" && isToday ? [] : crowded && isToday ? busy(day) : ordinary(day, scenario === "planner-week");
+    for (const draft of drafts) {
       const built = plan(new Date(day), draft, now);
       const start = new Date(built.start_at).getTime();
       const end = built.end_at === null ? start : new Date(built.end_at).getTime();
