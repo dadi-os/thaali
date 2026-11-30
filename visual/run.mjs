@@ -173,6 +173,58 @@ function nowJobs() {
 }
 
 /**
+ * Search in a thread (`--flow thread-search`), in the default rail and the widest (560 px), on the `chat-rich` thread (links,
+ * a table, headings, bold, code): closed with the magnifier; open and typed with every match washed and the newest current;
+ * two Enters later (the current match older, scrolled to the middle); Shift+Enter; No matches; and closed again by Escape,
+ * with the highlight count read back from the page each time so a search that painted nothing shows in the results.
+ */
+function threadSearchJobs() {
+  const read = `(() => JSON.stringify({ status: document.querySelector("[role=search] [role=status]")?.textContent ?? null, matches: CSS.highlights?.get("thread-match")?.size ?? null, current: CSS.highlights?.get("thread-match-current")?.size ?? null, at: (() => { const r = [...(CSS.highlights?.get("thread-match-current") ?? [])][0]; if (!r) return null; const b = r.getBoundingClientRect(); return [r.toString(), r.startContainer.parentElement?.closest("[data-message-key]")?.textContent.slice(0, 40), Math.round(b.top), Math.round(b.width)]; })(), bar: document.querySelector("[role=search]") !== null }))()`;
+  const job = (tag, width) => ({
+    name: `flow-thread-search-${tag}`,
+    url: `${ORIGIN}/?fixtures=chat-rich`,
+    width,
+    height: 900,
+    settleMs: 2500,
+    steps: [
+      { eval: `localStorage.setItem("thaali.railWidth", ${JSON.stringify(String(tag === "wide" ? 560 : 300))}); 0` },
+      { eval: "location.reload(); 0" },
+      { wait: 2500 },
+      { eval: sidebarRow("schedule-specialist") },
+      { wait: 1200 },
+      { shot: `flow-thread-search-${tag}~closed.png` },
+      { click: 'button[aria-label="Search this thread"]' },
+      { wait: 300 },
+      { eval: typeInto("input[aria-label='Search this thread']", "statement") },
+      { wait: 900 },
+      { shot: `flow-thread-search-${tag}~matches.png` },
+      { eval: read },
+      { eval: pressActive("Enter") },
+      { eval: pressActive("Enter") },
+      { wait: 900 },
+      { shot: `flow-thread-search-${tag}~current-older.png` },
+      { eval: read },
+      { eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true })); 0` },
+      { wait: 700 },
+      { eval: read },
+      { eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", shiftKey: true, bubbles: true })); 0` },
+      { wait: 700 },
+      { shot: `flow-thread-search-${tag}~current-newest.png` },
+      { eval: read },
+      { eval: typeInto("input[aria-label='Search this thread']", "zzqx") },
+      { wait: 500 },
+      { shot: `flow-thread-search-${tag}~none.png` },
+      { eval: read },
+      { eval: pressActive("Escape") },
+      { wait: 600 },
+      { shot: `flow-thread-search-${tag}~closed-again.png` },
+      { eval: read },
+    ],
+  });
+  return [job("narrow", 1440), job("wide", 1440)];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -659,7 +711,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

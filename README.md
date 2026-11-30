@@ -84,6 +84,7 @@ npm run visual -- --out /tmp/thaali-visual       # every page x scenario at 1440
 npm run visual -- --out <dir> --pages hath,system --scenarios normal,asking --widths 900,1440,1920,1080x1920 --interact
 npm run visual -- --out <dir> --flow chaavi      # the scripted flows whose name starts with chaavi: browse, the new-item modal, the delete dialog
 npm run visual -- --out <dir> --flow planner-widget   # the Planner tile's motion read from frames, its skeleton, failed tasks and the list advancing past a plan's end
+npm run visual -- --out <dir> --flow thread-search    # search in a thread, default and widest rail: closed, matches, a current match stepped older and newer, No matches, closed by Escape, with the highlight counts read back (SNAP_DARK=1 for dark)
 npm run visual -- --out <dir> --flow now              # the rail's Now grid: 0-12 tiles at 260, 300 and 560 px, long names, the reflow with a tile's position sampled per frame, hover, arrow-key focus, the menu and Stop's dialog (SNAP_DARK=1 for dark)
 ```
 
@@ -276,6 +277,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Markdown messages | CommonMark+GFM, KaTeX math, Shiki code fences, Mermaid diagrams; http(s) links show favicon and open in the system browser; single-dollar math is off so prices stay text | `src/shared/components/Markdown/index.tsx`, `src/shared/components/Markdown/ChatLink.tsx` | opener | - |
 | box:// file links | A box:// link shows the file icon and name, opens the Files explorer at that path, and shows File removed when the path is gone | `src/shared/components/Files/FileLink.tsx`, `src/shared/lib/content/boxLink.ts` | Nas GET /fs/stat | X |
 | Send to an agent | Enter sends, Shift+Enter adds a line; a message stays pending, can be retried or removed when it fails, and a failed send copies its text and toasts | `src/features/chat/index.tsx`, `src/features/chat/sendFailure.ts`, `src/shared/components/Thread/Message.tsx` | Hath POST /messages | X |
+| Search in a thread | The magnifier at the right of the thread header, or Cmd/Ctrl+F, opens a search field under the header in the rail's search glass: live, case-insensitive matches across his bubbles and the agent's Markdown (bold, lists, code, links, tables) are washed in sage without rewriting the rendered text (CSS Custom Highlight API), the current one stronger; it opens on the newest match, Enter goes to the next older and Shift+Enter (or the arrows) to the next newer, wrapping; N of M or No matches is announced politely; the current match glides to the middle of the pane (at once under reduced motion); every loaded message is drawn while searching and stays drawn after; Escape or close clears it. Works in the narrow and wide rail; a webview without the highlight API counts and scrolls but does not paint (logged once as `thread_search_no_highlight`) | `src/features/chat/thread/search.ts`, `src/features/chat/thread/SearchBar.tsx`, `src/shared/components/Thread/ThreadHeader.tsx`, `src/features/chat/index.tsx` | none | E |
 | Reply via right-click | Right-click a message: Reply (quotes it above the composer, drop or Esc), Copy text, Copy as Markdown (the one way to copy a whole message: there is no copy button beside its time; selected text copies too); click a quote to jump to the original | `src/shared/components/Thread/actions.ts`, `src/shared/components/Thread/Quote.tsx`, `src/shared/components/Thread/replyQuote.ts`, `src/contexts/reply.ts` | none | - |
 | Attachments | Attach file, Take picture, Link from box...; paste or drop files; a long paste becomes a text file; files upload to this month's Inbox and are sent as box:// links | `src/shared/components/Thread/Composer.tsx`, `src/features/chat/inbox.ts`, `src/shared/lib/content/attachments.ts` | Nas POST /fs/upload, GET /fs/list | X |
 | Drafts | Each thread (and the dock) keeps its unsent text between switches | `src/contexts/drafts.ts` | none | - |
@@ -381,7 +383,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
-| Global shortcuts | Cmd/Ctrl+K (Talk to Dadi), Cmd/Ctrl+. (takeover leave/return), Cmd/Ctrl+Q (quit, menu), planner d/w/m/t and Left/Right (not while typing) | `src/shared/interaction/shortcuts.ts`, `src/shared/layout/shell/AppShell.tsx`, `src/pages/PlannerPage.tsx` | none | - |
+| Global shortcuts | Cmd/Ctrl+K (Talk to Dadi), Cmd/Ctrl+F (search the open thread), Cmd/Ctrl+. (takeover leave/return), Cmd/Ctrl+Q (quit, menu), planner d/w/m/t and Left/Right (not while typing) | `src/shared/interaction/shortcuts.ts`, `src/shared/layout/shell/AppShell.tsx`, `src/pages/PlannerPage.tsx` | none | - |
 | One context menu | Right-click opens the nouns' action list; native menu never shows; text fields get Cut/Copy/Paste/Select all; selected text gets Copy | `src/shared/interaction/contextMenu.ts`, `src/shared/overlay/ContextMenuHost.tsx` | none | - |
 | Selection scope | Window chrome is not selectable; data-selectable regions are; Cmd/Ctrl+A selects the region under the pointer | `src/shared/interaction/selection.ts` | none | - |
 
@@ -428,7 +430,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Desktop | The browser build has no onboarding, tray, updater or mesh; it is scheduled for removal | shared/api/index.ts (usingMesh), Dockerfile |
 | Planner | Plans and tasks cannot be created, edited or deleted here; the only writes are task done and plan attended, everything else is a message to the keeping agent | shared/api/planner/index.ts |
 | Chat | Only the last 200 messages of a thread load; older ones cannot be reached | features/chat/constants.ts (HISTORY_LOG_LIMIT), features/chat/thread/index.tsx |
-| Chat | No jump-to-newest control, no message search (the rail searches agent names), no edit or delete of a sent message | features/chat/thread/index.tsx, list.tsx |
+| Chat | No jump-to-newest control, no search across threads (the rail searches agent names; a thread searches its own loaded messages), no edit or delete of a sent message | features/chat/thread/index.tsx, list.tsx |
 | Agents | Retired (inactive) agents are filtered out everywhere; no view of them | pages/HathPage.tsx, features/agents/HathTile.tsx |
 | Agents | Routines and reminders can be cancelled but not created or edited | features/agents/sheet/RoutineRow.tsx, scripts/parity-approved-drops.json |
 | System | No UI calls for Nas restart module, stack up/down, pull updates or Headscale publish status; the client methods are unused | shared/api/nas/index.ts (restartModule, stackUp, stackDown, pullUpdates, getHeadscalePublish) |

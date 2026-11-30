@@ -42,6 +42,7 @@ import { getDockRequests, subscribeDock } from "../../contexts/dock";
 import { getReplyRequest, getReplyRequests, subscribeReply } from "../../contexts/reply";
 import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote";
 import { useDismiss } from "../../shared/interaction/dismiss";
+import { useShortcut } from "../../shared/interaction/shortcuts";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import {
   getPresence,
@@ -78,6 +79,8 @@ import { ConversationList, WIDE_ROW_PX } from "./list";
 import { ActivityChip } from "./ActivityChip";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
 import { ThreadView } from "./thread";
+import { SEARCH_BAR_PX, ThreadSearchBar } from "./thread/SearchBar";
+import { useThreadSearch } from "./thread/search";
 import { ThreadSkeleton } from "./thread/ThreadSkeleton";
 import { useMarkRead } from "./useMarkRead";
 
@@ -156,6 +159,9 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const [paneReady, setPaneReady] = useState(false);
   /** The agent whose details popover is open over the name pill. */
   const [details, setDetails] = useState<{ id: string; anchor: DOMRect } | null>(null);
+  /** The open thread's search words; null while search is closed. */
+  const [searchQuery, setSearchQuery] = useState<string | null>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const refreshThreadRef = useRef<(() => void) | null>(null);
   const pinnedTasksRef = useRef<ReadonlySet<string>>(new Set());
 
@@ -232,6 +238,21 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       return rest;
     });
   useDismiss({ open: quoted !== null && viewingThread, onDismiss: () => openAgentId && dropQuote(openAgentId) });
+
+  useEffect(() => {
+    setSearchQuery(null);
+  }, [openAgentId]);
+  const searching = viewingThread && searchQuery !== null;
+  const threadSearch = useThreadSearch(scrollRef, searching ? searchQuery : null);
+  const openSearch = () => {
+    setSearchQuery((query) => query ?? "");
+    requestAnimationFrame(() => searchInputRef.current?.select());
+  };
+  useShortcut("mod+f", () => {
+    if (viewingThread) {
+      openSearch();
+    }
+  });
 
   const openPresence = openAgentId ? presences[openAgentId] : undefined;
   const busy = viewingThread && openPresence?.state === "working";
@@ -695,10 +716,25 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             icon={openAgentRecord?.icon}
             error={openAgentView?.kind === "error" ? openAgentView.message : null}
             onOpenDetails={openAgentId === null ? undefined : (anchor) => setDetails({ id: openAgentId, anchor })}
+            onSearch={openAgentRecord ? () => (searching ? setSearchQuery(null) : openSearch()) : undefined}
+            searching={searching}
           />
           <div className="relative flex min-h-0 flex-1 flex-col" style={{ paddingTop: showHostPin ? THREAD_HEADER_PX : 0 }}>
             <HostPin browser={liveBrowser} terminal={liveTerminal} />
             <div className="relative min-h-0 flex-1">
+              <AnimatePresence initial={false}>
+                {searching ? (
+                  <ThreadSearchBar
+                    key="search"
+                    query={searchQuery}
+                    onQuery={setSearchQuery}
+                    search={threadSearch}
+                    onClose={() => setSearchQuery(null)}
+                    inputRef={searchInputRef}
+                    top={showHostPin ? 4 : THREAD_HEADER_PX - 6}
+                  />
+                ) : null}
+              </AnimatePresence>
               <AnimatePresence initial={false}>
                 {openAgentView?.kind === "error" ? (
                   <motion.p
@@ -723,7 +759,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                   onDismissKeyboard={dismissKeyboard}
                   composerPad={composerPad}
                   fadeTop={showHostPin}
-                  headerPad={showHostPin ? 0 : THREAD_HEADER_PX}
+                  headerPad={(showHostPin ? 0 : THREAD_HEADER_PX) + (searching ? SEARCH_BAR_PX : 0)}
+                  searching={searching}
                   messages={threadMessages}
                   onRetry={(msg) => {
                     void sendThread(openAgentId, msg.content, msg.seq);

@@ -20,14 +20,18 @@ export type ThreadHeaderProps = {
   error?: string | null;
   /** The bubble is pressed, with where it is drawn; it is static text without this. */
   onOpenDetails?: (anchor: DOMRect) => void;
+  /** Open search in the thread; the magnifier on the right shows only when given. */
+  onSearch?: () => void;
+  /** Search is open, which the magnifier says as pressed. */
+  searching?: boolean;
 };
 
 /**
- * Top of an open thread, floating over it: back as a glass circle on the left and, as a centered glass bubble that opens the agent's details,
+ * Top of an open thread, floating over it: back as a glass circle on the left, search as one on the right and, as a centered glass bubble that opens the agent's details,
  * the agent's avatar, and its full name on one line (cut with an ellipsis when the header is narrow); what it is doing stays in the rail's rows and the popover. Nothing sits behind them, so messages scroll under both
  * and show through the glass.
  */
-export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails }: ThreadHeaderProps) {
+export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails, onSearch, searching = false }: ThreadHeaderProps) {
   const bubble = "pane-bubble max-w-full rounded-full py-[7px] pr-4 pl-[7px] text-[14.5px] leading-tight font-semibold";
   return (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-20 grid shrink-0 grid-cols-[2.75rem_minmax(0,1fr)_2.75rem] items-center gap-2 px-3 pt-3">
@@ -61,6 +65,18 @@ export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails 
           )}
         </AnimatePresence>
       </div>
+      {onSearch ? (
+        <IconButton
+          icon="search"
+          label="Search this thread"
+          title="Search this thread (⌘F)"
+          aria-pressed={searching}
+          size={44}
+          iconSize={17}
+          onClick={onSearch}
+          className="pane-bubble pane-bubble--interactive pointer-events-auto rounded-full"
+        />
+      ) : null}
     </div>
   );
 }

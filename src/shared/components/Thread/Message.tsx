@@ -113,7 +113,8 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
               >
                 {files === "" ? null : <MarkdownBody content={files} compact />}
                 {quote === null ? null : <QuoteBlock text={quote} onJump={onJumpToQuote} />}
-                {body.includes(`](${BOX_SCHEME}`) ? <MarkdownBody content={body} compact /> : body}
+                {/* The words in their own span: a bare text node after the block quote sits in an anonymous block, where WebKit paints no search highlight. */}
+                {body.includes(`](${BOX_SCHEME}`) ? <MarkdownBody content={body} compact /> : <span>{body}</span>}
               </div>
             ) : null}
           </div>

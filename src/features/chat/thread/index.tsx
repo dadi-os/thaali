@@ -39,6 +39,8 @@ export interface ThreadViewProps {
   ready: boolean;
   /** Fill the composer with an empty-state starter prompt. */
   onSuggest: (text: string) => void;
+  /** Search is open: every loaded message is drawn so it can be found, and stays drawn after search closes so nothing jumps. */
+  searching: boolean;
 }
 
 /** Room the scroll-edge effect takes beyond the floating elements, so text dissolves before it reaches them. */
@@ -83,6 +85,7 @@ export function ThreadView({
   load,
   ready,
   onSuggest,
+  searching,
 }: ThreadViewProps) {
   const knownRef = useRef<Set<string>>(new Set());
   const liveRef = useRef<Set<string>>(new Set());
@@ -104,7 +107,12 @@ export function ThreadView({
   }, [scrollRef, ready]);
 
   const [shown, setShown] = useState(PAGE);
-  const hidden = Math.max(0, messages.length - shown);
+  useEffect(() => {
+    if (searching) {
+      setShown((count) => Math.max(count, messages.length));
+    }
+  }, [searching, messages.length]);
+  const hidden = searching ? 0 : Math.max(0, messages.length - shown);
   const drawn = hidden > 0 ? messages.slice(hidden) : messages;
   const isEmpty = messages.length === 0;
 
