@@ -1,5 +1,4 @@
 import { useEffect } from "react";
-import { agentHue } from "../lib/agentIcon/appearance";
 import { isAgentIconKey } from "../lib/agentIcon/catalogue";
 import { AGENT_ICON_GLYPHS } from "../lib/agentIcon/glyphs";
 import { logLine } from "../lib/log";
@@ -21,8 +20,6 @@ const SHAPE: Record<AgentAvatarSize, { radius: number; glyph: number }> = {
 };
 
 export type AgentAvatarProps = {
-  /** The agent's name: its hash sets the tile's hue and its first letters stand in for a missing icon. */
-  name: string;
   /** The catalogue key the agent chose; undefined only while the agent list has not reached a conversation, which shows the bare tile. */
   icon: string | undefined;
   size?: AgentAvatarSize;
@@ -31,10 +28,11 @@ export type AgentAvatarProps = {
 const reported = new Set<string>();
 
 /**
- * An agent's icon in a soft rounded tile tinted by a hue from its name. A key this build cannot draw shows the bare tile
- * and is logged once, so the gap in the checked-in catalogue is seen rather than hidden.
+ * An agent's icon set in a glass orb: one rounded-square material for every agent (`.agent-avatar` in primitives.css), so
+ * the glyph alone tells agents apart. A key this build cannot draw shows the bare orb and is logged once, so the gap in the
+ * checked-in catalogue is seen rather than hidden.
  */
-export function AgentAvatar({ name, icon, size = 24 }: AgentAvatarProps) {
+export function AgentAvatar({ icon, size = 24 }: AgentAvatarProps) {
   const known = icon !== undefined && isAgentIconKey(icon);
   const unknown = icon !== undefined && !known;
   useEffect(() => {
@@ -48,7 +46,8 @@ export function AgentAvatar({ name, icon, size = 24 }: AgentAvatarProps) {
     <span
       aria-hidden="true"
       className="agent-avatar"
-      style={{ "--h": agentHue(name), width: size, height: size, borderRadius: shape.radius } as React.CSSProperties}
+      data-size={size}
+      style={{ width: size, height: size, borderRadius: shape.radius, "--r": `${shape.radius}px` } as React.CSSProperties}
     >
       {known ? <Icon name={AGENT_ICON_GLYPHS[icon]} size={shape.glyph} fit={glyphFit(AGENT_ICON_GLYPHS[icon])} /> : null}
     </span>

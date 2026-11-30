@@ -49,13 +49,13 @@ export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails 
               aria-label={`${title} details`}
               className={`${bubble} pane-bubble--interactive inline-flex min-w-0 items-center gap-2.5 text-left text-ink`}
             >
-              <AgentAvatar name={title} icon={icon} size={24} />
+              <AgentAvatar icon={icon} size={24} />
               <AgentName name={title} selectable={false} className="truncate leading-[19px]" />
               <span className="flex flex-none text-ink-ghost"><Icon name="chevron" size={10} /></span>
             </motion.button>
           ) : (
             <motion.span key="title" {...FADE} className={`${bubble} inline-flex min-w-0 items-center gap-2.5 text-ink`}>
-              <AgentAvatar name={title} icon={icon} size={24} />
+              <AgentAvatar icon={icon} size={24} />
               <AgentName name={title} selectable className="truncate leading-[19px]" />
             </motion.span>
           )}

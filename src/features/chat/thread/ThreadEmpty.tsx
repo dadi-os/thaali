@@ -42,7 +42,7 @@ export function ThreadEmpty({ name, agent, onSuggest }: ThreadEmptyProps) {
           }
           aria-hidden
         />
-        <AgentAvatar name={name} icon={agent.icon} size={56} />
+        <AgentAvatar icon={agent.icon} size={56} />
       </div>
       <AgentName name={name} className="mt-5 max-w-full text-center text-[16px] font-medium text-ink" />
       <p className="mt-1 text-[12px] text-ink-ghost">{spawned}</p>

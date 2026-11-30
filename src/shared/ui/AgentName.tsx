@@ -25,7 +25,7 @@ export function AgentName({ name, className = "", selectable = true, icon, avata
   }
   return (
     <span className="inline-flex max-w-full min-w-0 items-center gap-2.5">
-      <AgentAvatar name={name} icon={icon} size={avatarSize} />
+      <AgentAvatar icon={icon} size={avatarSize} />
       {text}
     </span>
   );

@@ -26,7 +26,7 @@ thaali/
     features/<domain>/      data hooks, derivations and flows owned by one place: agents, chat (the chat rail), chaavi, ghar, home (the Tile frame), logs, memory, onboarding (setup code, provisioning, forget device), system, planner
     contexts/               app-wide state every layer assumes: connection, what each agent is running, chat, drafts, toasts, takeover, the box path the file explorer is open at (`files`), dock requests, the desktop shell
     shared/
-      ui/                   primitives with no domain knowledge: Button, IconButton, Pill, Segmented, Chip, Switch, Icon (the one icon set), Card, Badge, Skeleton, Truncate, AgentName (with the agent's avatar when given its icon), AgentAvatar (the agent's catalogue icon in a tile hued by its name), CalmLine (one quiet line that crossfades, held at least 2.2 s), Expandable, CopyButton
+      ui/                   primitives with no domain knowledge: Button, IconButton, Pill, Segmented, Chip, Switch, Icon (the one icon set), Card, Badge, Skeleton, Truncate, AgentName (with the agent's avatar when given its icon), AgentAvatar (the agent's catalogue icon in a glass orb, one material for every agent), CalmLine (one quiet line that crossfades, held at least 2.2 s), Expandable, CopyButton
       overlay/              everything that floats, on one dismiss stack: Modal (the one centred frame, with a frosting scrim, that Dialog, ConfirmDialog and PreviewModal are built on; no side sheets), MenuSurface (the one menu), AnchoredMenu, ContextMenuHost, Popover, Tooltip, Toast
       interaction/          the desktop input system: scroll edge fades, scoped select all, the one context menu (useContextActions), Action lists, shortcuts, the dismiss stack
       motion/               the only place a duration, easing, spring or enter/exit shape is chosen
@@ -441,7 +441,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Layer | Component | What it is for |
 | --- | --- | --- |
 | `shared/ui` | AgentName | an agent's full name, wrapping at any character, with its avatar when the caller has the icon |
-| `shared/ui` | AgentAvatar | an agent's icon in a soft rounded tile (24, 32, 40, 56 px) whose hue comes from the name's hash |
+| `shared/ui` | AgentAvatar | an agent's icon in a rounded-square glass orb (24, 32, 40, 56 px), the same material for every agent so only the glyph varies (`.agent-avatar` in primitives.css) |
 | `shared/ui` | CalmLine | one fixed-height line replaced by crossfade, never faster than 2.2 s; Reduced Motion swaps it with no fade |
 | `shared/ui` | Badge | task status badge (asking reads as waiting on its agent) |
 | `shared/ui` | Breadcrumb | keyboard-navigable path with collapsing middle steps |

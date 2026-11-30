@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { icons } from "../../../dev/fixtures/icons";
 import { AGENT_GLYPH_NAMES, ICON_NAMES } from "../../ui/Icon";
-import { AGENT_HUES, agentHue } from "./appearance";
 import { AGENT_ICON_KEYS, AGENT_ICON_VERSION, catalogueGap, isAgentIconKey } from "./catalogue";
 import { AGENT_ICON_GLYPHS } from "./glyphs";
 import { pathBounds } from "./pathBounds";
@@ -37,17 +36,6 @@ describe("the checked-in icon catalogue", () => {
     expect(isAgentIconKey("graduationcap.fill")).toBe(false);
     expect(catalogueGap(served)).toEqual({ missing: [], newer: false });
     expect(catalogueGap({ version: 2, icons: [...served.icons, "telescope"] })).toEqual({ missing: ["telescope"], newer: true });
-  });
-});
-
-describe("an agent's look", () => {
-  it("keeps one hue per name, from the palette, spread across names", () => {
-    expect(agentHue("finance-specialist")).toBe(agentHue("finance-specialist"));
-    const hues = new Set(["career-manager", "networking-specialist", "resume-specialist", "health-specialist", "finance-specialist", "coding-manager", "browser-manager", "schedule-specialist"].map(agentHue));
-    for (const hue of hues) {
-      expect(AGENT_HUES).toContain(hue);
-    }
-    expect(hues.size).toBeGreaterThanOrEqual(4);
   });
 });
 

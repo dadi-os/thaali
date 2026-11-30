@@ -43,7 +43,7 @@ export function ConversationRow({ conversation, unread, working, icon, quiet, se
     <div {...context}>
       <button type="button" className="rail-row ui-trans ui-hover-fill" aria-current={selected ? "true" : undefined} onClick={onOpen}>
         <div className="flex items-center gap-3">
-          <AgentAvatar name={conversation.agent_name} icon={icon} size={32} />
+          <AgentAvatar icon={icon} size={32} />
           <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
             <div className="flex items-start gap-2">
               <AnimatePresence initial={false}>{working ? <motion.span key="working" {...FADE} className="rail-dot mt-[7px]" /> : null}</AnimatePresence>

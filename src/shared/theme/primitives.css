@@ -889,19 +889,92 @@
   animation: message-flash 1.4s ease-out;
 }
 
-/* An agent's tile: its icon in a hue taken from the name's hash, light on the bone and deep on the dark ground. */
+/*
+ * An agent's glass orb: one rounded-square material for every agent, so only the glyph varies. Layers, front to back: a gel
+ * highlight inset 2 px that follows the top corners and fades by the middle (::before), a thin bright rim over the top edge
+ * and a darker one under the bottom, a caustic glow where light gathers at the bottom, a translucent sage body that deepens
+ * downward and lets the ground through, a hairline outer edge, and a soft shadow under the orb. No backdrop-filter, so a long
+ * list of them scrolls as cheaply as plain tiles. At 24 px the caustic and the inner depth drop out so the small orb stays crisp.
+ */
 .agent-avatar {
+  --orb-body-top: rgba(255, 255, 255, 0.4);
+  --orb-body-mid: rgba(185, 201, 171, 0.28);
+  --orb-body-bottom: rgba(143, 163, 130, 0.52);
+  --orb-caustic: rgba(255, 255, 255, 0.75);
+  --orb-rim: rgba(255, 255, 255, 0.9);
+  --orb-rim-dark: rgba(60, 76, 52, 0.18);
+  --orb-glow: rgba(255, 255, 255, 0.45);
+  --orb-outline: rgba(92, 107, 82, 0.2);
+  --orb-shadow: 0 1px 1px rgba(44, 52, 38, 0.1), 0 3px 8px -3px rgba(44, 52, 38, 0.24);
+  --orb-shine: rgba(255, 255, 255, 0.92);
+  --orb-shine-end: rgba(255, 255, 255, 0.08);
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  background: oklch(94.5% 0.03 var(--h));
-  color: oklch(41% 0.075 var(--h));
+  color: var(--ink);
+  background:
+    radial-gradient(64% 34% at 50% 100%, var(--orb-caustic), transparent 78%),
+    linear-gradient(180deg, var(--orb-body-top) 0%, var(--orb-body-mid) 48%, var(--orb-body-bottom) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--orb-rim),
+    inset 0 -1px 0 var(--orb-rim-dark),
+    inset 0 0 4px var(--orb-glow),
+    0 0 0 0.5px var(--orb-outline),
+    var(--orb-shadow);
+}
+
+.agent-avatar::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 2px 2px auto 2px;
+  height: 46%;
+  border-radius: calc(var(--r) - 2px) calc(var(--r) - 2px) 50% 50% / calc(var(--r) - 2px) calc(var(--r) - 2px) 34% 34%;
+  background: linear-gradient(180deg, var(--orb-shine), var(--orb-shine-end));
+}
+
+.agent-avatar[data-size="24"] {
+  background: linear-gradient(180deg, var(--orb-body-top) 0%, var(--orb-body-mid) 48%, var(--orb-body-bottom) 100%);
+  box-shadow:
+    inset 0 1px 0 var(--orb-rim),
+    inset 0 -1px 0 var(--orb-rim-dark),
+    0 0 0 0.5px var(--orb-outline),
+    0 1px 2px rgba(44, 52, 38, 0.16);
+}
+
+.agent-avatar[data-size="24"]::before {
+  inset: 1.5px 1.5px auto 1.5px;
+  height: 44%;
+  border-radius: calc(var(--r) - 1.5px) calc(var(--r) - 1.5px) 50% 50% / calc(var(--r) - 1.5px) calc(var(--r) - 1.5px) 30% 30%;
+}
+
+.agent-avatar > svg {
+  position: relative;
 }
 
 @media (prefers-color-scheme: dark) {
   .agent-avatar {
-    background: oklch(32% 0.042 var(--h));
-    color: oklch(84% 0.075 var(--h));
+    --orb-body-top: rgba(214, 228, 202, 0.14);
+    --orb-body-mid: rgba(154, 175, 140, 0.08);
+    --orb-body-bottom: rgba(154, 175, 140, 0.16);
+    --orb-caustic: rgba(205, 222, 192, 0.24);
+    --orb-rim: rgba(255, 255, 255, 0.32);
+    --orb-rim-dark: rgba(0, 0, 0, 0.5);
+    --orb-glow: rgba(214, 228, 202, 0.1);
+    --orb-outline: rgba(0, 0, 0, 0.5);
+    --orb-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.4), 0 4px 10px -3px rgba(0, 0, 0, 0.55);
+    --orb-shine: rgba(255, 255, 255, 0.24);
+    --orb-shine-end: rgba(255, 255, 255, 0.02);
+  }
+
+  .agent-avatar[data-size="24"] {
+    box-shadow:
+      inset 0 1px 0 var(--orb-rim),
+      inset 0 -1px 0 var(--orb-rim-dark),
+      0 0 0 0.5px var(--orb-outline),
+      0 1px 2px rgba(0, 0, 0, 0.45);
   }
 }
