@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "motion/react";
 import { isMeshOnline, planner } from "../../shared/api";
 import { StateView } from "../../shared/states/ModuleState";
 import { Icon } from "../../shared/ui/Icon";
@@ -8,28 +9,30 @@ import { Truncate } from "../../shared/ui/Truncate";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { useModuleState } from "../../shared/hooks/useModuleState";
 import { formatClock } from "../../shared/lib/ux/time";
+import { EASE, FADE, SLOWER_S } from "../../shared/motion";
 import { tileNotice } from "../home/notice";
 import { Tile, type TileGeometry } from "../home/Tile";
 import { useContextActions } from "../../shared/interaction/contextMenu";
+import type { Plan, Task } from "../../types/planner";
 import { meetingLink } from "./meeting";
 import { usePlanActions } from "./planActions";
+import { useTaskActions } from "./taskActions";
+import { useTaskTick } from "./useTaskTick";
 import { addDays, dateKey, startOfDay } from "./dates";
-import { formatSpan } from "./layout";
-import { dayTasksKey, groupTasks, progressOf } from "./tasks";
+import { dayTasksKey } from "./tasks";
 import { planLook } from "./planLook";
-import { nextPlanId, planStatus, timeState, type TimeState } from "./timeState";
-import { dayRecap, ROW, tilePlans, windowRows, type WidgetRow } from "./widget";
+import { coarse, dayWord, duration } from "./phrases";
+import { nextPlanId, timeState } from "./timeState";
+import { dayRecap, dueOf, fitWidget, H, widgetDay, type Due, type Lead, type WidgetLayout } from "./widget";
 
-/** How often the widget moves its progress and its window. */
+/** How often the widget re-reads the clock: the words move each minute, the progress line moves continuously. */
 const TICK_MS = 60_000;
-/** Height of the tasks footer and the gap above it, in px. */
-const FOOTER = 44;
-/** Width of the time column, and where the spine's dots sit from the row's start. */
-const TIME_COL = 68;
-const PAD_X = 8;
-const SPINE_X = PAD_X + TIME_COL + 12 + 5;
-const ROW_TOP = 8;
-const LINE = 20;
+/** Width of the time column: "10:20 AM" in 13 px tabular figures. */
+const TIME_COL = 64;
+/** The caps label of the lead and the due block. */
+const LABEL: CSSProperties = { fontSize: 11, fontWeight: 600, letterSpacing: 2.5, lineHeight: "14px", textTransform: "uppercase" };
+/** A row arriving, leaving or moving up as the day advances: a slow glide, never a jump. */
+const GLIDE = { ...FADE, layout: "position" as const, transition: { ...FADE.transition, layout: { duration: SLOWER_S, ease: EASE } } };
 
 function useNow(ms: number): Date {
   const [now, setNow] = useState(() => new Date());
@@ -40,112 +43,229 @@ function useNow(ms: number): Date {
   return now;
 }
 
-type PlanRowProps = {
-  row: Extract<WidgetRow, { kind: "plan" }>;
-  now: Date;
-  /** Where the plan stands against the clock. */
-  state: TimeState;
-  /** The tile is wide enough for a fact on the right of each row. */
-  wide: boolean;
-  /** The spine starts and ends at the first and last dot. */
-  first: boolean;
-  last: boolean;
-};
+/** "10:20 AM – 11:40 AM", naming the day of an end or a start on another day: "11:30 PM yesterday – 12:45 AM". */
+function rangeOf(plan: Plan, now: Date): string {
+  const today = startOfDay(now).getTime();
+  const on = (iso: string) => {
+    const at = new Date(iso);
+    return startOfDay(at).getTime() === today ? formatClock(iso) : `${formatClock(iso)} ${dayWord(at, now)}`;
+  };
+  return `${on(plan.start_at)} – ${on(plan.end_at!)}`;
+}
 
-/** One plan down the spine (right-click or the menu key opens the plan's actions, as on a block in Day): its times, a dot (pulsing while it is on), its title, and what is left of it or how long until it. */
-export function PlanRow({ row, now, state, wide, first, last }: PlanRowProps) {
-  const { plan } = row;
-  const actionsFor = usePlanActions();
-  const context = useContextActions(() => actionsFor(plan));
-  const current = state === "now";
-  const declined = plan.rsvp === "no";
-  const from = Date.parse(plan.start_at);
-  const to = Date.parse(plan.end_at!);
-  const over = state === "past";
-  const look = planLook(plan, state);
-  const attended = look.kind === "attended";
-  const detail = look.caption ?? planStatus(plan, now, state);
-  const fact = [formatSpan((to - from) / 60_000), plan.place === null ? null : `${plan.place.title}${plan.place.room === null ? "" : ` room ${plan.place.room}`}`].filter((part): part is string => part !== null).join(" · ");
+function placeOf(plan: Plan): string | null {
+  return plan.place === null ? null : `${plan.place.title}${plan.place.room === null ? "" : ` ${plan.place.room}`}`;
+}
+
+function VideoMark({ plan }: { plan: Plan }) {
+  return meetingLink(plan) === null ? null : (
+    <span role="img" aria-label="Video call" title="Video call" className="flex flex-none text-ink-muted">
+      <Icon name="video" size={13} />
+    </span>
+  );
+}
+
+/**
+ * A line that fills from a start to an end instant. It runs as one linear CSS animation set up when it mounts (a negative
+ * delay places it at now), so it moves continuously without the minute tick restarting it; under Reduced Motion the
+ * animation is off and the inline scale, re-read each minute, holds it still at the minute.
+ */
+function Progress({ from, to, now }: { from: number; to: number; now: Date }) {
+  const [mounted] = useState(() => Date.now());
+  const span = Math.max(1, to - from);
+  const fraction = Math.min(1, Math.max(0, (now.getTime() - from) / span));
   return (
-    <div data-plan={plan.id} tabIndex={0} {...context} className={`relative flex flex-none items-start gap-3 rounded-[12px] px-2 ${current ? "bg-sage-active" : ""} ${(over || declined) && !attended ? "opacity-55" : ""}`} style={{ height: current ? ROW.current : ROW.plan, paddingTop: ROW_TOP, ...(attended ? { background: look.fill, boxShadow: `inset 0 0 0 1px ${look.border}` } : {}) }}>
-      <span aria-hidden="true" className="absolute w-px bg-sage-line" style={{ left: SPINE_X, top: first ? ROW_TOP + LINE / 2 : 0, bottom: last ? undefined : 0, height: last ? ROW_TOP + LINE / 2 : undefined }} />
-      <span className="flex flex-none flex-col items-end text-right" style={{ width: TIME_COL }}>
-        <span className={`text-[13px] leading-5 tabular-nums ${current ? "font-semibold" : ""}`}>{formatClock(plan.start_at)}</span>
-        <span className="text-[12px] leading-4 text-ink-muted tabular-nums">{formatClock(plan.end_at!)}</span>
+    <span aria-hidden="true" className="planner-progress">
+      <span className="planner-progress__fill" style={{ transform: `scaleX(${fraction})`, animationDuration: `${span}ms`, animationDelay: `${from - mounted}ms` }} />
+    </span>
+  );
+}
+
+/** The live mark beside the lead: a sage dot with a ring that breathes out while a plan is on, an open ring while free. */
+function LiveDot({ on }: { on: boolean }) {
+  return <span aria-hidden="true" className={`planner-live ${on ? "planner-live--on" : ""}`} />;
+}
+
+type LeadProps = { lead: Lead; now: Date; plans: Plan[]; wide: boolean; compact: boolean };
+
+/** What is happening now: the plan on now with the time left, or the free stretch to the next plan, or how the day stands. */
+function LeadBlock({ lead, now, plans, wide, compact }: LeadProps) {
+  const actionsFor = usePlanActions();
+  const subject = lead.kind === "now" ? lead.plan : lead.kind === "free" ? lead.next : null;
+  const context = useContextActions(() => (subject === null ? [] : actionsFor(subject)));
+  let label: string;
+  let title: ReactNode;
+  let right: string | null = null;
+  let detail: ReactNode;
+  let progress: ReactNode = null;
+  if (lead.kind === "now") {
+    const { plan } = lead;
+    const place = placeOf(plan);
+    label = "Now";
+    title = (
+      <>
+        <Truncate text={plan.title} className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]" />
+        <VideoMark plan={plan} />
+      </>
+    );
+    right = `${duration(Date.parse(plan.end_at!) - now.getTime())} left`;
+    detail = [rangeOf(plan, now), wide ? place : null].filter((part) => part !== null).join(" · ");
+    progress = <Progress key={plan.id} from={Date.parse(plan.start_at)} to={Date.parse(plan.end_at!)} now={now} />;
+  } else if (lead.kind === "free") {
+    const { next, since } = lead;
+    const left = Date.parse(next.start_at) - now.getTime();
+    label = since === null ? "Up next" : "Free";
+    title = <Truncate text={since === null ? next.title : `Until ${formatClock(next.start_at)}`} className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]" />;
+    right = since === null ? `in ${coarse(left)}` : duration(left);
+    detail = since === null ? rangeOf(next, now) : `then ${next.title}`;
+    progress = since === null ? null : <Progress key={`${since}-${next.id}`} from={since} to={Date.parse(next.start_at)} now={now} />;
+  } else if (lead.kind === "done") {
+    label = "Today";
+    title = <span className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]">Done for today</span>;
+    detail = dayRecap(plans);
+  } else {
+    label = "Today";
+    title = <span className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]">Nothing planned</span>;
+    detail = "A free day";
+  }
+  return (
+    <div {...(subject === null ? {} : { ...context, tabIndex: 0, "data-plan": subject.id })} className={`planner-lead ui-trans flex flex-none flex-col ${progress === null || compact ? "" : "planner-lead--live"}`} style={{ height: progress === null ? H.leadQuiet : compact ? H.leadCompact : H.lead }}>
+      <span className="flex items-center gap-2 text-sage-text" style={LABEL}>
+        {lead.kind === "now" || lead.kind === "free" ? <LiveDot on={lead.kind === "now"} /> : null}
+        {label}
       </span>
-      <span className="relative flex size-2.5 flex-none items-center justify-center" style={{ marginTop: (LINE - 10) / 2 }}>
-        {attended ? (
-          <span aria-hidden="true" className="flex size-4 flex-none items-center justify-center rounded-full bg-sage-deep text-bone">
-            <Icon name="check" size={10} />
-          </span>
-        ) : null}
-        <span className={`dot size-2.5 ${attended ? "hidden" : ""} ${current ? "bg-sage-deep" : over ? "bg-sage-line" : declined ? "border-2 border-ink-ghost bg-bone" : "border-2 bg-bone"}`} style={!current && !over && !declined ? { borderColor: plan.hub === null ? "var(--sage-line)" : "var(--tide)" } : undefined} />
+      <span className="mt-1.5 flex min-w-0 items-baseline gap-3">
+        <span className="flex min-w-0 flex-1 items-center gap-2">{title}</span>
+        {right === null ? null : <span className="flex-none text-[14px] text-sage-text tabular-nums">{right}</span>}
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1 pr-1">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <Truncate text={plan.title} className={`text-[14px] leading-5 ${look.struck ? "line-through" : ""} ${current ? "font-semibold" : "font-medium"}`} />
-          {meetingLink(plan) === null ? null : <span role="img" aria-label="Video call" title="Video call" className="flex flex-none text-ink-muted"><Icon name="video" size={12} /></span>}
-        </span>
-        <span className={`truncate text-[13px] leading-4 ${current ? "text-sage-text" : "text-ink-muted"}`}>{detail}</span>
-      </span>
-      {wide ? <Truncate text={fact} className="max-w-[46%] flex-none pt-0.5 text-right text-[13px] leading-5 text-ink-muted" /> : null}
-      {current ? (
-        <span aria-hidden="true" className="absolute overflow-hidden rounded-full" style={{ left: PAD_X + TIME_COL + 12 + 10 + 12, right: PAD_X + 4, bottom: 9, height: 4, background: "color-mix(in srgb, var(--sage-deep) 16%, transparent)" }}>
-          <span className="block h-full rounded-full bg-sage-deep transition-[width] duration-1000 ease-out" style={{ width: `${Math.min(100, Math.max(0, ((now.getTime() - from) / (to - from)) * 100))}%` }} />
-        </span>
-      ) : null}
+      <Truncate text={typeof detail === "string" ? detail : ""} className="text-[13px] leading-5 text-ink-muted tabular-nums" />
+      {progress}
     </div>
   );
 }
 
-type BodyProps = {
-  plans: ReturnType<typeof tilePlans>;
-  taskLine: { done: number; total: number } | null;
-  now: Date;
-  geometry: TileGeometry;
-};
+type PlanLineProps = { plan: Plan; now: Date; nextId: string | null; wide: boolean };
 
-/** Today's plans as the window the tile can hold, with the tasks footer. */
-function Body({ plans, taskLine, now, geometry }: BodyProps) {
-  const over = plans.length > 0 && plans.every((plan) => Date.parse(plan.end_at!) <= now.getTime());
-  const footer = taskLine !== null && taskLine.total > 0;
-  const { rows, earlier, later } = windowRows(plans, now, Math.max(ROW.plan, geometry.bh - (footer || over ? FOOTER : 0)));
-  const planRows = rows.flatMap((row, index) => (row.kind === "plan" ? [index] : []));
-  const nextId = nextPlanId(plans, now);
-  const complete = taskLine !== null && taskLine.total > 0 && taskLine.done === taskLine.total;
+/** One plan after the lead (or the one that just ended, receding): its start, its title and the one fact that matters for it. */
+export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
+  const actionsFor = usePlanActions();
+  const context = useContextActions(() => actionsFor(plan));
+  const state = timeState(plan, now, nextId);
+  const look = planLook(plan, state);
+  const recedes = state === "past" || look.kind === "declined";
+  let fact: ReactNode = null;
+  if (look.kind === "declined") fact = <span className="text-ink-ghost">Declined</span>;
+  else if (look.kind === "attended")
+    fact = (
+      <span className="flex items-center gap-1 text-sage-text">
+        <Icon name="check" size={12} />
+        Attended
+      </span>
+    );
+  else if (look.kind === "missed") fact = <span className="text-ink-muted">Didn’t attend</span>;
+  else if (state === "now") fact = <span className="text-sage-text">Now</span>;
+  else if (state === "next") fact = <span className="text-sage-text tabular-nums">{`in ${coarse(Date.parse(plan.start_at) - now.getTime())}`}</span>;
+  else if (wide && state !== "past" && plan.place !== null) fact = <span className="text-ink-muted">{placeOf(plan)}</span>;
+  const startsEarlier = Date.parse(plan.start_at) < startOfDay(now).getTime();
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden" style={{ gap: ROW.gap }}>
-        {plans.length === 0 ? <StateView dense={geometry.bh < 220} kind="empty" title="No plans today" detail="Plans appear here as agents schedule them." /> : null}
-        {earlier > 0 ? (
-          <span className="flex flex-none items-center" style={{ height: ROW.chip, paddingLeft: PAD_X + TIME_COL + 12 + 10 + 12 }}>
-            <span className="text-[12px] text-ink-muted tabular-nums">{`↑ ${earlier} earlier`}</span>
+    <div data-plan={plan.id} tabIndex={0} {...context} className={`planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3 ${recedes ? "opacity-55" : ""}`} style={{ height: H.row }}>
+      <span className="flex-none text-[13px] text-ink-muted tabular-nums" style={{ width: TIME_COL }}>
+        {startsEarlier ? "Overnight" : formatClock(plan.start_at)}
+      </span>
+      <span className="flex min-w-0 flex-1 items-center gap-2">
+        <Truncate text={plan.title} className={`text-[15px] ${look.struck ? "line-through" : ""} ${state === "past" ? "" : "font-medium"}`} />
+        <VideoMark plan={plan} />
+      </span>
+      {fact === null ? null : <span className="max-w-[45%] flex-none truncate text-right text-[13px]">{fact}</span>}
+    </div>
+  );
+}
+
+/**
+ * One line of the due block on the plans' grid: when it closes (or Past due) where a plan's start goes, then its title. Several
+ * past-due tasks share one line naming the oldest close. Right-click ticks the task or messages its agent.
+ */
+function DueLine({ task, pastDue, now }: { task: Task; pastDue: number; now: Date }) {
+  const tick = useTaskTick();
+  const actionsFor = useTaskActions(tick);
+  const context = useContextActions(() => actionsFor(task));
+  const late = task.past_due || (task.closes_at !== null && Date.parse(task.closes_at) < startOfDay(now).getTime());
+  const title = late && pastDue > 1 ? `${pastDue} tasks, the oldest due ${dayWord(new Date(task.closes_at!), now)}` : task.title;
+  return (
+    <div tabIndex={0} {...context} className="planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3" style={{ height: H.dueRow }}>
+      <span className={`flex-none text-[13px] tabular-nums ${late ? "font-medium text-[var(--late-ink)]" : "text-ink-muted"}`} style={{ width: TIME_COL }}>
+        {late ? "Past due" : formatClock(task.closes_at!)}
+      </span>
+      <Truncate text={title} className="min-w-0 flex-1 text-[14px]" />
+    </div>
+  );
+}
+
+type BodyProps = { layout: WidgetLayout; due: Due | "failed" | null; plans: Plan[]; now: Date; geometry: TileGeometry };
+
+/** The tile's body: the all-day line, the plan that just ended, the lead, the plans after it, and what is due at the foot. */
+function Body({ layout, due, plans, now, geometry }: BodyProps) {
+  const wide = geometry.iw >= 420;
+  const nextId = nextPlanId(plans, now);
+  const known = due === null || due === "failed" ? null : due;
+  const doneAll = known !== null && known.totalToday > 0 && known.today.length === 0 && known.pastDue.length === 0;
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+      {layout.allDay.length > 0 ? (
+        <div className="flex flex-none items-center gap-3 px-3 text-[13px]" style={{ height: H.allDay }}>
+          <span className="flex-none text-ink-muted" style={{ width: TIME_COL }}>
+            All day
           </span>
-        ) : null}
-        {rows.map((row, i) =>
+          <Truncate text={layout.allDay.map((plan) => plan.title).join(" · ")} className="min-w-0 flex-1 font-medium text-ink" />
+        </div>
+      ) : null}
+      <AnimatePresence initial={false} mode="popLayout">
+        {layout.earlier === null ? null : (
+          <motion.div key={layout.earlier.id} {...GLIDE} style={{ marginBottom: H.section }}>
+            <PlanLine plan={layout.earlier} now={now} nextId={nextId} wide={wide} />
+          </motion.div>
+        )}
+        <motion.div key={`lead-${layout.lead.kind}-${layout.lead.kind === "now" ? layout.lead.plan.id : layout.lead.kind === "free" ? layout.lead.next.id : ""}`} {...GLIDE}>
+          <LeadBlock lead={layout.lead} now={now} plans={plans} wide={wide} compact={layout.compact} />
+        </motion.div>
+        {layout.rows.map((row, i) =>
           row.kind === "free" ? (
-            <span key={`free-${i}`} className="relative flex flex-none items-center text-[12px] text-ink-ghost" style={{ height: ROW.free, paddingLeft: PAD_X + TIME_COL + 12 + 10 + 12 }}>
-              <span aria-hidden="true" className="absolute w-px bg-sage-line" style={{ left: SPINE_X, top: 0, bottom: 0 }} />
-              {`Free · ${formatSpan(row.minutes)}`}
-            </span>
+            <motion.div key={`free-${row.before}`} {...GLIDE} className="flex flex-none items-center gap-3 px-3 text-[12.5px] text-ink-ghost" style={{ height: H.free }}>
+              <span className="flex-none" style={{ width: TIME_COL }} />
+              <span className="planner-free">{`Free · ${duration(row.minutes * 60_000)}`}</span>
+            </motion.div>
           ) : (
-            <PlanRow key={row.plan.id} row={row} now={now} state={timeState(row.plan, now, nextId)} wide={geometry.iw >= 420} first={i === planRows[0]} last={i === planRows[planRows.length - 1]} />
+            <motion.div key={row.plan.id} {...GLIDE} style={i === 0 ? { marginTop: H.section } : undefined}>
+              <PlanLine plan={row.plan} now={now} nextId={nextId} wide={wide} />
+            </motion.div>
           ),
         )}
-        {later > 0 ? (
-          <span className="flex flex-none items-center" style={{ height: ROW.chip, paddingLeft: PAD_X + TIME_COL + 12 + 10 + 12 }}>
-            <span className="text-[12px] text-ink-muted tabular-nums">{`↓ ${later} later`}</span>
-          </span>
-        ) : null}
-      </div>
-      {footer || over ? (
-        <div className="flex flex-none flex-col justify-end gap-1.5" style={{ height: FOOTER - 8 }}>
-          <span className="truncate text-[13px] text-ink-muted tabular-nums">{[over ? dayRecap(plans) : "", !footer ? "" : complete ? "All tasks done" : `${taskLine!.done} of ${taskLine!.total} tasks`].filter((part) => part !== "").join(" · ")}</span>
-          {footer ? (
-            <span className="h-1.5 overflow-hidden rounded-full" style={{ background: "color-mix(in srgb, var(--sage-deep) 14%, transparent)" }}>
-              <span className="block h-full rounded-full transition-[width] duration-700 ease-out" style={{ width: `${(taskLine!.done / taskLine!.total) * 100}%`, background: complete ? "var(--sage-deep)" : "var(--sage)" }} />
+      </AnimatePresence>
+      {layout.dueShown ? (
+        <div className="mt-auto flex flex-none flex-col" style={{ paddingTop: H.section }}>
+          <div className="flex items-center justify-between gap-3 px-3" style={{ height: H.dueHead }}>
+            <span className={known !== null && known.pastDue.length > 0 ? "text-[var(--late-ink)]" : "text-sage-text"} style={LABEL}>
+              Due
             </span>
-          ) : null}
+            {known !== null && known.totalToday > 0 ? <span className="text-[13px] text-ink-muted tabular-nums">{`${known.doneToday} of ${known.totalToday} done today`}</span> : null}
+          </div>
+          {due === "failed" ? (
+            <div role="alert" className="flex flex-none items-center gap-3 px-3 text-[14px] text-error" style={{ height: H.dueRow }}>
+              <span className="flex flex-none" style={{ width: TIME_COL }}>
+                <Icon name="alert" size={14} />
+              </span>
+              <Truncate text="Today’s tasks didn’t load · POST /planner/tasks" className="min-w-0 flex-1" />
+            </div>
+          ) : doneAll ? (
+            <div className="flex flex-none items-center gap-3 px-3 text-[14px] text-sage-text" style={{ height: H.dueRow }}>
+              <span className="flex flex-none" style={{ width: TIME_COL }}>
+                <Icon name="check" size={14} />
+              </span>
+              All of today’s tasks are done
+            </div>
+          ) : (
+            layout.dueTasks.map((task) => <DueLine key={task.id} task={task} pastDue={known?.pastDue.length ?? 0} now={now} />)
+          )}
         </div>
       ) : null}
     </div>
@@ -153,10 +273,11 @@ function Body({ plans, taskLine, now, geometry }: BodyProps) {
 }
 
 /**
- * Home's Planner widget: today's timed plans down a spine, with what is on now picked out. All of them when they fit;
- * otherwise a window that follows the day, centred on the plan on now, with "N earlier" and "N later" chips, never a
- * scrollbar. The gap to the next plan reads "Free · 40 min", and a footer counts today's tasks ticked. The tile opens the
- * Planner's Day view.
+ * Home's Planner widget. It answers at a glance what is happening now, what is next and whether anything is due, with
+ * nothing behind a control: a lead (the plan on now with the time left and a line that fills as it runs, or the free
+ * stretch before the next plan), the next few plans with the free time between them, the plan that just ended receding
+ * above, and what is due at the foot. How much of each it shows is fitted to the tile's height (see `fitWidget`); the
+ * Planner page holds the rest. Right-click a plan for its actions, a due task to tick it. The tile opens the Day view.
  */
 export function PlannerWidget({ order }: { order: number }) {
   const { state: connection } = useConnection();
@@ -170,36 +291,43 @@ export function PlannerWidget({ order }: { order: number }) {
   });
   const tasks = useQuery({ queryKey: dayTasksKey(today), queryFn: async () => (await planner.tasks({ on: dateKey(today) })).items, enabled: online });
   const state = useModuleState(query, () => false);
-  const plans = state.kind === "ready" ? tilePlans(state.data, today) : [];
-  const taskLine = tasks.data === undefined ? null : progressOf(groupTasks(tasks.data, today));
+  const day = state.kind === "ready" ? widgetDay(state.data, today) : { timed: [], allDay: [] };
+  const due = tasks.data !== undefined ? dueOf(tasks.data, today) : tasks.isError ? ("failed" as const) : null;
+  const left = day.timed.filter((plan) => plan.rsvp !== "no" && Date.parse(plan.end_at!) > now.getTime()).length;
+  const kept = day.timed.filter((plan) => plan.rsvp !== "no").length;
+  const empty = day.timed.length === 0 && day.allDay.length === 0 && due !== "failed" && (due === null || (due.pastDue.length === 0 && due.totalToday === 0));
   return (
     <Tile
       area="planner"
       title="Planner"
       to="/planner?view=day"
       order={order}
-      summary={state.kind === "ready" ? `${plans.length} ${plans.length === 1 ? "plan" : "plans"} today` : undefined}
+      summary={state.kind !== "ready" || kept === 0 ? undefined : left === 0 ? `${kept} ${kept === 1 ? "plan" : "plans"} today` : `${left} of ${kept} left today`}
       loading={state.kind === "loading"}
-      notice={tileNotice(state, { name: "Yaad", request: "POST /timeline", empty: ["No plans today", "Plans appear here as agents schedule them."] }, () => void query.refetch())}
+      notice={tileNotice(state, { name: "Yaad", request: "POST /planner/plans", empty: ["No plans today", "Plans appear here as agents schedule them."] }, () => void query.refetch())}
       skeleton={(g) => (
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {Array.from({ length: Math.max(2, Math.min(5, Math.floor(g.bh / ROW.plan))) }, (_, i) => (
-            <div key={i} className="flex items-start gap-3 px-2" style={{ height: ROW.plan, paddingTop: ROW_TOP }}>
-              <div className="flex flex-col items-end gap-1" style={{ width: TIME_COL }}>
-                <Skeleton width={52} height={14} />
-                <Skeleton width={44} height={12} />
-              </div>
-              <Skeleton width={10} height={10} radius={5} />
-              <div className="flex flex-1 flex-col gap-1.5">
-                <Skeleton width={`${70 - (i % 3) * 14}%`} height={16} />
-                <Skeleton width="30%" height={12} />
-              </div>
+          <div className="flex flex-none flex-col gap-2.5" style={{ height: H.lead }}>
+            <Skeleton width={56} height={12} />
+            <Skeleton width="62%" height={22} />
+            <Skeleton width="40%" height={14} />
+          </div>
+          {Array.from({ length: Math.max(1, Math.min(4, Math.floor((g.bh - H.lead - H.section) / H.row))) }, (_, i) => (
+            <div key={i} className="flex flex-none items-center gap-3" style={{ height: H.row, marginTop: i === 0 ? H.section : 0 }}>
+              <Skeleton width={TIME_COL - 8} height={13} />
+              <Skeleton width={`${58 - (i % 3) * 12}%`} height={15} />
             </div>
           ))}
         </div>
       )}
     >
-      {(g) => <Body plans={plans} taskLine={taskLine} now={now} geometry={g} />}
+      {(g) =>
+        empty ? (
+          <StateView dense={g.bh < 220} kind="empty" title="No plans today" detail="Plans appear here as agents schedule them." />
+        ) : (
+          <Body layout={fitWidget(day, due, now, g.bh)} due={due} plans={day.timed} now={now} geometry={g} />
+        )
+      }
     </Tile>
   );
 }

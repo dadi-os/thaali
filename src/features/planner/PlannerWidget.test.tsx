@@ -13,7 +13,7 @@ vi.mock("../../shared/api", async (importOriginal) => {
   return { ...original, planner: { ...original.planner, setAttended } };
 });
 
-import { PlanRow } from "./PlannerWidget";
+import { PlanLine } from "./PlannerWidget";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -46,7 +46,7 @@ function render(over: Partial<Plan> = {}) {
     root.render(
       <QueryClientProvider client={client}>
         <MemoryRouter>
-          <PlanRow row={{ kind: "plan", plan: { ...plan, ...over }, current: false }} now={now} state="past" wide={false} first last />
+          <PlanLine plan={{ ...plan, ...over }} now={now} nextId={null} wide={false} />
         </MemoryRouter>
       </QueryClientProvider>,
     ),

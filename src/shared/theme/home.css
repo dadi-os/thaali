@@ -28,3 +28,78 @@
     }
   }
 }
+
+/*
+ * The Planner tile's lead: the plan on now (or the free stretch to the next) on a soft sage wash, the live dot whose ring
+ * breathes out while a plan is on, and the progress line that fills linearly from the plan's start to its end. The line's
+ * animation is set up once when it mounts (a negative delay places it at now); Reduced Motion turns the animation and the
+ * ring off and the inline scale holds the line at the minute.
+ */
+.planner-lead {
+  box-sizing: border-box;
+  padding: 0 12px;
+}
+
+.planner-lead--live {
+  padding: 12px;
+  border-radius: 16px;
+  background: var(--sage-faint);
+}
+
+.planner-progress {
+  display: block;
+  height: 3px;
+  margin-top: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--sage-deep) 14%, transparent);
+}
+
+.planner-progress__fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sage-deep);
+  transform-origin: left center;
+  animation-name: planner-run;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+}
+
+.planner-live {
+  position: relative;
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  border: 1.5px solid var(--sage-deep);
+}
+
+.planner-live--on {
+  background: var(--sage-deep);
+}
+
+.planner-live--on::after {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 50%;
+  background: var(--sage-deep);
+  animation: pulse-out var(--breath) ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .planner-progress__fill,
+  .planner-live--on::after {
+    animation: none;
+  }
+}
+
+@keyframes planner-run {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
