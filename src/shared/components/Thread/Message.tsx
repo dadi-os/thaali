@@ -1,6 +1,5 @@
 import { memo, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { CopyButton } from "../../ui/CopyButton";
 import { IconButton } from "../../ui/Button";
 import { RISE } from "../../motion";
 import { useContextActions } from "../../interaction/contextMenu";
@@ -47,7 +46,7 @@ function MessageRow({ message, live, dim = false, className, children }: { messa
   );
 }
 
-/** Single chat row: quiet user pill or agent markdown, each with its time and a copy button; a reply opens with the quote of the message it answers. */
+/** Single chat row: quiet user pill or agent markdown, each with its time; a reply opens with the quote of the message it answers. Copying is the right-click menu's (Copy text, Copy as Markdown) or a selection's. */
 export function MessageBubble({ message, live = false, onRetry, onCancel, onJumpToQuote }: MessageBubbleProps) {
   if (message.from_user) {
     return <UserBubble message={message} live={live} onRetry={onRetry} onCancel={onCancel} onJumpToQuote={onJumpToQuote} />;
@@ -58,23 +57,17 @@ export function MessageBubble({ message, live = false, onRetry, onCancel, onJump
 type MessageMetaProps = {
   /** The message the line describes. */
   message: ChatMessage;
-  /** Copy button label, e.g. "Copy message" or "Copy response". */
-  copyLabel: string;
   /** Side of the thread the line sits on. */
   align: "start" | "end";
 };
 
-/**
- * Quiet line under a bubble: when it was sent (the full date on hover) and a copy button
- * that shows while the pointer is on the message.
- */
-function MessageMeta({ message, copyLabel, align }: MessageMetaProps) {
+/** Quiet line under a bubble: when it was sent (the full date on hover). */
+function MessageMeta({ message, align }: MessageMetaProps) {
   return (
     <div className={`flex items-center gap-0.5 px-1 text-[12px] text-ink-muted ${align === "end" ? "flex-row-reverse" : ""}`}>
       <time dateTime={message.at} title={formatAbsolute(message.at)}>
         {formatMessageTime(message.at)}
       </time>
-      <CopyButton text={message.content} label={copyLabel} className="opacity-0 transition-opacity duration-fast ease-dadi group-hover/msg:opacity-100 focus-within:opacity-100" />
     </div>
   );
 }
@@ -106,7 +99,7 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
   const failed = Boolean(message.failed);
   const { files, quote, body } = parseReply(message.content);
   return (
-    <MessageRow message={message} live={live} dim={Boolean(message.pending) && !failed} className="group/msg flex justify-end">
+    <MessageRow message={message} live={live} dim={Boolean(message.pending) && !failed} className="flex justify-end">
       <div className="flex max-w-[min(92%,34rem)] min-w-0 flex-col items-end gap-1">
         <div className="flex max-w-full min-w-0 items-center gap-1.5">
           <SendControls failed={failed} onRetry={onRetry} onCancel={onCancel} />
@@ -132,23 +125,23 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
             </motion.p>
           ) : null}
         </AnimatePresence>
-        <MessageMeta message={message} copyLabel="Copy message" align="end" />
+        <MessageMeta message={message} align="end" />
       </div>
     </MessageRow>
   );
 }
 
-/** Left-aligned agent row: the reply as rendered markdown from the first frame, with its time and a copy button under it. */
+/** Left-aligned agent row: the reply as rendered markdown from the first frame, with its time under it. */
 function AgentBubble({ message, live, onJumpToQuote }: { message: ChatMessage; live: boolean; onJumpToQuote?: () => void }) {
   const { files, quote, body } = parseReply(message.content);
   return (
-    <MessageRow message={message} live={live} className="group/msg flex max-w-[min(96%,40rem)] flex-col gap-1 text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
+    <MessageRow message={message} live={live} className="flex max-w-[min(96%,40rem)] flex-col gap-1 text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
       <div data-selectable>
         {files === "" ? null : <MarkdownBody content={files} />}
         {quote === null ? null : <QuoteBlock text={quote} onJump={onJumpToQuote} />}
         <SettledMarkdown content={body} />
       </div>
-      <MessageMeta message={message} copyLabel="Copy response" align="start" />
+      <MessageMeta message={message} align="start" />
     </MessageRow>
   );
 }
