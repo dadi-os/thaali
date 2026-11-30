@@ -336,7 +336,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Create / edit item | Modal with fields per type, websites with match type, custom fields (text, hidden, boolean, linked), generate a 20-character password | `src/features/chaavi/ItemModal.tsx`, `src/features/chaavi/draft.ts` | Chaavi POST /v1/items, PATCH /v1/items/:id, POST /v1/generate | X |
 | Delete item | Confirm, moves to the vault trash on every device | `src/pages/ChaaviPage.tsx` | Chaavi DELETE /v1/items/:id | X |
 | Favorite | Star toggle from detail or right-click | `src/features/chaavi/actions.ts` | Chaavi PATCH /v1/items/:id | X |
-| Folders | Add (nested), rename (subtree), delete (items move to No folder) | `src/features/chaavi/FolderPane.tsx`, `src/features/chaavi/folders.ts` | Chaavi POST/PATCH/DELETE /v1/folders | X |
+| Folders | Add (nested), rename (subtree), delete (items move to No folder), all from the folder's right-click menu (or the context-menu key / Shift+F10 on the focused row; long-press on Khisso), no hover buttons | `src/features/chaavi/FolderPane.tsx`, `src/features/chaavi/folders.ts` | Chaavi POST/PATCH/DELETE /v1/folders | X |
 | Drag item to folder | Drag a row onto Favorites, a folder or No folder | `src/features/chaavi/drag.ts`, `src/features/chaavi/ItemList.tsx` | Chaavi PATCH /v1/items/:id | X |
 | Item right-click | Open, Edit, Favorite, Copy name/username/website, Delete | `src/features/chaavi/actions.ts` | none | - |
 

@@ -35,8 +35,6 @@ export type ExpandableProps = {
    * whole row toggles.
    */
   onSelect?: () => void;
-  /** `folder` look: controls shown in place of the count while the row is hovered or focused (add, rename, delete). */
-  actions?: ReactNode;
   /** Attributes for the `folder` row itself: a drop target's `data-drop`, a tree's `data-tree-path`, a context menu's handlers. */
   rowProps?: HTMLAttributes<HTMLDivElement> & { [attribute: `data-${string}`]: string | undefined };
   /** What opens, inline with the REVEAL preset, mounted only while open. In the `folder` look its children enter one after another. Left out, a `folder` row is a leaf: no chevron. */
@@ -56,7 +54,7 @@ const STAGGER_S = 0.035;
  * chevron and lines up with its siblings. The `card` look is the wake row: title over a facts line, a trailing outcome, and a
  * raised bordered card while open.
  */
-export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, actions, rowProps, children }: ExpandableProps) {
+export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, rowProps, children }: ExpandableProps) {
   const id = useId();
   if (look === "folder") {
     const branch = children !== undefined;
@@ -113,8 +111,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               );
             })()}
           </div>
-          {trailing === undefined ? null : <span className="xcount relative text-[13px] text-ink-muted tabular-nums">{trailing}</span>}
-          {actions === undefined ? null : <span className="xact relative">{actions}</span>}
+          {trailing === undefined ? null : <span className="relative text-[13px] text-ink-muted tabular-nums">{trailing}</span>}
         </div>
         <AnimatePresence initial={false}>
           {open && branch ? (

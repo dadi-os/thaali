@@ -120,7 +120,7 @@ type FolderRowProps = {
   children?: ReactElement[];
 };
 
-/** One folder of the tree, drawn by the shared expandable: a folder glyph that opens, its name and count, add, rename and delete on hover and on its right-click menu, its folders under a connector. */
+/** One folder of the tree, drawn by the shared expandable: a folder glyph that opens, its name and count, add, rename and delete on its right-click menu (or the context-menu key), its folders under a connector. */
 function FolderRow({ node, on, open, hot, dropKey, busy, onScope, onToggle, onAdd, onRename, onRemove, children }: FolderRowProps) {
   const context = useContextActions(() => folderActions(node.name, node.id !== null, { busy, add: onAdd, rename: onRename, remove: onRemove }));
   return (
@@ -134,13 +134,6 @@ function FolderRow({ node, on, open, hot, dropKey, busy, onScope, onToggle, onAd
       hot={hot}
       onSelect={onScope}
       rowProps={{ ...context, "data-drop": dropKey }}
-      actions={
-        <>
-          <IconButton icon="plus" label={`Add a folder inside ${node.name}`} size={32} iconSize={13} disabled={busy || undefined} onClick={onAdd} />
-          <IconButton icon="pencil" label={`Rename ${node.name}`} size={32} iconSize={13} disabled={busy || undefined} onClick={onRename} />
-          {node.id === null ? null : <IconButton icon="trash" label={`Delete ${node.name}`} size={32} iconSize={13} disabled={busy || undefined} onClick={onRemove} />}
-        </>
-      }
     >
       {children}
     </Expandable>
@@ -166,8 +159,8 @@ export type FolderPaneProps = {
 };
 
 /**
- * The pane that narrows the list: all items, the favorites, each kind of item, the folder tree (collapse, add a subfolder, rename and
- * delete on hover) and No folder, every row with its count. Favorites, each folder and No folder take a dragged item.
+ * The pane that narrows the list: all items, the favorites, each kind of item, the folder tree (collapse; add a subfolder, rename and
+ * delete from its right-click menu) and No folder, every row with its count. Favorites, each folder and No folder take a dragged item.
  */
 export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate, onRename, onDelete }: FolderPaneProps) {
   const [editing, setEditing] = useState<FolderEdit | null>(null);

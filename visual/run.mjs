@@ -191,6 +191,17 @@ function flowJobs(scenario) {
       { eval: expectText("request_id") },
       { eval: expectText("1 lines") },
     ]),
+    job("chaavi-folders", "/chaavi", [
+      { eval: toggleTitled("Development") },
+      { wait: 500 },
+      { shot: `flow-chaavi-folders-resting~${scenario}.png` },
+      { hover: "[data-drop]" },
+      { wait: 400 },
+      { shot: `flow-chaavi-folders-hover~${scenario}.png` },
+      { eval: '(() => { const row = [...document.querySelectorAll("[data-drop]")].find((r) => r.textContent.includes("Development")); const b = row.getBoundingClientRect(); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: b.x + 60, clientY: b.y + 20 })); })(); 0' },
+      { wait: 500 },
+      { shot: `flow-chaavi-folders-menu~${scenario}.png` },
+    ]),
     job("chaavi-browse", "/chaavi", [
       { eval: clickText("button", "Checking account") },
       ...frames("chaavi-open-item", [120, 500]),

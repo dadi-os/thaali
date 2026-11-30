@@ -125,7 +125,8 @@ function selectionActions(text: string): ActionList {
 /**
  * Take over the window's context menu. The native menu never shows. Right-clicking a text field opens a
  * cut, copy, paste and select all menu; right-clicking selected readable text opens copy; anything else opens
- * the menu its nearest {@link useContextActions} element offers, and nothing opens where none does.
+ * the menu its nearest {@link useContextActions} element offers, and nothing opens where none does. The context-menu key and
+ * Shift+F10 open the same menu for the focused element, below it.
  * Returns the function that stops it.
  */
 export function installContextMenu(open: (request: ContextRequest) => void): () => void {
@@ -150,6 +151,27 @@ export function installContextMenu(open: (request: ContextRequest) => void): () 
       open({ x: event.clientX, y: event.clientY, actions });
     }
   };
+  const onKeyDown = (event: KeyboardEvent): void => {
+    if (event.key !== "ContextMenu" && !(event.key === "F10" && event.shiftKey)) {
+      return;
+    }
+    const target = document.activeElement;
+    if (target === null || target === document.body) {
+      return;
+    }
+    const field = fieldOf(target);
+    const actions = field === null ? registeredActions(target) : fieldActions(field);
+    if (actions === null) {
+      return;
+    }
+    event.preventDefault();
+    const box = target.getBoundingClientRect();
+    open({ x: box.left + Math.min(24, box.width / 2), y: box.bottom, actions });
+  };
   document.addEventListener("contextmenu", onContextMenu);
-  return () => document.removeEventListener("contextmenu", onContextMenu);
+  document.addEventListener("keydown", onKeyDown);
+  return () => {
+    document.removeEventListener("contextmenu", onContextMenu);
+    document.removeEventListener("keydown", onKeyDown);
+  };
 }

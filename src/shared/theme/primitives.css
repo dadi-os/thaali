@@ -874,40 +874,6 @@
   }
 }
 
-/* An Expandable folder row's count gives way to its actions while the row is hovered or has focus inside. */
-@layer components {
-  .xrow .xact,
-  .xrow .xcount {
-    transition:
-      opacity var(--fast) var(--ease),
-      display var(--fast) allow-discrete;
-  }
-
-  .xrow .xact {
-    display: none;
-    opacity: 0;
-  }
-
-  .xrow:hover .xact,
-  .xrow:focus-within .xact {
-    display: flex;
-    opacity: 1;
-  }
-
-  .xrow:hover .xcount,
-  .xrow:focus-within .xcount {
-    display: none;
-    opacity: 0;
-  }
-
-  @starting-style {
-    .xrow:hover .xact,
-    .xrow:focus-within .xact {
-      opacity: 0;
-    }
-  }
-}
-
 /* A message the reader was taken to: a sage wash that fades out. */
 @keyframes message-flash {
   from {
