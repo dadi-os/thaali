@@ -61,6 +61,11 @@ export function items(scenario: Scenario): ChaaviItem[] {
       bankAccount: { bankName: "Example Bank", nameOnAccount: "Ankur Desai", accountType: "checking", routingNumber: "000000000", branchNumber: null, swiftCode: null, bankContactPhone: null, hasAccountNumber: true, hasIban: false, hasPin: true },
     },
     { id: id(7), name: "Wi-Fi at home", type: "note", folderId: null, favorite: false, hasNotes: true, fields: [], revisionDate: ago(30 * DAY) },
+    { id: id(8), name: "Visa ending 4242", type: "card", folderId: FOLDERS[2]!.id, favorite: false, hasNotes: false, fields: [], revisionDate: ago(9 * DAY), card: { cardholderName: "Ankur Desai", brand: "Visa", expMonth: "8", expYear: "2029", hasNumber: true, hasCode: true } },
+    { id: id(9), name: "Personal details", type: "identity", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(12 * DAY), identity: { title: null, firstName: "Ankur", middleName: null, lastName: "Desai", address1: null, address2: null, address3: null, city: null, state: null, postalCode: null, country: null, company: null, email: "ankur@example.test", phone: null, username: null, hasSsn: false, hasPassportNumber: false, hasLicenseNumber: false } },
+    { id: id(10), name: "Dadi box deploy key", type: "sshKey", folderId: FOLDERS[0]!.id, favorite: false, hasNotes: false, fields: [], revisionDate: ago(20 * DAY), sshKey: { publicKey: "ssh-ed25519 AAAAC3Nza example", keyFingerprint: "SHA256:example", hasPrivateKey: true } },
+    { id: id(11), name: "Michigan driver's license", type: "driversLicense", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(40 * DAY), driversLicense: { firstName: "Ankur", middleName: null, lastName: "Desai", dateOfBirth: null, issuingCountry: "US", issuingState: "MI", issueDate: null, expirationDate: null, issuingAuthority: null, licenseClass: "O", hasLicenseNumber: true } },
+    { id: id(12), name: "US passport", type: "passport", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(50 * DAY), passport: { surname: "Desai", givenName: "Ankur", dateOfBirth: null, sex: null, birthPlace: null, nationality: "US", issuingCountry: "US", passportType: "P", issuingAuthority: null, issueDate: null, expirationDate: null, hasPassportNumber: true, hasNationalIdentificationNumber: false } },
   ];
   if (scenario !== "many") {
     return base;
@@ -76,14 +81,4 @@ export function health(): ChaaviHealth {
 /** Chaavi `POST /v1/items/:id/totp`. */
 export function totp(): ChaaviTotp {
   return { code: "482 913", period: 30, remaining: 19 };
-}
-
-/** Domains whose icon the fixture proxy has. */
-const ICON_COLORS: Record<string, string> = { "apple.com": "#2c302a", "github.com": "#5c6b52" };
-
-/** Chaavi `GET /icons/:domain/icon.png`: a plain coloured square for a known domain, and the generic icon (a different image, as the real proxy's) for any other. */
-export function siteIcon(domain: string): Blob {
-  const color = ICON_COLORS[domain];
-  const svg = color === undefined ? `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="10" fill="#b9c9ab"/></svg>` : `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="6" fill="${color}"/><path d="M8 20l8-10 8 10z" fill="#fafaf7"/></svg>`;
-  return new Blob([svg], { type: "image/svg+xml" });
 }

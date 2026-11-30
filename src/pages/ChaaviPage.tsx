@@ -333,7 +333,7 @@ export function ChaaviPage() {
               onSubmit={(draft) => save.mutate(shown.kind === "create" ? { mode: "create", draft } : { mode: "edit", item: shown.item, draft })}
             />
           ) : null}
-          {drag.ghost === null ? null : <DragGhost name={drag.ghost.item.name} x={drag.ghost.x} y={drag.ghost.y} />}
+          {drag.ghost === null ? null : <DragGhost name={drag.ghost.item.name} type={drag.ghost.item.type} x={drag.ghost.x} y={drag.ghost.y} />}
           {shown?.kind === "delete" ? (
             <ConfirmDialog
               open={overlay !== null}

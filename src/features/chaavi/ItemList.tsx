@@ -7,42 +7,26 @@ import { Icon } from "../../shared/ui/Icon";
 import { StateView } from "../../shared/states/ModuleState";
 import { Truncate } from "../../shared/ui/Truncate";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import type { ChaaviItem } from "../../types/chaavi";
-import { itemSubtitle } from "./draft";
-import { siteDomain, useSiteIcon } from "./siteIcon";
+import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
+import { glyphFit } from "../../shared/lib/agentIcon/glyphFit";
+import { itemSubtitle, TYPE_META } from "./draft";
 
-export type AvatarProps = {
-  /** The item's name; its first letter is the mark. */
-  name: string;
+export type ItemTileProps = {
+  type: ChaaviItemType;
   /** Width and height in px. */
   size: number;
-  /** The item's site, whose icon replaces the letter once Chaavi serves one. */
-  domain?: string | null;
 };
 
-/** A rounded square holding the site's icon when Chaavi has one, and until then (or without one) the first letter of an item's name; the icon draws over the letter, so nothing moves when it arrives. */
-export function Avatar({ name, size, domain = null }: AvatarProps) {
-  const icon = useSiteIcon(domain);
+/** An item's icon by its type, in a soft rounded tile: the glyph is fitted to the middle of the tile with the same inset on every side, as an agent's avatar is. */
+export function ItemTile({ type, size }: ItemTileProps) {
+  const name = TYPE_META[type].icon;
+  const glyph = Math.round((size * 0.8) / 2) * 2;
   return (
     <span
-      style={{
-        position: "relative",
-        width: size,
-        height: size,
-        borderRadius: size / 3.2,
-        background: "var(--sage-active)",
-        color: "var(--sage-text)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        fontSize: size * 0.42,
-        fontWeight: 600,
-        flex: "none",
-        overflow: "hidden",
-      }}
+      aria-hidden="true"
+      style={{ width: size, height: size, borderRadius: Math.round((size * 0.36) / 2) * 2, background: "var(--sage-active)", color: "var(--sage-text)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
     >
-      {[...name][0]?.toUpperCase()}
-      {icon.src === null ? null : <img src={icon.src} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain", padding: size * 0.14, background: "#fff" }} />}
+      <Icon name={name} size={glyph} fit={glyphFit(name)} />
     </span>
   );
 }
@@ -50,16 +34,17 @@ export function Avatar({ name, size, domain = null }: AvatarProps) {
 export type DragGhostProps = {
   /** The name of the dragged item. */
   name: string;
+  type: ChaaviItemType;
   /** Where the pointer is in the page, in px. */
   x: number;
   y: number;
 };
 
 /** The lifted copy of a dragged item, at the pointer. */
-export function DragGhost({ name, x, y }: DragGhostProps) {
+export function DragGhost({ name, type, x, y }: DragGhostProps) {
   return (
     <div style={{ position: "absolute", left: x, top: y, display: "flex", alignItems: "center", gap: 10, padding: "6px 14px 6px 6px", borderRadius: 12, background: "var(--bone)", border: "1px solid var(--glass-border)", boxShadow: "var(--shadow-deep)", pointerEvents: "none", zIndex: 40, transform: "translate(-18px, -18px)" }}>
-      <Avatar name={name} size={30} />
+      <ItemTile type={type} size={30} />
       <Truncate text={name} style={{ fontSize: 14, fontWeight: 600, maxWidth: 180 }} />
     </div>
   );
@@ -103,7 +88,7 @@ function ItemRow({ item, selected, dragging, drag, actions, onSelect }: ItemRowP
         }}
         style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", height: 56, padding: "0 10px", borderRadius: 12, background: selected ? "var(--sage-active)" : "transparent", cursor: "grab", touchAction: "none", ...(dragging ? { opacity: 0.35, scale: 0.97 } : {}) }}
       >
-        <Avatar name={item.name} size={36} domain={siteDomain(item)} />
+        <ItemTile type={item.type} size={36} />
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 2 }}>
           <Truncate text={item.name} style={{ fontSize: 15, fontWeight: 600 }} />
           <Truncate text={itemSubtitle(item)} style={{ fontSize: 13, color: "var(--ink-muted)" }} />

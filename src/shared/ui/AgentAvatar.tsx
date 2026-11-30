@@ -3,8 +3,8 @@ import { agentHue } from "../lib/agentIcon/appearance";
 import { isAgentIconKey } from "../lib/agentIcon/catalogue";
 import { AGENT_ICON_GLYPHS } from "../lib/agentIcon/glyphs";
 import { logLine } from "../lib/log";
-import { pathBounds } from "../lib/agentIcon/pathBounds";
-import { Icon, iconPath, type IconFit, type IconName } from "./Icon";
+import { glyphFit } from "../lib/agentIcon/glyphFit";
+import { Icon } from "./Icon";
 
 /** The tile sizes in px: a list row's, a rail row's, a sheet's, an empty thread's. */
 export type AgentAvatarSize = 24 | 32 | 40 | 56;
@@ -19,24 +19,6 @@ const SHAPE: Record<AgentAvatarSize, { radius: number; glyph: number }> = {
   40: { radius: 14, glyph: 32 },
   56: { radius: 20, glyph: 44 },
 };
-
-/** How far a glyph's path extent (its longer side, in grid units) is brought to, so every glyph reads about as large as the next. */
-const GLYPH_EXTENT = 15.5;
-const MIN_SCALE = 0.85;
-const MAX_SCALE = 1.2;
-
-const fits = new Map<IconName, IconFit>();
-
-/** The shift and scale that put a glyph's drawn box in the middle of its tile at a common size; measured from the path once. */
-function glyphFit(name: IconName): IconFit {
-  let fit = fits.get(name);
-  if (!fit) {
-    const box = pathBounds(iconPath(name));
-    fit = { cx: box.cx, cy: box.cy, scale: Math.min(MAX_SCALE, Math.max(MIN_SCALE, GLYPH_EXTENT / Math.max(box.width, box.height))) };
-    fits.set(name, fit);
-  }
-  return fit;
-}
 
 export type AgentAvatarProps = {
   /** The agent's name: its hash sets the tile's hue and its first letters stand in for a missing icon. */

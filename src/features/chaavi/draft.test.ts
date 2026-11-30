@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChaaviFolder, ChaaviItem } from "../../types/chaavi";
-import { createBody, draftFromItem, draftProblem, emptyDraft, inScope, itemSubtitle, retype, searchItems, updateBody, websiteUrl } from "./draft";
+import { AGENT_GLYPH_NAMES, ICON_NAMES } from "../../shared/ui/Icon";
+import { createBody, draftFromItem, draftProblem, emptyDraft, inScope, itemSubtitle, retype, searchItems, updateBody, websiteUrl, ITEM_TYPES, TYPE_META } from "./draft";
 
 const folders: ChaaviFolder[] = [{ id: "dev", name: "development/fliks-gg" }];
 
@@ -180,5 +181,16 @@ describe("editor bodies", () => {
     ssh.name = "k";
     ssh.sshKey.publicKey = "ssh-ed25519 AAAA";
     expect(draftProblem(ssh, true)).toMatch(/together/);
+  });
+});
+
+describe("an icon for every item type", () => {
+  it("lists every type Chaavi has, each with a glyph the icon set draws", () => {
+    const drawn = new Set<string>([...ICON_NAMES, ...AGENT_GLYPH_NAMES]);
+    expect([...ITEM_TYPES].sort()).toEqual(Object.keys(TYPE_META).sort());
+    for (const type of ITEM_TYPES) {
+      expect(drawn.has(TYPE_META[type].icon), `${type} has no icon in the set`).toBe(true);
+    }
+    expect(new Set(ITEM_TYPES.map((type) => TYPE_META[type].icon)).size).toBe(ITEM_TYPES.length);
   });
 });

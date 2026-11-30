@@ -14,9 +14,8 @@ import { pushToast } from "../../contexts/toasts";
 import type { ChaaviFolder, ChaaviItem, ChaaviReveal, ChaaviTotp } from "../../types/chaavi";
 import { copySecret } from "./clipboard";
 import { FLAT_FIELDS, flatData, fullName, hasKey, isFlatType, LINK_TARGETS, TYPE_META, websiteUrl, type VaultScope } from "./draft";
-import { Avatar } from "./ItemList";
+import { ItemTile } from "./ItemList";
 import { FOLDER_SEP } from "./folders";
-import { siteDomain } from "./siteIcon";
 
 /** How long a row says it was copied, in ms. */
 const COPIED_MS = 4_000;
@@ -332,7 +331,7 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
   return (
     <Card className="min-h-0 min-w-0 flex-1 p-0">
       <div className="flex flex-none flex-wrap items-center gap-x-4 gap-y-2.5 px-6 pt-5 pb-4">
-        <Avatar name={item.name} size={52} domain={siteDomain(item)} />
+        <ItemTile type={item.type} size={52} />
         <div className="flex min-w-35 flex-[1_1_140px] flex-col gap-1">
           <Truncate text={item.name} className="text-[20px] font-semibold tracking-[-0.015em]" />
           <Breadcrumb label="Where this item is" items={where} className="-ml-1.5 text-[14px]" />

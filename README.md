@@ -328,7 +328,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
-| Vault browse | Folder pane (All items, Favorites, per-type, folders, No folder), searchable item list with site icons, star, passkey and one-time-code glyphs | `src/pages/ChaaviPage.tsx`, `src/features/chaavi/FolderPane.tsx`, `src/features/chaavi/ItemList.tsx`, `src/features/chaavi/siteIcon.ts` | Chaavi GET /v1/items, /v1/folders, /icons/:domain/icon.png | L E O M X |
+| Vault browse | Folder pane (All items, Favorites, per-type, folders, No folder), searchable item list with an icon by item type, star, passkey and one-time-code glyphs | `src/pages/ChaaviPage.tsx`, `src/features/chaavi/FolderPane.tsx`, `src/features/chaavi/ItemList.tsx`, `src/features/chaavi/siteIcon.ts` | Chaavi GET /v1/items, /v1/folders, /icons/:domain/icon.png | L E O M X |
 | Vault unconfigured | Says Vault unconfigured with the dadi keys set instruction | `src/pages/ChaaviPage.tsx` | Chaavi GET /health | E |
 | Item detail | Fields per type (login, note, card, bank account, identity, SSH key, driver's license, passport), custom fields, breadcrumb of its folder, open website | `src/features/chaavi/ItemDetail.tsx` | Chaavi POST /v1/items/:id/reveal | L X |
 | Copy and reveal secrets | Reveal or copy a secret after an OS owner check (Touch ID / Hello / polkit); copied secrets clear from the clipboard after 30 s | `src/features/chaavi/ItemDetail.tsx`, `src/features/chaavi/clipboard.ts`, `src/shared/desktop/owner.ts` | Chaavi POST /v1/items/:id/reveal; Tauri owner_authenticate | X |

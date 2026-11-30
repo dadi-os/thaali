@@ -20,14 +20,14 @@ import { isWithin } from "./folders";
 
 /** Display names and the icon of each item type. */
 export const TYPE_META: Record<ChaaviItemType, { one: string; many: string; icon: IconName }> = {
-  login: { one: "Login", many: "Logins", icon: "key" },
+  login: { one: "Login", many: "Logins", icon: "browser" },
   note: { one: "Secure note", many: "Secure notes", icon: "note" },
   card: { one: "Card", many: "Cards", icon: "card" },
   identity: { one: "Identity", many: "Identities", icon: "user" },
-  sshKey: { one: "SSH key", many: "SSH keys", icon: "terminal" },
-  bankAccount: { one: "Bank account", many: "Bank accounts", icon: "drive" },
-  driversLicense: { one: "Driver's license", many: "Licenses", icon: "qr" },
-  passport: { one: "Passport", many: "Passports", icon: "doc" },
+  sshKey: { one: "SSH key", many: "SSH keys", icon: "key" },
+  bankAccount: { one: "Bank account", many: "Bank accounts", icon: "bank" },
+  driversLicense: { one: "Driver's license", many: "Licenses", icon: "idCard" },
+  passport: { one: "Passport", many: "Passports", icon: "passport" },
 };
 
 /** Item types in the order the folder pane lists them. */
