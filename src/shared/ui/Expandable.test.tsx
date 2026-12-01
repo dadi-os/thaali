@@ -76,10 +76,10 @@ describe("Expandable", () => {
       act(() => root.render(<Demo key={look} look={look} />));
       const button = host.querySelector("button[aria-expanded]") as HTMLButtonElement;
       expect(host.querySelectorAll("[data-caret]")).toHaveLength(1);
-      expect(host.querySelector(".disclosure-caret--open")).toBeNull();
+      expect((host.querySelector("[data-caret]") as HTMLElement).style.rotate).toBe("0deg");
       expect(button.getAttribute("aria-expanded")).toBe("false");
       act(() => button.click());
-      expect(host.querySelector(".disclosure-caret--open")).not.toBeNull();
+      expect((host.querySelector("[data-caret]") as HTMLElement).style.rotate).toBe("90deg");
       expect(button.getAttribute("aria-expanded")).toBe("true");
     }
   });

@@ -354,6 +354,19 @@ function helperModalJobs() {
 }
 
 /**
+ * The Hath list's column sorting (`--flow hath-sort`): the tree order and each column sorted, with every head's
+ * aria-sort and the first rows read back; and a click on State from the tree order.
+ */
+function hathSortJobs() {
+  const read = `(() => [...document.querySelectorAll("[role=columnheader]")].map((h) => h.textContent + ":" + h.getAttribute("aria-sort")).join(" ") + " | " + [...document.querySelectorAll(".agent-row")].slice(0, 4).map((r) => r.textContent.slice(0, 22)).join(" / "))()`;
+  const job = (sort) => ({ name: `flow-hath-sort-${sort ?? "tree"}`, url: `${ORIGIN}/hath?view=list&fixtures=normal${sort === null ? "" : `&sort=${sort}`}`, width: 1440, height: 900, settleMs: 2500, steps: [{ shot: `flow-hath-sort-${sort ?? "tree"}.png` }, { eval: read }] });
+  return [
+    ...[null, "name", "-name", "state", "now", "-helpers", "-active"].map(job),
+    { name: "flow-hath-sort-click", url: `${ORIGIN}/hath?view=list&fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps: [{ eval: clickText("[role=columnheader] button", "State") }, { wait: 900 }, { shot: "flow-hath-sort-click-state.png" }, { eval: read }, { eval: "location.search" }] },
+  ];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -840,7 +853,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

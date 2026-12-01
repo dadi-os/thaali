@@ -4,13 +4,13 @@ import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { AgentGraph2D } from "../features/agents/AgentGraph2D";
 import { AgentList } from "../features/agents/AgentList";
-import { agentMark, isLive, keepsState, STATE_FILTERS, type StateFilter } from "../features/agents/agentState";
+import { agentMark, isLive } from "../features/agents/agentState";
+import { parseSort, sortParam } from "../features/agents/agentSort";
 import { AgentPopover } from "../features/agents/AgentPopover";
 import { isMeshOnline } from "../shared/api";
 import { Card } from "../shared/ui/Card";
 import { Icon } from "../shared/ui/Icon";
 import { StateView, StaleBanner } from "../shared/states/ModuleState";
-import { Pill } from "../shared/ui/Button";
 import { Segmented } from "../shared/ui/Segmented";
 import { Skeleton } from "../shared/ui/Skeleton";
 import { useConnection } from "../shared/hooks/useConnection";
@@ -26,8 +26,6 @@ import type { AgentRecord } from "../types/hath";
 
 /** More agents than this are drawn small, with only their roots named. */
 const MANY_AGENTS = 40;
-/** The filter chips, in the order the page draws them. */
-const FILTER_NAMES = Object.keys(STATE_FILTERS) as StateFilter[];
 
 /** Where a popover opens for an agent chosen without a click on the page (a search, a link): the top middle of the window. */
 function fallbackAnchor(): DOMRect {
@@ -94,7 +92,7 @@ function Legend() {
 }
 
 /**
- * Hath page: the active agents as a graph (or a list) under filter chips by what they are doing, with the picked agent's sheet docked
+ * Hath page: the active agents as a graph (or a list whose columns sort), with the picked agent's sheet docked
  * beside them, or a drawer over them when the page is narrow. `?agent=` names the picked agent and `?view=list` the list, so the thread's
  * details button, and a link, open the page on an agent. Picking an agent shows its sheet and nothing more: the sheet's Open thread opens the chat.
  */
@@ -117,11 +115,11 @@ export function HathPage() {
   const states = agents.map(stateOf);
   const view: View = params.get("view") === "list" ? "list" : "graph";
   const selectedId = params.get("agent");
-  const filter = FILTER_NAMES.find((name) => name === params.get("filter")) ?? "All";
+  const sort = parseSort(params.get("sort"));
   const sheeted = state.kind === "ready" && selectedId !== null && agents.some((agent) => agent.id === selectedId);
   const search = params.get("q") ?? "";
   const found = agentsMatching(agents, search);
-  const dimmed = filter === "All" && found === null ? null : new Set(agents.filter((agent, i) => !keepsState(filter, states[i]!) || (found !== null && !found.includes(agent))).map((agent) => agent.id));
+  const dimmed = found === null ? null : new Set(agents.filter((agent) => !found.includes(agent)).map((agent) => agent.id));
   const many = agents.length > MANY_AGENTS;
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
 
@@ -178,7 +176,7 @@ export function HathPage() {
       </Card>
     );
   } else if (view === "list") {
-    content = <AgentList agents={agents} presenceOf={presenceOf} selectedId={selectedId} dimmed={dimmed} onPick={pick} />;
+    content = <AgentList agents={agents} presenceOf={presenceOf} selectedId={selectedId} dimmed={dimmed} sort={sort} onSort={(next) => setParam("sort", sortParam(next))} onPick={pick} />;
   } else {
     content = (
       <Card style={{ flex: 1, minHeight: 0, position: "relative" }}>
@@ -250,15 +248,6 @@ export function HathPage() {
           }
         />
         {state.kind === "ready" && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Hath reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={() => void query.refetch()} /> : null}
-        {state.kind === "ready" ? (
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            {FILTER_NAMES.map((name) => (
-              <Pill key={name} active={name === filter} count={states.filter((state) => keepsState(name, state)).length} onClick={() => setParam("filter", name === "All" ? null : name)}>
-                {name}
-              </Pill>
-            ))}
-          </div>
-        ) : null}
         {content}
         <AgentPopover agentId={sheeted ? selectedId : null} anchor={anchor ?? fallbackAnchor()} onSelect={(id) => setParam("agent", id)} onClose={() => setParam("agent", null)} />
     </Page>

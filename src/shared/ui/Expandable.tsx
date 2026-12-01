@@ -1,6 +1,7 @@
 import { Children, useId, type HTMLAttributes, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { EASE, FAST_S, REVEAL, SLOW_S } from "../motion";
+import { Caret } from "./Caret";
 import { Icon, type IconName } from "./Icon";
 
 /**
@@ -40,19 +41,6 @@ export type ExpandableProps = {
   /** What opens, inline with the REVEAL preset, mounted only while open. In the `folder` look its children enter one after another. Left out, a `folder` row is a leaf: no chevron. */
   children?: ReactNode;
 };
-
-/**
- * The one disclosure caret: a 12 px chevron centred in the box its caller gives it (a title line tall), turned a quarter
- * about its own centre on the fast ease when open, and nudged onto the x-height centre of the title beside it
- * (`.disclosure-caret` in primitives.css), so every disclosure's caret lines up the same.
- */
-function Caret({ open, look }: { open: boolean; look: ExpandableLook }) {
-  return (
-    <span data-caret className={`disclosure-caret disclosure-caret--${look} ${open ? "disclosure-caret--open" : ""}`}>
-      <Icon name="chevron" size={12} />
-    </span>
-  );
-}
 
 /** How many children are staggered before the rest enter together. */
 const STAGGER_MAX = 8;
@@ -94,7 +82,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               onClick={onSelect === undefined ? undefined : onToggle}
               className={`ui-trans relative flex size-7 flex-none items-center justify-center rounded-[8px] text-ink-muted ${onSelect === undefined ? "pointer-events-none" : "hover:text-ink"}`}
             >
-              <Caret open={open} look={look} />
+              <Caret points={open ? "down" : "right"} line={look} />
             </button>
           ) : (
             <span className="size-7 flex-none" />
@@ -162,7 +150,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
         />
         <div className={`pointer-events-none relative flex items-start gap-2.5 ${card ? "px-3 py-2.5" : "px-1.5 py-1"}`}>
           <span className={`flex flex-none text-ink-muted ${card ? "h-5" : "h-[18px]"}`}>
-            <Caret open={open} look={look} />
+            <Caret points={open ? "down" : "right"} line={look} />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex min-w-0 items-start gap-2">

@@ -199,9 +199,10 @@
     outline-offset: -2px;
   }
 
-  /* The disclosure caret: a 12 px box centred in its line, nudged down onto the title's x-height centre, turning about its own centre. */
-  .disclosure-caret {
+  /* The one caret (Caret.tsx): a 12 px box centred in its line, nudged down onto the x-height centre of the text beside it, turning about its own centre. */
+  .caret {
     display: flex;
+    flex: none;
     width: 12px;
     height: 12px;
     margin: auto 0;
@@ -209,24 +210,34 @@
     justify-content: center;
     translate: 0 var(--caret-nudge, 0px);
     transform-origin: 50% 50%;
-    transition: rotate var(--fast) var(--ease);
+    transition: rotate var(--fast) var(--ease), opacity var(--fast) var(--ease);
   }
 
-  .disclosure-caret--open {
-    rotate: 90deg;
-  }
-
-  /* How far below its line's centre each look's title has its x-height centre, measured by the disclosure flow. */
-  .disclosure-caret--card {
+  /* How far below its line's centre each kind of text has its x-height centre, measured by the disclosure flow. */
+  .caret--card {
     --caret-nudge: 0.9px;
   }
 
-  .disclosure-caret--row {
+  .caret--row {
     --caret-nudge: 1.2px;
   }
 
-  .disclosure-caret--folder {
+  .caret--folder {
     --caret-nudge: 1.7px;
+  }
+
+  .caret--head {
+    --caret-nudge: 0.8px;
+  }
+
+  /* A sortable column head shows its caret only while it sorts; the others hint at it on hover or keyboard focus. */
+  .sort-head:not([data-sorted]) .caret {
+    opacity: 0;
+  }
+
+  .sort-head:not([data-sorted]):hover .caret,
+  .sort-head:not([data-sorted]):focus-visible .caret {
+    opacity: 0.55;
   }
 
   /* A Segmented choice: muted until hovered, a wash behind a hovered choice that is not chosen, a thumb that lifts on hover and a press that sinks the choice. */

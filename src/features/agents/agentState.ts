@@ -27,20 +27,3 @@ export function agentMark(running: AgentRunning, state: AgentState, now: number)
   }
   return job.answer_by !== null && job.told.length === 0 && Date.parse(job.answer_by) < now ? "overdue" : null;
 }
-
-/** The chips that narrow the agents by what they are doing, and the states each one keeps. */
-export const STATE_FILTERS = {
-  All: ["working", "waiting", "stopped", "idle"],
-  Working: ["working"],
-  Waiting: ["waiting"],
-  Stopped: ["stopped"],
-  Idle: ["idle"],
-} as const satisfies Record<string, readonly AgentState[]>;
-
-/** The name of one filter chip. */
-export type StateFilter = keyof typeof STATE_FILTERS;
-
-/** Whether a filter keeps an agent that is in `state`. */
-export function keepsState(filter: StateFilter, state: AgentState): boolean {
-  return (STATE_FILTERS[filter] as readonly AgentState[]).includes(state);
-}
