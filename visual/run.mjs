@@ -256,6 +256,55 @@ function threadRhythmJobs() {
 }
 
 /**
+ * The one tooltip (`--flow tooltip`) on the `chat-rich` thread: nothing yet 300 ms into a rest on the back button, shown
+ * after the delay, the warm move to the search button (shown 150 ms later), a press then a move away (it must not come
+ * back: the stale-hover bug), and a long link wrapping within 260 px. Each step reads back what tooltip is showing.
+ */
+function tooltipJobs() {
+  const read = `(() => { const t = document.querySelector("[role=tooltip]"); if (!t) return "none"; const r = t.getBoundingClientRect(); return t.textContent + " @" + Math.round(r.width) + "x" + Math.round(r.height) + " o" + getComputedStyle(t).opacity; })()`;
+  /** Moves the pointer onto the element `selector` names, out of the one it was on (WKWebView's synthetic mouse moves raise no pointer events, so the flow raises them). */
+  const move = (selector) =>
+    `(() => { const to = document.querySelector(${JSON.stringify(selector)}); const from = window.__on ?? null; if (from) from.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: to })); to.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", relatedTarget: from })); window.__on = to; })(); 0`;
+  const press = `(() => { const el = window.__on; for (const type of ["pointerdown", "pointerup", "pointerdown", "pointerup"]) el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: "mouse" })); })(); 0`;
+  return [
+    {
+      name: "flow-tooltip",
+      url: `${ORIGIN}/?fixtures=chat-rich`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: sidebarRow("schedule-specialist") },
+        { wait: 1500 },
+        { eval: move('button[aria-label="Back to conversations"]') },
+        { wait: 300 },
+        { eval: read },
+        { wait: 500 },
+        { shot: "flow-tooltip~shown.png" },
+        { eval: read },
+        { eval: move('button[aria-label="Search this thread"]') },
+        { wait: 160 },
+        { shot: "flow-tooltip~warm.png" },
+        { eval: read },
+        { eval: press },
+        { wait: 50 },
+        { eval: read },
+        { eval: move(".thread-list") },
+        { wait: 900 },
+        { shot: "flow-tooltip~after-double-click-and-leave.png" },
+        { eval: read },
+        { eval: '[...document.querySelectorAll("[data-tip-id] .chat-link")].find((a) => a.textContent.includes("consumerfinance"))?.scrollIntoView({ block: "center" }); 0' },
+        { wait: 400 },
+        { eval: `(() => { const to = [...document.querySelectorAll("[data-tip-id] .chat-link")].find((a) => a.textContent.includes("consumerfinance")); const from = window.__on; from.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, pointerType: "mouse", relatedTarget: to })); to.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", relatedTarget: from })); window.__on = to; })(); 0` },
+        { wait: 800 },
+        { shot: "flow-tooltip~long-link.png" },
+        { eval: read },
+      ],
+    },
+  ];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -742,7 +791,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

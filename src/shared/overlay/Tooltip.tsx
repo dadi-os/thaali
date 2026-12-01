@@ -1,35 +1,45 @@
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "motion/react";
-import { EASE, FAST_S } from "../motion";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { TOOLTIP_IN, TOOLTIP_OUT } from "../motion";
+import { getTooltip, setTooltipContent, subscribeTooltip, tooltipContent } from "../interaction/tooltip";
 
+/** Props of {@link Tooltip}. */
 export type TooltipProps = {
+  /** What the tooltip says; rich content (an icon beside a URL) is fine. */
   content: ReactNode;
   children: ReactNode;
+  /** The side it prefers; it flips when there is no room. */
   side?: "top" | "bottom";
   className?: string;
-  /** Wait this long in ms after the pointer arrives before showing; focus shows at once. */
-  delayMs?: number;
-  /** Wrap long content, such as a URL, inside a bounded width instead of one line. */
-  wrap?: boolean;
+  /** Keep it open through a click on the trigger, for a tooltip that answers the click (Copied). */
+  stayOnClick?: boolean;
 };
 
-const PAD = 10;
+/**
+ * A tooltip with rich content for its children. It only registers what to say: when it shows, how it moves and how it
+ * looks are the one tooltip system's (`installTooltips` and {@link TooltipHost}), which also draws every plain `title`.
+ */
+export function Tooltip({ content, children, side = "top", className, stayOnClick = false }: TooltipProps) {
+  const id = useId();
+  useEffect(() => {
+    setTooltipContent(id, content);
+  });
+  useEffect(() => () => setTooltipContent(id, null), [id]);
+  return (
+    <span data-tip-id={id} data-tip-side={side} data-tip-stay={stayOnClick ? "" : undefined} className={`inline-flex ${className ?? ""}`}>
+      {children}
+    </span>
+  );
+}
 
+/** Props of {@link TooltipBubble}. */
 export type TooltipBubbleProps = {
   children: ReactNode;
   style?: CSSProperties;
 };
 
-/** A tooltip's bubble: dark ink on bone, fading in. {@link Tooltip} places it; position it with `style` to show one alone. */
+/** A tooltip's bubble: a little translucent glass with ink text. {@link TooltipHost} places it; position it with `style` to show one alone. */
 export function TooltipBubble({ children, style }: TooltipBubbleProps) {
   return (
     <div className="tooltip-bubble" style={style}>
@@ -38,98 +48,75 @@ export function TooltipBubble({ children, style }: TooltipBubbleProps) {
   );
 }
 
+/** Room kept from the window's edges, and between the bubble and its target, in px. */
+const EDGE = 8;
+const OFFSET = 8;
+
 /**
- * Portaled tooltip — floats above chrome, flips when near viewport edges.
+ * The one tooltip in the window: it draws what the showing target says, 8 px above it (below when there is no room),
+ * held inside the window. It fades in with the smallest rise and fades out faster; reduced motion fades only.
  */
-export function Tooltip({
-  content,
-  children,
-  side = "top",
-  className,
-  delayMs = 0,
-  wrap = false,
-}: TooltipProps) {
+export function TooltipHost() {
+  const { target } = useSyncExternalStore(subscribeTooltip, getTooltip, getTooltip);
+  const reduced = useReducedMotion() ?? false;
+  const bubble = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<{ left: number; top: number; below: boolean } | null>(null);
+  const content = target === null ? null : tooltipContent(target);
   const id = useId();
-  const triggerRef = useRef<HTMLSpanElement>(null);
-  const tipRef = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false);
-  const timerRef = useRef<number | undefined>(undefined);
-  const [pos, setPos] = useState({ left: 0, top: 0, placed: side });
 
   useLayoutEffect(() => {
-    if (!open || !triggerRef.current) {
+    if (target === null || bubble.current === null) {
+      setPlace(null);
       return;
     }
-    const trigger = triggerRef.current.getBoundingClientRect();
-    const tip = tipRef.current?.getBoundingClientRect();
-    const tipW = tip?.width ?? 120;
-    const tipH = tip?.height ?? 28;
+    const box = target.getBoundingClientRect();
+    const tip = bubble.current.getBoundingClientRect();
+    const prefersBelow = target.getAttribute("data-tip-side") === "bottom";
+    const above = box.top - OFFSET - tip.height;
+    const below = box.bottom + OFFSET;
+    // The title bar is the window's chrome: a tooltip for something under it does not climb into it.
+    const bar = target.closest(".titlebar") === null ? (document.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0) : 0;
+    const fitsAbove = above >= bar + EDGE;
+    const fitsBelow = below + tip.height <= window.innerHeight - EDGE;
+    const goBelow = prefersBelow ? fitsBelow || !fitsAbove : !fitsAbove && fitsBelow;
+    const left = Math.max(EDGE, Math.min(box.left + box.width / 2 - tip.width / 2, window.innerWidth - tip.width - EDGE));
+    setPlace({ left, top: goBelow ? below : Math.max(EDGE, above), below: goBelow });
+  }, [target, content]);
 
-    let placed = side;
-    let top =
-      placed === "top" ? trigger.top - tipH - 8 : trigger.bottom + 8;
-    if (placed === "top" && top < PAD) {
-      placed = "bottom";
-      top = trigger.bottom + 8;
-    } else if (placed === "bottom" && top + tipH > window.innerHeight - PAD) {
-      placed = "top";
-      top = trigger.top - tipH - 8;
+  useEffect(() => {
+    if (target === null) {
+      return undefined;
     }
+    const previous = target.getAttribute("aria-describedby");
+    target.setAttribute("aria-describedby", previous === null ? id : `${previous} ${id}`);
+    return () => {
+      if (previous === null) {
+        target.removeAttribute("aria-describedby");
+      } else {
+        target.setAttribute("aria-describedby", previous);
+      }
+    };
+  }, [target, id]);
 
-    let left = trigger.left + trigger.width / 2 - tipW / 2;
-    left = Math.max(PAD, Math.min(left, window.innerWidth - tipW - PAD));
-    top = Math.max(PAD, Math.min(top, window.innerHeight - tipH - PAD));
-    setPos({ left, top, placed });
-  }, [open, side, content]);
-
-  useEffect(() => () => window.clearTimeout(timerRef.current), []);
-
-  const show = (after: number) => {
-    window.clearTimeout(timerRef.current);
-    if (after > 0) {
-      timerRef.current = window.setTimeout(() => setOpen(true), after);
-    } else {
-      setOpen(true);
-    }
-  };
-  const hide = () => {
-    window.clearTimeout(timerRef.current);
-    setOpen(false);
-  };
-
-  return (
-    <span
-      ref={triggerRef}
-      className={`inline-flex ${className ?? ""}`}
-      onMouseEnter={() => show(delayMs)}
-      onMouseLeave={hide}
-      onFocus={() => show(0)}
-      onBlur={hide}
-    >
-      <span aria-describedby={open ? id : undefined}>{children}</span>
-      {createPortal(
-        <AnimatePresence>
-          {open ? (
-            <motion.div
-              ref={tipRef}
-              id={id}
-              role="tooltip"
-              className="tooltip-bubble pointer-events-none fixed"
-              style={{
-                left: pos.left,
-                top: pos.top,
-                zIndex: "var(--z-tooltip)",
-                ...(wrap ? { whiteSpace: "normal", maxWidth: "min(420px, calc(100vw - 20px))", overflowWrap: "anywhere" } : {}),
-              }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: FAST_S, ease: EASE }}
-            >
-              {content}
-            </motion.div>
-          ) : null}
-        </AnimatePresence>,
-        document.body,
-      )}
-    </span>
+  const rise = reduced ? 0 : place?.below ? -3 : 3;
+  return createPortal(
+    <AnimatePresence>
+      {target !== null && content !== null ? (
+        <motion.div
+          key="tooltip"
+          ref={bubble}
+          id={id}
+          role="tooltip"
+          className="tooltip-bubble pointer-events-none fixed"
+          style={{ left: place?.left ?? -9999, top: place?.top ?? -9999, zIndex: "var(--z-tooltip)" }}
+          initial={{ opacity: 0, y: rise }}
+          animate={{ opacity: place === null ? 0 : 1, y: 0, transition: TOOLTIP_IN }}
+          exit={{ opacity: 0, transition: TOOLTIP_OUT }}
+        >
+          {content}
+        </motion.div>
+      ) : null}
+    </AnimatePresence>,
+    document.body,
   );
 }

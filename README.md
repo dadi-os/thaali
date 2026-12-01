@@ -84,6 +84,7 @@ npm run visual -- --out /tmp/thaali-visual       # every page x scenario at 1440
 npm run visual -- --out <dir> --pages hath,system --scenarios normal,asking --widths 900,1440,1920,1080x1920 --interact
 npm run visual -- --out <dir> --flow chaavi      # the scripted flows whose name starts with chaavi: browse, the new-item modal, the delete dialog
 npm run visual -- --out <dir> --flow planner-widget   # the Planner tile's motion read from frames, its skeleton, failed tasks and the list advancing past a plan's end
+npm run visual -- --out <dir> --flow tooltip          # the one tooltip: not yet at 300 ms, shown after the rest, the warm move, a double click then leaving (it must stay gone), a long link wrapping; each step reads back what shows (SNAP_DARK=1 for dark)
 npm run visual -- --out <dir> --flow thread-rhythm    # the thread's spacing at 300 and 560 px: newest and middle, every gap between blocks and around each time row read back in px
 npm run visual -- --out <dir> --flow thread-search    # search in a thread, default and widest rail: closed, matches, a current match stepped older and newer, No matches, closed by Escape, with the highlight counts read back (SNAP_DARK=1 for dark)
 npm run visual -- --out <dir> --flow now              # the rail's Now grid: 0-12 tiles at 260, 300 and 560 px, long names, the reflow with a tile's position sampled per frame, hover, arrow-key focus, the menu and Stop's dialog (SNAP_DARK=1 for dark)
@@ -377,7 +378,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | --- | --- | --- | --- | --- |
 | Toasts | Bottom-right stack (tone info/ok/error, module mark), repeats fold into a count, hover or focus holds the timer, click goes to the chat, log line, device, planner or router dock | `src/contexts/toasts.ts`, `src/shared/layout/shell/Toaster.tsx`, `src/shared/overlay/Toast.tsx` | none | - |
 | House and plan toasts | A Ghar device switching on/off and a plan 10 min before and as it starts | `src/features/chat/useActivityToasts.ts` | Ghar GET /devices, Yaad POST /planner/plans | - |
-| Tooltips | Hover/focus bubbles on controls and links (URL, address) | `src/shared/overlay/Tooltip.tsx` | none | - |
+| Tooltips | One tooltip for the whole window: every `title` becomes the target's `data-tip` as it is set (so WebKit never draws its own, which could show late after the pointer left), and rich ones (a URL, an address, Copied) register through `Tooltip`. It shows after a 520 ms rest (100 ms when moving along neighbours within 300 ms), only if the pointer is still on the target; leaving, a click or double click (quiet until the pointer leaves and returns), scrolling, Escape, the window losing focus or the target leaving the page close it; touch never shows one; keyboard focus shows it only when focus-visible; a label shown in full shows none. Translucent glass with a sage hairline, 12.5 px ink, wrapping within 260 px, 8 px from its target and below the title bar; fades in with a 3 px rise over 180 ms and out over 110 ms, fade only under reduced motion | `src/shared/interaction/tooltip.ts`, `src/shared/overlay/Tooltip.tsx` | none | - |
 | Modals and dialogs | One centred modal frame with frosting scrim for dialogs, confirms and previews; Esc closes only the top overlay | `src/shared/overlay/Modal.tsx`, `src/shared/overlay/Dialog.tsx`, `src/shared/overlay/ConfirmDialog.tsx`, `src/shared/overlay/PreviewModal.tsx`, `src/shared/interaction/dismiss.ts` | none | - |
 | Popovers and menus | Anchored popovers with placement, one menu surface for click and right-click, arrow-key navigation, shortcut labels | `src/shared/overlay/Menu.tsx`, `src/shared/overlay/AnchoredMenu.tsx`, `src/shared/overlay/Popover/index.tsx` | none | - |
 
@@ -472,7 +473,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | `shared/overlay` | Menu (MenuSurface), AnchoredMenu, ContextMenuHost | the one menu surface, its anchored form, and the right-click host |
 | `shared/overlay` | Popover | anchored floating panel with placement and hover zones |
 | `shared/overlay` | Toast | notice with tone, module mark, count and action |
-| `shared/overlay` | Tooltip | hover/focus bubble |
+| `shared/overlay` | Tooltip, TooltipHost, TooltipBubble | the one tooltip: rich content for a trigger, the window's single bubble the controller in `shared/interaction/tooltip.ts` shows, and the bubble alone |
 | `shared/components` | Files (FileModal, FileLink, Explorer, FilePreview, viewers/, fileActions) | box explorer, box:// links, the universal viewer (a lazy viewer per kind, one notice and Open with default app for failures) and the file action list |
 | `shared/components` | Graph (ForceGraph, GraphSpace) | 3D force graph with focus, reveal bloom and labels |
 | `shared/components` | Markdown (MarkdownBody, ChatLink) | message and file Markdown with math, code, Mermaid and box links |

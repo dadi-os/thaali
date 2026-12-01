@@ -10,10 +10,11 @@
 import { installInputModality } from "./modality";
 import { installScrollEdges } from "./scrollEdges";
 import { installSelectionScope } from "./selection";
+import { installTooltips } from "./tooltip";
 
 /** Install every document-level input behavior. Returns the function that removes them all. */
 export function installInteraction(): () => void {
-  const stops = [installScrollEdges(), installSelectionScope(), installInputModality()];
+  const stops = [installScrollEdges(), installSelectionScope(), installInputModality(), installTooltips()];
   return () => {
     for (const stop of stops) {
       stop();

@@ -58,7 +58,7 @@ window.__runChecks = function () {
     if (hasOwnText && clipsX && el.scrollWidth > el.clientWidth + 1) {
       const clamped = s.webkitLineClamp && s.webkitLineClamp !== "none";
       if (s.textOverflow !== "ellipsis" && !clamped) add("text-clipped-no-ellipsis", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
-      else if (!el.closest("[title],[aria-label]") && !el.closest("[data-tooltip]")) add("truncated-without-title", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
+      else if (!el.closest("[title],[aria-label],[data-tip],[data-tip-id]") && !el.closest("[data-tooltip]")) add("truncated-without-title", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
     }
     if (hasOwnText && !clipsX && s.display !== "inline" && el.scrollWidth > el.clientWidth + 1 && !scrolls(s)) {
       add("content-spills-box", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
@@ -84,7 +84,7 @@ window.__runChecks = function () {
       const owner = el.tagName === "INPUT" ? el.closest("label") || el : el;
       const r = owner.getBoundingClientRect();
       if (r.width < 32 || r.height < 32) add("small-target", el, `${Math.round(r.width)}x${Math.round(r.height)}`);
-      if (!el.textContent.trim() && !el.getAttribute("aria-label") && !el.getAttribute("title") && !el.querySelector("[aria-label]") && el.tagName !== "INPUT") add("icon-control-without-name", el, "no text, aria-label or title");
+      if (!el.textContent.trim() && !el.getAttribute("aria-label") && !el.getAttribute("title") && !el.getAttribute("data-tip") && !el.querySelector("[aria-label]") && el.tagName !== "INPUT") add("icon-control-without-name", el, "no text, aria-label or title");
     }
     if (hasOwnText && !disabled) {
       const fg = parse(s.color);

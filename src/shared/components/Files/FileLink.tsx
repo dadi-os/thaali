@@ -13,8 +13,6 @@ import type { NasFileEntry } from "../../../types/nas";
 import { iconFor, statKey } from "./Explorer";
 import { fileActions } from "./fileActions";
 
-/** Wait before the path tooltip shows under the pointer. */
-const TOOLTIP_DELAY_MS = 450;
 
 /** How long a link's check that its file still exists is reused, in ms. */
 const CHECK_FRESH_MS = 60_000;
@@ -53,7 +51,7 @@ function BoxLink({ path, folder, label }: BoxLinkProps) {
   const entry: NasFileEntry = stat.data ?? { name: baseName(path), path, kind: folder ? "folder" : "file", size: 0, modified: "", media_type: "" };
   const context = useContextActions(() => fileActions([entry], { onOpen: () => setOpenBoxPath(path) }));
   return (
-    <Tooltip content={path} delayMs={TOOLTIP_DELAY_MS} wrap className="inline!">
+    <Tooltip content={path} className="inline!">
       <button ref={watch} {...context} type="button" onClick={() => setOpenBoxPath(path)} className="chat-link inline text-left">
         <Icon name={iconFor(entry)} size={13} style={{ display: "inline-block", verticalAlign: "-0.1em", marginRight: "0.3em", opacity: 0.8 }} />
         <span className={gone ? "line-through opacity-70" : undefined}>{label}</span>

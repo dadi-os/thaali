@@ -6,8 +6,6 @@ import { Icon } from "../../ui/Icon";
 /** Longest host-and-path label a bare URL shows before it is cut with an ellipsis. */
 const LABEL_MAX = 36;
 
-/** Wait before the full-URL tooltip shows under the pointer. */
-const TOOLTIP_DELAY_MS = 450;
 
 /** Parsed absolute http(s) URL, or null for anything else (relative, mailto:, javascript:, unparseable). */
 export function parseHttp(href: string): URL | null {
@@ -98,7 +96,7 @@ export function ChatLink({ href, children }: ChatLinkProps) {
   }
   const label = linkLabel(url, children);
   return (
-    <Tooltip content={href} delayMs={TOOLTIP_DELAY_MS} wrap className="inline!">
+    <Tooltip content={href} className="inline!">
       <a href={href} target="_blank" rel="noopener noreferrer" className="chat-link">
         <Favicon key={hostOf(url)} domain={hostOf(url)} />
         {label === children ? label : <span className="chat-link__url">{label}</span>}

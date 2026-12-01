@@ -13,6 +13,7 @@ import { FieldBloom } from "../FieldBloom";
 import { TitleBar } from "./TitleBar";
 import { useShortcut } from "../../interaction/shortcuts";
 import { ContextMenuHost } from "../../overlay/ContextMenuHost";
+import { TooltipHost } from "../../overlay/Tooltip";
 import { Toaster } from "./Toaster";
 import { bootstrapMesh, prepareMesh } from "../../../contexts/connection";
 import { useConnection } from "../../hooks/useConnection";
@@ -117,6 +118,7 @@ export function AppShell() {
       <FileModalHost />
       <Toaster />
       <ContextMenuHost />
+      <TooltipHost />
       <ProvisionOverlay
         open={provisionOpen}
         onClose={() => setProvisionOpen(false)}

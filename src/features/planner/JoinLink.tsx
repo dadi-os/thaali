@@ -20,7 +20,6 @@ export function JoinLink({ link }: JoinLinkProps) {
   return (
     <Tooltip
       side="top"
-      wrap
       content={
         <span className="inline-flex items-center gap-1.5">
           {link.url}
@@ -55,6 +54,7 @@ export function CopyLinkButton({ link }: JoinLinkProps) {
   return (
     <Tooltip
       side="top"
+      stayOnClick
       content={
         <span className="inline-flex items-center gap-1.5">
           {copied ? <Icon name="check" size={12} /> : null}

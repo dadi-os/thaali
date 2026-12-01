@@ -8,22 +8,27 @@ const copyText = vi.hoisted(() => vi.fn(async (_text: string) => undefined));
 vi.mock("../../shared/desktop/clipboard", () => ({ copyText }));
 
 import { WhereCopy } from "./WhereCopy";
+import { TooltipHost } from "../../shared/overlay/Tooltip";
+import { installTooltips, TOOLTIP_DELAY_MS } from "../../shared/interaction/tooltip";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
 
 let host: HTMLElement;
 let root: Root;
+let stopTooltips: () => void;
 
 beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
+  stopTooltips = installTooltips();
   copyText.mockClear();
 });
 afterEach(() => {
   act(() => root.unmount());
+  stopTooltips();
   host.remove();
   vi.useRealTimers();
 });
@@ -31,15 +36,26 @@ afterEach(() => {
 const tip = () => document.querySelector('[role="tooltip"]')?.textContent ?? "";
 
 describe("WhereCopy", () => {
-  it("shows the address on hover, copies it on click and says Copied for a moment", async () => {
-    act(() => root.render(<WhereCopy label="Wells Hall · room 220" address="619 Red Cedar Rd, East Lansing" />));
+  it("shows the address after a rest on it, copies it on click and says Copied for a moment", async () => {
+    act(() =>
+      root.render(
+        <>
+          <WhereCopy label="Wells Hall · room 220" address="619 Red Cedar Rd, East Lansing" />
+          <TooltipHost />
+        </>,
+      ),
+    );
     const button = host.querySelector<HTMLButtonElement>('button[aria-label="Copy address"]')!;
     act(() => {
-      button.parentElement!.parentElement!.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
-      button.parentElement!.parentElement!.dispatchEvent(new MouseEvent("mouseenter"));
+      button.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    });
+    expect(tip()).toBe("");
+    await act(async () => {
+      vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
     });
     expect(tip()).toContain("619 Red Cedar Rd");
     await act(async () => {
+      button.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "mouse" }));
       button.click();
     });
     expect(copyText).toHaveBeenCalledWith("619 Red Cedar Rd, East Lansing");

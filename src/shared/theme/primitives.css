@@ -581,15 +581,22 @@
     border-radius: 16px;
   }
 
+  /* The one tooltip: a little translucent floating glass, ink text, wrapping within 260 px. */
   .tooltip-bubble {
-    padding: 6px 10px;
-    border-radius: 8px;
-    background: var(--ink);
-    color: var(--bone);
-    font-size: 13px;
-    box-shadow: var(--shadow-deep);
-    animation: fade 180ms var(--ease) both;
-    white-space: nowrap;
+    width: max-content;
+    max-width: min(260px, calc(100vw - 16px));
+    padding: 5px 9px;
+    border-radius: 9px;
+    background: color-mix(in srgb, var(--bone-raised) 90%, transparent);
+    -webkit-backdrop-filter: blur(14px) saturate(1.6);
+    backdrop-filter: blur(14px) saturate(1.6);
+    border: 1px solid color-mix(in srgb, var(--sage-line) 75%, transparent);
+    box-shadow: 0 1px 2px rgb(44 48 42 / 0.06), 0 8px 22px -8px rgb(44 48 42 / 0.22);
+    color: var(--ink);
+    font-size: 12.5px;
+    line-height: 17px;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   /* A disclosure: the chevron turns and the region eases open when an ancestor has `open`. */

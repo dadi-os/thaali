@@ -30,7 +30,7 @@ export function WhereCopy({ label, address }: WhereCopyProps) {
   return (
     <Tooltip
       side="top"
-      wrap
+      stayOnClick
       content={
         <span className="inline-flex items-center gap-1.5">
           {copied ? <Icon name="check" size={12} /> : null}

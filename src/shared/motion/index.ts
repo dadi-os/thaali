@@ -74,6 +74,10 @@ export const SCRIM = {
   transition: { duration: 0.22, ease: EASE },
 } as const;
 
+/** A tooltip arriving: a soft fade with the smallest rise (the rise is the caller's, none under reduced motion), and a quicker fade away. */
+export const TOOLTIP_IN = { duration: 0.18, ease: [0.16, 1, 0.3, 1] } as const;
+export const TOOLTIP_OUT = { duration: 0.11, ease: EASE_OUT } as const;
+
 /** A dialog panel: scales up from slightly small and leaves a little quicker. */
 export const DIALOG = {
   initial: { opacity: 0, scale: 0.96, y: 8 },

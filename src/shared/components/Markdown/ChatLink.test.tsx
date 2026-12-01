@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { TooltipHost } from "../../overlay/Tooltip";
+import { installTooltips, TOOLTIP_DELAY_MS } from "../../interaction/tooltip";
 import { MarkdownBody, InlineMarkdown } from ".";
 import { bareUrlLabel, linkLabel, parseHttp } from "./ChatLink";
 
@@ -71,15 +73,27 @@ describe("ChatLink in markdown", () => {
     expect(el.querySelector(".chat-link-chip")).toBeNull();
   });
 
-  it("shows the full URL in a tooltip on keyboard focus", async () => {
+  it("shows the full URL in the one tooltip after the pointer rests on the link", async () => {
+    vi.useFakeTimers();
+    const stop = installTooltips();
     const full = "https://example.com/very/long/path/that/the/label/cuts?id=42";
-    const el = await mount(<MarkdownBody content={`[docs](${full})`} />);
+    const el = await mount(
+      <>
+        <MarkdownBody content={`[docs](${full})`} />
+        <TooltipHost />
+      </>,
+    );
     const link = el.querySelector<HTMLAnchorElement>("a.chat-link")!;
+    await act(async () => {
+      link.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }));
+    });
     expect(document.querySelector('[role="tooltip"]')).toBeNull();
     await act(async () => {
-      link.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      vi.advanceTimersByTime(TOOLTIP_DELAY_MS);
     });
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(full);
+    stop();
+    vi.useRealTimers();
   });
 
   it("swaps a favicon that fails to load for the link glyph", async () => {
