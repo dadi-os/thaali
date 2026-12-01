@@ -7,6 +7,9 @@ import { DIALOG, SCRIM } from "../motion";
 /** The default panel: near the window's size, for work that needs room. */
 export const MODAL_LARGE = "h-[min(780px,calc(100%-96px))] w-[min(1120px,calc(100%-96px))]";
 
+/** The helper's live view: most of the window (up to 1400 by 1000 px), keeping at least 32 px at the sides and 48 px above and below, clear of the title bar. */
+export const MODAL_HELPER = "h-[min(1000px,88vh,calc(100%-96px))] w-[min(1400px,92vw,calc(100%-64px))]";
+
 /** Props of {@link Modal}. */
 export type ModalProps = {
   /** Whether the modal is showing. Closing plays the exit animation. */

@@ -6,6 +6,7 @@ import { AGENTS_QUERY_KEY } from "../../../shared/hooks/useEvents";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { PreviewModal } from "../../../shared/overlay/PreviewModal";
+import { MODAL_HELPER } from "../../../shared/overlay/Modal";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { useShortcut } from "../../../shared/interaction/shortcuts";
 import { pushToast } from "../../../contexts/toasts";
@@ -125,6 +126,7 @@ export function TaskFrame({ task, resource, open, state, onTakeover, onReturn, o
       open={open}
       onClose={onClose}
       label={`${task.kind === "browser" ? "Browser" : "Terminal"} ${task.id}`}
+      panelClassName={MODAL_HELPER}
       {...taskHead(info, { state, onTakeover, onReturn, onMenu: setMenu })}
       footer={taskFooter(task.kind, resource, state)}
     >

@@ -336,6 +336,24 @@ function disclosureJobs() {
 }
 
 /**
+ * The helper modal (`--flow helper-modal`): a browser task and a terminal task opened from System in a 1440 by 900 window
+ * and a small 1024 by 680 one, with the panel's size read back.
+ */
+function helperModalJobs() {
+  const size = `(() => { const p = document.querySelector("[role=dialog]"); if (!p) return "none"; const r = p.getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height) + " at " + Math.round(r.left) + "," + Math.round(r.top) + " of " + innerWidth + "x" + innerHeight; })()`;
+  const open = (id) => [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("${id}"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 300 }, { eval: clickText("button", id) }, { wait: 1300 }];
+  const job = (tag, width, height) => ({
+    name: `flow-helper-modal-${tag}`,
+    url: `${ORIGIN}/system?fixtures=normal`,
+    width,
+    height,
+    settleMs: 2500,
+    steps: [...open("3f2a91"), { shot: `flow-helper-modal-${tag}~browser.png` }, { eval: size }, { eval: '[...document.querySelectorAll("button[aria-label=Close]")][0]?.click(); 0' }, { wait: 700 }, ...open("b7710c"), { shot: `flow-helper-modal-${tag}~terminal.png` }, { eval: size }],
+  });
+  return [job("normal", 1440, 900), job("small", 1024, 680)];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -822,7 +840,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }
