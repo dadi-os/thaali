@@ -1,10 +1,15 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { Button } from "../../shared/ui/Button";
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "../../shared/ui/Icon";
 import { StateView } from "../../shared/states/ModuleState";
 import { Clamp, Truncate } from "../../shared/ui/Truncate";
 import { useSize } from "../../shared/hooks/useSize";
 import { formatClock } from "../../shared/lib/ux/time";
+import { openingScroll } from "./timeScroll";
+
+/** Whether the person asked for less motion. */
+function reduceMotion(): boolean {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
 import type { Plan } from "../../types/planner";
 import { isSameDay, wallMinutes } from "./dates";
 import { formatSpan, gapsBetween, type Segment, segmentsOn } from "./layout";
@@ -162,8 +167,6 @@ export type TimeGridProps = {
   head?: ReactNode;
   /** The header's height in px: the hours start below it, and the grid's rules run up behind it to the top edge. */
   headHeight?: number;
-  /** Offer the "Now ↓/↑" jump when now is out of view; Day does, Week leaves it to the now line. */
-  jump?: boolean;
   /** Pixels per hour at the least; 56 when absent. */
   hourPx?: number;
 };
@@ -171,7 +174,7 @@ export type TimeGridProps = {
 /**
  * Where the grid opens, in minutes: an hour line a little before what matters, never inside a plan. On today, near the plans,
  * that is the hour before what is on now or next; when now is far from the day's plans (two hours before the first or after
- * the last) the plans come first, and the Now marker is a jump away.
+ * the last) the plans come first.
  */
 function anchorOf(columns: Segment[][], single: boolean, nowMinute: number | null): number {
   const flat = columns.flat();
@@ -194,10 +197,11 @@ function anchorOf(columns: Segment[][], single: boolean, nowMinute: number | nul
 /**
  * The Planner's time axis: the whole day, 12 AM to 12 AM, drawn as its own layer of hour rules and labels that does not
  * depend on the plans, with the plans laid over it by time in side-by-side lanes. One scroll serves every column, so Day
- * and Week move together, and it opens at the hour before what is on now or next. In Day, free stretches of 30 minutes or more
+ * and Week move together. Day opens on today with the now line a third of the way down, on another day at the hour before
+ * its first plan; Week opens at the hour before what is on now or next. In Day, free stretches of 30 minutes or more
  * are named (Week leaves them out as clutter), and the now line crosses today's column.
  */
-export function TimeGrid({ days, plans, now, zone, selected, onOpen, head, headHeight = 0, jump = true, hourPx = 56 }: TimeGridProps) {
+export function TimeGrid({ days, plans, now, zone, selected, onOpen, head, headHeight = 0, hourPx = 56 }: TimeGridProps) {
   const [scroller, size] = useSize<HTMLDivElement>();
   const columns = days.map((day) => segmentsOn(plans, day));
   const todayIndex = days.findIndex((day) => isSameDay(day, now));
@@ -210,29 +214,24 @@ export function TimeGrid({ days, plans, now, zone, selected, onOpen, head, headH
   const nextId = nextPlanId(plans, now);
   const none = columns.every((column) => column.length === 0);
   const anchor = anchorOf(columns, days.length === 1, nowMinute);
-  const [scrolled, setScrolled] = useState(0);
-  const seen = { from: (scrolled - TOP_PAD) / ppm, to: (scrolled - TOP_PAD + size.height) / ppm };
-  const away = nowMinute === null || size.height === 0 ? null : nowMinute < seen.from ? "up" : nowMinute > seen.to ? "down" : null;
   const placed = useRef<number | null>(null);
   const key = days[0]!.getTime() * 10 + days.length;
+  // Placed once per shown day (on opening, on moving to another day, and when today rolls over), never on a live tick or a
+  // plan arriving, so it never fights a scroll the person made: instantly the first time, gently when moving to another day.
   useLayoutEffect(() => {
     if (size.height === 0 || placed.current === key) return;
+    const first = placed.current === null;
     placed.current = key;
-    scroller.current!.scrollTop = anchor * ppm + TOP_PAD - 10;
-  }, [key, size.height, anchor, ppm, scroller]);
+    const el = scroller.current!;
+    const top = openingScroll({ nowMinute: days.length === 1 ? nowMinute : null, anchorMinute: anchor, ppm, topPad: TOP_PAD, viewport: el.clientHeight, content: el.scrollHeight });
+    el.scrollTo({ top, behavior: first || reduceMotion() ? "auto" : "smooth" });
+  }, [key, size.height, anchor, ppm, scroller, nowMinute, days.length]);
   const template = columnsOf(days.length);
   return (
     <>
       <div style={{ position: "relative", display: "flex", flexDirection: "column", flex: 1, minHeight: 0 }}>
-      {away === null || !jump ? null : (
-        <div style={{ order: away === "up" ? -1 : 1, flex: "none", display: "flex", justifyContent: "flex-end", padding: "2px 6px" }}>
-          <Button tone="quiet" size="sm" onClick={() => scroller.current!.scrollTo({ top: nowMinute! * ppm - size.height / 2 + TOP_PAD, behavior: "smooth" })}>
-            {`Now ${away === "down" ? "↓" : "↑"} ${formatClock(now.toISOString())}`}
-          </Button>
-        </div>
-      )}
       {head === undefined ? null : <div style={{ position: "absolute", top: 0, left: 0, right: 0, zIndex: 6, pointerEvents: "none" }}>{head}</div>}
-      <div ref={scroller} className="scroll" onScroll={(event) => setScrolled(event.currentTarget.scrollTop)} style={{ flex: 1, minHeight: 0 }}>
+      <div ref={scroller} className="scroll" style={{ flex: 1, minHeight: 0 }}>
       {none ? (
         <div style={{ position: "sticky", top: 0, height: 0, zIndex: 1, pointerEvents: "none" }}>
           <div style={{ position: "absolute", left: AXIS_W, right: 0, top: Math.max(40, size.height * 0.3), display: "flex", justifyContent: "center" }}>
