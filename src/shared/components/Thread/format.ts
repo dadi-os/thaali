@@ -30,27 +30,6 @@ export function dayLabel(
   return key === dayKey(now - 86_400_000) ? "Yesterday" : weekdayDate(iso);
 }
 
-/**
- * Groups items under the day of their last activity, keeping their order (newest first):
- * one group per day, headed by its {@link dayLabel}.
- */
-export function groupByDay<T extends { last_at: string }>(
-  items: T[],
-  now = Date.now(),
-): Array<{ label: string; items: T[] }> {
-  const groups: Array<{ label: string; items: T[] }> = [];
-  for (const item of items) {
-    const label = dayLabel(item.last_at, now);
-    const group = groups.find((g) => g.label === label);
-    if (group) {
-      group.items.push(item);
-    } else {
-      groups.push({ label, items: [item] });
-    }
-  }
-  return groups;
-}
-
 /** A message's text as it reads once rendered: headings, emphasis, code marks, quote marks and link addresses dropped, lines and list items kept. */
 export function plainText(markdown: string): string {
   return markdown

@@ -50,7 +50,6 @@ export function NowSection(props: NowSectionProps) {
       className="flex-none overflow-hidden"
     >
       <div ref={inner} className="flex flex-col pb-2">
-        <span className="ui-label px-3 pt-1 pb-1.5">Now</span>
         <NowGrid {...props} />
       </div>
     </motion.section>

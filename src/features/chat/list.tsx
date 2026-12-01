@@ -7,7 +7,6 @@ import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
 import { ConversationRow } from "../../shared/components/Thread/ConversationRow";
 import type { SurfaceActionDeps } from "../../shared/components/Thread/actions";
 import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
-import { groupByDay } from "../../shared/components/Thread/format";
 import { FADE, SPRING_REFLOW } from "../../shared/motion";
 import { StateView } from "../../shared/states/ModuleState";
 import { ScrollEdge } from "../../shared/ui/ScrollEdge";
@@ -60,7 +59,8 @@ type Stopping = { agentId: string; name: string; pending: boolean; error: string
 
 /**
  * The conversation list: a search over agent names, then Now (a tile for each agent that works, waits or holds unread
- * replies; there only while one does), then everyone else under the day of their last message. An agent pins itself into
+ * replies; there only while one does, with no heading), then everyone else, newest message first, as Khisso lists them: under
+ * one "Idle N" heading while the grid is above them, with no heading at all when it is not (each row's time says when). An agent pins itself into
  * Now as it starts, waits or gets a reply (its row collapses while its tile grows in) and unpins back into its place the
  * same way; the search narrows both, and no agent is in both. Before the first load it holds skeleton rows in the rows' shape; a
  * failed first load or an empty list says so in the middle of the list; the rows stay, dimmed,
@@ -101,7 +101,7 @@ export function ConversationList({
     onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
     onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name, pending: false, error: null }),
   });
-  /** A row (or day heading) pinning itself into Now or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
+  /** A row (or the Idle heading) pinning itself into Now or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
   const pin = {
     initial: { height: 0, opacity: 0 },
     animate: { height: "auto", opacity: 1 },
@@ -155,7 +155,6 @@ export function ConversationList({
           <motion.div key={state} {...FADE} className="flex min-h-full flex-none flex-col">
             {state === "loading" ? (
               <div role="status" aria-label="Loading conversations" className="flex flex-col gap-1 px-1">
-                <span className="ui-label px-3 pt-1 pb-1.5">Today</span>
                 {Array.from({ length: 6 }, (_, i) => (
                   <div key={i} className="flex flex-col gap-2 px-3 py-2.5">
                     <div className="flex items-center gap-2">
@@ -194,25 +193,28 @@ export function ConversationList({
                       actionsOf={actionsOf}
                     />
                   ) : null}
-                  {groupByDay(rest, now).flatMap((group) => [
-                    <motion.div key={`day:${group.label}`} {...pin} className="flex-none overflow-hidden">
-                      <span className="ui-label block px-3 pt-3 pb-1.5">{group.label}</span>
-                    </motion.div>,
-                    ...group.items.map((conv) => (
-                      <motion.div key={conv.agent_id} {...pin} className="flex-none overflow-hidden pb-0.5">
-                        <ConversationRow
-                          conversation={conv}
-                          icon={icons[conv.agent_id]}
-                          selected={conv.agent_id === selectedAgentId}
-                          wide={wide}
-                          now={now}
-                          onOpen={() => onOpenAgent(conv.agent_id)}
-                          onShowDetails={(anchor) => onShowDetails(conv.agent_id, anchor)}
-                          actions={actionsOf(conv)}
-                        />
-                      </motion.div>
-                    )),
-                  ])}
+                  {live.length > 0 && rest.length > 0 ? (
+                    <motion.div key="idle" {...pin} className="flex-none overflow-hidden">
+                      <h2 className="m-0 flex items-baseline gap-1.5 px-3 pt-3 pb-1.5">
+                        <span className="ui-label">Idle</span>
+                        <span className="ui-label text-ink-faint tabular-nums">{rest.length}</span>
+                      </h2>
+                    </motion.div>
+                  ) : null}
+                  {rest.map((conv) => (
+                    <motion.div key={conv.agent_id} {...pin} className="flex-none overflow-hidden pb-0.5">
+                      <ConversationRow
+                        conversation={conv}
+                        icon={icons[conv.agent_id]}
+                        selected={conv.agent_id === selectedAgentId}
+                        wide={wide}
+                        now={now}
+                        onOpen={() => onOpenAgent(conv.agent_id)}
+                        onShowDetails={(anchor) => onShowDetails(conv.agent_id, anchor)}
+                        actions={actionsOf(conv)}
+                      />
+                    </motion.div>
+                  ))}
                 </AnimatePresence>
               </div>
             )}

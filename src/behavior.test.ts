@@ -6,7 +6,6 @@ import {
   formatMessageTime,
   formatRailTime,
   formatRelative,
-  groupByDay,
   plainPreview,
 } from "./shared/components/Thread/format";
 import { trackIncoming } from "./features/chat/incoming";
@@ -190,7 +189,6 @@ describe("conversation list refresh", () => {
 describe("conversation list days", () => {
   const now = new Date(2026, 2, 10, 15, 0, 0).getTime();
   const today = new Date(2026, 2, 10, 10, 0, 0).toISOString();
-  const todayEarlier = new Date(2026, 2, 10, 8, 0, 0).toISOString();
   const yesterday = new Date(2026, 2, 9, 20, 0, 0).toISOString();
   const earlier = new Date(2026, 2, 1, 0, 0, 0).toISOString();
 
@@ -198,19 +196,6 @@ describe("conversation list days", () => {
     expect(dayLabel(today, now)).toBe("Today");
     expect(dayLabel(yesterday, now)).toBe("Yesterday");
     expect(dayLabel(earlier, now)).toBe("Sun, Mar 1");
-  });
-
-  it("makes one group per day and preserves newest-first order inside it", () => {
-    const grouped = groupByDay(
-      [
-        { last_at: today, id: "a" },
-        { last_at: todayEarlier, id: "b" },
-        { last_at: earlier, id: "c" },
-      ],
-      now,
-    );
-    expect(grouped.map((g) => g.label)).toEqual(["Today", "Sun, Mar 1"]);
-    expect(grouped[0]!.items.map((i) => i.id)).toEqual(["a", "b"]);
   });
 
   it("previews a message without its Markdown marks on one line", () => {

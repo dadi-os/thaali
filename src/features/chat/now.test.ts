@@ -6,11 +6,11 @@ function presence(state: PresenceState, activity: string | null = null): AgentPr
   return { state, activity, waiting_on: [], standing: null, since: null };
 }
 
-const conv = (id: string) => ({ agent_id: id, agent_name: id });
+const conv = (id: string, last_at = "2026-11-30T12:00:00.000Z") => ({ agent_id: id, agent_name: id, last_at });
 
 describe("splitNow", () => {
-  it("puts working, waiting and unread agents in Now in that order, by name, and leaves everyone else in the list in its order", () => {
-    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "stopped", "working-b", "idle-a"].map(conv);
+  it("puts working, waiting and unread agents in Now in that order, by name, and everyone else in Idle by name when they last wrote at once", () => {
+    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "stopped", "working-b", "idle-a"].map((id) => conv(id));
     const presences = {
       "waiting-z": presence("waiting", "Waiting on career-manager"),
       "working-y": presence("working", "Reading piazza.com"),
@@ -20,7 +20,12 @@ describe("splitNow", () => {
     };
     const { now, rest } = splitNow(conversations, presences, { "unread-a": 2, "idle-b": 0 });
     expect(now.map((c) => c.agent_id)).toEqual(["working-b", "working-y", "waiting-z", "unread-a"]);
-    expect(rest.map((c) => c.agent_id)).toEqual(["idle-b", "stopped", "idle-a"]);
+    expect(rest.map((c) => c.agent_id)).toEqual(["idle-a", "idle-b", "stopped"]);
+  });
+
+  it("orders Idle newest message first, as Khisso does", () => {
+    const { rest } = splitNow([conv("old", "2026-11-28T09:00:00.000Z"), conv("new", "2026-11-30T18:00:00.000Z"), conv("mid", "2026-11-29T23:00:00.000Z")], {}, {});
+    expect(rest.map((c) => c.agent_id)).toEqual(["new", "mid", "old"]);
   });
 
   it("keeps a stopped agent with unread replies in Now as idle, and never lists one agent twice", () => {

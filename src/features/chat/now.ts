@@ -43,14 +43,15 @@ export function nowWords(name: string, presence: AgentPresence | undefined, unre
   return parts.join(", ");
 }
 
-/** The rail's conversations split into Now (working, waiting, then unread; by name within each) and the rest, newest first as given. No agent is in both. */
-export function splitNow<T extends Pick<Conversation, "agent_id" | "agent_name">>(conversations: T[], presences: PresenceMap, unread: Record<string, number>): { now: T[]; rest: T[] } {
+/** The rail's conversations split into Now (working, waiting, then unread; by name within each) and the rest, the Idle list: newest message first, by name on a tie, as Khisso orders it. No agent is in both. */
+export function splitNow<T extends Pick<Conversation, "agent_id" | "agent_name" | "last_at">>(conversations: T[], presences: PresenceMap, unread: Record<string, number>): { now: T[]; rest: T[] } {
   const now: T[] = [];
   const rest: T[] = [];
   for (const conv of conversations) {
     (isNow(presences[conv.agent_id], unread[conv.agent_id] ?? 0) ? now : rest).push(conv);
   }
   now.sort((a, b) => rank(presences[a.agent_id]) - rank(presences[b.agent_id]) || a.agent_name.localeCompare(b.agent_name));
+  rest.sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at) || a.agent_name.localeCompare(b.agent_name));
   return { now, rest };
 }
 
