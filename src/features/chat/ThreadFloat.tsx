@@ -9,8 +9,6 @@ import { ActivityChip } from "./ActivityChip";
 export type ThreadFloatProps = {
   /** The open agent's presence, for the chip. */
   state: PresenceState | undefined;
-  /** Hath's short activity phrase while the agent works, for the chip. */
-  activity?: string | null;
   /** The newest message is more than a screen below and the reader scrolled there: the Newest button shows. */
   showsNewest: boolean;
   /** Scrolls to the newest message. */
@@ -34,11 +32,11 @@ export function newestShows(shown: boolean, distance: number, viewport: number, 
  * in one centred row, so they never overlap; neither changes the composer's height. The button is a plain round glass
  * circle with a down chevron that fades and scales in and out; only the button takes the pointer.
  */
-export function ThreadFloat({ state, activity = null, showsNewest, onNewest }: ThreadFloatProps) {
+export function ThreadFloat({ state, showsNewest, onNewest }: ThreadFloatProps) {
   const reduced = useReducedMotion() ?? false;
   return (
-    <div className="pointer-events-none mb-2 flex min-w-0 items-center justify-center gap-2 px-2">
-      <ActivityChip state={state} activity={activity} />
+    <div className="pointer-events-none mb-2 flex items-center justify-center gap-2">
+      <ActivityChip state={state} />
       <AnimatePresence initial={false}>
         {showsNewest ? (
           <motion.div

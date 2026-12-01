@@ -382,39 +382,6 @@ function newestJobs() {
 }
 
 /**
- * The thread's chip says Hath's activity phrase (`--flow activity`): finance-specialist's thread at 300 and 560 px reading
- * piazza.com, mid cross-fade to a long new phrase, the long phrase cut on one line, and back to "working" when Hath sends none;
- * plus networking-specialist waiting ("waiting", never its target). The chip's words are read back.
- */
-function activityJobs() {
-  const presence = (agent_id, state, activity) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], standing: null, since: null } });
-  const read = `[...document.querySelectorAll(".activity-chip")].map((c) => c.textContent + " (" + Math.round(c.getBoundingClientRect().width) + "px)").join(" / ") + " | tile: " + ([...document.querySelectorAll(".now-tile")].find((t) => t.getAttribute("aria-label").startsWith("finance"))?.getAttribute("aria-label") ?? "none")`;
-  const job = (tag, rail, agent, steps) => ({
-    name: `flow-activity-${tag}`,
-    url: `${ORIGIN}/?fixtures=normal`,
-    width: 1440,
-    height: 900,
-    settleMs: 2500,
-    steps: [{ eval: `localStorage.setItem("thaali.railWidth", "${rail}"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow(agent) }, { wait: 1500 }, ...steps],
-  });
-  const changes = (tag) => [
-    { shot: `flow-activity-${tag}-phrase.png` },
-    { eval: read },
-    { eval: presence("finance-specialist", "working", "Comparing the October statement against the monthly budget spreadsheet") },
-    { wait: 220 },
-    { shot: `flow-activity-${tag}-crossfade.png` },
-    { wait: 700 },
-    { shot: `flow-activity-${tag}-long.png` },
-    { eval: read },
-    { eval: presence("finance-specialist", "working", null) },
-    { wait: 800 },
-    { shot: `flow-activity-${tag}-bare.png` },
-    { eval: read },
-  ];
-  return [job("300", 300, "finance-specialist", changes("300")), job("560", 560, "finance-specialist", changes("560")), job("waiting", 300, "networking-specialist", [{ shot: "flow-activity-waiting.png" }, { eval: read }])];
-}
-
-/**
  * The agent popover's running wake stays live (`--flow live-wake`): finance-specialist's details opened and scrolled to its
  * running wake, then a scripted stream of Hath's events (two thinking tails for the step in flight, then the wake ending),
  * framed before, while thinking, as the thinking grows, and after the end; the live block's words are read back.
@@ -1030,7 +997,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...newestJobs(), ...activityJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

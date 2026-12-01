@@ -1,26 +1,16 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { AnimatePresence, motion, useAnimationFrame, useReducedMotion } from "motion/react";
-import { EASE, SLOW_S } from "../../shared/motion";
+import { EASE, FAST_S, SLOW_S } from "../../shared/motion";
 import type { PresenceState } from "../../types/hath";
 
 export type ActivityChipProps = {
   /** The open agent's presence state; undefined until the agent is listed. */
   state: PresenceState | undefined;
-  /** Hath's own short activity phrase ("Reading chase.com") while the agent works; null when Hath sends none. */
-  activity?: string | null;
 };
 
-/**
- * What the chip says: Hath's own short activity phrase while the agent works (else `working`), `waiting` once its loop ended
- * with a watch, and null at rest. The phrase is Hath's as sent: nothing here derives or names a tool, and a waiting agent's
- * target is never shown.
- */
-export function activityLabel(state: PresenceState | undefined, activity: string | null = null): string | null {
-  if (state === "working") {
-    const phrase = activity?.trim() ?? "";
-    return phrase === "" ? "working" : phrase;
-  }
-  return state === "waiting" ? "waiting" : null;
+/** The thread's one activity word: `working` while the agent's loop runs, `waiting` once it ended with a watch, null otherwise. Never names a tool or a target. */
+export function activityLabel(state: PresenceState | undefined): string | null {
+  return state === "working" || state === "waiting" ? state : null;
 }
 
 const BOX_W = 25;
@@ -69,21 +59,12 @@ export function ProcessingMark() {
 }
 
 /**
- * Soft glass pill that floats above the composer while the agent works or waits. Working shows the flowing dots with Hath's
- * short activity phrase on one line (cut with an ellipsis when long; a screen reader hears it whole), cross-fading in place as
- * it changes while the pill eases to the new phrase's width, or `working` when Hath sends none; waiting is a still, quieter pill that only says `waiting`.
+ * Soft glass pill that floats above the composer while the agent works or waits. Working shows the flowing dots with
+ * `working`; waiting is a still, quieter pill that only says `waiting`.
  */
-export function ActivityChip({ state, activity = null }: ActivityChipProps) {
-  const label = activityLabel(state, activity);
+export function ActivityChip({ state }: ActivityChipProps) {
+  const label = activityLabel(state);
   const working = state === "working";
-  const phrase = label !== null && label !== "working" && label !== "waiting";
-  const reduced = useReducedMotion() ?? false;
-  const measure = useRef<HTMLSpanElement>(null);
-  const [width, setWidth] = useState<number | null>(null);
-  useLayoutEffect(() => {
-    setWidth(measure.current?.offsetWidth ?? null);
-  }, [label]);
-  const words = `min-w-0 truncate ${phrase ? "" : "tracking-[0.03em] lowercase"} ${working ? "text-sage-text" : "text-ink-muted"}`;
   return (
     <AnimatePresence initial={false}>
       {label ? (
@@ -96,34 +77,24 @@ export function ActivityChip({ state, activity = null }: ActivityChipProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.96 }}
           transition={{ duration: SLOW_S, ease: EASE }}
-          className="pointer-events-none flex min-w-0"
+          className="pointer-events-none flex"
         >
           <span
-            className={`activity-chip relative inline-flex max-w-[min(320px,100%)] items-center gap-2 rounded-full py-1.5 text-[13px] font-medium ${working ? "pr-3.5 pl-2.5" : "activity-chip--waiting px-3.5"}`}
+            className={`activity-chip inline-flex items-center gap-2 rounded-full py-1.5 text-[13px] font-medium ${working ? "pr-3.5 pl-2.5" : "activity-chip--waiting px-3.5"}`}
           >
             {working ? <ProcessingMark /> : null}
-            <span ref={measure} aria-hidden className={`pointer-events-none invisible absolute whitespace-nowrap ${words}`}>
-              {label}
-            </span>
-            <motion.span
-              className="grid min-w-0 overflow-hidden"
-              initial={false}
-              animate={width === null ? undefined : { width }}
-              transition={reduced ? { duration: 0 } : { duration: SLOW_S, ease: EASE }}
-            >
-              <AnimatePresence initial={false}>
-                <motion.span
-                  key={label}
-                  className={`relative [grid-area:1/1] ${words}`}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: SLOW_S, ease: EASE }}
-                >
-                  {label}
-                </motion.span>
-              </AnimatePresence>
-            </motion.span>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={label}
+                className={`relative tracking-[0.03em] lowercase ${working ? "text-sage-text" : "text-ink-muted"}`}
+                initial={{ opacity: 0, y: 3 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -3 }}
+                transition={{ duration: FAST_S, ease: EASE }}
+              >
+                {label}
+              </motion.span>
+            </AnimatePresence>
           </span>
         </motion.div>
       ) : null}
