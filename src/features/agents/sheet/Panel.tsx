@@ -68,13 +68,20 @@ function FeedState({ feed }: { feed: SheetFeed<unknown> }) {
 }
 
 /** The summary of the routines section: what it holds once read, none while it loads. */
-function routinesCount(feed: SheetFeed<{ routines: Routine[]; reminders: Reminder[] }>): string | undefined {
+/**
+ * The schedules card's heading and count: "Routines and reminders" with both counts while both kinds are there (each group
+ * then has its own label), else "Routines" or "Reminders" with its count; "Routines and reminders" while they load.
+ */
+export function schedulesHeading(feed: SheetFeed<{ routines: Routine[]; reminders: Reminder[] }>): { title: string; count: string | undefined } {
   if (feed.kind !== "ready") {
-    return undefined;
+    return { title: "Routines and reminders", count: undefined };
   }
   const routines = activeRoutines(feed.items.routines).length;
   const reminders = feed.items.reminders.length;
-  return [routines > 0 ? `${routines} ${countNoun(routines, "routine")}` : null, reminders > 0 ? `${reminders} ${countNoun(reminders, "reminder")}` : null].filter((part) => part !== null).join(" · ");
+  if (routines > 0 && reminders > 0) {
+    return { title: "Routines and reminders", count: `${routines} ${countNoun(routines, "routine")} · ${reminders} ${countNoun(reminders, "reminder")}` };
+  }
+  return routines > 0 ? { title: "Routines", count: String(routines) } : { title: "Reminders", count: String(reminders) };
 }
 
 /**
@@ -138,23 +145,33 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
           }}
         />
         {hasRoutines ? (
-          <InsetCard title="Routines & reminders" count={routinesCount(routines)}>
+          <InsetCard title={schedulesHeading(routines).title} count={schedulesHeading(routines).count}>
             {routines.kind !== "ready" ? (
               <FeedState feed={routines} />
             ) : (
               <div className="flex flex-col gap-1 pt-1">
-                <AnimatePresence initial={false}>
-                  {activeRoutines(routines.items.routines).map((routine) => (
-                    <motion.div key={routine.id} {...RISE} layout="position">
-                      <RoutineRow item={{ kind: "routine", routine }} onCancel={onCancelRoutine} now={now} />
-                    </motion.div>
-                  ))}
-                  {routines.items.reminders.map((reminder) => (
-                    <motion.div key={reminder.id} {...RISE} layout="position">
-                      <RoutineRow item={{ kind: "reminder", reminder }} onCancel={onCancelReminder} now={now} />
-                    </motion.div>
-                  ))}
-                </AnimatePresence>
+                {[
+                  { label: "Routines", items: activeRoutines(routines.items.routines).map((routine) => ({ key: routine.id, item: { kind: "routine" as const, routine }, cancel: onCancelRoutine })) },
+                  { label: "Reminders", items: routines.items.reminders.map((reminder) => ({ key: reminder.id, item: { kind: "reminder" as const, reminder }, cancel: onCancelReminder })) },
+                ].map((group, _index, groups) =>
+                  group.items.length === 0 ? null : (
+                    <div key={group.label} className="flex flex-col gap-1">
+                      {groups.every((other) => other.items.length > 0) ? (
+                        <span className="ui-label flex items-baseline gap-1.5 px-1 pt-1">
+                          {group.label}
+                          <span className="text-ink-faint tabular-nums">{group.items.length}</span>
+                        </span>
+                      ) : null}
+                      <AnimatePresence initial={false}>
+                        {group.items.map(({ key, item, cancel }) => (
+                          <motion.div key={key} {...RISE} layout="position">
+                            <RoutineRow item={item} onCancel={cancel} now={now} />
+                          </motion.div>
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  ),
+                )}
                 <span className="px-1 pt-1 text-[12.5px] text-ink-muted">
                   To change or add one, <TextLink onClick={onOpenThread}>message the agent</TextLink>.
                 </span>

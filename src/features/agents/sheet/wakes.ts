@@ -19,18 +19,26 @@ export type ReasonLine = { lead: string; agentId: string | null; name: string | 
 /** What the sheet can name about the routines and reminders that wake an agent. */
 export type ScheduleNames = { routines: Routine[]; reminders: Reminder[] };
 
-/** The reason a wake began in words; a `message` wake names its sender (no sender is Ankur), a `schedule` wake the routine or reminder when the sheet still knows it. */
-export function reasonLine(reason: WakeReason, names: ScheduleNames): ReasonLine {
+/**
+ * What woke an agent, in the one vocabulary Thaali uses for it (and Khisso mirrors):
+ * - a recurring schedule: "Routine" and its title;
+ * - a one-shot schedule (a reminder or check-back the agent set, or a Hath alert), or a scheduled message the agent sent itself:
+ *   "Reminder", alone (a reminder is always the agent's own, so it names no one); a schedule the sheet no longer lists is a
+ *   reminder too, since a reminder is deleted once it fires and a routine stays listed;
+ * - a message from Ankur: "You"; from another agent: that agent's name, linked;
+ * - anything else by its plain kind: "Recovery", "Helper reported back", "Started by hand".
+ * Never "routine or reminder".
+ */
+export function reasonLine(reason: WakeReason, names: ScheduleNames, agentId: string | null = null): ReasonLine {
   switch (reason.kind) {
     case "message":
-      return { lead: "Opened by", agentId: reason.ref, name: reason.ref ?? "Ankur" };
+      if (reason.ref === null) {
+        return { lead: "You", agentId: null, name: null };
+      }
+      return reason.ref === agentId ? { lead: "Reminder", agentId: null, name: null } : { lead: "", agentId: reason.ref, name: reason.ref };
     case "schedule": {
       const routine = names.routines.find((candidate) => candidate.id === reason.ref);
-      if (routine !== undefined) {
-        return { lead: "Routine", agentId: null, name: routine.title };
-      }
-      const reminder = names.reminders.find((candidate) => candidate.id === reason.ref);
-      return reminder === undefined ? { lead: "Routine or reminder", agentId: null, name: null } : { lead: "Reminder", agentId: null, name: reminder.note };
+      return routine === undefined ? { lead: "Reminder", agentId: null, name: null } : { lead: "Routine", agentId: null, name: routine.title };
     }
     case "recovery":
       return { lead: "Recovery", agentId: null, name: null };

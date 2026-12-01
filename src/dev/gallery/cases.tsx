@@ -268,7 +268,7 @@ CASES["disclosure.states"] = () => (
   <div style={{ width: 400, padding: 16, display: "flex", flexDirection: "column", gap: 6, background: "var(--bone)" }}>
     <DisclosureDemo look="card" title="Morning money check" secondary="Every day at 7:30 AM · last ran 10 hours ago" trailing="Done" open={false} />
     <DisclosureDemo look="card" title="Weekly spend summary" secondary="Sun at 6:00 PM" open={false} />
-    <DisclosureDemo look="card" title="Opened by Ankur" secondary="running 2 minutes ago · 6 tool calls" trailing="Running" open />
+    <DisclosureDemo look="card" title="You" secondary="running 2 minutes ago · 6 tool calls" trailing="Running" open />
     <DisclosureDemo look="card" title="Compare the October statement with the September one and the budget sheet, line by line, and flag what moved" secondary="Yesterday · ran 4m" open={false} />
     <DisclosureDemo look="row" title="recall(query: “gym membership”)" open={false} />
     <DisclosureDemo look="row" title="Thinking" open />

@@ -80,7 +80,7 @@ async function settle() {
 
 /** The wake toggles of the list, newest first: every expandable's button that names a wake, not a call or a thought. */
 function wakeToggles(): HTMLElement[] {
-  return [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].filter((toggle) => /Opened by|Routine|Reminder|Helper reported|Recovery|Started by/.test(host.querySelector(`#${CSS.escape(toggle.getAttribute("aria-labelledby")!)}`)?.textContent ?? ""));
+  return [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].filter((toggle) => /^(You|Routine|Reminder|Helper reported|Recovery|Started by)|-/.test(host.querySelector(`#${CSS.escape(toggle.getAttribute("aria-labelledby")!)}`)?.textContent ?? ""));
 }
 
 /** The toggle of the expandable whose title starts with `prefix`. */

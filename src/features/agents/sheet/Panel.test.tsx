@@ -8,7 +8,7 @@ import { agents, routines } from "../../../dev/fixtures/hath";
 import { nasTasks } from "../../../dev/fixtures/tasks";
 import { wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
 import type { WakeCursor } from "../../../types/hath";
-import { AgentSheetPanel } from "./Panel";
+import { AgentSheetPanel, schedulesHeading } from "./Panel";
 import { getTakeover, setTakeover, subscribeTakeover } from "../../../contexts/takeover";
 import { installContextMenu, type ContextRequest } from "../../../shared/interaction/contextMenu";
 import type { Action } from "../../../shared/interaction/actions";
@@ -72,7 +72,7 @@ describe("AgentSheetPanel", () => {
   it("keeps one order: header, facts, helper tasks, routines, wakes, then the charter at the foot, with no About section", async () => {
     await mount("finance-specialist");
     const text = host.textContent ?? "";
-    const order = ["Last active", "Created", "Helper tasks", "Routines & reminders", "Wakes", "Charter"].map((word) => text.indexOf(word));
+    const order = ["Last active", "Created", "Helper tasks", "Routines and reminders", "Wakes", "Charter"].map((word) => text.indexOf(word));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).not.toContain("About");
@@ -143,5 +143,17 @@ describe("AgentSheetPanel", () => {
     act(() => toggle.click());
     expect(host.textContent).toContain("compare them with the budget");
     expect(host.querySelector("button[aria-label='Cancel Morning money check']")).toBeNull();
+  });
+});
+
+describe("schedulesHeading", () => {
+  const routine = { id: "r", active: true } as Parameters<typeof schedulesHeading>[0] extends { kind: "ready"; items: { routines: (infer R)[] } } ? R : never;
+  const reminder = { id: "q" } as Parameters<typeof schedulesHeading>[0] extends { kind: "ready"; items: { reminders: (infer Q)[] } } ? Q : never;
+  const ready = (routines: number, reminders: number) => ({ kind: "ready" as const, items: { routines: Array(routines).fill(routine), reminders: Array(reminders).fill(reminder) } });
+
+  it("names both kinds with both counts only when both are there, else just the one, never counting reminders as routines", () => {
+    expect(schedulesHeading(ready(2, 1))).toEqual({ title: "Routines and reminders", count: "2 routines · 1 reminder" });
+    expect(schedulesHeading(ready(2, 0))).toEqual({ title: "Routines", count: "2" });
+    expect(schedulesHeading(ready(0, 3))).toEqual({ title: "Reminders", count: "3" });
   });
 });

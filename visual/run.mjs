@@ -446,6 +446,7 @@ function agentMenuJobs() {
     job("header", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-header.png" }]),
     job("confirm", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-confirm.png" }]),
     job("helper", [{ eval: clickText("button", "Chase checking") }, { wait: 1500 }, { shot: "flow-agent-menu-helper.png" }, { eval: `(document.querySelector(".popover-glass") ? "popover open" : "popover closed") + " | modal " + (document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "none") + " | focus in modal " + (document.querySelector("[role=dialog]")?.contains(document.activeElement) ?? false)` }]),
+    job("names", [{ eval: `[...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && /^Routines/.test(e.textContent.trim()))?.scrollIntoView({ block: "start" }); 0` }, { wait: 500 }, { shot: "flow-agent-menu-names.png" }, { eval: `[...document.querySelectorAll("button[aria-expanded][aria-labelledby]")].map((b) => document.getElementById(b.getAttribute("aria-labelledby"))?.textContent).filter(Boolean).join(" / ")` }]),
     job("routine", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-routine.png" }]),
   ];
 }
@@ -750,7 +751,7 @@ function flowJobs(scenario) {
     job("hath-wake-open", "/hath?agent=finance-specialist", [
       { eval: `document.querySelector("[role=dialog] .scroll").scrollTop = 99999; 0` },
       { wait: 500 },
-      { eval: clickText("[role=dialog] [class*='cursor-pointer']", "Opened by") },
+      { eval: clickText("[role=dialog] [class*='cursor-pointer']", "Routine") },
       ...frames("hath-wake-open", [200, 800]),
     ]),
     job("folder-someday", "/planner?someday=1&clock=11:00", [

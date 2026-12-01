@@ -46,7 +46,7 @@ export type WakeRowProps = {
  * and what it cost. Opened, it reads the wake and lists its entries.
  */
 export function WakeRow({ wake, open, onToggle, nameOf, schedules, onSelectAgent, now }: WakeRowProps) {
-  const reason = reasonLine(wake.reason, schedules);
+  const reason = reasonLine(wake.reason, schedules, wake.agent_id);
   const counts = countsLine(wake.counts);
   return (
     <Expandable
@@ -58,7 +58,7 @@ export function WakeRow({ wake, open, onToggle, nameOf, schedules, onSelectAgent
           {reason.lead}
           {reason.name === null ? null : (
             <>
-              {" "}
+              {reason.lead === "" ? null : " "}
               <AgentLink agentId={reason.agentId} name={reason.agentId === null ? reason.name : nameOf(reason.agentId)} onSelect={onSelectAgent} />
             </>
           )}
