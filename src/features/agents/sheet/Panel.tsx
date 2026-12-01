@@ -17,6 +17,7 @@ import { activeRoutines } from "./routines";
 import { StopConfirm, type StopState } from "./StopRow";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import { copyText } from "../../../shared/desktop/clipboard";
+import { setTakeover } from "../../../contexts/takeover";
 
 /** What a section that is read on its own can be showing. */
 export type SheetFeed<T> = { kind: "ready"; items: T } | { kind: "loading" } | { kind: "error"; message: string };
@@ -126,7 +127,16 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
         {stopShown ? (
           <StopConfirm stop={stop} confirming={confirming} setConfirming={setConfirming} onStop={onStop} />
         ) : null}
-        <HelperTasks owner={agent.name} tasks={tasks} onHalt={onHaltTask} now={now} />
+        <HelperTasks
+          owner={agent.name}
+          tasks={tasks}
+          onHalt={onHaltTask}
+          now={now}
+          onOpenTask={(taskId) => {
+            onClose?.();
+            setTakeover(taskId);
+          }}
+        />
         {hasRoutines ? (
           <InsetCard title="Routines & reminders" count={routinesCount(routines)}>
             {routines.kind !== "ready" ? (

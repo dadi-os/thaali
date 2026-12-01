@@ -9,6 +9,7 @@ import { nasTasks } from "../../../dev/fixtures/tasks";
 import { wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
 import type { WakeCursor } from "../../../types/hath";
 import { AgentSheetPanel } from "./Panel";
+import { getTakeover, setTakeover, subscribeTakeover } from "../../../contexts/takeover";
 import { installContextMenu, type ContextRequest } from "../../../shared/interaction/contextMenu";
 import type { Action } from "../../../shared/interaction/actions";
 
@@ -35,7 +36,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function mount(agentId: string) {
+async function mount(agentId: string, onClose: () => void = () => undefined) {
   const agent = agents("normal").find((candidate) => candidate.id === agentId)!;
   const tasks = agent.sessions.tasks.map((task) => ({ task: { ...task, status: nasTasks("normal").find((candidate) => candidate.task === task.id)!.status }, question: "" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -56,6 +57,7 @@ async function mount(agentId: string) {
           nameOf={(id) => id ?? "Ankur"}
           connected
           onOpenThread={() => undefined}
+          onClose={onClose}
           now={Date.now()}
         />
       </QueryClientProvider>,
@@ -119,6 +121,17 @@ describe("AgentSheetPanel", () => {
     expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
     await mount("career-manager");
     expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
+  });
+
+  it("closes itself before a helper task's live view opens, so the modal never stacks over it", async () => {
+    const order: string[] = [];
+    const unsubscribe = subscribeTakeover(() => order.push(`takeover ${getTakeover()}`));
+    await mount("finance-specialist", () => order.push("close"));
+    const row = [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Browser"))!;
+    act(() => row.click());
+    unsubscribe();
+    setTakeover(null);
+    expect(order).toEqual(["close", "takeover task/browser/3f2a91"]);
   });
 
   it("shows routines as cards: collapsed they say when, opened they show the procedure, with no Cancel button", async () => {

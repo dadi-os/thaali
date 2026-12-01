@@ -32,6 +32,19 @@ async function mount(element: React.ReactElement): Promise<void> {
 const press = (target: Element) => target.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
 const escape = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
 
+/** A button that opens a modal, as a list row opens a helper's. */
+function Opener() {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" id="opener" onClick={() => setOpen(true)}>open</button>
+      <Modal open={open} onClose={() => setOpen(false)} label="Helper">
+        <span>live view</span>
+      </Modal>
+    </>
+  );
+}
+
 describe("Modal", () => {
   it("is portaled above the app, named for its content, and sits on the modal layer", async () => {
     await mount(<Modal open onClose={vi.fn()} label="Files">body</Modal>);
@@ -84,3 +97,22 @@ describe("layer tokens", () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 });
+
+describe("Modal focus", () => {
+  it("takes the focus as it opens and gives it back to what opened it as it closes", async () => {
+    await mount(<Opener />);
+    const opener = document.getElementById("opener") as HTMLButtonElement;
+    opener.focus();
+    await act(async () => {
+      opener.click();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(document.activeElement?.getAttribute("role")).toBe("dialog");
+    await act(async () => {
+      escape();
+      await new Promise((resolve) => setTimeout(resolve, 30));
+    });
+    expect(document.activeElement).toBe(opener);
+  });
+});
+

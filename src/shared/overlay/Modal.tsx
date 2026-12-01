@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { useDismiss } from "../interaction/dismiss";
@@ -40,12 +40,30 @@ export type ModalProps = {
 export function Modal({ open, onClose, label, locked = false, panelClassName = MODAL_LARGE, panelStyle, scoped = false, children }: ModalProps) {
   const panel = useRef<HTMLDivElement>(null);
   useDismiss({ open: open && !locked, onDismiss: onClose, surface: panel, outside: true });
+  // The focus moves into the panel as it opens (unless something in it took it), and back to what opened it as it closes, while that is still there.
+  useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = requestAnimationFrame(() => {
+      if (panel.current !== null && !panel.current.contains(document.activeElement)) {
+        panel.current.focus({ preventScroll: true });
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (opener?.isConnected === true && (document.activeElement === null || document.activeElement === document.body || panel.current?.contains(document.activeElement) === true)) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, [open]);
   const scrimStyle = scoped ? ({ position: "absolute" } as const) : undefined;
   const layer = (
     <AnimatePresence>
       {open ? (
         <motion.div key="modal" className="modal-scrim" style={scrimStyle} {...SCRIM}>
-          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label={label} className={`modal-panel ${panelClassName}`} style={{ animation: "none", ...panelStyle }} {...DIALOG}>
+          <motion.div ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={`modal-panel outline-none ${panelClassName}`} style={{ animation: "none", ...panelStyle }} {...DIALOG}>
             {children}
           </motion.div>
         </motion.div>

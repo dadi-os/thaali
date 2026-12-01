@@ -23,6 +23,8 @@ export type TaskRowProps = {
   plain?: boolean;
   /** More actions for the row's right-click menu, after the task's own (the agent sheet adds Stop task). */
   actions?: ActionList;
+  /** Opens the task's live view; by default the takeover modal. A popover passes one that closes itself first. */
+  onOpen?: () => void;
 };
 
 /** A helper task's id without its `task/` prefix. */
@@ -36,17 +38,18 @@ function shortId(id: string): string {
  * row is inert (no pointer, no hover, `aria-disabled`) and says when it fell asleep. A task waiting on its agent shows the question it asked, never as a request to Ankur. A
  * task its owner is driving has the `paused` status. Right-click offers the task's actions.
  */
-export function TaskRow({ task, owner, showOwner = false, question, now = Date.now(), plain = false, actions }: TaskRowProps) {
+export function TaskRow({ task, owner, showOwner = false, question, now = Date.now(), plain = false, actions, onOpen }: TaskRowProps) {
   const waiting = task.status === "asking";
   const asleep = task.status === "asleep";
-  const context = useContextActions(() => [...taskActions({ id: task.id, live: !asleep }), ...(actions === undefined || actions.length === 0 ? [] : ["separator" as const, ...actions])]);
+  const open = onOpen ?? (() => setTakeover(task.id));
+  const context = useContextActions(() => [...taskActions({ id: task.id, live: !asleep, onOpen: open }), ...(actions === undefined || actions.length === 0 ? [] : ["separator" as const, ...actions])]);
   return (
     <motion.div {...RISE} {...context} className={`overflow-hidden rounded-[14px] border ${waiting ? "border-tide-line bg-tide-wash" : "border-transparent"}`}>
       <button
         type="button"
         className={`flex w-full flex-col gap-1.5 rounded-xl px-3 py-2.5 text-left ${asleep ? "cursor-default" : "ui-trans ui-hover-fill"}`}
         aria-disabled={asleep ? true : undefined}
-        onClick={asleep ? undefined : () => setTakeover(task.id)}
+        onClick={asleep ? undefined : open}
       >
         <div className="flex items-center gap-2">
           <span className={`flex ${waiting ? "text-tide-ink" : "text-ink-muted"}`}>

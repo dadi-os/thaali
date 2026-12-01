@@ -28,6 +28,8 @@ export type HelperTasksProps = {
   onHalt: (taskId: string) => Promise<void>;
   /** The time the rows' relative words are measured from. */
   now: number;
+  /** Opens a task's live view; the popover closes itself first, so the modal is never stacked over it. */
+  onOpenTask?: (taskId: string) => void;
 };
 
 /**
@@ -36,7 +38,7 @@ export type HelperTasksProps = {
  * row first; the row itself has no Stop button. Only the active ones while any is active, else the idle ones, never asleep or stopped, no
  * toggle; with none of either the card is not drawn. A refused stop is a toast with the reason in plain words, and the row stays as it was.
  */
-export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
+export function HelperTasks({ owner, tasks, onHalt, now, onOpenTask }: HelperTasksProps) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [halting, setHalting] = useState<string | null>(null);
   const shown = shownHelperTasks(tasks, ({ task }) => task.status);
@@ -62,6 +64,7 @@ export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
         question={question}
         now={now}
         plain
+        onOpen={onOpenTask === undefined ? undefined : () => onOpenTask(task.id)}
         actions={STOPPABLE.has(task.status) ? [{ id: "task.stop", label: "Stop task", icon: "power", destructive: true, run: () => setConfirming(task.id) }] : undefined}
       />
       {confirming === task.id ? (

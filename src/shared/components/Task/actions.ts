@@ -8,12 +8,14 @@ export type TaskActionTarget = {
   id: string;
   /** Whether it holds a live screen that can be opened. */
   live: boolean;
+  /** Opens its live view; by default the takeover modal (a popover closes itself first, see HelperTasks). */
+  onOpen?: () => void;
 };
 
 /** The actions on a helper task, declared once for its right-click menu: open its live screen and copy its id. */
 export function taskActions(task: TaskActionTarget): ActionList {
   return [
-    { id: "task.open", label: "Open live view", icon: "expand", disabledReason: task.live ? undefined : "This task holds no live screen", run: () => setTakeover(task.id) },
+    { id: "task.open", label: "Open live view", icon: "expand", disabledReason: task.live ? undefined : "This task holds no live screen", run: task.onOpen ?? (() => setTakeover(task.id)) },
     { id: "task.copy-id", label: "Copy task id", icon: "copy", run: () => copyText(task.id) },
   ];
 }

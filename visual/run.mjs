@@ -445,6 +445,7 @@ function agentMenuJobs() {
   return [
     job("header", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-header.png" }]),
     job("confirm", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-confirm.png" }]),
+    job("helper", [{ eval: clickText("button", "Chase checking") }, { wait: 1500 }, { shot: "flow-agent-menu-helper.png" }, { eval: `(document.querySelector(".popover-glass") ? "popover open" : "popover closed") + " | modal " + (document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "none") + " | focus in modal " + (document.querySelector("[role=dialog]")?.contains(document.activeElement) ?? false)` }]),
     job("routine", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-routine.png" }]),
   ];
 }
