@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const copyText = vi.hoisted(() => vi.fn(async (_text: string) => undefined));
 vi.mock("../../shared/desktop/clipboard", () => ({ copyText }));
 
-import { WhereCopy } from "./WhereCopy";
+import { CopyValue } from "./CopyValue";
 import { TooltipHost } from "../../shared/overlay/Tooltip";
 import { installTooltips, TOOLTIP_DELAY_MS } from "../../shared/interaction/tooltip";
 
@@ -35,12 +35,12 @@ afterEach(() => {
 
 const tip = () => document.querySelector('[role="tooltip"]')?.textContent ?? "";
 
-describe("WhereCopy", () => {
+describe("CopyValue", () => {
   it("shows the address after a rest on it, copies it on click and says Copied for a moment", async () => {
     act(() =>
       root.render(
         <>
-          <WhereCopy label="Wells Hall · room 220" address="619 Red Cedar Rd, East Lansing" />
+          <CopyValue label="Wells Hall · room 220" text="619 Red Cedar Rd, East Lansing" noun="address" />
           <TooltipHost />
         </>,
       ),
@@ -67,7 +67,7 @@ describe("WhereCopy", () => {
   });
 
   it("is plain text when the place has no address", () => {
-    act(() => root.render(<WhereCopy label="Home" address={null} />));
+    act(() => root.render(<CopyValue label="Home" text={null} noun="address" />));
     expect(host.querySelector("button")).toBeNull();
     expect(host.textContent).toBe("Home");
   });

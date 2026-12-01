@@ -9,9 +9,6 @@ export type FactItem = {
   hint?: string;
   /** A control at the row's end, such as Directions. */
   action?: ReactNode;
-  /** Makes the whole row one button (its label is `pressLabel`), with the hover, press and focus of a row; `action` stays its own control. */
-  onPress?: () => void;
-  pressLabel?: string;
 };
 
 /** Props of {@link Facts}. */
@@ -28,17 +25,14 @@ export function Facts({ items }: FactsProps) {
   return (
     <dl className="m-0 flex flex-col gap-2.5">
       {rows.map((row) => (
-        <div key={row.label} className={`relative flex min-w-0 items-baseline gap-3 ${row.onPress === undefined ? "" : "-mx-2 -my-1.5 px-2 py-1.5"}`}>
-          {row.onPress === undefined ? null : (
-            <button type="button" aria-label={row.pressLabel} onClick={row.onPress} className="ui-trans ui-hover-fill absolute inset-0 cursor-pointer rounded-[10px]" />
-          )}
-          <dt className="pointer-events-none relative flex-none text-[13px] text-ink-muted" style={{ width: LABEL_W }}>
+        <div key={row.label} className="flex min-w-0 items-baseline gap-3">
+          <dt className="flex-none text-[13px] text-ink-muted" style={{ width: LABEL_W }}>
             {row.label}
           </dt>
-          <dd className="pointer-events-none relative m-0 flex min-w-0 flex-1 items-baseline gap-2 text-[14px] text-ink">
-            <span className={`min-w-0 break-words tabular-nums ${row.onPress === undefined ? "pointer-events-auto" : "flex-none"}`}>{row.value}</span>
-            {row.hint === undefined ? null : <span className="min-w-0 truncate text-[13px] text-ink-muted">{row.hint}</span>}
-            {row.action === undefined ? null : <span className="pointer-events-auto ml-auto flex flex-none items-center self-center">{row.action}</span>}
+          <dd className="m-0 flex min-w-0 flex-1 items-baseline gap-2 text-[14px] text-ink">
+            <span className="min-w-0 break-words tabular-nums">{row.value}</span>
+            {row.hint === undefined ? null : <span className="flex-none text-[13px] text-ink-muted">{row.hint}</span>}
+            {row.action === undefined ? null : <span className="ml-auto flex flex-none items-center self-center">{row.action}</span>}
           </dd>
         </div>
       ))}

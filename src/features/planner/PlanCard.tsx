@@ -13,9 +13,9 @@ import { canTell, rsvpChoice, rsvpMessage, type RsvpAnswer } from "./rsvp";
 import { useOwnerAgent } from "./taskActions";
 import { nextPlanId, planStatus, timeState } from "./timeState";
 import { plannedClock } from "./zones";
-import { CopyLinkButton, joinCall, joinLabel, JoinValue } from "./JoinLink";
-import { meetingLink, placeIsOnlyLink } from "./meeting";
-import { WhereCopy } from "./WhereCopy";
+import { CallLink } from "./JoinLink";
+import { meetingLink, meetingPasscode, placeIsOnlyLink } from "./meeting";
+import { CopyValue } from "./CopyValue";
 
 /** The two answers to "Were you there?"; neither is chosen until Ankur says. */
 const ANSWERS: ReadonlyArray<SegmentedOption<string>> = [
@@ -58,6 +58,7 @@ export function PlanCard({ plan: shown, now = new Date() }: PlanCardProps) {
   const declined = plan.rsvp === "no";
   const address = plan.place?.address ?? null;
   const call = meetingLink(plan);
+  const passcode = call === null ? null : meetingPasscode(plan, call);
   const own = plannedClock(plan, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const timed = !plan.all_day && plan.end_at !== null;
   const asks = !declined && !plan.all_day && hasStarted(plan, now);
@@ -69,8 +70,9 @@ export function PlanCard({ plan: shown, now = new Date() }: PlanCardProps) {
     { label: "Time", value: timed ? formatRange(minutesOf(plan.start_at), minutesOf(plan.end_at!)) : plan.all_day ? "All day" : formatClock(plan.start_at) },
     timed ? { label: "Length", value: formatSpan((Date.parse(plan.end_at!) - Date.parse(plan.start_at)) / 60_000) } : null,
     own === null ? null : { label: "Local time", value: own },
-    call === null ? null : { label: "Call", value: <JoinValue link={call} />, hint: call.host, onPress: () => joinCall(call), pressLabel: `${joinLabel(call)} (${call.host})`, action: <CopyLinkButton link={call} /> },
-    plan.place === null || (call !== null && placeIsOnlyLink(plan, call)) ? null : { label: "Where", value: <WhereCopy label={`${plan.place.title}${plan.place.room === null ? "" : ` · room ${plan.place.room}`}`} address={address === null || (call !== null && call.url === address) ? null : address} /> },
+    plan.place === null || (call !== null && placeIsOnlyLink(plan, call)) ? null : { label: "Where", value: <CopyValue label={`${plan.place.title}${plan.place.room === null ? "" : ` · room ${plan.place.room}`}`} text={address === null || (call !== null && call.url === address) ? null : address} noun="address" /> },
+    call === null ? null : { label: "Link", value: <CallLink link={call} /> },
+    passcode === null ? null : { label: "Passcode", value: <CopyValue label={passcode} text={passcode} noun="passcode" /> },
     plan.hub === null || plan.hub.title === plan.title ? null : { label: "Course", value: plan.hub.title },
     agent === null ? null : { label: "Kept by", value: agent.name },
     plan.rsvp === null ? null : { label: "Going", value: plan.rsvp === "yes" ? "Yes" : "No, declined" },

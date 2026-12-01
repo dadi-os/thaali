@@ -381,15 +381,20 @@ function plusJobs() {
 }
 
 /**
- * The plan card's Join row (`--flow join`): a Zoom call from Yaad's join_url, and a Teams call on a plan that also has a room
- * (both rows), opened from the Day view; the row hovered as :hover draws it, with the rows' labels read back.
+ * The plan card's Link row (`--flow join`): a Zoom call from Yaad's join_url (hovered to show its address, then right-clicked for
+ * its menu), a Teams call on a plan that also has a room (both rows), and a Zoom call whose passcode is only written in the body.
  */
 function joinJobs() {
   const open = (title) => `[...document.querySelectorAll("[data-plan], button")].find((el) => el.textContent.trim().startsWith(${JSON.stringify(title)}))?.click(); 0`;
   const read = `[...document.querySelectorAll("dl > div")].map((row) => row.textContent.trim().replace(/\\s+/g, " ")).join(" | ")`;
-  const hover = `(() => { const b = document.querySelector("dl button[aria-label^='Join'], dl button[aria-label^='Video call']"); if (b) b.style.backgroundColor = "var(--hl-hover)"; return b?.getAttribute("aria-label") ?? "no join row"; })()`;
-  const job = (tag, route, title) => ({ name: `flow-join-${tag}`, url: `${ORIGIN}${route}`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: open(title) }, { wait: 900 }, { shot: `flow-join-${tag}.png` }, { eval: read }, { eval: hover }, { wait: 200 }, { shot: `flow-join-${tag}-hover.png` }] });
-  return [job("zoom", "/planner?view=day&clock=14:00&fixtures=normal", "Advisor meeting"), job("teams-and-room", "/planner?view=day&clock=09:00&fixtures=planner-edges", "Design review")];
+  const hover = `(() => { const a = document.querySelector("dl a[href]"); a?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return a?.getAttribute("href") ?? "no link"; })()`;
+  const menu = `(() => { const a = document.querySelector("dl a[href]"); const r = a.getBoundingClientRect(); a.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: r.left + 20, clientY: r.top + 8 })); return "menu"; })()`;
+  const job = (tag, route, title, extra = []) => ({ name: `flow-join-${tag}`, url: `${ORIGIN}${route}`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: open(title) }, { wait: 900 }, { shot: `flow-join-${tag}.png` }, { eval: read }, { eval: hover }, { wait: 900 }, { shot: `flow-join-${tag}-hover.png` }, ...extra] });
+  return [
+    job("zoom", "/planner?view=day&clock=14:00&fixtures=normal", "Advisor meeting", [{ eval: menu }, { wait: 500 }, { shot: "flow-join-zoom-menu.png" }]),
+    job("teams-and-room", "/planner?view=day&clock=09:00&fixtures=planner-edges", "Design review"),
+    job("passcode", "/planner?view=day&clock=14:00&fixtures=planner-edges", "Recruiter screen"),
+  ];
 }
 
 /**

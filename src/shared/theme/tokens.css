@@ -118,13 +118,13 @@
   --type-caption: 12px;
   --type-label: 11px;
 
-  /* Layers: content 0, sticky 10, title bar 20, scrims and side sheets 30, modals 45, menus 50, popovers 55, toasts 58, tooltips 60. Everything above a modal is portaled to the body, so a right-click menu or popover opened inside a modal draws over it. */
+  /* Layers: content 0, sticky 10, title bar 20, scrims and side sheets 30, modals 45, popovers 50, menus 55, toasts 58, tooltips 60. Everything above a modal is portaled to the body, so a right-click menu or popover opened inside a modal draws over it, and a menu opened inside a popover draws over the popover. */
   --z-sticky: 10;
   --z-titlebar: 20;
   --z-scrim: 30;
   --z-modal: 45;
-  --z-menu: 50;
-  --z-popover: 55;
+  --z-popover: 50;
+  --z-menu: 55;
   --z-toast: 58;
   --z-tooltip: 60;
 

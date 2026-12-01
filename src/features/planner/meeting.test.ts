@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../types/planner";
-import { meetingLink, placeIsOnlyLink } from "./meeting";
+import { meetingLink, meetingPasscode, placeIsOnlyLink } from "./meeting";
 
 const base: Pick<Plan, "place" | "body" | "notes"> = { place: null, body: null, notes: [] };
 const place = (title: string, address: string | null) => ({ id: "p", title, address, room: null });
@@ -50,5 +50,28 @@ describe("meetingLink", () => {
     expect(placeIsOnlyLink({ place: place("Zoom", "https://zoom.us/j/1") }, link)).toBe(true);
     expect(placeIsOnlyLink({ place: place("Wells Hall", "619 Red Cedar Rd") }, link)).toBe(false);
     expect(placeIsOnlyLink({ place: null }, link)).toBe(true);
+  });
+});
+
+describe("meetingPasscode", () => {
+  const plan = { title: "Advisor meeting", place: null, body: null, notes: [] } as Pick<Plan, "title" | "place" | "body" | "notes">;
+  const bare = { url: "https://msu.zoom.us/j/98765432100", service: "Zoom", host: "msu.zoom.us", source: "join_url" } as const;
+
+  it("keeps the address exactly as given, pwd and all", () => {
+    const url = "https://msu.zoom.us/j/98765432100?pwd=AbC.1";
+    expect(meetingLink({ ...base, join_url: url })?.url).toBe(url);
+    expect(meetingLink({ ...base, body: `Join ${url} today` })?.url).toBe(url);
+  });
+
+  it("finds a numeric passcode written in the body, the place or a note when the link has none", () => {
+    expect(meetingPasscode({ ...plan, body: "Zoom ID 987 6543 2100\nPasscode: 482913" }, bare)).toBe("482913");
+    expect(meetingPasscode({ ...plan, place: place("Zoom", "Password 7781") }, bare)).toBe("7781");
+    expect(meetingPasscode({ ...plan, notes: [{ id: "n", title: "Dial in", body: "meeting passcode = 120034" }] }, bare)).toBe("120034");
+  });
+
+  it("shows none when the link already carries pwd, or the plan writes none, or only a word", () => {
+    expect(meetingPasscode({ ...plan, body: "Passcode: 482913" }, { ...bare, url: `${bare.url}?pwd=abc` })).toBeNull();
+    expect(meetingPasscode(plan, bare)).toBeNull();
+    expect(meetingPasscode({ ...plan, body: "Passcode: sent by email" }, bare)).toBeNull();
   });
 });

@@ -97,3 +97,24 @@ export function placeIsOnlyLink(plan: Pick<Plan, "place">, link: MeetingLink): b
   const named = plain(place.title) === plain(link.service) || plain(place.title) === "zoom" || plain(place.title) === "online" || plain(place.title) === "virtual";
   return isLink(place.address) && (isLink(place.title) || named);
 }
+
+/** A numeric passcode written out in a plan: "Passcode: 123456", "Password 123456", "Meeting passcode = 123456". */
+const PASSCODE_PATTERN = /\bpass(?:code|word)\b\s*[:=#-]?\s*(\d{4,12})\b/i;
+
+/**
+ * The passcode to show beside a call: the first numeric one written in the plan's title, place, body or notes, and only when the
+ * call's address carries none (a Zoom link with `pwd` lets the person straight in, so a written code is noise). Null otherwise.
+ */
+export function meetingPasscode(plan: Pick<Plan, "title" | "place" | "body" | "notes">, link: MeetingLink): string | null {
+  try {
+    if (new URL(link.url).searchParams.has("pwd")) return null;
+  } catch {
+    return null;
+  }
+  const texts = [plan.title, plan.place?.title, plan.place?.address, plan.body, ...plan.notes.flatMap((note) => [note.title, note.body])];
+  for (const text of texts) {
+    const found = text === null || text === undefined ? null : PASSCODE_PATTERN.exec(text);
+    if (found !== null) return found[1];
+  }
+  return null;
+}

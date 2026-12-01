@@ -139,7 +139,7 @@ function busy(day: Date): Draft[] {
   });
 }
 
-/** The widget's hard cases on every day: all-day plans, a plan running into the day from the night before and one running out of it, long titles, attended, missed and declined plans, and a video call. */
+/** The widget's hard cases on every day: all-day plans, a plan running into the day from the night before and one running out of it, long titles, attended, missed and declined plans, a Teams call in a room, and a Zoom call whose passcode is only written in the body. */
 function edges(day: Date): Draft[] {
   const next = new Date(day.getTime() + 86_400_000);
   return [
@@ -151,6 +151,7 @@ function edges(day: Date): Draft[] {
     { id: "review", title: "Design review", start: at(day, 10, 0), end: at(day, 11, 30), place: ROOM_1345, owner: "coding-manager", joinUrl: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjY4YjQ2ZTMtZDk0Ni00MGE0LWI2ZTEtZTk2YTVhZDc2Mjk3%40thread.v2/0" },
     { id: "mixer", title: "Department mixer", start: at(day, 11, 0), end: at(day, 12, 0), rsvp: "no", place: ROOM_1345, owner: "schedule-specialist" },
     { id: "lunch", title: "Lunch with Priya", start: at(day, 13, 0), end: at(day, 14, 0), place: CAFE, owner: "schedule-specialist" },
+    { id: "recruiter", title: "Recruiter screen", start: at(day, 14, 30), end: at(day, 15, 0), owner: "recruiter-specialist", body: "Zoom: https://us06web.zoom.us/j/81234567890\nPasscode: 482913" },
     { id: "reading", title: "Antidisestablishmentarianism_reading_group_notes_with_no_spaces_to_break_on", start: at(day, 16, 0), end: at(day, 17, 0), owner: "education-specialist" },
   ];
 }

@@ -76,10 +76,10 @@ describe("Modal", () => {
 });
 
 describe("layer tokens", () => {
-  it("stack menus, popovers, toasts and tooltips above the modal in that order", () => {
+  it("stack popovers, menus, toasts and tooltips above the modal in that order, so a right-click inside a popover draws over it", () => {
     const css = readFileSync("src/shared/theme/tokens.css", "utf8");
     const layer = (name: string) => Number(new RegExp(`--z-${name}:\\s*(\\d+)`).exec(css)?.[1]);
-    const order = ["modal", "menu", "popover", "toast", "tooltip"].map(layer);
+    const order = ["modal", "popover", "menu", "toast", "tooltip"].map(layer);
     expect(order.every(Number.isFinite)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
