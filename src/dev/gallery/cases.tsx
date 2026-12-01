@@ -11,6 +11,7 @@ import { TooltipBubble } from "../../shared/overlay/Tooltip";
 import { Icon, ICON_NAMES } from "../../shared/ui/Icon";
 import { Card } from "../../shared/ui/Card";
 import { Expandable } from "../../shared/ui/Expandable";
+import { CameraModal } from "../../shared/components/Thread/CameraModal";
 import { OfflineNotice } from "../../shared/states/OfflineNotice";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
@@ -275,3 +276,28 @@ CASES["disclosure.states"] = () => (
     <DisclosureDemo look="folder" icon="check" title="Done" trailing="4" open={false} />
   </div>
 );
+
+/** A camera for the gallery: a canvas painted with a soft scene, as a stream, so the modal shows a live view without a device. */
+function paintedCamera(): Promise<MediaStream> {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1280;
+  canvas.height = 720;
+  const paint = () => {
+    const g = canvas.getContext("2d")!;
+    const sky = g.createLinearGradient(0, 0, 0, 720);
+    sky.addColorStop(0, "#cfd8c4");
+    sky.addColorStop(1, "#7f9472");
+    g.fillStyle = sky;
+    g.fillRect(0, 0, 1280, 720);
+    g.fillStyle = "rgba(255,255,255,0.75)";
+    g.font = "600 44px -apple-system, sans-serif";
+    g.textAlign = "center";
+    g.fillText("Camera preview", 640, 372);
+  };
+  paint();
+  window.setInterval(paint, 100);
+  return Promise.resolve(canvas.captureStream(10));
+}
+
+CASES["camera.modal"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={paintedCamera} />;
+CASES["camera.modal.denied"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />;

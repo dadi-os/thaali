@@ -1,3 +1,5 @@
+import { AnchoredMenu } from "../../shared/overlay/AnchoredMenu";
+import { attachActions } from "../../shared/components/Thread/actions";
 import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useDismiss } from "../../shared/interaction/dismiss";
@@ -22,8 +24,10 @@ export type DockProps = {
   onRemoveAttachment: (index: number) => void;
   /** Add files to the draft: pasted, dropped, or a long paste turned into a text file. */
   onPickFiles: (files: FileList | File[]) => void;
-  /** Open the file picker for the draft's attachments. */
-  onAttach: () => void;
+  /** The + menu's sources: the Mac's file picker, its camera, and the box's files to link from. */
+  onUpload: () => void;
+  onCamera: () => void;
+  onLinkFromBox: () => void;
   onOpen: () => void;
   onClose: () => void;
   /** Send the draft to the router. */
@@ -51,13 +55,16 @@ export function Dock({
   attachments,
   onRemoveAttachment,
   onPickFiles,
-  onAttach,
+  onUpload,
+  onCamera,
+  onLinkFromBox,
   onOpen,
   onClose,
   onSend,
   textareaRef,
 }: DockProps) {
   const [fieldHeight, setFieldHeight] = useState<number>(FIELD.min);
+  const [plusAnchor, setPlusAnchor] = useState<DOMRect | null>(null);
   useDismiss({ open, onDismiss: onClose });
 
   useLayoutEffect(() => {
@@ -146,7 +153,17 @@ export function Dock({
             }
           }}
         >
-          <IconButton icon="plus" label="Attach a file" size={40} iconSize={18} disabled={offline} onClick={onAttach} />
+          <IconButton
+            icon="plus"
+            label="Add"
+            size={40}
+            iconSize={18}
+            disabled={offline}
+            aria-haspopup="menu"
+            aria-expanded={plusAnchor !== null}
+            onClick={(e) => setPlusAnchor(plusAnchor === null ? e.currentTarget.getBoundingClientRect() : null)}
+          />
+          <AnchoredMenu actions={attachActions({ onCamera, onUpload, onLinkFromBox })} anchor={plusAnchor} onClose={() => setPlusAnchor(null)} width={210} />
           <textarea
             ref={textareaRef}
             className="dta"

@@ -64,6 +64,7 @@ import { logLine } from "../../shared/lib/log";
 import { hydrateHistory } from "../../shared/hooks/useEvents";
 import { reportSendFailure } from "./sendFailure";
 import { Composer } from "../../shared/components/Thread/Composer";
+import { CameraModal } from "../../shared/components/Thread/CameraModal";
 import { THREAD_HEADER_PX, ThreadHeader } from "../../shared/components/Thread/ThreadHeader";
 import {
   COMPOSER_GAP,
@@ -143,7 +144,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const dockTextareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
+  /** The camera's modal is open, for a photo for whichever draft is showing. */
+  const [cameraOpen, setCameraOpen] = useState(false);
   const stickToBottomRef = useRef(true);
   /** The router dock is open as a composer. */
   const [dockOpen, setDockOpen] = useState(false);
@@ -545,7 +547,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   };
 
   const insertPicked = (entries: NasFileEntry[]) => {
-    const field = textareaRef.current;
+    const field = viewingThread ? textareaRef.current : dockTextareaRef.current;
     const { text, caret } = insertLinks(draft, field ? field.selectionStart : null, entries);
     setDraft(text);
     requestAnimationFrame(() => {
@@ -784,7 +786,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}
-                cameraInputRef={cameraInputRef}
+                onCamera={() => setCameraOpen(true)}
                 attachments={draftAttachments}
                 onRemoveAttachment={removeDraftAttachment}
                 onPickFiles={onPickFiles}
@@ -823,7 +825,9 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             attachments={draftAttachments}
             onRemoveAttachment={removeDraftAttachment}
             onPickFiles={onPickFiles}
-            onAttach={pickFiles}
+            onUpload={pickFiles}
+            onCamera={() => setCameraOpen(true)}
+            onLinkFromBox={() => void linkFromBox()}
             onOpen={() => setDockOpen(true)}
             onClose={() => setDockOpen(false)}
             onSend={() => void sendDadi(draft)}
@@ -835,6 +839,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       <AgentPopover agentId={details === null ? null : details.id} anchor={details === null ? null : details.anchor} onSelect={(id) => setDetails((current) => (current === null ? null : { id, anchor: current.anchor }))} onClose={() => setDetails(null)} />
       <ResizeHandle rail={rail} />
       <FileModal path={pickerPath} onPick={insertPicked} onClose={() => setPickerPath(null)} />
+      <CameraModal open={cameraOpen} onUse={(photo) => onPickFiles([photo])} onClose={() => setCameraOpen(false)} />
 
     </aside>
   );

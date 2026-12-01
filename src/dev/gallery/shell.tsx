@@ -100,7 +100,7 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
           attachments={[]}
           onRemoveAttachment={noop}
           onPickFiles={noop}
-          onAttach={noop}
+          onUpload={noop} onCamera={noop} onLinkFromBox={noop}
           onOpen={noop}
           onClose={noop}
           onSend={noop}
@@ -183,7 +183,7 @@ function NowRail({ count, width, long = false }: { count: number; width: number;
           onShowDetails={noop}
           onDismissKeyboard={noop}
         />
-        <Dock open={false} routing={false} offline={false} draft="" onDraft={noop} attachments={[]} onRemoveAttachment={noop} onPickFiles={noop} onAttach={noop} onOpen={noop} onClose={noop} onSend={noop} textareaRef={ref} />
+        <Dock open={false} routing={false} offline={false} draft="" onDraft={noop} attachments={[]} onRemoveAttachment={noop} onPickFiles={noop} onUpload={noop} onCamera={noop} onLinkFromBox={noop} onOpen={noop} onClose={noop} onSend={noop} textareaRef={ref} />
       </aside>
     </MemoryRouter>
   );
@@ -237,7 +237,7 @@ function DockFrame({ open = false, routing = false, offline = false, draft = "",
         attachments={attachments}
         onRemoveAttachment={noop}
         onPickFiles={noop}
-        onAttach={noop}
+        onUpload={noop} onCamera={noop} onLinkFromBox={noop}
         onOpen={noop}
         onClose={noop}
         onSend={noop}

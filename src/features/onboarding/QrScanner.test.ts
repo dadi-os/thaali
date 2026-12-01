@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cameraFailureMessage } from "./QrScanner";
+import { cameraFailureMessage } from "../../shared/lib/camera";
 
 describe("cameraFailureMessage", () => {
   it("distinguishes permission, missing camera, and in-use failures", () => {

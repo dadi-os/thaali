@@ -367,6 +367,20 @@ function hathSortJobs() {
 }
 
 /**
+ * The composers' + menu and the camera (`--flow plus`): the thread composer's menu and Talk to Dadi's, open; the camera
+ * modal with a painted stream (live, then the shot) and with the camera refused. Each reads back the menu's rows.
+ */
+function plusJobs() {
+  const rows = `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ") || "no menu"`;
+  return [
+    { name: "flow-plus-thread", url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps: [{ eval: sidebarRow("schedule-specialist") }, { wait: 1200 }, { eval: 'document.querySelector("button[aria-label=Attach]").click(); 0' }, { wait: 500 }, { shot: "flow-plus-thread-menu.png" }, { eval: rows }] },
+    { name: "flow-plus-dock", url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("button[aria-label=\'Talk to Dadi\']").click(); 0' }, { wait: 700 }, { eval: 'document.querySelector("button[aria-label=Add]").click(); 0' }, { wait: 500 }, { shot: "flow-plus-dock-menu.png" }, { eval: rows }] },
+    { name: "flow-plus-camera", url: `${ORIGIN}/?fixtures=normal&gallery=camera.modal`, width: 1100, height: 760, settleMs: 2000, steps: [{ shot: "flow-plus-camera-live.png" }, { eval: clickText("button", "Take photo") }, { wait: 600 }, { shot: "flow-plus-camera-shot.png" }, { eval: '[...document.querySelectorAll("button")].map((b) => b.textContent).filter(Boolean).join(" | ")' }] },
+    { name: "flow-plus-camera-denied", url: `${ORIGIN}/?fixtures=normal&gallery=camera.modal.denied`, width: 1100, height: 760, settleMs: 1500, steps: [{ shot: "flow-plus-camera-denied.png" }] },
+  ];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -853,7 +867,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

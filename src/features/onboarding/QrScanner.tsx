@@ -1,6 +1,7 @@
 import jsQR from "jsqr";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "../../shared/ui/Button";
+import { cameraFailureMessage } from "../../shared/lib/camera";
 
 type QrScannerProps = {
   /** Called once with the decoded QR payload. */
@@ -10,22 +11,6 @@ type QrScannerProps = {
   /** Fill the parent instead of a fixed max-width card. */
   fill?: boolean;
 };
-
-/** User-facing copy for a getUserMedia failure. */
-export function cameraFailureMessage(err: unknown): string {
-  const name = err instanceof DOMException ? err.name : "";
-  if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-    return "Camera permission denied. Allow camera access, or paste the setup code instead.";
-  }
-  if (name === "NotFoundError" || name === "OverconstrainedError") {
-    return "No camera matched. Connect a webcam or Continuity Camera, or paste the setup code instead.";
-  }
-  if (name === "NotReadableError") {
-    return "Camera is in use by another app. Close it, or paste the setup code instead.";
-  }
-  const detail = err instanceof Error && err.message ? err.message : String(err);
-  return `Couldn't open the camera (${detail}). Paste the setup code instead.`;
-}
 
 /**
  * Live camera QR reader integrated into the onboarding surface.
@@ -124,7 +109,7 @@ export function QrScanner({ onDecode, onCancel, fill }: QrScannerProps) {
         raf = requestAnimationFrame(tick);
       } catch (err) {
         if (!cancelled) {
-          setError(cameraFailureMessage(err));
+          setError(cameraFailureMessage(err, "Or paste the setup code instead."));
         }
         stop();
       }

@@ -7,7 +7,7 @@
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>Dadi uses Bluetooth to commission a Matter device that is not yet on the network.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan a Dadi setup QR to join the mesh.</string>
+	<string>Scan a Dadi setup QR to join the mesh, and take a photo to send in a message.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dadi uses your location when an agent asks where this device is.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

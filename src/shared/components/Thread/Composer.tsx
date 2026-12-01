@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../lib/content/attachments";
-import type { ActionList } from "../../interaction/actions";
+import { attachActions } from "./actions";
 import { AnchoredMenu } from "../../overlay/AnchoredMenu";
 import { FADE, RISE } from "../../motion";
 import { IconButton } from "../../ui/Button";
@@ -25,7 +25,6 @@ export type ComposerProps = {
   above?: ReactNode;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   fileInputRef: RefObject<HTMLInputElement | null>;
-  cameraInputRef: RefObject<HTMLInputElement | null>;
   /** Files staged to upload to the box when the message is sent, each with its upload state. */
   attachments: DraftAttachment[];
   onRemoveAttachment: (index: number) => void;
@@ -33,6 +32,8 @@ export type ComposerProps = {
   onPickFiles: (files: FileList | File[] | null) => void;
   /** Open the box's files to pick files and folders to link into the draft. */
   onLinkFromBox: () => void;
+  /** Open the Mac's camera to take a photo for the draft. */
+  onCamera: () => void;
   onSubmit: (e: FormEvent) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   /** Focus the field once this composer mounts (Talk to Dadi). */
@@ -60,11 +61,11 @@ export function Composer({
   onDropQuote,
   textareaRef,
   fileInputRef,
-  cameraInputRef,
   attachments,
   onRemoveAttachment,
   onPickFiles,
   onLinkFromBox,
+  onCamera,
   onSubmit,
   onKeyDown,
   autoFocus = false,
@@ -93,11 +94,7 @@ export function Composer({
     textareaRef.current?.focus();
   }, [autoFocus, textareaRef]);
 
-  const attachActions: ActionList = [
-    { id: "attach.file", label: "Attach file", icon: "clip", run: () => fileInputRef.current?.click() },
-    { id: "attach.camera", label: "Take picture", icon: "camera", run: () => cameraInputRef.current?.click() },
-    { id: "attach.box", label: "Link from box…", icon: "folder", run: onLinkFromBox },
-  ];
+  const plusActions = attachActions({ onCamera, onUpload: () => fileInputRef.current?.click(), onLinkFromBox });
 
   return (
     <motion.div ref={rootRef} {...RISE} className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-[0.65rem]">
@@ -167,17 +164,6 @@ export function Composer({
                 e.target.value = "";
               }}
             />
-            <input
-              ref={cameraInputRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="hidden"
-              onChange={(e) => {
-                onPickFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
             <span className="mb-0.5">
               <IconButton
                 icon="plus"
@@ -190,7 +176,7 @@ export function Composer({
                 onClick={(e) => setAttachAnchor(attachAnchor === null ? e.currentTarget.getBoundingClientRect() : null)}
               />
             </span>
-            <AnchoredMenu actions={attachActions} anchor={attachAnchor} onClose={() => setAttachAnchor(null)} width={190} />
+            <AnchoredMenu actions={plusActions} anchor={attachAnchor} onClose={() => setAttachAnchor(null)} width={210} />
             <textarea
               ref={textareaRef}
               value={draft}
