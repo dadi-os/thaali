@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
-import { createRoot } from "react-dom/client";
+import { createRoot, type Root } from "react-dom/client";
+import { MotionGlobalConfig } from "motion/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipHost } from "../../overlay/Tooltip";
 import { installTooltips, TOOLTIP_DELAY_MS } from "../../interaction/tooltip";
@@ -8,20 +9,25 @@ import { MarkdownBody, InlineMarkdown } from ".";
 import { bareUrlLabel, linkLabel, parseHttp } from "./ChatLink";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// Nothing animates under test: a tooltip's fade left running outlived the environment and failed the run.
+MotionGlobalConfig.skipAnimations = true;
 
 let host: HTMLDivElement | null = null;
+let root: Root | null = null;
 
 afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
   host?.remove();
   host = null;
-  document.querySelectorAll('[role="tooltip"]').forEach((tip) => tip.remove());
 });
 
 async function mount(node: React.ReactNode): Promise<HTMLDivElement> {
   host = document.createElement("div");
   document.body.append(host);
+  root = createRoot(host);
   await act(async () => {
-    createRoot(host!).render(node);
+    root!.render(node);
   });
   return host;
 }
