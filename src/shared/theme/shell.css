@@ -447,12 +447,11 @@
 
   /* The explorer's name filter: the same field as the rail's search, at a toolbar's height, widening while it is used. */
   /* A compact choice beside a search field, in its shape: the same height, radius, ground and hairline; it says the active choice, and its glyph turns sage while it narrows anything. */
-  .kind-select {
+  .menu-select {
     display: inline-flex;
     flex: none;
     align-items: center;
     gap: 8px;
-    width: 148px;
     height: 40px;
     padding: 0 12px;
     border-radius: 14px;
@@ -463,12 +462,12 @@
     font-size: 14px;
   }
 
-  .kind-select:hover,
-  .kind-select[aria-expanded="true"] {
+  .menu-select:hover,
+  .menu-select[aria-expanded="true"] {
     border-color: var(--sage-line);
   }
 
-  .kind-select__label {
+  .menu-select__label {
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -478,17 +477,17 @@
     color: var(--ink);
   }
 
-  .kind-select[data-narrowed] > svg:first-child {
+  .menu-select[data-narrowed] > svg:first-child {
     color: var(--sage-deep);
   }
 
-  /* In a narrow window the choice collapses to its glyph and chevron (its words stay its accessible name) so the search keeps room. */
+  /* In a narrow window a folding select collapses to its glyph and chevron (its words stay its accessible name) so the search keeps room. */
   @media (max-width: 900px) {
-    .kind-select {
-      width: auto;
+    .menu-select[data-folds] {
+      width: auto !important;
     }
 
-    .kind-select__label {
+    .menu-select[data-folds] .menu-select__label {
       display: none;
     }
   }

@@ -85,6 +85,7 @@ npm run visual -- --out <dir> --pages hath,system --scenarios normal,asking --wi
 npm run visual -- --out <dir> --flow chaavi      # the scripted flows whose name starts with chaavi: browse, the new-item modal, the delete dialog
 npm run visual -- --out <dir> --flow planner-widget   # the Planner tile's motion read from frames, its skeleton, failed tasks and the list advancing past a plan's end
 npm run visual -- --out <dir> --flow disclosure       # every Expandable (sheet cards and rows, Chaavi folders, the Done fold, the gallery's states) with each caret's offset from its title's x-height centre read back in px (SNAP_DARK=1 for dark)
+npm run visual -- --out <dir> --flow yaad-filter      # every Yaad kind chosen in turn: same canvas (no remount) and no node moved, read back at each step
 npm run visual -- --out <dir> --flow yaad-kind        # Yaad's kind menu closed, open, narrowed to People, nothing matching and in a narrow window, the button and URL read back
 npm run visual -- --out <dir> --flow system-footer    # the System tile's footer wide and narrow, a device pill hovered, the pills read back
 npm run visual -- --out <dir> --flow join             # the plan card's Link row: a Zoom join_url (hovered, then right-clicked), a Teams call beside a room, a passcode written in the body; rows read back
@@ -343,7 +344,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
-| Memory graph | 3D force graph of every node and edge; click focuses a node with its links; a kind menu beside the search (Everything, People, Places, Memories, Plans, Tasks, each with its count and a check on the one shown; the button says the kind, its glyph sage while it narrows, and folds to the glyph in a narrow window) and the search fade the rest and fly to a lone match, saying Nothing matches when nothing does; the URL keeps focus and kind as they change | `src/pages/YaadPage.tsx`, `src/features/memory/MemoryGraph3D.tsx`, `src/shared/components/Graph/` | Yaad POST /graph, GET /counts (+ SSE) | L E O M X S |
+| Memory graph | 3D force graph of every node and edge; click focuses a node with its links; a kind menu beside the search (Everything, People, Places, Memories, Plans, Tasks, each with its count and a check on the one shown; the button says the kind, its glyph sage while it narrows, and folds to the glyph in a narrow window) and the search fade the rest and fly to a lone match, saying Nothing matches when nothing does; the kind is only a look on the built map: choosing one never reads the graph again, rebuilds the simulation or moves a node (the menu is the shared MenuSelect, the same as the logs' services; the kind is kept in the URL by replacing the history entry outside the router, so it never makes a new location) | `src/pages/YaadPage.tsx`, `src/shared/overlay/MenuSelect.tsx`, `src/features/memory/MemoryGraph3D.tsx`, `src/shared/components/Graph/` | Yaad POST /graph, GET /counts (+ SSE) | L E O M X S |
 | Node sheet | Docked sheet: kind, body, Coming up, Remembered, Connections with edge types, Usage figures; Message the keeping agent | `src/features/memory/NodeSheet.tsx` | Yaad POST /graph | - |
 
 ### Chaavi (vault)

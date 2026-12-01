@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
@@ -6,7 +6,7 @@ import { createMemorySimulation, KIND_TOKEN, mergeGraph, type GraphData } from "
 import { MemoryGraph3D } from "../features/memory/MemoryGraph3D";
 import { NodeSheet } from "../features/memory/NodeSheet";
 import { isMeshOnline, yaad } from "../shared/api";
-import { AnchoredMenu } from "../shared/overlay/AnchoredMenu";
+import { MenuSelect } from "../shared/overlay/MenuSelect";
 import type { ActionList } from "../shared/interaction/actions";
 import { Card } from "../shared/ui/Card";
 import { syncForceSimulation } from "../shared/components/Graph/ForceGraph";
@@ -45,20 +45,18 @@ const EMPTY: GraphData = { nodes: [], edges: [] };
 export function YaadPage() {
   const { state: connection } = useConnection();
   const location = useLocation();
-  const [params, setParams] = useSearchParams();
-  const [kindMenu, setKindMenu] = useState<DOMRect | null>(null);
+  const [params] = useSearchParams();
   const [focusId, setFocusId] = useState<string | null>(params.get("focus"));
-  const kind: NodeKind | null = KINDS.find((k) => k === params.get("kind")) ?? null;
-  const setKind = (next: NodeKind | null) =>
-    setParams(
-      (current) => {
-        const out = new URLSearchParams(current);
-        if (next === null) out.delete("kind");
-        else out.set("kind", next);
-        return out;
-      },
-      { replace: true },
-    );
+  // The kind is only how the built graph is drawn: it lives in state and is written to the URL behind the router's back, so a
+  // change never makes a new location (which would read the graph again and build a new simulation, re-laying out the map).
+  const [kind, setKindState] = useState<NodeKind | null>(() => KINDS.find((k) => k === params.get("kind")) ?? null);
+  const setKind = (next: NodeKind | null) => {
+    setKindState(next);
+    const url = new URL(window.location.href);
+    if (next === null) url.searchParams.delete("kind");
+    else url.searchParams.set("kind", next);
+    window.history.replaceState(window.history.state, "", url);
+  };
   const [query, setQuery] = useState("");
 
   const graphQuery = useQuery({
@@ -73,6 +71,10 @@ export function YaadPage() {
     const data = graphQuery.data ? mergeGraph(EMPTY, graphQuery.data) : EMPTY;
     return syncForceSimulation(sim, data.nodes, data.edges);
   }, [sim, graphQuery.data]);
+  useEffect(() => {
+    // The harness reads the laid-out graph to check that a kind change leaves every node where it was.
+    if (import.meta.env.DEV) (window as Window & { __yaadGraph?: unknown }).__yaadGraph = graph;
+  }, [graph]);
 
   const focused = focusId === null ? null : (graph.nodes.find((n) => n.id === focusId) ?? null);
   useDismiss({ open: focused !== null, onDismiss: () => setFocusId(null) });
@@ -170,20 +172,15 @@ export function YaadPage() {
         trailing={
           ready ? (
             <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 auto", minWidth: 0 }}>
-              <button
-                type="button"
-                aria-haspopup="menu"
-                aria-expanded={kindMenu !== null}
-                aria-label={`Show: ${kind === null ? "Everything" : KIND_CHIP[kind]}`}
-                className="kind-select ui-trans"
-                data-narrowed={kind === null ? undefined : ""}
-                onClick={(event) => setKindMenu(kindMenu === null ? event.currentTarget.getBoundingClientRect() : null)}
-              >
-                <Icon name="filter" size={15} />
-                <span className="kind-select__label">{kind === null ? "Everything" : KIND_CHIP[kind]}</span>
-                <Icon name="chevDown" size={13} />
-              </button>
-              <AnchoredMenu actions={kindActions} anchor={kindMenu} onClose={() => setKindMenu(null)} width={200} />
+              <MenuSelect
+                actions={kindActions}
+                value={kind === null ? "Everything" : KIND_CHIP[kind]}
+                label={`Show: ${kind === null ? "Everything" : KIND_CHIP[kind]}`}
+                icon="filter"
+                narrowed={kind !== null}
+                folds
+                style={{ width: 148 }}
+              />
               <div style={{ flex: "0 1 260px", minWidth: 120 }}>
               <label className="search-field">
                 <Icon name="search" size={15} />

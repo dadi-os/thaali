@@ -7,7 +7,7 @@ import { Pill } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import type { ActionList } from "../../shared/interaction/actions";
 import { useContextActions } from "../../shared/interaction/contextMenu";
-import { AnchoredMenu } from "../../shared/overlay/AnchoredMenu";
+import { MenuSelect } from "../../shared/overlay/MenuSelect";
 import { FADE, REVEAL } from "../../shared/motion";
 import { Icon } from "../../shared/ui/Icon";
 import { StateView } from "../../shared/states/ModuleState";
@@ -47,30 +47,15 @@ type ServiceMenuProps = {
   onClear: () => void;
 };
 
-/** The button that narrows the logs to some services, and the shared menu of services it opens under it. */
+/** The shared select that narrows the logs to some services. */
 function ServiceMenu({ services, selected, onToggle, onClear }: ServiceMenuProps) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [only] = selected;
   const summary = selected.size === 0 ? "All services" : selected.size === 1 && only !== undefined ? only : `${selected.size} services`;
   const actions: ActionList = [
     { id: "service.all", label: "All services", icon: "server", selected: selected.size === 0, keepOpen: true, run: onClear },
     ...services.map((name) => ({ id: `service.${name}`, label: name, icon: "server" as const, selected: selected.has(name), keepOpen: true, run: () => onToggle(name) })),
   ];
-  return (
-    <>
-      <button
-        type="button"
-        className="ui-trans ui-hover-fill inline-flex h-10 flex-none items-center gap-[7px] rounded-xl border border-glass-border px-[13px] text-[13px] font-medium whitespace-nowrap"
-        aria-haspopup="menu"
-        aria-expanded={anchor !== null}
-        onClick={(event) => setAnchor(anchor === null ? event.currentTarget.getBoundingClientRect() : null)}
-      >
-        {summary}
-        <Icon name="chevDown" size={14} />
-      </button>
-      <AnchoredMenu actions={actions} anchor={anchor} onClose={() => setAnchor(null)} width={200} />
-    </>
-  );
+  return <MenuSelect actions={actions} value={summary} label={`Services: ${summary}`} narrowed={selected.size > 0} />;
 }
 
 type LogLineProps = {

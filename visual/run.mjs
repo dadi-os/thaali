@@ -471,6 +471,27 @@ function messageMenuJobs() {
 }
 
 /**
+ * Yaad's kind filter is only a look (`--flow yaad-filter`): the map settled, then every kind chosen in turn from the shared
+ * select; each step reads back whether the canvas is the same element (no remount), how many nodes moved by more than a
+ * hundredth since the start, and the URL. It ends on People and on Everything.
+ */
+function yaadFilterJobs() {
+  const mark = `(() => { const c = document.querySelector("canvas"); c.dataset.mark = "first"; window.__start = window.__yaadGraph.nodes.map((n) => [n.id, n.x, n.y, n.z]); return window.__start.length + " nodes"; })()`;
+  const check = `(() => { const c = document.querySelector("canvas"); const now = new Map(window.__yaadGraph.nodes.map((n) => [n.id, [n.x, n.y, n.z]])); const moved = window.__start.filter(([id, x, y, z]) => { const p = now.get(id); return !p || Math.hypot(p[0] - x, p[1] - y, p[2] - z) > 0.01; }).length; return (c?.dataset.mark === "first" ? "same canvas" : "REMOUNTED") + " | moved " + moved + " | " + location.search; })()`;
+  const pick = (label) => [{ eval: 'document.querySelector(".menu-select").click(); 0' }, { wait: 300 }, { eval: clickText("[role=menuitem]", label) }, { wait: 700 }, { eval: check }];
+  return [
+    {
+      name: "flow-yaad-filter",
+      url: `${ORIGIN}/yaad?fixtures=normal`,
+      width: 1440,
+      height: 900,
+      settleMs: 9000,
+      steps: [{ eval: mark }, ...["Places", "Memories", "Plans", "Tasks"].flatMap(pick), ...pick("People"), { shot: "flow-yaad-filter-people.png" }, ...pick("Everything"), { shot: "flow-yaad-filter-everything.png" }],
+    },
+  ];
+}
+
+/**
  * The agent popover's helper rows (`--flow helper-stop`): finance-specialist's details opened from its Now tile's menu, its
  * browser task's row with no Stop button, then right-clicked for its menu (Stop task last), then Stop task chosen to ask first.
  */
@@ -544,12 +565,12 @@ function systemFooterJobs() {
  * search nobody matches) and a narrow window; the button's words and the URL are read back.
  */
 function yaadKindJobs() {
-  const read = `document.querySelector(".kind-select")?.getAttribute("aria-label") + " | " + location.search`;
+  const read = `document.querySelector(".menu-select")?.getAttribute("aria-label") + " | " + location.search`;
   const job = (tag, route, steps, width = 1440, height = 900) => ({ name: `flow-yaad-kind-${tag}`, url: `${ORIGIN}${route}`, width, height, settleMs: 3500, steps: [...steps, { shot: `flow-yaad-kind-${tag}.png` }, { eval: read }] });
   return [
     job("closed", "/yaad?fixtures=normal", []),
-    job("open", "/yaad?fixtures=normal", [{ eval: 'document.querySelector(".kind-select").click(); 0' }, { wait: 500 }]),
-    job("people", "/yaad?fixtures=normal", [{ eval: 'document.querySelector(".kind-select").click(); 0' }, { wait: 400 }, { eval: clickText("[role=menuitem]", "People") }, { wait: 900 }]),
+    job("open", "/yaad?fixtures=normal", [{ eval: 'document.querySelector(".menu-select").click(); 0' }, { wait: 500 }]),
+    job("people", "/yaad?fixtures=normal", [{ eval: 'document.querySelector(".menu-select").click(); 0' }, { wait: 400 }, { eval: clickText("[role=menuitem]", "People") }, { wait: 900 }]),
     job("none", "/yaad?fixtures=normal&kind=task", [{ eval: typeInto("input[aria-label='Search memory']", "zzqx") }, { wait: 700 }]),
     job("narrow", "/yaad?fixtures=normal&kind=place", [], 1000, 700),
   ];
@@ -1042,7 +1063,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...messageMenuJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...messageMenuJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }
