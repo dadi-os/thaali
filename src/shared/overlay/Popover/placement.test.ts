@@ -48,6 +48,13 @@ describe("placePanel", () => {
     expect(placePanel(base).top).toBe(374);
   });
 
+  it("never goes under the title bar: an anchor near the top keeps the whole header below it, and the limit shrinks by it", () => {
+    const placed = placePanel({ ...base, originY: 20, viewportH: 500, maxHeight: 620, topInset: 40, reserve: true });
+    expect(placed.top).toBe(40 + EDGE_PAD);
+    expect(placed.limit).toBe(500 - 40 - 2 * EDGE_PAD);
+    expect(placed.top + placed.limit).toBeLessThanOrEqual(500 - EDGE_PAD);
+  });
+
   it("keeps its own maximum in a tall window", () => {
     expect(placePanel(base).limit).toBe(520);
   });

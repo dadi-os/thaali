@@ -33,7 +33,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function mount(agentId: string, thought: string | null = null) {
+async function mount(agentId: string) {
   const agent = agents("normal").find((candidate) => candidate.id === agentId)!;
   const tasks = agent.sessions.tasks.map((task) => ({ task: { ...task, status: nasTasks("normal").find((candidate) => candidate.task === task.id)!.status }, question: "" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -42,8 +42,6 @@ async function mount(agentId: string, thought: string | null = null) {
       <QueryClientProvider client={client}>
         <AgentSheetPanel
           agent={agent}
-          thought={thought}
-          live={undefined}
           stop={{ pending: false, result: null, error: null }}
           onStop={() => undefined}
           tasks={tasks}
@@ -89,21 +87,25 @@ describe("AgentSheetPanel", () => {
     expect(close === -1 || close > open).toBe(true);
   });
 
-  it("says what a working agent does now and the tail of its thinking, from Hath's presence", async () => {
-    await mount("finance-specialist", "…both charges match the budget");
-    expect(host.textContent).toContain("Reading piazza.com");
-    expect(host.textContent).toContain("Thinking");
-    expect(host.textContent).toContain("both charges match the budget");
+  it("shows the same short facts for a working, a waiting and an idle agent, and nothing of what it is doing now", async () => {
+    for (const id of ["finance-specialist", "networking-specialist", "career-manager"]) {
+      await mount(id);
+      const text = host.textContent ?? "";
+      expect(text).toContain("Last active");
+      expect(text).toContain("Created");
+      for (const gone of ["Asked by", "Started by", "Procedure", "Waiting on", "So far", "Told you", "Answer due", "Answer was due", "Checks back", "Saved to memory", "Reading piazza.com", "a browser helper (linkedin.com)"]) {
+        expect(text).not.toContain(gone);
+      }
+    }
   });
 
-  it("names what a waiting agent waits on from presence: helpers by kind and page, agents by name", async () => {
+  it("offers Stop only while the agent works", async () => {
+    await mount("finance-specialist");
+    expect(host.querySelector("button[aria-label='Stop finance-specialist']")).not.toBeNull();
     await mount("networking-specialist");
-    expect(host.textContent).toContain("a browser helper (linkedin.com), career-manager");
-  });
-
-  it("draws no actions row at all for an agent with nothing to stop", async () => {
+    expect(host.querySelector("button[aria-label='Stop networking-specialist']")).toBeNull();
     await mount("career-manager");
-    expect(host.querySelector("button[aria-label^='Stop ']")).toBeNull();
+    expect(host.querySelector("button[aria-label='Stop career-manager']")).toBeNull();
   });
 
   it("shows routines as cards: collapsed they say when, opened they show the procedure and Cancel", async () => {

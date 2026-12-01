@@ -60,3 +60,40 @@ export function formatAge(iso: string, now = Date.now()): string {
   const hours = Math.round(minutes / 60);
   return hours < 24 ? `${hours}h` : `${Math.round(hours / 24)}d`;
 }
+
+/**
+ * How long a span is, compact with no space between number and unit, as Khisso's RelativeAge words it: "45s", "12m",
+ * "1h 5m" (minutes kept under three hours), "5h", "9d", "8w" (from two weeks), "3mo" (from sixty days), "2y".
+ */
+export function formatAgeSpan(ms: number): string {
+  const total = Math.round(Math.abs(ms) / 1000);
+  if (total < 60) {
+    return `${total}s`;
+  }
+  const minutes = Math.floor(total / 60);
+  if (minutes < 60) {
+    return `${minutes}m`;
+  }
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const rest = minutes % 60;
+    return hours < 3 && rest > 0 ? `${hours}h ${rest}m` : `${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  if (days < 14) {
+    return `${days}d`;
+  }
+  if (days < 60) {
+    return `${Math.floor(days / 7)}w`;
+  }
+  return days < 365 ? `${Math.floor(days / 30)}mo` : `${Math.floor(days / 365)}y`;
+}
+
+/** An instant against `now`, compact as Khisso's RelativeAge: "now" within five seconds, else "2h 43m ago" or "in 12m". */
+export function formatRelativeAge(iso: string, now: number): string {
+  const ms = Date.parse(iso) - now;
+  if (Math.abs(ms) < 5_000) {
+    return "now";
+  }
+  return ms < 0 ? `${formatAgeSpan(ms)} ago` : `in ${formatAgeSpan(ms)}`;
+}

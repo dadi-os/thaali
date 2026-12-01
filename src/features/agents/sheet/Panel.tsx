@@ -4,10 +4,9 @@ import { Button, TextLink } from "../../../shared/ui/Button";
 import { Card } from "../../../shared/ui/Card";
 import { AnimatePresence, motion } from "motion/react";
 import { AgentName } from "../../../shared/ui/AgentName";
-import { FADE, RISE } from "../../../shared/motion";
+import { RISE } from "../../../shared/motion";
 import { countNoun } from "../../../shared/lib/ux/plural";
 import { InsetCard, KeyValue, PopoverActions, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
-import type { LiveWake } from "../../../contexts/presence";
 import { Charter } from "./Charter";
 import { AgentLink } from "./AgentLink";
 import { Activity } from "./Activity";
@@ -24,10 +23,6 @@ export type { StopState };
 
 export type AgentSheetPanelProps = {
   agent: AgentRecord;
-  /** The tail of the thinking of the agent's step in flight, or null. */
-  thought: string | null;
-  /** The counts of the wake running now. */
-  live: LiveWake | undefined;
   stop: StopState;
   /** Stops the agent's run and job; hath halts the job's helper tasks. */
   onStop: () => void;
@@ -85,11 +80,10 @@ function routinesCount(feed: SheetFeed<{ routines: Routine[]; reminders: Reminde
  * then inset sections: what the thread waits on, helper tasks, wakes, routines and reminders, and what the agent is. It draws what
  * it is given; {@link AgentSheet} reads the agent, routines and tasks, and the timeline reads its own wakes.
  */
-export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onHaltTask, routines, onCancelRoutine, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
+export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routines, onCancelRoutine, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [confirming, setConfirming] = useState(false);
-  const facts = agentFacts({ agent, counts: live?.counts, nameOf, now, parent, thought });
-  const { job } = agent.running;
-  const stoppable = agent.presence.state === "working" || (job !== null && job.stopped === null);
+  const facts = agentFacts({ agent, now, parent });
+  const stoppable = agent.presence.state === "working";
   const names = routines.kind === "ready" ? routines.items : { routines: [], reminders: [] };
   const hasRoutines = routines.kind !== "ready" || activeRoutines(routines.items.routines).length > 0 || routines.items.reminders.length > 0;
   const stopShown = stoppable || stop.pending || stop.result !== null || stop.error !== null;
@@ -108,13 +102,9 @@ export function AgentSheetPanel({ agent, thought, live, stop, onStop, tasks, onH
         {facts.length === 0 ? null : (
           <PopoverFacts>
             {facts.map((fact) => (
-              <KeyValue key={fact.label} label={fact.label} hint={fact.hint} tone={fact.tone} wrap={fact.wrap} lines={fact.full === true ? "all" : fact.long === true ? 4 : 2} selectable>
+              <KeyValue key={fact.label} label={fact.label} selectable>
                 {fact.agentId !== undefined ? (
                   <AgentLink agentId={fact.agentId} name={fact.value} onSelect={onSelectAgent} />
-                ) : fact.live === true ? (
-                  <motion.span key={fact.value} {...FADE}>
-                    {fact.value}
-                  </motion.span>
                 ) : (
                   fact.value
                 )}

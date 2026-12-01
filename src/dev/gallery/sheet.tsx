@@ -46,8 +46,6 @@ function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: She
         agent={agent}
         tasks={tasks}
         onHaltTask={resolved}
-        thought={agent.presence.state === "working" ? THOUGHT : null}
-        live={agent.presence.state === "working" ? { wakeId: "live", counts: { tool_calls: 7, messages_sent: 0, messages_received: 1 } } : undefined}
         stop={stop}
         onStop={noop}
         routines={{ kind: "ready", items: hath.routines(agentId) }}
@@ -64,9 +62,6 @@ function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: She
   );
 }
 
-/** The tail of thinking the working sheet shows. */
-const THOUGHT = "…Spotify at $12.40 and the gym at $38.00. Both match the budget lines, so neither is a surprise.";
-
 CASES["agent.sheet.working"] = () => sheet({ scenario: "normal", agentId: "finance-specialist" });
 CASES["agent.sheet.waiting"] = () => sheet({ scenario: "asking", agentId: "networking-specialist" });
 CASES["agent.sheet.overdue"] = () => sheet({ scenario: "normal", agentId: "coding-manager" });
@@ -74,4 +69,5 @@ CASES["agent.sheet.stopped"] = () => sheet({ scenario: "normal", agentId: "effic
 CASES["agent.sheet.idle"] = () => sheet({ scenario: "normal", agentId: "career-manager" });
 CASES["agent.sheet.tasks-mixed"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["f00d42", "working"], ["d4e5f6", "asleep"]] });
 CASES["agent.sheet.tasks-idle"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["d4e5f6", "asleep"]] });
+CASES["agent.sheet.tasks-asleep"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["d4e5f6", "asleep"], ["0a0b0c", "asleep"]] });
 CASES["agent.sheet.tasks-none"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true });

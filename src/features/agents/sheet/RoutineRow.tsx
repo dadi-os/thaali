@@ -9,7 +9,7 @@ import { formatDay } from "../../../shared/lib/ux/time";
 import { Button } from "../../../shared/ui/Button";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { routineActions } from "../actions";
-import { relative } from "./facts";
+import { formatRelativeAge } from "../../../shared/lib/ux/time";
 import { cadenceOf, daysLabel, reminderWhen, runsLine } from "./routines";
 
 export type RoutineRowProps = {
@@ -63,7 +63,7 @@ export function RoutineRow({ item, onCancel, now }: RoutineRowProps) {
               <span className="block">{runsLine(item.routine, now)}</span>
             </>
           ) : (
-            <span className="block">{`Check back ${reminderWhen(item.reminder)} · ${relative(item.reminder.run_at, now)}`}</span>
+            <span className="block">{`Check back ${reminderWhen(item.reminder)} · ${formatRelativeAge(item.reminder.run_at, now)}`}</span>
           )
         }
       >

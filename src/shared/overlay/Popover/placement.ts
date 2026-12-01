@@ -19,6 +19,8 @@ export type PlaceInput = {
   maxHeight: number;
   viewportW: number;
   viewportH: number;
+  /** Window chrome at the top that the panel never goes under (the title bar), in px; 0 when there is none. */
+  topInset?: number;
 };
 
 /** Where a panel goes, which side of the anchor it took, and the height it may not exceed. */
@@ -34,10 +36,11 @@ export type Placed = {
 /**
  * Places a panel beside its anchor inside the window. It goes right of the anchor when it fits there, else left of it, and
  * when it fits on neither side takes the side with more room and is shifted into the window. Its height is limited to the
- * window less the margins, and its top is held so that the room it reserves (its limit, or just its current height) stays on screen.
+ * window less the margins (and the title bar, which it never goes under), and its top is held so that the room it reserves (its
+ * limit, or just its current height) stays on screen.
  */
 export function placePanel(input: PlaceInput): Placed {
-  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH } = input;
+  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0 } = input;
   const roomRight = viewportW - EDGE_PAD - (originX + clearance);
   const roomLeft = originX - clearance - EDGE_PAD;
   const rightFits = roomRight >= width;
@@ -45,8 +48,8 @@ export function placePanel(input: PlaceInput): Placed {
   const side: Placed["side"] = rightFits || (!leftFits && roomRight >= roomLeft) ? "left" : "right";
   const wanted = side === "left" ? originX + clearance : originX - clearance - width;
   const left = Math.max(EDGE_PAD, Math.min(wanted, viewportW - width - EDGE_PAD));
-  const limit = Math.max(0, Math.min(maxHeight, viewportH - 2 * EDGE_PAD));
+  const limit = Math.max(0, Math.min(maxHeight, viewportH - topInset - 2 * EDGE_PAD));
   const held = reserve ? limit : Math.min(height, limit);
-  const top = Math.max(EDGE_PAD, Math.min(originY - lift, viewportH - held - EDGE_PAD));
+  const top = Math.max(topInset + EDGE_PAD, Math.min(originY - lift, viewportH - held - EDGE_PAD));
   return { left, top, side, limit };
 }

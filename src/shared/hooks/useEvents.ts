@@ -250,13 +250,17 @@ export function useEvents(): void {
         return;
       }
 
-      if (data.type === "agent_presence" || data.type === "agent_thought") {
+      if (data.type === "agent_presence") {
         queueLiveEvent(data);
         return;
       }
 
+      if (data.type === "agent_thought") {
+        // The live thinking tail is for no surface: what an agent is doing reads from its wake.
+        return;
+      }
+
       if (data.type === "wake_started" || data.type === "wake_ended" || data.type === "wake_activity") {
-        queueLiveEvent(data);
         void queryClient.invalidateQueries({ queryKey: wakeKey(data.agent_id, data.wake_id) });
         if (data.type === "wake_activity") {
           return;

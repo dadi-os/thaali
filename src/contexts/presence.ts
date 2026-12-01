@@ -1,23 +1,11 @@
-import type { AgentPresence, AgentRecord, HathEvent, WakeCounts } from "../types/hath";
+import type { AgentPresence, AgentRecord, HathEvent } from "../types/hath";
 
 /** Each agent's presence: seeded from GET /agents, moved by `agent_presence`, the one source of what an agent is doing. */
 export type PresenceMap = Record<string, AgentPresence>;
 
-/** A wake that is running now and what it has done so far. */
-export type LiveWake = { wakeId: string; counts: WakeCounts };
-
-/** The newest summarized-thinking tail of an agent's step in flight. */
-export type Thought = { wakeId: string; step: number; text: string };
-
 type Listener = (presences: PresenceMap) => void;
 
-const NO_COUNTS: WakeCounts = { tool_calls: 0, messages_sent: 0, messages_received: 0 };
-
 let presences: PresenceMap = {};
-/** The running wake of each agent, with the counts `wake_activity` last reported. */
-let liveWakes: Record<string, LiveWake> = {};
-/** The thought of each agent's step in flight; kept only while the agent works. */
-let thoughts: Record<string, Thought> = {};
 /** Router runs Hath reported in flight, by run id. */
 let routerRuns = new Set<string>();
 /** This device's own POST /router calls in flight. */
@@ -35,22 +23,7 @@ export function getPresence(): PresenceMap {
   return presences;
 }
 
-/** The running wake of an agent, or undefined while it has none. */
-export function getLiveWake(agentId: string): LiveWake | undefined {
-  return liveWakes[agentId];
-}
-
-/** The counts of every running wake; changes identity whenever one moves, for `useSyncExternalStore`. */
-export function getLiveWakes(): Record<string, LiveWake> {
-  return liveWakes;
-}
-
-/** The thought of every agent whose step is in flight; changes identity whenever one moves, for `useSyncExternalStore`. */
-export function getThoughts(): Record<string, Thought> {
-  return thoughts;
-}
-
-/** Listens for presence, live-wake and thought changes; returns the unsubscribe function. */
+/** Listens for presence changes; returns the unsubscribe function. */
 export function subscribePresence(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
@@ -58,76 +31,31 @@ export function subscribePresence(listener: Listener): () => void {
   };
 }
 
-function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
-  return Object.fromEntries(Object.entries(record).filter(([id]) => id !== key));
-}
-
-/** Seed from GET /agents (or reconnect refetch). An agent that is not working has no live wake and no thought. */
+/** Seed from GET /agents (or reconnect refetch). */
 export function seedPresenceFromAgents(agents: AgentRecord[]): void {
   flushLiveEvents();
   const next: PresenceMap = {};
   for (const agent of agents) {
     next[agent.id] = agent.presence;
   }
-  const working = (id: string) => next[id]?.state === "working";
-  const nextLive = Object.fromEntries(Object.entries(liveWakes).filter(([id]) => working(id)));
-  const nextThoughts = Object.fromEntries(Object.entries(thoughts).filter(([id]) => working(id)));
-  if (
-    JSON.stringify(presences) === JSON.stringify(next) &&
-    Object.keys(nextLive).length === Object.keys(liveWakes).length &&
-    Object.keys(nextThoughts).length === Object.keys(thoughts).length
-  ) {
+  if (JSON.stringify(presences) === JSON.stringify(next)) {
     return;
   }
   presences = next;
-  liveWakes = nextLive;
-  thoughts = nextThoughts;
   emit();
 }
 
-/** The events that move an agent's presence, live wake or thought without a refetch. */
-export type LiveEvent = Extract<HathEvent, { type: "agent_presence" | "agent_thought" | "wake_started" | "wake_ended" | "wake_activity" }>;
+/** The event that moves an agent's presence without a refetch. */
+export type LiveEvent = Extract<HathEvent, { type: "agent_presence" }>;
 
-/**
- * Applies one event to the state and says whether anything changed. `agent_presence` is the one word on whether the agent works, and a
- * thought does not outlive that; a thought of a step older than the one shown is a late arrival and is dropped; a wake's start opens its live wake and its end
- * closes it with its thought.
- */
+/** Applies one event to the state and says whether anything changed: `agent_presence` is the one word on what the agent is doing. */
 function reduce(event: LiveEvent): boolean {
-  switch (event.type) {
-    case "agent_presence": {
-      const current = presences[event.agent_id];
-      const same = current !== undefined && JSON.stringify(current) === JSON.stringify(event.presence);
-      const leaves = event.presence.state !== "working" && event.agent_id in thoughts;
-      if (same && !leaves) {
-        return false;
-      }
-      presences = { ...presences, [event.agent_id]: event.presence };
-      if (leaves) {
-        thoughts = withoutKey(thoughts, event.agent_id);
-      }
-      return true;
-    }
-    case "agent_thought": {
-      const current = thoughts[event.agent_id];
-      if (current !== undefined && current.wakeId === event.wake_id && (event.step < current.step || (event.step === current.step && event.text === current.text))) {
-        return false;
-      }
-      thoughts = { ...thoughts, [event.agent_id]: { wakeId: event.wake_id, step: event.step, text: event.text } };
-      return true;
-    }
-    case "wake_started":
-      liveWakes = { ...liveWakes, [event.agent_id]: { wakeId: event.wake_id, counts: NO_COUNTS } };
-      thoughts = withoutKey(thoughts, event.agent_id);
-      return true;
-    case "wake_ended":
-      liveWakes = withoutKey(liveWakes, event.agent_id);
-      thoughts = withoutKey(thoughts, event.agent_id);
-      return true;
-    case "wake_activity":
-      liveWakes = { ...liveWakes, [event.agent_id]: { wakeId: event.wake_id, counts: event.counts } };
-      return true;
+  const current = presences[event.agent_id];
+  if (current !== undefined && JSON.stringify(current) === JSON.stringify(event.presence)) {
+    return false;
   }
+  presences = { ...presences, [event.agent_id]: event.presence };
+  return true;
 }
 
 /** Applies events in order, then tells listeners once. */
@@ -141,7 +69,7 @@ export function applyLiveEvents(events: LiveEvent[]): void {
   }
 }
 
-/** How long live events gather before they are applied together: Hath sends up to two a second per working agent, and one pass is one render. */
+/** How long presence events gather before they are applied together: Hath can send several a second, and one pass is one render. */
 export const LIVE_FLUSH_MS = 250;
 
 let queued: LiveEvent[] = [];
@@ -158,7 +86,7 @@ export function flushLiveEvents(): void {
   applyLiveEvents(batch);
 }
 
-/** Queues an event to be applied with the others that arrive within {@link LIVE_FLUSH_MS}, in order; a start or end of a wake is ordered with the thoughts around it. */
+/** Queues an event to be applied with the others that arrive within {@link LIVE_FLUSH_MS}, in order. */
 export function queueLiveEvent(event: LiveEvent): void {
   queued.push(event);
   flushTimer ??= setTimeout(flushLiveEvents, LIVE_FLUSH_MS);

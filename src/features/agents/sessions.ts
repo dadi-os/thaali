@@ -49,6 +49,19 @@ export function isActiveTask(status: TaskStatus): boolean {
 }
 
 /**
+ * The helper tasks an agent's popover lists: only the active ones while any is active, else the idle ones, never asleep or
+ * stopped; null when there are none of either (the card is then not drawn at all).
+ */
+export function shownHelperTasks<T>(tasks: T[], statusOf: (task: T) => TaskStatus): { kind: "active" | "idle"; tasks: T[] } | null {
+  const active = tasks.filter((task) => isActiveTask(statusOf(task)));
+  if (active.length > 0) {
+    return { kind: "active", tasks: active };
+  }
+  const idle = tasks.filter((task) => statusOf(task) === "idle");
+  return idle.length > 0 ? { kind: "idle", tasks: idle } : null;
+}
+
+/**
  * The active browser and terminal among an agent's tasks, for the thread's pin; an idle, asleep or stopped task is not pinned.
  * A browser's caption is the address of the page in front, as Nas reports it, not what the agent last said it was doing.
  * `sessions.tasks` is most recently active first; a task in `pinned` (what the pin shows now) wins over a newer one,

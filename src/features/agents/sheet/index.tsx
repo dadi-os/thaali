@@ -5,7 +5,7 @@ import type { AgentRecord } from "../../../types/hath";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../../shared/hooks/useEvents";
 import { openAgent } from "../../../contexts/chat";
-import { getLiveWakes, getPresence, getThoughts, subscribePresence } from "../../../contexts/presence";
+import { getPresence, subscribePresence } from "../../../contexts/presence";
 import { AgentSheetPanel, type SheetFeed, type StopState } from "./Panel";
 import type { SheetTask } from "./HelperTasks";
 
@@ -38,8 +38,6 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const presences = useSyncExternalStore(subscribePresence, getPresence);
-  const liveWakes = useSyncExternalStore(subscribePresence, getLiveWakes);
-  const thoughts = useSyncExternalStore(subscribePresence, getThoughts);
   const [stop, setStop] = useState<StopState>({ pending: false, result: null, error: null });
   const [now, setNow] = useState(() => Date.now());
 
@@ -64,7 +62,6 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const agent: AgentRecord = { ...listed, ...detail.data, presence: presences[agentId] ?? listed.presence };
   const parent = agents.data?.find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null;
   const nameOf = (id: string | null) => (id === null ? "Ankur" : (agents.data?.find((candidate) => candidate.id === id)?.name ?? id));
-  const thought = agent.presence.state === "working" ? (thoughts[agentId]?.text ?? null) : null;
   const refreshRoutines = () => queryClient.invalidateQueries({ queryKey: ["agent-routines"] });
   const stopAgent = async () => {
     setStop({ pending: true, result: null, error: null });
@@ -99,8 +96,6 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       agent={agent}
       tasks={sheetTasks}
       onHaltTask={haltTask}
-      thought={thought}
-      live={liveWakes[agentId]}
       stop={stop}
       onStop={() => void stopAgent()}
       routines={feedOf(routines)}

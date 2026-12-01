@@ -149,6 +149,7 @@ export function Popover({
         maxHeight: maxHeightPx,
         viewportW: window.innerWidth,
         viewportH: window.innerHeight,
+        topInset: document.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0,
       });
       setPos((prev) =>
         prev &&

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { isActiveTask } from "../sessions";
+import { shownHelperTasks } from "../sessions";
 import type { AgentTask } from "../../../types/hath";
 import { InsetCard } from "../../../shared/components/Module";
 import { TaskRow } from "../../../shared/components/Task/TaskRow";
@@ -32,17 +32,16 @@ export type HelperTasksProps = {
 
 /**
  * The agent's helper tasks: a row each for the ones doing something (a click opens its live view) and, while the task can still
- * be stopped, a Stop that asks first. While any task is active only the active ones are listed; when none is, the idle, asleep and stopped ones are, and
- * there is no toggle either way. A refused stop is a toast with the reason in plain words, and the row stays as it was.
+ * be stopped, a Stop that asks first. Only the active ones while any is active, else the idle ones, never asleep or stopped, no
+ * toggle; with none of either the card is not drawn. A refused stop is a toast with the reason in plain words, and the row stays as it was.
  */
 export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
   const [confirming, setConfirming] = useState<string | null>(null);
   const [halting, setHalting] = useState<string | null>(null);
-  if (tasks.length === 0) {
+  const shown = shownHelperTasks(tasks, ({ task }) => task.status);
+  if (shown === null) {
     return null;
   }
-  const active = tasks.filter(({ task }) => isActiveTask(task.status));
-  const shown = active.length > 0 ? active : tasks;
   const stop = async (taskId: string) => {
     setHalting(taskId);
     try {
@@ -79,8 +78,8 @@ export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
     </div>
   );
   return (
-    <InsetCard title="Helper tasks" count={active.length > 0 ? `${active.length} active` : `${tasks.length} idle`}>
-      {shown.map(row)}
+    <InsetCard title="Helper tasks" count={`${shown.tasks.length} ${shown.kind}`}>
+      {shown.tasks.map(row)}
     </InsetCard>
   );
 }

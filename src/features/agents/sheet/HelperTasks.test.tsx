@@ -69,12 +69,22 @@ describe("HelperTasks", () => {
     expect([...host.querySelectorAll("button")].some((candidate) => /show|hide/i.test(candidate.textContent ?? ""))).toBe(false);
   });
 
-  it("lists the idle, asleep and stopped tasks when none is active", () => {
-    render([task("b", "asleep"), task("c", "stopped")], vi.fn());
-    expect(host.textContent).toContain("Purpose b");
-    expect(host.textContent).toContain("Purpose c");
-    expect(host.textContent).toContain("2 idle");
+  it("lists only the idle tasks when none is active, never the asleep or stopped ones", () => {
+    render([task("b", "asleep"), task("c", "stopped"), task("f", "idle")], vi.fn());
+    expect(host.textContent).toContain("Purpose f");
+    expect(host.textContent).not.toContain("Purpose b");
+    expect(host.textContent).not.toContain("Purpose c");
+    expect(host.textContent).toContain("1 idle");
     expect([...host.querySelectorAll("button")].some((candidate) => /show|hide/i.test(candidate.textContent ?? ""))).toBe(false);
+  });
+
+  it("draws no card at all when every task is asleep or stopped, or there are none", () => {
+    render([task("b", "asleep"), task("c", "asleep")], vi.fn());
+    expect(host.textContent).toBe("");
+    render([task("b", "asleep"), task("c", "stopped")], vi.fn());
+    expect(host.textContent).toBe("");
+    render([], vi.fn());
+    expect(host.textContent).toBe("");
   });
 
   it("asks before stopping, and Keep leaves the task running", () => {
