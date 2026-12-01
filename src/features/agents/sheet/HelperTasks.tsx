@@ -31,8 +31,9 @@ export type HelperTasksProps = {
 };
 
 /**
- * The agent's helper tasks: a row each for the ones doing something (a click opens its live view) and, while the task can still
- * be stopped, a Stop that asks first. Only the active ones while any is active, else the idle ones, never asleep or stopped, no
+ * The agent's helper tasks: a row each for the ones doing something (a click opens its live view). While a task can still be
+ * stopped, its right-click menu (or the context-menu key, or Shift+F10 on the focused row) offers Stop task, which asks under the
+ * row first; the row itself has no Stop button. Only the active ones while any is active, else the idle ones, never asleep or stopped, no
  * toggle; with none of either the card is not drawn. A refused stop is a toast with the reason in plain words, and the row stays as it was.
  */
 export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
@@ -55,24 +56,23 @@ export function HelperTasks({ owner, tasks, onHalt, now }: HelperTasksProps) {
   };
   const row = ({ task, question }: SheetTask) => (
     <div key={task.id} className="flex flex-col">
-      <TaskRow task={task} owner={owner} question={question} now={now} plain />
-      {STOPPABLE.has(task.status) ? (
+      <TaskRow
+        task={task}
+        owner={owner}
+        question={question}
+        now={now}
+        plain
+        actions={STOPPABLE.has(task.status) ? [{ id: "task.stop", label: "Stop task", icon: "power", destructive: true, run: () => setConfirming(task.id) }] : undefined}
+      />
+      {confirming === task.id ? (
         <div className="flex items-center justify-end gap-2 px-3 pb-1">
-          {confirming === task.id ? (
-            <>
-              <span className="mr-auto text-[12.5px] text-ink-muted">Stop this task?</span>
-              <Button tone="danger" size="sm" disabled={halting === task.id} onClick={() => void stop(task.id)}>
-                Stop
-              </Button>
-              <Button tone="quiet" size="sm" disabled={halting === task.id} onClick={() => setConfirming(null)}>
-                Keep
-              </Button>
-            </>
-          ) : (
-            <Button tone="quiet" size="sm" aria-label={`Stop ${task.id}`} onClick={() => setConfirming(task.id)}>
-              Stop
-            </Button>
-          )}
+          <span className="mr-auto text-[12.5px] text-ink-muted">Stop this task?</span>
+          <Button tone="danger" size="sm" disabled={halting === task.id} onClick={() => void stop(task.id)}>
+            Stop
+          </Button>
+          <Button tone="quiet" size="sm" disabled={halting === task.id} onClick={() => setConfirming(null)}>
+            Keep
+          </Button>
         </div>
       ) : null}
     </div>

@@ -1,5 +1,6 @@
 import { motion } from "motion/react";
 import type { AgentTask } from "../../../types/hath";
+import type { ActionList } from "../../interaction/actions";
 import { useContextActions } from "../../interaction/contextMenu";
 import { formatClock, formatRelative } from "../../lib/ux/time";
 import { RISE } from "../../motion";
@@ -20,6 +21,8 @@ export type TaskRowProps = {
   now?: number;
   /** For popovers: the row is titled by what it is (Browser, Terminal) rather than its address, and its status is plain type with a dot. */
   plain?: boolean;
+  /** More actions for the row's right-click menu, after the task's own (the agent sheet adds Stop task). */
+  actions?: ActionList;
 };
 
 /** A helper task's id without its `task/` prefix. */
@@ -33,10 +36,10 @@ function shortId(id: string): string {
  * row is inert (no pointer, no hover, `aria-disabled`) and says when it fell asleep. A task waiting on its agent shows the question it asked, never as a request to Ankur. A
  * task its owner is driving has the `paused` status. Right-click offers the task's actions.
  */
-export function TaskRow({ task, owner, showOwner = false, question, now = Date.now(), plain = false }: TaskRowProps) {
+export function TaskRow({ task, owner, showOwner = false, question, now = Date.now(), plain = false, actions }: TaskRowProps) {
   const waiting = task.status === "asking";
   const asleep = task.status === "asleep";
-  const context = useContextActions(() => taskActions({ id: task.id, live: !asleep }));
+  const context = useContextActions(() => [...taskActions({ id: task.id, live: !asleep }), ...(actions === undefined || actions.length === 0 ? [] : ["separator" as const, ...actions])]);
   return (
     <motion.div {...RISE} {...context} className={`overflow-hidden rounded-[14px] border ${waiting ? "border-tide-line bg-tide-wash" : "border-transparent"}`}>
       <button

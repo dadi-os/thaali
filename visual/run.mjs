@@ -354,6 +354,20 @@ function helperModalJobs() {
 }
 
 /**
+ * The agent popover's helper rows (`--flow helper-stop`): finance-specialist's details opened from its Now tile's menu, its
+ * browser task's row with no Stop button, then right-clicked for its menu (Stop task last), then Stop task chosen to ask first.
+ */
+function helperStopJobs() {
+  const read = `[...document.querySelectorAll("button")].filter((b) => /^stop/i.test(b.textContent.trim())).map((b) => b.textContent.trim()).join(", ") + " | " + [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ")`;
+  const job = (tag, steps) => ({ name: `flow-helper-stop-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
+  return [
+    job("row", [{ shot: "flow-helper-stop-row.png" }]),
+    job("menu", [{ eval: rightClick("button", "Chase checking") }, { wait: 500 }, { shot: "flow-helper-stop-menu.png" }]),
+    job("confirm", [{ eval: rightClick("button", "Chase checking") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop task") }, { wait: 600 }, { shot: "flow-helper-stop-confirm.png" }]),
+  ];
+}
+
+/**
  * The Hath list's column sorting (`--flow hath-sort`): the tree order and each column sorted, with every head's
  * aria-sort and the first rows read back; and a click on State from the tree order.
  */
@@ -911,7 +925,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }
