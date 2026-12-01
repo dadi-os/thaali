@@ -68,6 +68,9 @@ function FeedState({ feed }: { feed: SheetFeed<unknown> }) {
 }
 
 /** The summary of the routines section: what it holds once read, none while it loads. */
+/** How many routines (or reminders) the schedules card lists before Show all. */
+const SCHEDULES_SHOWN = 5;
+
 /**
  * The schedules card's heading and count: "Routines and reminders" with both counts while both kinds are there (each group
  * then has its own label), else "Routines" or "Reminders" with its count; "Routines and reminders" while they load.
@@ -92,6 +95,7 @@ export function schedulesHeading(feed: SheetFeed<{ routines: Routine[]; reminder
  */
 export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routines, onCancelRoutine, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [confirming, setConfirming] = useState(false);
+  const [allSchedules, setAllSchedules] = useState(false);
   const facts = agentFacts({ agent, now, parent });
   const stoppable = agent.presence.state === "working";
   const names = routines.kind === "ready" ? routines.items : { routines: [], reminders: [] };
@@ -151,8 +155,8 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
             ) : (
               <div className="flex flex-col gap-1 pt-1">
                 {[
+                  { label: "Reminders", items: [...routines.items.reminders].sort((a, b) => Date.parse(a.run_at) - Date.parse(b.run_at)).map((reminder) => ({ key: reminder.id, item: { kind: "reminder" as const, reminder }, cancel: onCancelReminder })) },
                   { label: "Routines", items: activeRoutines(routines.items.routines).map((routine) => ({ key: routine.id, item: { kind: "routine" as const, routine }, cancel: onCancelRoutine })) },
-                  { label: "Reminders", items: routines.items.reminders.map((reminder) => ({ key: reminder.id, item: { kind: "reminder" as const, reminder }, cancel: onCancelReminder })) },
                 ].map((group, _index, groups) =>
                   group.items.length === 0 ? null : (
                     <div key={group.label} className="flex flex-col gap-1">
@@ -163,12 +167,17 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
                         </span>
                       ) : null}
                       <AnimatePresence initial={false}>
-                        {group.items.map(({ key, item, cancel }) => (
+                        {(allSchedules || group.items.length <= SCHEDULES_SHOWN + 1 ? group.items : group.items.slice(0, SCHEDULES_SHOWN)).map(({ key, item, cancel }) => (
                           <motion.div key={key} {...RISE} layout="position">
                             <RoutineRow item={item} onCancel={cancel} now={now} />
                           </motion.div>
                         ))}
                       </AnimatePresence>
+                      {allSchedules || group.items.length <= SCHEDULES_SHOWN + 1 ? null : (
+                        <TextLink className="self-start px-1 text-[12.5px]" onClick={() => setAllSchedules(true)}>
+                          {`Show all ${group.items.length}`}
+                        </TextLink>
+                      )}
                     </div>
                   ),
                 )}

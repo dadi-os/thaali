@@ -55,7 +55,7 @@ export function RoutineRow({ item, onCancel, now }: RoutineRowProps) {
       <Expandable
         open={open}
         onToggle={() => setOpen(!open)}
-        title={routine ? title : <span className="[overflow-wrap:anywhere]">{title}</span>}
+        title={routine ? title : <span className="block truncate">{title}</span>}
         secondary={
           routine ? (
             <>
@@ -63,19 +63,17 @@ export function RoutineRow({ item, onCancel, now }: RoutineRowProps) {
               <span className="block">{runsLine(item.routine, now)}</span>
             </>
           ) : (
-            <span className="block">{`Check back ${reminderWhen(item.reminder)} · ${formatRelativeAge(item.reminder.run_at, now)}`}</span>
+            <span className="block">{`Checks back ${formatRelativeAge(item.reminder.run_at, now)} · ${reminderWhen(item.reminder)}`}</span>
           )
         }
       >
         <div className="flex flex-col gap-2">
-          {routine ? (
-            <div data-selectable className="text-[13px] leading-[19px]">
-              <MarkdownBody content={item.routine.procedure} compact />
-            </div>
-          ) : null}
+          <div data-selectable className="text-[13px] leading-[19px] [overflow-wrap:anywhere]">
+            {routine ? <MarkdownBody content={item.routine.procedure} compact /> : <span className="whitespace-pre-wrap">{item.reminder.note}</span>}
+          </div>
           <div className="flex flex-col">
             {routine ? <KeyValue label="Runs">{daysLabel(item.routine.days)}</KeyValue> : null}
-            <KeyValue label="Created">{formatDay(routine ? item.routine.created_at : item.reminder.run_at)}</KeyValue>
+            {routine ? <KeyValue label="Created">{formatDay(item.routine.created_at)}</KeyValue> : <KeyValue label="Checks back">{reminderWhen(item.reminder)}</KeyValue>}
           </div>
           {confirming ? (
             <div className="flex items-center gap-2">
