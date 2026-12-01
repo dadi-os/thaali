@@ -77,7 +77,7 @@ import {
 } from "./constants";
 import { Dock } from "./Dock";
 import { ConversationList, WIDE_ROW_PX } from "./list";
-import { ActivityChip } from "./ActivityChip";
+import { newestShows, ThreadFloat } from "./ThreadFloat";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
 import { ThreadView } from "./thread";
 import { StateView } from "../../shared/states/ModuleState";
@@ -147,6 +147,12 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   /** The camera's modal is open, for a photo for whichever draft is showing. */
   const [cameraOpen, setCameraOpen] = useState(false);
   const stickToBottomRef = useRef(true);
+  /** The reader has scrolled the thread themselves (wheel, keys, the scroll bar) since it opened: only that brings Newest. */
+  const readerScrolledRef = useRef(false);
+  /** Newest is taking the thread down: the smooth scroll's own frames do not unstick it. */
+  const seekingNewestRef = useRef(false);
+  /** The Newest button shows: the reader scrolled more than a screen above the newest message. */
+  const [showsNewest, setShowsNewest] = useState(false);
   /** The router dock is open as a composer. */
   const [dockOpen, setDockOpen] = useState(false);
   /** First history fetch outcome per open thread; the empty state waits on it. */
@@ -264,8 +270,37 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
 
   useEffect(() => {
     stickToBottomRef.current = true;
+    readerScrolledRef.current = false;
+    seekingNewestRef.current = false;
+    setShowsNewest(false);
     scrollToBottom("auto");
   }, [chat.open]);
+
+  useEffect(() => {
+    const mark = (event: Event) => {
+      const el = scrollRef.current;
+      if (el === null || !(event.target instanceof Node) || !el.contains(event.target)) {
+        return;
+      }
+      if (event instanceof KeyboardEvent && !["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) {
+        return;
+      }
+      readerScrolledRef.current = true;
+      seekingNewestRef.current = false;
+    };
+    const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
+    for (const name of events) window.addEventListener(name, mark, { capture: true, passive: true });
+    return () => {
+      for (const name of events) window.removeEventListener(name, mark, { capture: true });
+    };
+  }, []);
+
+  const toNewest = () => {
+    stickToBottomRef.current = true;
+    seekingNewestRef.current = true;
+    setShowsNewest(false);
+    scrollToBottom(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
+  };
 
   useLayoutEffect(() => {
     if (!viewingThread || !stickToBottomRef.current) {
@@ -406,7 +441,11 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       return;
     }
     const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    stickToBottomRef.current = distance <= NEAR_BOTTOM_PX;
+    if (distance <= NEAR_BOTTOM_PX) {
+      seekingNewestRef.current = false;
+    }
+    stickToBottomRef.current = seekingNewestRef.current || distance <= NEAR_BOTTOM_PX;
+    setShowsNewest((shown) => !seekingNewestRef.current && newestShows(shown, distance, el.clientHeight, readerScrolledRef.current));
   };
 
   const dismissKeyboard = () => {
@@ -782,7 +821,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 working={busy}
                 quote={quoted === null ? null : { author: quoted.from_user ? "You" : openAgentRecord?.name ?? "", text: quoteText(quoted.content) }}
                 onDropQuote={() => dropQuote(openAgentId ?? "")}
-                above={<ActivityChip state={openPresence?.state} />}
+                above={<ThreadFloat state={openPresence?.state} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}

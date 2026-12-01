@@ -432,6 +432,7 @@
  */
 .pane-bubble,
 .activity-chip,
+.newest-button,
 .composer-glass,
 .rail .search-field,
 .dock {
@@ -443,6 +444,7 @@
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
   .pane-bubble,
   .activity-chip,
+  .newest-button,
   .composer-glass,
   .rail .search-field,
   .dock {
@@ -508,6 +510,27 @@
 .activity-chip {
   border: 1px solid color-mix(in srgb, var(--sage-line) 60%, transparent);
   box-shadow: 0 1px 2px rgb(92 107 82 / 0.08), 0 6px 18px rgb(44 48 42 / 0.08);
+}
+
+/* The thread's Newest button: a plain glass circle beside the chip, in the chip's border and shadow. */
+.newest-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sage-line) 60%, transparent);
+  box-shadow: 0 1px 2px rgb(92 107 82 / 0.08), 0 6px 18px rgb(44 48 42 / 0.08);
+  color: var(--sage-text);
+  cursor: pointer;
+}
+
+.newest-button:hover {
+  background: color-mix(in srgb, var(--glass-solid) 92%, var(--sage));
+}
+
+.newest-button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--sage));
+  outline-offset: 2px;
 }
 
 .activity-chip--waiting {

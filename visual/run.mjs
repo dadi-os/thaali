@@ -363,6 +363,25 @@ function railIdleJobs() {
 }
 
 /**
+ * The thread's Newest button (`--flow newest`): a long thread opened at its end (no button), scrolled up by the reader (the
+ * button beside the chip, centred above the composer), and after the button is pressed (back at the newest, no button).
+ */
+function newestJobs() {
+  const pane = `[...document.querySelectorAll(".scroll")].find((el) => el.querySelector(".thread-list"))`;
+  const up = `(() => { const el = ${pane}; el.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -400 })); el.scrollTop = 0; return el.scrollHeight - el.clientHeight; })()`;
+  const read = `(() => { const el = ${pane}; const b = document.querySelector("button[aria-label='Scroll to newest message']"); const r = b?.getBoundingClientRect(); const chip = document.querySelector(".activity-chip")?.getBoundingClientRect(); return (b ? "button " + Math.round(r.width) + "x" + Math.round(r.height) + " at " + Math.round(r.left + r.width / 2) : "no button") + (chip ? " | chip h " + Math.round(chip.height) : "") + " | from end " + Math.round(el.scrollHeight - el.scrollTop - el.clientHeight); })()`;
+  const job = (tag, fixtures, agent) => ({
+    name: `flow-newest-${tag}`,
+    url: `${ORIGIN}/?fixtures=${fixtures}`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [{ eval: sidebarRow(agent) }, { wait: 1500 }, { shot: `flow-newest-${tag}-open.png` }, { eval: read }, { eval: up }, { wait: 500 }, { shot: `flow-newest-${tag}-up.png` }, { eval: read }, { eval: `document.querySelector("button[aria-label='Scroll to newest message']")?.click(); 0` }, { wait: 1200 }, { shot: `flow-newest-${tag}-back.png` }, { eval: read }],
+  });
+  return [job("idle", "chat-rich", "schedule-specialist"), job("working", "long", "finance-specialist")];
+}
+
+/**
  * The agent popover's helper rows (`--flow helper-stop`): finance-specialist's details opened from its Now tile's menu, its
  * browser task's row with no Stop button, then right-clicked for its menu (Stop task last), then Stop task chosen to ask first.
  */
@@ -934,7 +953,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...newestJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

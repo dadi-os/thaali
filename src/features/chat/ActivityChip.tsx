@@ -77,7 +77,7 @@ export function ActivityChip({ state }: ActivityChipProps) {
           animate={{ opacity: 1, y: 0, scale: 1 }}
           exit={{ opacity: 0, y: 4, scale: 0.96 }}
           transition={{ duration: SLOW_S, ease: EASE }}
-          className="pointer-events-none mb-2 flex justify-center"
+          className="pointer-events-none flex"
         >
           <span
             className={`activity-chip inline-flex items-center gap-2 rounded-full py-1.5 text-[13px] font-medium ${working ? "pr-3.5 pl-2.5" : "activity-chip--waiting px-3.5"}`}
