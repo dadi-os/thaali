@@ -8,6 +8,8 @@ import type { Plan, Task } from "../../types/planner";
 import { duration, inPhrase } from "./phrases";
 import { isCurrent } from "./plans";
 import { Checklist } from "./Checklist";
+import { joinCall, joinLabel } from "./JoinLink";
+import { meetingLink, placeIsOnlyLink } from "./meeting";
 
 /** The plan on now and the first one after it, from today's timed plans; declined plans are neither. */
 export function nowAndNextPlans(plans: Plan[], now: Date): { current: Plan | null; next: Plan | null } {
@@ -48,11 +50,14 @@ export type DayRailProps = {
 
 /**
  * The Day view's side rail: what is on now with its time left, what is next with where it is and Directions to its
- * address, and under them the Checklist, which scrolls on its own.
+ * address (Join instead, for a call), and under them the Checklist, which scrolls on its own.
  */
 export function DayRail({ day, plans, now, live, onSomeday, onOpenTask, docked, onOpen }: DayRailProps) {
   const { current, next } = nowAndNextPlans(plans, now);
-  const address = next?.place?.address ?? null;
+  const call = next === null ? null : meetingLink(next);
+  // A call's place is a link, not somewhere to go: the card offers Join instead of Directions.
+  const online = next !== null && call !== null && (next.place === null || placeIsOnlyLink(next, call) || next.place.address === call.url);
+  const address = online ? null : (next?.place?.address ?? null);
   return (
     <div className={`flex min-w-0 flex-col gap-3 ${docked ? "min-h-0 w-[320px] flex-none" : "flex-none"}`}>
       {live && current !== null ? (
@@ -73,9 +78,14 @@ export function DayRail({ day, plans, now, live, onSomeday, onOpenTask, docked, 
             <Truncate text={next.title} />
           </button>
           <span className="text-[13px] text-ink-muted">{`${formatClock(next.start_at)}${next.end_at === null ? "" : ` – ${formatClock(next.end_at)}`}`}</span>
-          {next.place === null ? null : (
+          {next.place === null && !online ? null : (
             <div className="flex min-w-0 items-center gap-2">
-              <Truncate text={`${next.place.title}${next.place.room === null ? "" : ` · room ${next.place.room}`}`} className="min-w-0 flex-1 text-[13px] text-ink-muted" />
+              <Truncate text={online ? call!.host : `${next.place!.title}${next.place!.room === null ? "" : ` · room ${next.place!.room}`}`} className="min-w-0 flex-1 text-[13px] text-ink-muted" />
+              {online ? (
+                <Button tone="sage" size="sm" pill icon="video" onClick={() => joinCall(call!)}>
+                  {joinLabel(call!)}
+                </Button>
+              ) : null}
               {address === null ? null : (
                 <Button
                   tone="sage"

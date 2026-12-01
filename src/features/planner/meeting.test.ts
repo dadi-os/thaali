@@ -6,6 +6,23 @@ const base: Pick<Plan, "place" | "body" | "notes"> = { place: null, body: null, 
 const place = (title: string, address: string | null) => ({ id: "p", title, address, room: null });
 
 describe("meetingLink", () => {
+  it("takes Yaad's join_url first, named by its service, over a link in the plan's words", () => {
+    const zoom = "https://msu.zoom.us/j/98765432100?pwd=abc";
+    expect(meetingLink({ ...base, join_url: zoom, body: "Backup: https://meet.google.com/abc-defg-hij" })).toEqual({ url: zoom, service: "Zoom", host: "msu.zoom.us", source: "join_url" });
+  });
+
+  it("calls a join_url on an unknown host a video call", () => {
+    expect(meetingLink({ ...base, join_url: "https://calls.example.org/r/42" })).toMatchObject({ service: "Video call", host: "calls.example.org" });
+  });
+
+  it("falls back to the plan's words when join_url is null, missing or not a URL", () => {
+    const words = { ...base, body: "Join at https://meet.google.com/abc-defg-hij" };
+    expect(meetingLink({ ...words, join_url: null })?.source).toBe("body");
+    expect(meetingLink(words)?.source).toBe("body");
+    expect(meetingLink({ ...words, join_url: "not a link" })?.source).toBe("body");
+    expect(meetingLink({ ...base, join_url: null })).toBeNull();
+  });
+
   it("names the service and host of a link in the place's address", () => {
     expect(meetingLink({ ...base, place: place("Standup", "https://meet.google.com/abc-defg-hij") })).toEqual({ url: "https://meet.google.com/abc-defg-hij", service: "Google Meet", host: "meet.google.com", source: "address" });
   });

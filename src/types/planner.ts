@@ -30,6 +30,11 @@ export type Plan = {
   /** The plan's agent id, else its source (`manual`, `ingest`). */
   owner: string;
   notes: PlanNote[];
+  /**
+   * The plan's video call: a normalized https link (Teams routing and Safe Links wrappers already unwrapped by Yaad), or null.
+   * Optional until Yaad serves it; missing reads as null, and the client then finds the link in the plan's own words.
+   */
+  join_url?: string | null;
 };
 
 /** The range `POST /planner/plans` is asked about: every plan touching `[from, to)`, earliest first, declined ones included. */

@@ -381,6 +381,18 @@ function plusJobs() {
 }
 
 /**
+ * The plan card's Join row (`--flow join`): a Zoom call from Yaad's join_url, and a Teams call on a plan that also has a room
+ * (both rows), opened from the Day view; the row hovered as :hover draws it, with the rows' labels read back.
+ */
+function joinJobs() {
+  const open = (title) => `[...document.querySelectorAll("[data-plan], button")].find((el) => el.textContent.trim().startsWith(${JSON.stringify(title)}))?.click(); 0`;
+  const read = `[...document.querySelectorAll("dl > div")].map((row) => row.textContent.trim().replace(/\\s+/g, " ")).join(" | ")`;
+  const hover = `(() => { const b = document.querySelector("dl button[aria-label^='Join'], dl button[aria-label^='Video call']"); if (b) b.style.backgroundColor = "var(--hl-hover)"; return b?.getAttribute("aria-label") ?? "no join row"; })()`;
+  const job = (tag, route, title) => ({ name: `flow-join-${tag}`, url: `${ORIGIN}${route}`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: open(title) }, { wait: 900 }, { shot: `flow-join-${tag}.png` }, { eval: read }, { eval: hover }, { wait: 200 }, { shot: `flow-join-${tag}-hover.png` }] });
+  return [job("zoom", "/planner?view=day&clock=14:00&fixtures=normal", "Advisor meeting"), job("teams-and-room", "/planner?view=day&clock=09:00&fixtures=planner-edges", "Design review")];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -867,7 +879,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

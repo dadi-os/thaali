@@ -7,36 +7,28 @@ import { IconButton } from "../../shared/ui/Button";
 import { Icon } from "../../shared/ui/Icon";
 import type { MeetingLink } from "./meeting";
 
-/** Props of {@link JoinLink}. */
+/** Props of {@link JoinValue}. */
 export type JoinLinkProps = {
   link: MeetingLink;
 };
 
-/**
- * The "Join" value of a virtual plan: the service's name, which opens the call in the browser when clicked. Hovering or focusing
- * it shows the full address with a copy glyph (the copy button beside the row copies it).
- */
-export function JoinLink({ link }: JoinLinkProps) {
+/** What the Join row says: "Join Zoom" with the video glyph, or "Video call" for a service without a friendlier name. */
+export function joinLabel(link: MeetingLink): string {
+  return link.service === "Video call" ? "Video call" : `Join ${link.service}`;
+}
+
+/** Opens the call in the browser (the system's on the desktop), saying so plainly when it cannot. */
+export function joinCall(link: MeetingLink): void {
+  void openExternal(link.url).catch((error: unknown) => pushToast({ key: "planner:join", tone: "error", title: "Couldn’t open the call", body: error instanceof Error ? error.message : String(error) }));
+}
+
+/** The Join row's value: the video glyph and its words; the row itself is the button (see PlanCard). */
+export function JoinValue({ link }: JoinLinkProps) {
   return (
-    <Tooltip
-      side="top"
-      content={
-        <span className="inline-flex items-center gap-1.5">
-          {link.url}
-          <Icon name="copy" size={12} />
-        </span>
-      }
-    >
-      <button
-        type="button"
-        aria-label={`Join ${link.service} call`}
-        onClick={() => void openExternal(link.url).catch((error: unknown) => pushToast({ key: "planner:join", tone: "error", title: "Couldn’t open the call", body: error instanceof Error ? error.message : String(error) }))}
-        className="ui-hover-fill ui-trans -mx-1.5 inline-flex cursor-pointer items-center gap-1.5 rounded-md px-1.5 text-left text-ink underline decoration-ink-ghost decoration-dotted underline-offset-4"
-      >
-        <Icon name="video" size={14} />
-        {link.service}
-      </button>
-    </Tooltip>
+    <span className="inline-flex items-center gap-1.5 font-medium whitespace-nowrap">
+      <Icon name="video" size={14} />
+      {joinLabel(link)}
+    </span>
   );
 }
 

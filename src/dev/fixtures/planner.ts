@@ -35,6 +35,7 @@ type Draft = {
   owner?: string;
   body?: string | null;
   notes?: Plan["notes"];
+  joinUrl?: string | null;
 };
 
 const ROOM_1345 = { id: "p0000000-0000-4000-8000-000000000001", title: "Engineering Building", address: "428 S Shaw Ln, East Lansing, MI 48824", room: "1345" };
@@ -63,6 +64,7 @@ function plan(day: Date, draft: Draft, now: Date): Plan {
     hub: draft.hub ?? null,
     owner,
     notes: draft.notes ?? [],
+    join_url: draft.joinUrl ?? null,
   };
 }
 
@@ -98,7 +100,7 @@ function ordinary(day: Date, week: boolean): Draft[] {
   if (dow === 4) {
     out.push({ id: "quiz", title: "CSE 300 quiz 2", start: at(day, 13, 0), end: at(day, 13, 50), place: ROOM_1345, hub: CSE300, owner: "cse-300-specialist" });
   }
-  if (dow === 1 || dow === 4) out.push({ id: "advisor", title: "Advisor meeting", start: at(day, 15, 0), end: at(day, 15, 30), place: ZOOM, owner: "schedule-specialist" });
+  if (dow === 1 || dow === 4) out.push({ id: "advisor", title: "Advisor meeting", start: at(day, 15, 0), end: at(day, 15, 30), place: ZOOM, owner: "schedule-specialist", joinUrl: "https://msu.zoom.us/j/98765432100?pwd=abc" });
   if (dow === 6) {
     out.push({ id: "coffee", title: "Coffee with Maya", start: at(day, 11, 0), end: at(day, 12, 0), rsvp: "yes", place: CAFE, owner: "schedule-specialist" });
     out.push({ id: "chicago", title: "Weekend in Chicago", start: at(day, 0, 0), end: at(new Date(day.getTime() + 86_400_000), 23, 59), allDay: true, owner: "schedule-specialist" });
@@ -146,7 +148,7 @@ function edges(day: Date): Draft[] {
     { id: "night", title: "Overnight build watch", start: at(day, 23, 30), end: at(next, 0, 45), owner: "coding-manager" },
     { id: "standup", title: "Standup", start: at(day, 8, 0), end: at(day, 8, 40), attended: true, owner: "schedule-specialist" },
     { id: "office", title: "Office hours with Professor Kowalczyk about the final project proposal and its grading rubric", start: at(day, 9, 0), end: at(day, 9, 45), attended: false, place: ROOM_1345, owner: "cse-300-specialist" },
-    { id: "review", title: "Design review", start: at(day, 10, 0), end: at(day, 11, 30), place: ZOOM, owner: "coding-manager" },
+    { id: "review", title: "Design review", start: at(day, 10, 0), end: at(day, 11, 30), place: ROOM_1345, owner: "coding-manager", joinUrl: "https://teams.microsoft.com/l/meetup-join/19%3ameeting_NjY4YjQ2ZTMtZDk0Ni00MGE0LWI2ZTEtZTk2YTVhZDc2Mjk3%40thread.v2/0" },
     { id: "mixer", title: "Department mixer", start: at(day, 11, 0), end: at(day, 12, 0), rsvp: "no", place: ROOM_1345, owner: "schedule-specialist" },
     { id: "lunch", title: "Lunch with Priya", start: at(day, 13, 0), end: at(day, 14, 0), place: CAFE, owner: "schedule-specialist" },
     { id: "reading", title: "Antidisestablishmentarianism_reading_group_notes_with_no_spaces_to_break_on", start: at(day, 16, 0), end: at(day, 17, 0), owner: "education-specialist" },

@@ -8,8 +8,8 @@ export type MeetingLink = {
   service: string;
   /** The link's host, "meet.google.com". */
   host: string;
-  /** Where the link was found: the place's address or title, the plan's body, or one of its notes. */
-  source: "address" | "title" | "body" | "note";
+  /** Where the link came from: Yaad's `join_url`, else where it was found (the place's address or title, the body, a note). */
+  source: "join_url" | "address" | "title" | "body" | "note";
 };
 
 /** Hosts of video-call services, matched as the host itself or any subdomain of it. */
@@ -59,13 +59,24 @@ function linkIn(text: string | null | undefined, source: MeetingLink["source"]):
   return null;
 }
 
+/** The call at Yaad's `join_url`: any https link counts, named by its service when the host is a known one, else "Video call". */
+function joinLink(url: string | null | undefined): MeetingLink | null {
+  if (url === null || url === undefined || url.trim() === "") return null;
+  try {
+    const host = new URL(url).hostname;
+    return { url, service: serviceOf(host) ?? "Video call", host, source: "join_url" };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * The video call a plan is held on, found on the client: the first link of a known service in the place's address, the
- * place's title, the plan's body, then its notes. Null for a plan that is not virtual. (A first-class link in Yaad would
- * make this reading unnecessary.)
+ * The video call a plan is held on: Yaad's `join_url` when it has one, else the first link of a known service found in the
+ * place's address, the place's title, the plan's body, then its notes. Null for a plan that is not virtual.
  */
-export function meetingLink(plan: Pick<Plan, "place" | "body" | "notes">): MeetingLink | null {
+export function meetingLink(plan: Pick<Plan, "place" | "body" | "notes" | "join_url">): MeetingLink | null {
   return (
+    joinLink(plan.join_url) ??
     linkIn(plan.place?.address, "address") ??
     linkIn(plan.place?.title, "title") ??
     linkIn(plan.body, "body") ??
