@@ -41,3 +41,20 @@ describe("useLingering", () => {
     expect(host.textContent).toBe("none");
   });
 });
+
+let renders = 0;
+/** Builds a new object every render, as the thread's helper pin does. */
+function Fresh() {
+  renders++;
+  const held = useLingering({ task: "task/browser/3f2a91" }, 1000);
+  return <span>{held?.task}</span>;
+}
+
+describe("useLingering with a new object each render", () => {
+  it("settles after one render instead of setting state in a loop", () => {
+    renders = 0;
+    act(() => root.render(<Fresh />));
+    expect(renders).toBeLessThanOrEqual(2);
+    expect(host.textContent).toBe("task/browser/3f2a91");
+  });
+});
