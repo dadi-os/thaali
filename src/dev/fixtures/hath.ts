@@ -372,6 +372,7 @@ function richThread(row: (seq: number, fromUser: boolean, content: string, minut
     row(1141, false, "Statement saved to Documents.", 0.4, { status: "done" }),
     row(1142, false, "Budget sheet updated with October.", 0.3, { status: "done" }),
     row(1143, false, "Nothing else is due this week.", 0.2, { status: "done" }),
+    row(1144, false, ["The sheet's total cell, for the record:", "", "```ts", "const total = rows.reduce((sum, row) => sum + row.amount, 0);", "```", "", "| Month | Spent |", "| --- | --- |", "| September | $1,212 |", "| October | $1,148 |"].join("\n"), 0.1, { status: "done" }),
   );
   return rows;
 }

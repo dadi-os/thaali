@@ -73,11 +73,12 @@ describe("MarkdownBody", () => {
     expect(link?.querySelector("img")?.getAttribute("src")).toContain("domain=example.com");
   });
 
-  it("colors a fenced code block with Shiki and keeps the copy button", async () => {
+  it("colors a fenced code block with Shiki, keeps its exact source for Copy code, and draws no copy button", async () => {
     const el = await render(FIXTURE);
     const block = el.querySelector('[data-streamdown="code-block"][data-language="ts"]');
     expect(block).not.toBeNull();
-    expect(el.querySelector('.chat-md__code button[aria-label="Copy code"]')).not.toBeNull();
+    expect(el.querySelector('.chat-md__code button[aria-label="Copy code"]')).toBeNull();
+    expect(el.querySelector(".chat-md__code")?.getAttribute("data-code-source")).not.toBeNull();
     await vi.waitFor(
       () => {
         const colors = [...block!.querySelectorAll<HTMLElement>("code span span")].map((span) =>

@@ -450,6 +450,25 @@ function agentMenuJobs() {
 }
 
 /**
+ * A thread message's right-click menu (`--flow message-menu`), on the `chat-rich` thread: on an agent reply's text, inside a
+ * code block (Copy code first), inside a table (Copy table first), on a time (no tooltip, never copied), and on his bubble;
+ * each menu's rows are read back.
+ */
+function messageMenuJobs() {
+  const read = `[...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ") + " | tip: " + (document.querySelector('[role="tooltip"]')?.textContent ?? "none") + " | tables " + document.querySelectorAll("table").length + " code " + document.querySelectorAll("[data-code-source]").length`;
+  const at = (selector) => `(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return "missing ${selector.replace(/"/g, "")}"; el.scrollIntoView({ block: "center" }); return "ok"; })()`;
+  const job = (tag, selector) => ({
+    name: `flow-message-menu-${tag}`,
+    url: `${ORIGIN}/?fixtures=chat-rich`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [{ eval: `localStorage.setItem("thaali.railWidth", "560"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("schedule-specialist") }, { wait: 1500 }, { eval: at(selector) }, { wait: 400 }, ...(tag === "time" ? [{ eval: `document.querySelector(${JSON.stringify(selector)}).dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` }, { wait: 900 }] : []), { eval: rightClick(selector) }, { wait: 500 }, { shot: `flow-message-menu-${tag}.png` }, { eval: read }],
+  });
+  return [job("text", ".thread-agent-text p"), job("code", "[data-code-source] pre"), job("table", "table td"), job("time", "time.thread-time"), job("bubble", "[data-message-key] .bg-sage-fill, [data-message-key] [class*=bubble]")];
+}
+
+/**
  * The agent popover's helper rows (`--flow helper-stop`): finance-specialist's details opened from its Now tile's menu, its
  * browser task's row with no Stop button, then right-clicked for its menu (Stop task last), then Stop task chosen to ask first.
  */
@@ -1021,7 +1040,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...messageMenuJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

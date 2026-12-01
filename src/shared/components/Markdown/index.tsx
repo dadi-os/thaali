@@ -20,7 +20,6 @@ import { createMathPlugin } from "@streamdown/math";
 import type { MermaidConfig, createMermaidPlugin } from "@streamdown/mermaid";
 import { normalizeMathDelimiters } from "../../lib/content/math";
 import { logLine } from "../../lib/log";
-import { CopyButton } from "../../ui/CopyButton";
 import { parseBoxHref } from "../../lib/content/boxLink";
 import { FileLink } from "../Files/FileLink";
 import { ChatLink, PreviewLink } from "./ChatLink";
@@ -253,13 +252,8 @@ const components: Components = {
       return block;
     }
     return (
-      <div className="chat-md__code group/code relative">
+      <div className="chat-md__code relative" data-code-source={hastText(node!.children).replace(/\n$/, "")}>
         {block}
-        <CopyButton
-          text={hastText(node!.children).replace(/\n$/, "")}
-          label="Copy code"
-          className="absolute top-1.5 right-1.5 opacity-0 transition-opacity duration-fast ease-dadi group-hover/code:opacity-100 focus-within:opacity-100"
-        />
       </div>
     );
   },

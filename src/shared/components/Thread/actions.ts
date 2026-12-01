@@ -1,5 +1,5 @@
 import { hath } from "../../api";
-import { copyText } from "../../desktop/clipboard";
+import { copyRich, copyText } from "../../desktop/clipboard";
 import { tidyActions, type ActionList } from "../../interaction/actions";
 import { requestReply } from "../../../contexts/reply";
 import { plainText } from "./format";
@@ -53,14 +53,46 @@ export function conversationActions(conversation: Conversation, deps: Conversati
   ]);
 }
 
-/** The actions on a message, declared once for its right-click menu: reply to it, copy it as the text it reads as, or copy its Markdown source. */
-export function messageActions(message: ChatMessage): ActionList {
+/** A rendered table as tab-separated rows (cells' text, tabs and line breaks flattened) and as its HTML. */
+export function tableCopy(table: HTMLTableElement): { tsv: string; html: string } {
+  const cell = (el: Element) => (el.textContent ?? "").replace(/[\t\r\n]+/g, " ").trim();
+  const tsv = [...table.rows].map((row) => [...row.cells].map(cell).join("\t")).join("\n");
+  return { tsv, html: table.outerHTML };
+}
+
+/**
+ * The actions on a message, declared once for its right-click menu: Reply, Copy text (as it reads) and Copy markdown (its
+ * source). Right-clicking inside a code block puts Copy code (that block's exact source, no fences) first, and inside a table
+ * Copy table (tab-separated text and HTML, so it pastes into a spreadsheet or a document); selected text is offered as Copy
+ * selection above all of them by the menu itself.
+ */
+export function messageActions(message: ChatMessage, target: Element | null = null): ActionList {
   const empty = message.content ? undefined : "This message has no text";
+  const code = target?.closest("[data-code-source]")?.getAttribute("data-code-source") ?? null;
+  const table = target?.closest("table") ?? null;
+  const part: ActionList = [
+    ...(code === null ? [] : [{ id: "message.copy-code", label: "Copy code", icon: "code" as const, run: () => copyText(code) }]),
+    ...(table === null
+      ? []
+      : [
+          {
+            id: "message.copy-table",
+            label: "Copy table",
+            icon: "grid" as const,
+            run: () => {
+              const { tsv, html } = tableCopy(table);
+              return copyRich(tsv, html);
+            },
+          },
+        ]),
+  ];
   return [
+    ...part,
+    ...(part.length === 0 ? [] : ["separator" as const]),
     { id: "message.reply", label: "Reply", icon: "reply", disabledReason: empty, run: () => requestReply(message) },
     "separator",
     { id: "message.copy", label: "Copy text", icon: "copy", disabledReason: empty, run: () => copyText(plainText(message.content)) },
-    { id: "message.copy-markdown", label: "Copy as Markdown", icon: "doc", disabledReason: empty, run: () => copyText(message.content) },
+    { id: "message.copy-markdown", label: "Copy markdown", icon: "doc", disabledReason: empty, run: () => copyText(message.content) },
   ];
 }
 

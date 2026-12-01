@@ -11,19 +11,20 @@ export type ContextRequest = {
 };
 
 /** The action getters of every mounted element that offers a context menu, by id. */
-const registry = new Map<string, () => ActionList | null>();
+const registry = new Map<string, (target: Element) => ActionList | null>();
 
 /**
  * Offer a context menu from an element: spread the result on it. Right-clicking the element, or anything
  * inside it that offers none itself, opens a menu of the actions returned at that moment, drawn by the
- * shared menu. Return `null` for no menu. A component never handles `contextmenu` itself.
+ * shared menu. Return `null` for no menu. `getActions` is given the element clicked (the focused one from the keyboard), so a
+ * surface can offer more for a part of it, such as Copy code inside a code block. A component never handles `contextmenu` itself.
  */
-export function useContextActions(getActions: () => ActionList | null): { "data-context": string } {
+export function useContextActions(getActions: (target: Element) => ActionList | null): { "data-context": string } {
   const id = useId();
   const latest = useRef(getActions);
   latest.current = getActions;
   useEffect(() => {
-    registry.set(id, () => latest.current());
+    registry.set(id, (target) => latest.current(target));
     return () => {
       registry.delete(id);
     };
@@ -35,7 +36,7 @@ export function useContextActions(getActions: () => ActionList | null): { "data-
 function registeredActions(target: Element): ActionList | null {
   for (let el: Element | null = target.closest("[data-context]"); el !== null; el = el.parentElement?.closest("[data-context]") ?? null) {
     const get = registry.get(el.getAttribute("data-context") ?? "");
-    const actions = get === undefined ? null : get();
+    const actions = get === undefined ? null : get(target);
     if (actions !== null && actions.length > 0) {
       return actions;
     }
@@ -119,7 +120,7 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ActionList
 
 /** Copy for text selected in readable content. */
 function selectionActions(text: string): ActionList {
-  return [{ id: "copy", label: "Copy", icon: "copy", shortcut: "mod+c", run: () => copyText(text) }];
+  return [{ id: "copy", label: "Copy selection", icon: "copy", shortcut: "mod+c", run: () => copyText(text) }];
 }
 
 /**

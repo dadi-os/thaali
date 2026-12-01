@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { IconButton } from "../../ui/Button";
 import { RISE } from "../../motion";
 import { useContextActions } from "../../interaction/contextMenu";
-import { formatAbsolute } from "../../lib/ux/time";
 import { BOX_SCHEME } from "../../lib/content/boxLink";
 import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { MarkdownBody } from "../Markdown";
@@ -36,7 +35,7 @@ export type MessageBubbleProps = {
 
 /** The row every message sits in: it rises in when it arrives live, fades out when it leaves, and right-click offers the message's actions, including Reply. */
 function MessageRow({ message, live, dim = false, tight = false, className, children }: { message: ChatMessage; live: boolean; dim?: boolean; tight?: boolean; className: string; children: ReactNode }) {
-  const context = useContextActions(() => messageActions(message));
+  const context = useContextActions((target) => messageActions(message, target));
   return (
     <motion.div
       {...RISE}
@@ -65,11 +64,11 @@ type MessageMetaProps = {
   message: ChatMessage;
 };
 
-/** Quiet line under a bubble: when it was sent (the full date on hover). */
+/** Quiet line under a bubble: when it was sent. No tooltip, and it is never selected by a right-click, so the menu never copies it. */
 function MessageMeta({ message }: MessageMetaProps) {
   return (
     <div className="flex flex-row-reverse items-center gap-0.5 px-1 text-[12px] text-ink-muted">
-      <time dateTime={message.at} title={formatAbsolute(message.at)}>
+      <time dateTime={message.at} className="select-none">
         {formatMessageTime(message.at)}
       </time>
     </div>
@@ -146,7 +145,7 @@ function AgentBubble({ message, live, onJumpToQuote, separated, tight }: { messa
   const { files, quote, body } = parseReply(message.content);
   return (
     <MessageRow message={message} live={live} tight={tight} className="flex max-w-[min(96%,40rem)] flex-col text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
-      <time dateTime={message.at} title={formatAbsolute(message.at)} className="thread-time" data-line={separated ? "" : undefined}>
+      <time dateTime={message.at} className="thread-time select-none" data-line={separated ? "" : undefined}>
         {formatMessageTime(message.at)}
       </time>
       <div data-selectable className="thread-agent-text">

@@ -24,6 +24,7 @@
     "notification:default",
     "clipboard-manager:allow-read-text",
     "clipboard-manager:allow-write-text",
+    "clipboard-manager:allow-write-html",
     "process:default",
     "updater:default",
     "allow-net",
