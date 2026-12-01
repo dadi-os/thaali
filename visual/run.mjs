@@ -305,6 +305,35 @@ function tooltipJobs() {
 }
 
 /**
+ * The disclosures (`--flow disclosure`): every Expandable on the agent sheet (wake, routine and charter cards, tool and
+ * thought rows), the Chaavi folders and the Planner's Done fold, closed, hovered, open and keyboard-focused, in the rail's
+ * default and a narrow window. Each capture reads back, for every header, the caret's vertical offset from the x-height
+ * centre of its title's first line, its gap to the box's left edge and to the title, and its size, in px.
+ */
+function disclosureJobs() {
+  const measure = `(() => { const c = document.createElement("canvas").getContext("2d"); const out = []; for (const h of document.querySelectorAll("[data-disclosure]")) { const svg = h.querySelector("[data-caret] svg"); const title = h.querySelector("[id]"); if (!svg || !title) continue; const cs = getComputedStyle(title); c.font = cs.font; const m = c.measureText("x"); const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2; const tr = title.getBoundingClientRect(); const top = tr.top + parseFloat(cs.paddingTop); const base = top + (lh - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent; const xc = base - m.actualBoundingBoxAscent / 2; const r = svg.getBoundingClientRect(); const box = h.getBoundingClientRect(); out.push(h.dataset.disclosure + " dy " + (r.top + r.height / 2 - xc).toFixed(1) + " left " + Math.round(r.left - box.left) + " gap " + Math.round(tr.left - r.right) + " size " + Math.round(r.width)); } return out.join(" | "); })()`;
+  const job = (name, route, steps, width = 1440, height = 900) => ({ name: `flow-disclosure-${name}`, url: `${ORIGIN}${route}`, width, height, settleMs: 3000, steps });
+  const shot = (tag) => [{ shot: `flow-disclosure-${tag}.png` }, { eval: measure }];
+  return [
+    job("sheet", "/hath?agent=finance-specialist&fixtures=normal", [
+      ...shot("sheet-closed"),
+      { hover: '[data-disclosure="card"] button' },
+      { eval: '[...document.querySelectorAll("[data-disclosure=card] > button")].forEach((b) => b.matches(":hover") || 0); 0' },
+      { eval: 'document.querySelector("[data-disclosure=card] > button")?.click(); 0' },
+      { wait: 700 },
+      ...shot("sheet-open"),
+      { eval: 'document.documentElement.dataset.input = "keyboard"; document.querySelectorAll("[data-disclosure=card] > button")[1]?.focus(); 0' },
+      { wait: 300 },
+      ...shot("sheet-focus"),
+    ]),
+    job("chaavi", "/chaavi?fixtures=normal", [...shot("chaavi")]),
+    job("states", "/?fixtures=normal&gallery=disclosure.states", [...shot("states"), { eval: `(() => { const heads = document.querySelectorAll("[data-disclosure=card] > button"); heads[1].style.backgroundColor = "var(--hl-hover)"; heads[2].style.backgroundColor = "var(--hl-hover)"; document.documentElement.dataset.input = "keyboard"; heads[3].focus(); })(); 0` }, { wait: 300 }, ...shot("states-hover-focus")], 440, 760),
+    job("planner", "/planner?view=day&fixtures=planner-done", [{ eval: '[...document.querySelectorAll("[data-disclosure=folder] button")].find((b) => b.closest("[data-disclosure]").textContent.includes("Done"))?.click(); 0' }, { wait: 700 }, ...shot("planner-done")]),
+    job("sheet-narrow", "/hath?agent=finance-specialist&fixtures=normal", [...shot("sheet-narrow")], 900, 700),
+  ];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -791,7 +820,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

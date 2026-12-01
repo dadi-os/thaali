@@ -71,12 +71,16 @@ describe("Expandable", () => {
     expect((host.querySelector("button[aria-expanded]") as HTMLButtonElement).getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("turns its chevron a quarter when open, in either look", () => {
+  it("turns its one caret a quarter when open, in either look, and says so to assistive technology", () => {
     for (const look of ["card", "row"] as const) {
       act(() => root.render(<Demo key={look} look={look} />));
-      expect(host.querySelector(".rotate-90")).toBeNull();
-      act(() => (host.querySelector("button[aria-expanded]") as HTMLButtonElement).click());
-      expect(host.querySelector(".rotate-90")).not.toBeNull();
+      const button = host.querySelector("button[aria-expanded]") as HTMLButtonElement;
+      expect(host.querySelectorAll("[data-caret]")).toHaveLength(1);
+      expect(host.querySelector(".disclosure-caret--open")).toBeNull();
+      expect(button.getAttribute("aria-expanded")).toBe("false");
+      act(() => button.click());
+      expect(host.querySelector(".disclosure-caret--open")).not.toBeNull();
+      expect(button.getAttribute("aria-expanded")).toBe("true");
     }
   });
 });

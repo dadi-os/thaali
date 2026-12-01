@@ -199,6 +199,36 @@
     outline-offset: -2px;
   }
 
+  /* The disclosure caret: a 12 px box centred in its line, nudged down onto the title's x-height centre, turning about its own centre. */
+  .disclosure-caret {
+    display: flex;
+    width: 12px;
+    height: 12px;
+    margin: auto 0;
+    align-items: center;
+    justify-content: center;
+    translate: 0 var(--caret-nudge, 0px);
+    transform-origin: 50% 50%;
+    transition: rotate var(--fast) var(--ease);
+  }
+
+  .disclosure-caret--open {
+    rotate: 90deg;
+  }
+
+  /* How far below its line's centre each look's title has its x-height centre, measured by the disclosure flow. */
+  .disclosure-caret--card {
+    --caret-nudge: 0.9px;
+  }
+
+  .disclosure-caret--row {
+    --caret-nudge: 1.2px;
+  }
+
+  .disclosure-caret--folder {
+    --caret-nudge: 1.7px;
+  }
+
   /* A Segmented choice: muted until hovered, a wash behind a hovered choice that is not chosen, a thumb that lifts on hover and a press that sinks the choice. */
   .seg {
     color: var(--ink-muted);

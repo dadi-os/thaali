@@ -41,6 +41,19 @@ export type ExpandableProps = {
   children?: ReactNode;
 };
 
+/**
+ * The one disclosure caret: a 12 px chevron centred in the box its caller gives it (a title line tall), turned a quarter
+ * about its own centre on the fast ease when open, and nudged onto the x-height centre of the title beside it
+ * (`.disclosure-caret` in primitives.css), so every disclosure's caret lines up the same.
+ */
+function Caret({ open, look }: { open: boolean; look: ExpandableLook }) {
+  return (
+    <span data-caret className={`disclosure-caret disclosure-caret--${look} ${open ? "disclosure-caret--open" : ""}`}>
+      <Icon name="chevron" size={12} />
+    </span>
+  );
+}
+
 /** How many children are staggered before the rest enter together. */
 const STAGGER_MAX = 8;
 /** The delay between one child's entrance and the next, in seconds. */
@@ -52,7 +65,8 @@ const STAGGER_S = 0.035;
  * REVEAL preset and is mounted only while open. The `folder` look adds a tree: a folder glyph that crossfades to its open form, a
  * count, and the children under a connector line with an elbow to each, entering one after another; a leaf `folder` row has no
  * chevron and lines up with its siblings. The `card` look is the wake row: title over a facts line, a trailing outcome, and a
- * raised bordered card while open.
+ * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
+ * radius (13 px inside the 14 px box), square at the bottom while open so the fill ends cleanly where the content begins.
  */
 export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, rowProps, children }: ExpandableProps) {
   const id = useId();
@@ -64,6 +78,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
       <div className="flex flex-col">
         <div
           {...rowProps}
+          data-disclosure="folder"
           className={`xrow ui-trans relative flex h-10 flex-none items-center gap-1 rounded-[12px] pr-2 pl-1 ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
           style={{ ...rowStyle, ...rowProps?.style }}
         >
@@ -79,9 +94,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               onClick={onSelect === undefined ? undefined : onToggle}
               className={`ui-trans relative flex size-7 flex-none items-center justify-center rounded-[8px] text-ink-muted ${onSelect === undefined ? "pointer-events-none" : "hover:text-ink"}`}
             >
-              <motion.span animate={{ rotate: open ? 90 : 0 }} transition={{ duration: SLOW_S, ease: EASE }} className="flex">
-                <Icon name="chevron" size={12} />
-              </motion.span>
+              <Caret open={open} look={look} />
             </button>
           ) : (
             <span className="size-7 flex-none" />
@@ -139,21 +152,21 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
   const card = look === "card";
   return (
     <div className={card ? `flex flex-col rounded-[14px] border transition-[background-color,border-color] duration-slow ease-dadi ${tone === "late" ? "border-[var(--late-line)]" : open ? "border-glass-border bg-bone-raised" : "border-transparent"}` : "flex flex-col"}>
-      <div className="relative">
+      <div className="relative" data-disclosure={look}>
         <button
           type="button"
           aria-expanded={open}
           aria-labelledby={id}
           onClick={onToggle}
-          className={`ui-trans ui-hover-fill absolute inset-0 w-full ${card ? "rounded-[14px]" : "rounded-[8px]"}`}
+          className={`ui-trans ui-hover-fill absolute inset-0 w-full ${card ? `rounded-t-[13px] ${open ? "" : "rounded-b-[13px]"}` : "rounded-[8px]"}`}
         />
         <div className={`pointer-events-none relative flex items-start gap-2.5 ${card ? "px-3 py-2.5" : "px-1.5 py-1"}`}>
-          <span className={`mt-[5px] flex size-3 flex-none text-ink-muted transition-[rotate] duration-slow ease-dadi ${open ? "rotate-90" : ""}`}>
-            <Icon name="chevron" size={12} />
+          <span className={`flex flex-none text-ink-muted ${card ? "h-5" : "h-[18px]"}`}>
+            <Caret open={open} look={look} />
           </span>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <div className="flex min-w-0 items-start gap-2">
-              <div id={id} className={`min-w-0 flex-1 [overflow-wrap:anywhere] [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_button]:relative [&_button]:z-10 ${card ? "text-[13.5px] font-semibold" : "text-[12.5px]"}`}>
+              <div id={id} className={`min-w-0 flex-1 [overflow-wrap:anywhere] [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_button]:relative [&_button]:z-10 ${card ? "text-[13.5px] leading-5 font-semibold" : "text-[12.5px] leading-[18px]"}`}>
                 {title}
               </div>
               {trailing === undefined ? null : <div className="flex-none pt-px text-[12px] text-ink-muted tabular-nums">{trailing}</div>}

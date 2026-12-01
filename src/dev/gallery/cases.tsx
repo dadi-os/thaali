@@ -10,6 +10,7 @@ import { TaskRow } from "../../shared/components/Task/TaskRow";
 import { TooltipBubble } from "../../shared/overlay/Tooltip";
 import { Icon, ICON_NAMES } from "../../shared/ui/Icon";
 import { Card } from "../../shared/ui/Card";
+import { Expandable } from "../../shared/ui/Expandable";
 import { OfflineNotice } from "../../shared/states/OfflineNotice";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
@@ -247,3 +248,30 @@ CASES["task.preview.browser.narrow"] = () => preview(TASKS.working, 200);
 CASES["task.preview.browser.wide"] = () => preview(TASKS.working, 640);
 CASES["task.preview.terminal.narrow"] = () => preview(TASKS.idle, 200);
 CASES["task.preview.terminal.tall"] = () => preview(TASKS.idle, 640);
+
+/** One disclosure in a state the case pins: open or not, with a body. */
+function DisclosureDemo({ look, title, secondary, trailing, open, icon }: { look: "card" | "row" | "folder"; title: string; secondary?: string; trailing?: string; open: boolean; icon?: "check" }) {
+  return (
+    <Expandable look={look} title={title} secondary={secondary} trailing={trailing} icon={icon} open={open} onToggle={() => undefined}>
+      {look === "folder" ? (
+        <Expandable look="folder" title="dadi" trailing="1" open={false} onToggle={() => undefined} />
+      ) : (
+        <span className="text-[13px] text-ink-muted">Read yesterday’s charges and the pending ones, and message Ankur only if something is off.</span>
+      )}
+    </Expandable>
+  );
+}
+
+/** The shared disclosure in every look and state, in a popover-wide column: the flow `disclosure` hovers and focuses some headers. */
+CASES["disclosure.states"] = () => (
+  <div style={{ width: 400, padding: 16, display: "flex", flexDirection: "column", gap: 6, background: "var(--bone)" }}>
+    <DisclosureDemo look="card" title="Morning money check" secondary="Every day at 7:30 AM · last ran 10 hours ago" trailing="Done" open={false} />
+    <DisclosureDemo look="card" title="Weekly spend summary" secondary="Sun at 6:00 PM" open={false} />
+    <DisclosureDemo look="card" title="Opened by Ankur" secondary="running 2 minutes ago · 6 tool calls" trailing="Running" open />
+    <DisclosureDemo look="card" title="Compare the October statement with the September one and the budget sheet, line by line, and flag what moved" secondary="Yesterday · ran 4m" open={false} />
+    <DisclosureDemo look="row" title="recall(query: “gym membership”)" open={false} />
+    <DisclosureDemo look="row" title="Thinking" open />
+    <DisclosureDemo look="folder" title="Development" trailing="3" open />
+    <DisclosureDemo look="folder" icon="check" title="Done" trailing="4" open={false} />
+  </div>
+);

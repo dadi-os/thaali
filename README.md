@@ -84,6 +84,7 @@ npm run visual -- --out /tmp/thaali-visual       # every page x scenario at 1440
 npm run visual -- --out <dir> --pages hath,system --scenarios normal,asking --widths 900,1440,1920,1080x1920 --interact
 npm run visual -- --out <dir> --flow chaavi      # the scripted flows whose name starts with chaavi: browse, the new-item modal, the delete dialog
 npm run visual -- --out <dir> --flow planner-widget   # the Planner tile's motion read from frames, its skeleton, failed tasks and the list advancing past a plan's end
+npm run visual -- --out <dir> --flow disclosure       # every Expandable (sheet cards and rows, Chaavi folders, the Done fold, the gallery's states) with each caret's offset from its title's x-height centre read back in px (SNAP_DARK=1 for dark)
 npm run visual -- --out <dir> --flow tooltip          # the one tooltip: not yet at 300 ms, shown after the rest, the warm move, a double click then leaving (it must stay gone), a long link wrapping; each step reads back what shows (SNAP_DARK=1 for dark)
 npm run visual -- --out <dir> --flow thread-rhythm    # the thread's spacing at 300 and 560 px: newest and middle, every gap between blocks and around each time row read back in px
 npm run visual -- --out <dir> --flow thread-search    # search in a thread, default and widest rail: closed, matches, a current match stepped older and newer, No matches, closed by Escape, with the highlight counts read back (SNAP_DARK=1 for dark)
@@ -458,7 +459,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | `shared/ui` | Chip | small tinted label (sage, solid, due, late, tide, clay) |
 | `shared/ui` | CopyButton | copy with a check confirmation |
 | `shared/ui` | DetailCard (Facts, InsetSection) | labelled fact rows for detail popovers |
-| `shared/ui` | Expandable | folder / card / row disclosure used by trees, wakes and Done |
+| `shared/ui` | Expandable | the one disclosure (folder, card and row looks): one 12 px caret centred on its title's x-height and turning about its own centre on the fast ease; a card's header hover, press and focus fill the box to its border with its inner radius, square at the bottom while open |
 | `shared/ui` | FadeScroll, ScrollEdge | scroll region and edge fades where more content waits |
 | `shared/ui` | Field, TextField, SelectField, FieldGroup | labelled form inputs |
 | `shared/ui` | Icon | the one icon set (24 px stroke paths) |
