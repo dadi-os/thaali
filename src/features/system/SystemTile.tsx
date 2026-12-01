@@ -5,7 +5,7 @@ import { Badge } from "../../shared/ui/Badge";
 import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Truncate } from "../../shared/ui/Truncate";
-import { FooterPill, FooterStrip, type FooterPillTone, MeterRow, SectionHeader, TileList, TileRow } from "../../shared/components/Module";
+import { FooterPill, FooterStrip, MeterRow, SectionHeader, TileList, TileRow } from "../../shared/components/Module";
 import { Measured } from "../../shared/layout/Measured";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { useModuleState } from "../../shared/hooks/useModuleState";
@@ -44,7 +44,7 @@ function metersOf(status: NasStatus): Meter[] {
 type BodyProps = {
   status: NasStatus;
   tasks: NasTask[];
-  clients: Array<{ node_name: string; online: boolean; pending?: boolean }>;
+  clients: Device[];
   geometry: TileGeometry;
 };
 
@@ -54,27 +54,31 @@ export function healthSummary(status: NasStatus): string {
   return down.length === 0 ? "All healthy" : `${down.join(", ")} down`;
 }
 
-type DeviceChipProps = {
-  node_name: string;
-  online: boolean;
-  pending?: boolean;
-};
+/** A device on dadi, as Nas lists it. */
+type Device = { node_name: string; online: boolean; pending?: boolean; ip_addresses?: string[] };
 
-/** One device on dadi, in the pill language of the other chips: a solid sage dot and ink name when online, a clay dot when waiting to join, a muted dot and name when offline. */
-function DeviceChip({ node_name, online, pending }: DeviceChipProps) {
-  const look: { tone: FooterPillTone; dot: string } = online ? { tone: "ink", dot: "bg-sage-deep" } : pending ? { tone: "due", dot: "bg-clay" } : { tone: "muted", dot: "bg-ink-ghost" };
+/** The devices the footer shows: only the ones online now, by name. */
+export function onlineDevices(clients: Device[]): Device[] {
+  return clients.filter((client) => client.online).sort((a, b) => a.node_name.localeCompare(b.node_name));
+}
+
+/** One online device, in the pill language of the other tiles' footers: a quiet network glyph in sage and its name; hovering says its addresses. */
+function DeviceChip({ node_name, ip_addresses = [] }: Device) {
   return (
-    <FooterPill tone={look.tone} title={`${node_name}: ${online ? "online" : pending ? "waiting to join" : "offline"}`}>
-      <span className={`size-2 flex-none rounded-full ${look.dot}`} />
-      {node_name}
+    <FooterPill tone="muted" title={[`${node_name} is on dadi`, ...ip_addresses].join(" · ")}>
+      <span className="flex text-sage-text">
+        <Icon name="wifi" size={14} />
+      </span>
+      <span className="font-medium text-ink">{node_name}</span>
     </FooterPill>
   );
 }
 
-/** As many meters as fit, the helper tasks that fit after them, and the devices on dadi in a footer that scrolls sideways. */
+/** As many meters as fit, the helper tasks that fit after them, and the devices online on dadi in a footer that scrolls sideways. */
 function Body({ status, tasks, clients, geometry }: BodyProps) {
   const meters = metersOf(status).slice(0, Math.max(1, Math.min(4, Math.floor((geometry.bh + 12) / 42))));
   const { title, tasks: sorted } = tileTasks(tasks);
+  const online = onlineDevices(clients);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: BLOCK_GAP }}>
       <div className="flex flex-none flex-col gap-3">
@@ -101,8 +105,8 @@ function Body({ status, tasks, clients, geometry }: BodyProps) {
         <div className="flex-1" />
       )}
       <FooterStrip>
-        {clients.length === 0 ? <span className="text-[13px] text-ink-muted">No devices on dadi</span> : null}
-        {clients.map((client) => (
+        {online.length === 0 ? <span className="text-[13px] text-ink-muted">No devices online</span> : null}
+        {online.map((client) => (
           <DeviceChip key={client.node_name} {...client} />
         ))}
       </FooterStrip>

@@ -393,6 +393,17 @@ function joinJobs() {
 }
 
 /**
+ * The System tile's footer (`--flow system-footer`): only the devices online, each a pill with the network glyph, wide and
+ * in a narrow window, and one hovered to show its tooltip; the pills' words are read back.
+ */
+function systemFooterJobs() {
+  const read = `[...document.querySelectorAll("[data-tile=system] .footer-strip span, [aria-label=System] span")].length + " | " + [...document.querySelectorAll("span[data-tip$='dadi'], span[data-tip*='is on dadi']")].map((p) => p.textContent).join(", ")`;
+  const hover = `(() => { const pill = document.querySelector("span[data-tip*='is on dadi']"); pill?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return pill?.getAttribute("data-tip") ?? "no pill"; })()`;
+  const job = (tag, width, height) => ({ name: `flow-system-footer-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width, height, settleMs: 3000, steps: [{ eval: read }, { eval: hover }, { wait: 800 }, { shot: `flow-system-footer-${tag}.png` }] });
+  return [job("wide", 1440, 900), job("narrow", 900, 700)];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -879,7 +890,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }
