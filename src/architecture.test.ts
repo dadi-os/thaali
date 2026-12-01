@@ -54,3 +54,13 @@ describe("where input and the operating system are handled", () => {
     expect(filesMatching(/draggable=\{true\}|draggable="true"/)).toEqual([]);
   });
 });
+
+describe("how shared queries are observed", () => {
+  it("never observes a query with skipToken, which turns another view's invalidation into Missing queryFn", () => {
+    expect(filesMatching(/\bskipToken\b(?!`)/).filter((path) => path !== "shared/hooks/useEvents.ts")).toEqual([]);
+  });
+
+  it("observes the shared agents list only through agentsQueryOptions", () => {
+    expect(filesMatching(/queryKey: AGENTS_QUERY_KEY,\s*queryFn/)).toEqual(["shared/hooks/useEvents.ts"]);
+  });
+});

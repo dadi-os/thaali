@@ -14,7 +14,7 @@ import { Pill } from "../shared/ui/Button";
 import { Segmented } from "../shared/ui/Segmented";
 import { Skeleton } from "../shared/ui/Skeleton";
 import { useConnection } from "../shared/hooks/useConnection";
-import { AGENTS_QUERY_KEY, fetchAgents } from "../shared/hooks/useEvents";
+import { agentsQueryOptions } from "../shared/hooks/useEvents";
 import { useModuleState } from "../shared/hooks/useModuleState";
 import { Measured } from "../shared/layout/Measured";
 import { Page } from "../shared/layout/Page";
@@ -104,8 +104,7 @@ export function HathPage() {
   const live = useSyncExternalStore(subscribePresence, getPresence, getPresence);
 
   const query = useQuery({
-    queryKey: AGENTS_QUERY_KEY,
-    queryFn: fetchAgents,
+    ...agentsQueryOptions,
     enabled: isMeshOnline(connection),
     select: (agents) => agents.filter((agent) => agent.active),
   });

@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { skipToken, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { addOptimistic, removeMessage, resolveOptimistic } from "../../contexts/chat";
 import { pushToast } from "../../contexts/toasts";
 import { hath, isMeshOnline, planner } from "../../shared/api";
-import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
+import { agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { PreviewModal } from "../../shared/overlay/PreviewModal";
 import { SPRING } from "../../shared/motion";
@@ -225,7 +225,7 @@ const PANEL = "h-[min(820px,calc(100%-96px))] w-[min(960px,calc(100%-48px))]";
 export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: SomedayModalProps) {
   const tick = useTaskTick();
   const { tasks, plans, count, online, loading, failure, retry } = useSomeday();
-  const agents = useQuery<AgentRecord[]>({ queryKey: AGENTS_QUERY_KEY, queryFn: skipToken });
+  const agents = useQuery({ ...agentsQueryOptions, enabled: false });
   const taskActions = useTaskActions(tick);
   const [query, setQuery] = useState("");
   const [armedId, setArmedId] = useState<string | null>(null);

@@ -1,6 +1,6 @@
-import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button, IconButton } from "../../shared/ui/Button";
-import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
+import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../shared/hooks/useEvents";
 import type { Action, ActionList } from "../../shared/interaction/actions";
 import { openAgent } from "../../contexts/chat";
 import { requestCompose } from "../../contexts/reply";
@@ -53,7 +53,7 @@ export type MessageAgentProps = {
 
 /** A quiet "Message agent" button for a task row; nothing renders when no agent keeps the task. */
 export function MessageAgent({ task, iconOnly = false }: MessageAgentProps) {
-  const agents = useQuery<AgentRecord[]>({ queryKey: AGENTS_QUERY_KEY, queryFn: skipToken });
+  const agents = useQuery({ ...agentsQueryOptions, enabled: false });
   const agent = ownerAgent(task.owner, agents.data);
   if (agent === null) {
     return null;
@@ -73,6 +73,6 @@ export function MessageAgent({ task, iconOnly = false }: MessageAgentProps) {
 
 /** The active agent that keeps something, read from Hath's cached agents; null for a source or an agent that no longer runs. */
 export function useOwnerAgent(owner: string): AgentRecord | null {
-  const agents = useQuery<AgentRecord[]>({ queryKey: AGENTS_QUERY_KEY, queryFn: skipToken });
+  const agents = useQuery({ ...agentsQueryOptions, enabled: false });
   return ownerAgent(owner, agents.data);
 }

@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { hath, isMeshOnline } from "../api";
+import { isMeshOnline } from "../api";
 import { useConnection } from "../hooks/useConnection";
 import { useDesktopUpdate } from "./useDesktopUpdate";
-import { AGENTS_QUERY_KEY } from "../hooks/useEvents";
+import { agentsQueryOptions } from "../hooks/useEvents";
 import {
   syncDesktopTray,
   type TrayListState,
@@ -15,7 +15,6 @@ import { getChatState, openAgent, subscribeChat } from "../../contexts/chat";
 import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import {
   getPresence,
-  seedPresenceFromAgents,
   subscribePresence,
   type PresenceMap,
 } from "../../contexts/presence";
@@ -65,15 +64,7 @@ export function useDesktopTray(opts: {
     void disconnect();
   });
 
-  const agentsQuery = useQuery({
-    queryKey: AGENTS_QUERY_KEY,
-    queryFn: async () => {
-      const { agents } = await hath.listAgents();
-      seedPresenceFromAgents(agents);
-      return agents;
-    },
-    enabled: online,
-  });
+  const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: online });
 
   useEffect(() => subscribePresence(setPresences), []);
 

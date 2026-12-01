@@ -2,7 +2,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMeshOnline } from "../../shared/api";
 import { useConnection } from "../../shared/hooks/useConnection";
-import { AGENTS_QUERY_KEY, fetchAgents } from "../../shared/hooks/useEvents";
+import { agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { useModuleState } from "../../shared/hooks/useModuleState";
 import { getPresence, subscribePresence } from "../../contexts/presence";
 import type { AgentRecord } from "../../types/hath";
@@ -73,8 +73,7 @@ export function HathTile({ order }: { order: number }) {
   const [picked, setPicked] = useState<{ id: string; anchor: DOMRect } | null>(null);
   const { state: connection } = useConnection();
   const query = useQuery({
-    queryKey: AGENTS_QUERY_KEY,
-    queryFn: fetchAgents,
+    ...agentsQueryOptions,
     enabled: isMeshOnline(connection),
     select: (agents) => agents.filter((agent) => agent.active),
   });

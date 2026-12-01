@@ -5,14 +5,14 @@ import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { createMemorySimulation, KIND_TOKEN, mergeGraph, type GraphData } from "../features/memory/graph";
 import { MemoryGraph3D } from "../features/memory/MemoryGraph3D";
 import { NodeSheet } from "../features/memory/NodeSheet";
-import { hath, isMeshOnline, yaad } from "../shared/api";
+import { isMeshOnline, yaad } from "../shared/api";
 import { Pill } from "../shared/ui/Button";
 import { Card } from "../shared/ui/Card";
 import { syncForceSimulation } from "../shared/components/Graph/ForceGraph";
 import { Icon } from "../shared/ui/Icon";
 import { StateView, StaleBanner } from "../shared/states/ModuleState";
 import { useConnection } from "../shared/hooks/useConnection";
-import { AGENTS_QUERY_KEY } from "../shared/hooks/useEvents";
+import { agentsQueryOptions } from "../shared/hooks/useEvents";
 import { useModuleState } from "../shared/hooks/useModuleState";
 import { useRetained } from "../shared/hooks/useRetained";
 import { useDismiss } from "../shared/interaction/dismiss";
@@ -53,7 +53,7 @@ export function YaadPage() {
     queryFn: () => yaad.graph({}),
     enabled: isMeshOnline(connection),
   });
-  const agents = useQuery({ queryKey: AGENTS_QUERY_KEY, queryFn: async () => (await hath.listAgents()).agents, enabled: isMeshOnline(connection) });
+  const agents = useQuery({ ...agentsQueryOptions, enabled: isMeshOnline(connection) });
   const state = useModuleState(graphQuery, (data) => data.nodes.length === 0);
   const sim = useMemo(() => createMemorySimulation(), [location.key]);
   const graph = useMemo(() => {

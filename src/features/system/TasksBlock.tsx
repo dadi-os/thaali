@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { hath, isMeshOnline, nas } from "../../shared/api";
+import { isMeshOnline, nas } from "../../shared/api";
 import type { NasTask } from "../../shared/api/nas";
 import { Card } from "../../shared/ui/Card";
 import { Pill } from "../../shared/ui/Button";
@@ -8,7 +8,7 @@ import { StateView } from "../../shared/states/ModuleState";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { TaskRow } from "../../shared/components/Task/TaskRow";
 import { useConnection } from "../../shared/hooks/useConnection";
-import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
+import { agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { useModuleState } from "../../shared/hooks/useModuleState";
 import { failureProps } from "../../shared/lib/ux/moduleState";
 import { POLL_MS } from "../../shared/lib/ux/poll";
@@ -39,7 +39,7 @@ export function TasksBlock() {
   const [filter, setFilter] = useState<TaskFilter>("All");
 
   const tasksQuery = useQuery({ queryKey: ["nas", "tasks"], queryFn: () => nas.listTasks(), enabled: connected, refetchInterval: POLL_MS });
-  const agentsQuery = useQuery({ queryKey: AGENTS_QUERY_KEY, queryFn: async () => (await hath.listAgents()).agents, enabled: connected });
+  const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: connected });
   const state = useModuleState(tasksQuery, (tasks) => tasks.length === 0);
 
   const currentOf = (id: string): string => {

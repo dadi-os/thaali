@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HATH_URL, hath, transport } from "../api";
 import type { AgentRecord, HathEvent } from "../../types/hath";
 import type { ConnectionState } from "../api/transport";
@@ -114,6 +114,15 @@ export async function fetchAgents(): Promise<AgentRecord[]> {
   seedPresenceFromAgents(agents);
   return agents;
 }
+
+/**
+ * The one way to observe the shared agents list: every `useQuery` of {@link AGENTS_QUERY_KEY} spreads these, adding
+ * `enabled` (a view that only reads what others fetched passes `enabled: false`) and its own `select`. Never `skipToken`
+ * on this key: the query fetches with the options of the observer built last, and query-core falls back to another
+ * observer's queryFn only when that one is missing, not when it is `skipToken`, so one skipToken reader made every
+ * invalidation of the agents (each agent event) reject with `Missing queryFn: '["agents"]'` and the open thread showed it.
+ */
+export const agentsQueryOptions = queryOptions({ queryKey: AGENTS_QUERY_KEY, queryFn: fetchAgents });
 
 async function refetchAgents(queryClient: QueryClient): Promise<void> {
   queryClient.setQueryData(AGENTS_QUERY_KEY, await fetchAgents());

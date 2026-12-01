@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hath, isMeshOnline, nas } from "../../../shared/api";
 import type { AgentRecord } from "../../../types/hath";
 import { useConnection } from "../../../shared/hooks/useConnection";
-import { AGENTS_QUERY_KEY, fetchAgents } from "../../../shared/hooks/useEvents";
+import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../../shared/hooks/useEvents";
 import { openAgent } from "../../../contexts/chat";
 import { getLiveWakes, getPresence, getThoughts, subscribePresence } from "../../../contexts/presence";
 import { AgentSheetPanel, type SheetFeed, type StopState } from "./Panel";
@@ -52,7 +52,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
     setStop({ pending: false, result: null, error: null });
   }, [agentId]);
 
-  const agents = useQuery({ queryKey: AGENTS_QUERY_KEY, queryFn: fetchAgents, enabled: connected });
+  const agents = useQuery({ ...agentsQueryOptions, enabled: connected });
   const routines = useQuery({ queryKey: ["agent-routines", agentId], queryFn: () => hath.listRoutines(agentId), enabled: connected });
   const detail = useQuery({ queryKey: ["agent", agentId], queryFn: () => hath.getAgent(agentId), enabled: connected });
   const tasks = useQuery({ queryKey: ["nas", "tasks"], queryFn: () => nas.listTasks(), enabled: connected });

@@ -18,7 +18,7 @@ import { HostPin } from "./HostPin";
 import { pickLiveTasks, tasksRefetchInterval } from "../agents/sessions";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { useLingering } from "../../shared/hooks/useLingering";
-import { AGENTS_QUERY_KEY, fetchAgents } from "../../shared/hooks/useEvents";
+import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { isMeshOnline } from "../../shared/api";
 import {
   addOptimistic,
@@ -79,6 +79,7 @@ import { ConversationList, WIDE_ROW_PX } from "./list";
 import { ActivityChip } from "./ActivityChip";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
 import { ThreadView } from "./thread";
+import { StateView } from "../../shared/states/ModuleState";
 import { SEARCH_BAR_PX, ThreadSearchBar } from "./thread/SearchBar";
 import { useThreadSearch } from "./thread/search";
 import { ThreadSkeleton } from "./thread/ThreadSkeleton";
@@ -91,8 +92,9 @@ type OpenAgent =
   | { kind: "ready"; agent: AgentRecord; agents: AgentRecord[] };
 
 /**
- * Resolve the open thread's agent from the agents query: the query's real error, still
- * loading, or the record (an id the list does not hold is an error, not a blank name).
+ * Resolve the open thread's agent from the agents query: the record (kept through a failed background refetch, so one
+ * missed answer never takes the thread away), still loading, or the query's real error when nothing was ever read (an id
+ * the list does not hold is an error, not a blank name).
  * Null when no thread is open.
  */
 function resolveOpenAgent(
@@ -102,11 +104,8 @@ function resolveOpenAgent(
   if (agentId === null) {
     return null;
   }
-  if (query.isError) {
-    return { kind: "error", message: query.error.message };
-  }
   if (!query.data) {
-    return { kind: "loading" };
+    return query.isError ? { kind: "error", message: query.error.message } : { kind: "loading" };
   }
   const agent = query.data.find((a) => a.id === agentId);
   return agent
@@ -168,11 +167,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const routing = isRouting();
   const rail = useRailWidth();
 
-  const agentsQuery = useQuery({
-    queryKey: AGENTS_QUERY_KEY,
-    queryFn: fetchAgents,
-    enabled: connected,
-  });
+  const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: connected });
 
   const tasksQuery = useQuery({
     queryKey: ["nas", "tasks"],
@@ -737,16 +732,9 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
               </AnimatePresence>
               <AnimatePresence initial={false}>
                 {openAgentView?.kind === "error" ? (
-                  <motion.p
-                    key="error"
-                    {...FADE}
-                    role="alert"
-                    data-selectable
-                    className="absolute inset-0 flex items-center justify-center px-8 text-center text-[13px] leading-relaxed text-error"
-                    style={{ paddingBottom: composerPad }}
-                  >
-                    Couldn't load this agent. {openAgentView.message}
-                  </motion.p>
+                  <motion.div key="error" {...FADE} className="absolute inset-0 flex items-center justify-center px-6" style={{ paddingBottom: composerPad }}>
+                    <StateView kind="error" title="Couldn’t load this agent" detail={openAgentView.message} onRetry={() => void agentsQuery.refetch()} />
+                  </motion.div>
                 ) : null}
                 {openAgentView?.kind === "loading" ? (
                   <ThreadSkeleton key="loading" label="Loading this agent" bottomPad={composerPad + 16} />
