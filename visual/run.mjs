@@ -415,6 +415,50 @@ function activityJobs() {
 }
 
 /**
+ * The agent popover's running wake stays live (`--flow live-wake`): finance-specialist's details opened and scrolled to its
+ * running wake, then a scripted stream of Hath's events (two thinking tails for the step in flight, then the wake ending),
+ * framed before, while thinking, as the thinking grows, and after the end; the live block's words are read back.
+ */
+function liveWakeJobs() {
+  const wake = "0b6f7d5e-6a0c-4b1e-9a43-2f1d7c3a1000";
+  const thought = (text) => emit({ type: "agent_thought", agent_id: "finance-specialist", wake_id: wake, step: 99, text });
+  const read = `document.querySelector("[aria-label='Thinking now']")?.textContent ?? "no live thinking"`;
+  const toWake = `(() => { const el = [...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && e.textContent.trim() === "Wakes"); el?.scrollIntoView({ block: "start" }); return el ? "wake" : "no wake"; })()`;
+  return [
+    {
+      name: "flow-live-wake",
+      url: `${ORIGIN}/?fixtures=normal`,
+      width: 1440,
+      height: 900,
+      settleMs: 3000,
+      steps: [
+        { eval: rightClick(".now-tile", "finance") },
+        { wait: 500 },
+        { eval: clickText("[role=menuitem]", "Agent details") },
+        { wait: 1500 },
+        { eval: toWake },
+        { wait: 600 },
+        { shot: "flow-live-wake-before.png" },
+        { eval: thought("Checking the October statement against the budget lines") },
+        { wait: 700 },
+        { eval: `document.querySelector("[aria-label='Thinking now']")?.scrollIntoView({ block: "center" }); 0` },
+        { wait: 300 },
+        { shot: "flow-live-wake-thinking.png" },
+        { eval: read },
+        { eval: thought("…against the budget lines; the Spotify charge matches last month, so only the gym charge needs a receipt") },
+        { wait: 700 },
+        { shot: "flow-live-wake-grows.png" },
+        { eval: read },
+        { eval: emit({ type: "wake_ended", agent_id: "finance-specialist", wake_id: wake, outcome: "yielded" }) },
+        { wait: 900 },
+        { shot: "flow-live-wake-ended.png" },
+        { eval: read },
+      ],
+    },
+  ];
+}
+
+/**
  * The agent popover's helper rows (`--flow helper-stop`): finance-specialist's details opened from its Now tile's menu, its
  * browser task's row with no Stop button, then right-clicked for its menu (Stop task last), then Stop task chosen to ask first.
  */
@@ -986,7 +1030,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...newestJobs(), ...activityJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...newestJobs(), ...activityJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

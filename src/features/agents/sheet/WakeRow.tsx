@@ -4,9 +4,9 @@ import { Expandable } from "../../../shared/ui/Expandable";
 import { StateView } from "../../../shared/states/ModuleState";
 import { AgentLink } from "./AgentLink";
 import { Arrive } from "./Arrive";
-import { WakeEntryList } from "./WakeEntries";
+import { LiveThinking, WakeEntryList } from "./WakeEntries";
 import { countsLine, OUTCOME_LABEL, reasonLine, wakeDuration, type ScheduleNames } from "./wakes";
-import { useWake } from "./useWakes";
+import { useWake, useWakeThought } from "./useWakes";
 
 /** The most entry blocks the loading skeleton draws. */
 const SKELETON_ENTRIES = 4;
@@ -99,10 +99,18 @@ function WakeSkeleton({ wake }: { wake: WakeSummary }) {
   );
 }
 
-/** The entries of an open wake, or why they are not there: loading, failed, or aged out. The whole wake is read first and then revealed at once. */
+/**
+ * The entries of an open wake, or why they are not there: loading, failed, or aged out. The whole wake is read first and then
+ * revealed at once. While it runs it stays live: Hath's events read it again (new entries fade in where they land), and the step
+ * in flight, not yet written as a turn, shows its Thinking as it streams; once the turn is written it takes the live one's place.
+ */
 function WakeBody({ wake, nameOf, onSelectAgent }: { wake: WakeSummary; nameOf: WakeRowProps["nameOf"]; onSelectAgent: WakeRowProps["onSelectAgent"] }) {
   const detail = useWake(wake.agent_id, wake.id, true);
   const entries = detail.data?.entries ?? [];
+  const running = (detail.data?.wake.outcome ?? wake.outcome) === "running";
+  const thought = useWakeThought(wake.agent_id, wake.id, running);
+  const turns = entries.filter((entry) => entry.type === "turn").length;
+  const thinking = thought !== null && thought.step > turns ? thought : null;
   if (detail.error !== null && detail.data === undefined) {
     return (
       <div className="pt-1">
@@ -114,11 +122,12 @@ function WakeBody({ wake, nameOf, onSelectAgent }: { wake: WakeSummary; nameOf: 
     <Arrive ready={detail.data !== undefined} skeleton={<WakeSkeleton wake={wake} />}>
       <div className="flex flex-col gap-3 pt-1">
         {wake.activity_trimmed ? <span className="text-[12.5px] text-ink-muted">Details expired</span> : null}
-        {entries.length === 0 ? (
+        {entries.length === 0 && thinking === null ? (
           <span className="text-[12.5px] text-ink-muted">{wake.activity_trimmed ? "No messages were kept." : "Nothing recorded yet."}</span>
-        ) : (
+        ) : entries.length === 0 ? null : (
           <WakeEntryList entries={entries} agentId={wake.agent_id} nameOf={nameOf} onSelectAgent={onSelectAgent} />
         )}
+        <LiveThinking thought={thinking} />
       </div>
     </Arrive>
   );

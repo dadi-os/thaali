@@ -8,6 +8,8 @@ import { logRow, wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
 import { ROUTINE_MORNING } from "../../../dev/fixtures/hath";
 import type { Routine, WakeCursor } from "../../../types/hath";
 import { Activity } from "./Activity";
+import { wakeLive, WAKE_REFRESH_MS } from "../../../shared/hooks/useEvents";
+import type { WakeDetail, WakeEntry } from "../../../types/hath";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
@@ -48,7 +50,7 @@ afterEach(() => {
 });
 
 /** Draws the activity section of the fixtures' working agent and lets its reads settle. */
-async function render(onSelectAgent: (agentId: string) => void = vi.fn()) {
+async function render(onSelectAgent: (agentId: string) => void = vi.fn()): Promise<QueryClient> {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   act(() =>
     root.render(
@@ -58,6 +60,7 @@ async function render(onSelectAgent: (agentId: string) => void = vi.fn()) {
     ),
   );
   await settle();
+  return client;
 }
 
 /** Waits for reads and animations to settle inside act. */
@@ -188,5 +191,63 @@ describe("Activity", () => {
     act(() => button("Retry").click());
     await settle();
     expect(host.textContent).toContain("Running");
+  });
+});
+
+/** Lets React Query's batched notifications (a timer) reach the screen. */
+async function tick() {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+describe("the open running wake stays live", () => {
+  it("shows the step in flight's thinking as it streams, reads new entries on the wake's events once per window, and settles when the wake ends", async () => {
+    const client = await render();
+    const running = wakeList("normal", AGENT, 20, null).wakes[0]!;
+    expect(running.outcome).toBe("running");
+    const before: WakeDetail = wakeDetail("normal", AGENT, running.id);
+    const turns = before.entries.filter((entry) => entry.type === "turn").length;
+    const live = wakeLive(client);
+    const reads = api.getWake.mock.calls.length;
+
+    await act(async () => {
+      live.handle({ type: "agent_thought", agent_id: AGENT, wake_id: running.id, step: turns + 1, text: "Comparing the statement against the budget", at: new Date().toISOString() });
+    });
+    await tick();
+    expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Comparing the statement against the budget");
+    await act(async () => {
+      live.handle({ type: "agent_thought", agent_id: AGENT, wake_id: running.id, step: turns + 1, text: "Comparing the statement against the budget; Spotify renews on the 3rd", at: new Date().toISOString() });
+    });
+    await tick();
+    expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Spotify renews on the 3rd");
+
+    const written: WakeEntry = { ord: 10_000, at: new Date().toISOString(), type: "turn", usage: { input_tokens: 1, output_tokens: 1, cache_write: 0, cache_read: 0 }, thinking: "Spotify renews on the 3rd", text: "Both pending charges are expected.", calls: [] };
+    api.getWake.mockImplementation((agentId: string, wakeId: string) => Promise.resolve(wakeId === running.id ? { ...before, entries: [...before.entries, written] } : wakeDetail("normal", agentId, wakeId)));
+    await act(async () => {
+      for (let i = 0; i < 10; i++) live.handle({ type: "wake_activity", agent_id: AGENT, wake_id: running.id, counts: running.counts });
+      live.handle({ type: "agent_presence", agent_id: AGENT, presence: { state: "working", activity: "Reading chase.com", waiting_on: [], standing: null, since: null }, at: new Date().toISOString() });
+    });
+    await tick();
+    expect(api.getWake.mock.calls.length).toBe(reads);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, WAKE_REFRESH_MS + 50));
+    });
+    await settle();
+    expect(api.getWake.mock.calls.filter(([, id]) => id === running.id).length - (reads > 0 ? api.getWake.mock.calls.slice(0, reads).filter(([, id]) => id === running.id).length : 0)).toBe(1);
+    expect(host.textContent).toContain("Both pending charges are expected.");
+    expect(host.querySelector("[aria-label='Thinking now']")).toBeNull();
+
+    await act(async () => {
+      live.handle({ type: "agent_thought", agent_id: AGENT, wake_id: running.id, step: turns + 2, text: "Drafting the reply", at: new Date().toISOString() });
+    });
+    await tick();
+    expect(host.querySelector("[aria-label='Thinking now']")).not.toBeNull();
+    await act(async () => {
+      live.handle({ type: "wake_ended", agent_id: AGENT, wake_id: running.id, outcome: "yielded", at: new Date().toISOString() });
+    });
+    await settle();
+    expect(host.querySelector("[aria-label='Thinking now']")).toBeNull();
+    live.stop();
   });
 });

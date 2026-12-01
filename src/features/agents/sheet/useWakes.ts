@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
-import { wakeKey, wakesKey } from "../../../shared/hooks/useEvents";
+import { wakeKey, wakesKey, wakeThoughtKey, type WakeThought } from "../../../shared/hooks/useEvents";
 import type { WakeCursor } from "../../../types/hath";
 
 /** How many wakes one page of the timeline reads. */
@@ -27,4 +27,15 @@ export function useWake(agentId: string, wakeId: string | null, enabled: boolean
     queryFn: () => hath.getWake(agentId, wakeId!),
     enabled: enabled && wakeId !== null,
   });
+}
+
+/** What a running wake's step in flight is thinking, as Hath's `agent_thought` events keep it (see `useEvents`); null when none came. Never fetched. */
+export function useWakeThought(agentId: string, wakeId: string, running: boolean): WakeThought | null {
+  const query = useQuery<WakeThought | null>({
+    queryKey: wakeThoughtKey(agentId, wakeId),
+    queryFn: () => null,
+    enabled: false,
+    staleTime: Infinity,
+  });
+  return running ? (query.data ?? null) : null;
 }

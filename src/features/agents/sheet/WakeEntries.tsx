@@ -3,7 +3,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
 import type { WakeEntry, WakeToolCall } from "../../../types/hath";
-import { REVEAL } from "../../../shared/motion";
+import { EASE, REVEAL, SLOW_S } from "../../../shared/motion";
+import type { WakeThought } from "../../../shared/hooks/useEvents";
 import { formatClock } from "../../../shared/lib/ux/time";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
@@ -49,12 +50,38 @@ export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeE
       {inMinutes(entries).map((group) => (
         <div key={group.clock} className="flex flex-col gap-2">
           <span className="text-[11.5px] text-ink-ghost tabular-nums">{group.clock}</span>
-          {group.entries.map((entry) =>
-            entry.type === "message" ? <MessageBubble key={entry.ord} entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} /> : <TurnBlock key={entry.ord} entry={entry} agentId={agentId} />,
-          )}
+          <AnimatePresence initial={false}>
+            {group.entries.map((entry) => (
+              <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
+                {entry.type === "message" ? <MessageBubble entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} /> : <TurnBlock entry={entry} agentId={agentId} />}
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * The Thinking of a running wake's step in flight, as it streams: Hath's rolling tail of it (a leading … once it is long),
+ * growing in place under a pulsing dot until the step is written as a turn. Nothing when there is none.
+ */
+export function LiveThinking({ thought }: { thought: WakeThought | null }) {
+  return (
+    <AnimatePresence initial={false}>
+      {thought === null ? null : (
+        <motion.div key="live-thinking" role="status" aria-label="Thinking now" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: SLOW_S, ease: EASE }} className="flex flex-col gap-1 border-l border-sage-line pl-3">
+          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+            <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
+            Thinking
+          </span>
+          <span data-selectable className="block text-[12px] leading-[17px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
+            {thought.text}
+          </span>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
