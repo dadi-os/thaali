@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPresence, PresenceState } from "../../types/hath";
-import { nowLine, nowPlan, nowWords, splitNow } from "./now";
+import { nowColumns, nowLine, nowWords, splitNow } from "./now";
 
 function presence(state: PresenceState, activity: string | null = null): AgentPresence {
   return { state, activity, waiting_on: [], standing: null, since: null };
@@ -47,20 +47,11 @@ describe("nowLine", () => {
   });
 });
 
-describe("nowPlan", () => {
-  it("gives few agents large orbs and many smaller ones, three across in the default rail", () => {
-    expect(nowPlan(1, 292)).toMatchObject({ columns: 1, side: 64, text: 14 });
-    expect(nowPlan(2, 292)).toMatchObject({ columns: 2, side: 56 });
-    expect(nowPlan(4, 292).columns).toBe(2);
-    expect(nowPlan(5, 292).columns).toBe(3);
-    expect(nowPlan(6, 292)).toMatchObject({ columns: 3, side: 44, text: 13 });
-    expect(nowPlan(12, 292)).toMatchObject({ columns: 3, side: 36 });
-  });
-
-  it("balances rows in the narrowest rail and spreads out in the widest", () => {
-    expect(nowPlan(3, 252).columns).toBe(2);
-    expect(nowPlan(6, 552).columns).toBe(6);
-    expect(nowPlan(12, 552).columns).toBe(6);
-    expect(nowPlan(7, 552).columns).toBe(4);
+describe("nowColumns", () => {
+  it("fits fixed portrait cards: two in the narrowest rail, three in the default, five in the widest, never fewer than one", () => {
+    expect(nowColumns(240)).toBe(2);
+    expect(nowColumns(280)).toBe(3);
+    expect(nowColumns(540)).toBe(5);
+    expect(nowColumns(40)).toBe(1);
   });
 });

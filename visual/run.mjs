@@ -112,7 +112,7 @@ function presenceJobs() {
  * than jumps; then hover, keyboard focus moved by the arrow keys, the right-click menu and Stop's confirmation.
  */
 function nowJobs() {
-  const gallery = [0, 1, 2, 3, 4, 6, 12].flatMap((n) => [260, 300, 560].map((w) => `${n}.${w}`)).concat(["long.300", "long.260"]);
+  const gallery = [0, 1, 2, 3, 4, 5, 6, 12].flatMap((n) => [260, 300, 560].map((w) => `${n}.${w}`)).concat(["long.300", "long.260"]);
   const cases = gallery.map((c) => ({ name: `flow-now-case-${c}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${c}`, width: c.endsWith("560") ? 600 : 360, height: 860, settleMs: 1500, steps: [{ shot: `flow-now-case-${c}.png` }, { checks: "settled" }] }));
   const presence = (agent_id, state, activity = null) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], standing: null, since: null } });
   /** Records the rect of the tile named `name` each time it moves. */
@@ -169,7 +169,9 @@ function nowJobs() {
       { shot: "flow-now-stop-confirm.png" },
     ],
   };
-  return [...cases, reflow];
+  /** A lone card hovered (its fill drawn as :hover draws it, which the capture cannot raise) and a card in a full row focused, to judge that the hit area is the card. */
+  const card = (count) => ({ name: `flow-now-card-${count}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${count}.300`, width: 360, height: 860, settleMs: 1500, steps: [{ eval: 'document.querySelector(".now-tile").style.backgroundColor = "var(--hl-hover)"; 0' }, { wait: 200 }, { shot: `flow-now-card-${count}-hover.png` }, { eval: '(() => { const r = document.querySelector(".now-tile").getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height); })()' }] });
+  return [...cases, card(1), card(3), reflow];
 }
 
 /**

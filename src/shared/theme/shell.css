@@ -371,14 +371,17 @@
   }
 
   /* A Now tile: the orb, the full name and one line, centred; the whole tile is the target, its hover and focus are the shared fill and ring. */
+  /* A Now card: a portrait card exactly the size of what it shows (orb, name, line), so its hit area, hover, press and focus ring are the card and nothing wider. */
   .now-tile {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     gap: 8px;
     width: 100%;
-    padding: 10px 6px 9px;
-    border-radius: 14px;
+    height: 100%;
+    padding: 8px 6px;
+    border-radius: 16px;
     background: transparent;
   }
 

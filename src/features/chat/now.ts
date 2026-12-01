@@ -54,33 +54,13 @@ export function splitNow<T extends Pick<Conversation, "agent_id" | "agent_name">
   return { now, rest };
 }
 
-/** The space between tiles, in px; each tile's own padding gives the visible whitespace. */
-export const NOW_GAP_PX = 4;
+/** The space between cards, in px. */
+export const NOW_GAP_PX = 6;
 
-/** The narrowest a tile may be, in px, so a full name wraps onto two lines at most in the common case. */
-const MIN_CELL_PX = 88;
+/** Every Now card's size, in px: one portrait card whatever the count, so a lone agent never spans the rail. */
+export const NOW_CARD = { width: 88, height: 124, orb: 48 } as const;
 
-/** How a Now grid of some count lays out in some width. */
-export type NowPlan = {
-  columns: number;
-  /** The orb's side, in px. */
-  side: number;
-  /** The name's and line's one text size, in px. */
-  text: 13 | 14;
-};
-
-/**
- * The grid for `count` tiles in `width` px: few agents get large orbs, many get smaller ones. It takes the fewest rows the
- * width allows, then the fewest columns for that many rows, so rows stay balanced (four sit two by two, five three over two)
- * and a short last row is centred. A narrow rail holds three across; a wide one up to six.
- */
-export function nowPlan(count: number, width: number): NowPlan {
-  const n = Math.max(1, count);
-  const fit = Math.max(1, Math.floor((width + NOW_GAP_PX) / (MIN_CELL_PX + NOW_GAP_PX)));
-  const rows = Math.ceil(n / fit);
-  const columns = Math.min(n, Math.ceil(n / rows));
-  const target = n === 1 ? 64 : n === 2 ? 56 : n <= 4 ? 48 : n <= 6 ? 44 : n <= 9 ? 40 : 36;
-  const cell = (width - NOW_GAP_PX * (columns - 1)) / columns;
-  const side = Math.max(32, Math.min(target, Math.floor(cell * 0.6)));
-  return { columns, side, text: side >= 48 ? 14 : 13 };
+/** How many cards a row of the grid holds in `width` px (at least one): the arrow keys move up and down by it. */
+export function nowColumns(width: number): number {
+  return Math.max(1, Math.floor((width + NOW_GAP_PX) / (NOW_CARD.width + NOW_GAP_PX)));
 }

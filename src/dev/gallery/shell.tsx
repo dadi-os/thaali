@@ -189,7 +189,7 @@ function NowRail({ count, width, long = false }: { count: number; width: number;
   );
 }
 
-for (const count of [0, 1, 2, 3, 4, 6, 12]) {
+for (const count of [0, 1, 2, 3, 4, 5, 6, 12]) {
   for (const width of [260, 300, 560]) {
     CASES[`rail.now.${count}.${width}`] = () => <NowRail count={count} width={width} />;
   }
