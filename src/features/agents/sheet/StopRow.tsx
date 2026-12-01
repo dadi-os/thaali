@@ -23,19 +23,7 @@ export type StopButtonProps = {
   setConfirming: (confirming: boolean) => void;
 };
 
-/** The Stop button of the actions row: a quiet button that opens {@link StopConfirm} under the row. */
-export function StopButton({ agentId, stop, stoppable, confirming, setConfirming }: Pick<StopButtonProps, "agentId" | "stop" | "stoppable" | "confirming" | "setConfirming">) {
-  if (!stoppable && !stop.pending) {
-    return null;
-  }
-  return (
-    <Button tone="quiet" aria-label={`Stop ${agentId}`} aria-expanded={confirming} disabled={stop.pending} onClick={() => setConfirming(!confirming)}>
-      {stop.pending ? "Stopping…" : "Stop"}
-    </Button>
-  );
-}
-
-/** The line that eases open under the actions row: what Stop does, Stop and Keep; and, once it ran, what hath could not halt. */
+/** The line that eases open under the facts once Stop agent is chosen from the header's menu: what Stop does, Stop and Keep; and, once it ran, what hath could not halt. */
 export function StopConfirm({ stop, confirming, setConfirming, onStop }: Pick<StopButtonProps, "stop" | "confirming" | "setConfirming" | "onStop">) {
   return (
     <AnimatePresence initial={false}>

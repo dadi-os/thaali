@@ -6,7 +6,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { AgentName } from "../../../shared/ui/AgentName";
 import { RISE } from "../../../shared/motion";
 import { countNoun } from "../../../shared/lib/ux/plural";
-import { InsetCard, KeyValue, PopoverActions, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
+import { InsetCard, KeyValue, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
 import { Charter } from "./Charter";
 import { AgentLink } from "./AgentLink";
 import { Activity } from "./Activity";
@@ -14,7 +14,9 @@ import { HelperTasks, type SheetTask } from "./HelperTasks";
 import { agentFacts } from "./facts";
 import { RoutineRow } from "./RoutineRow";
 import { activeRoutines } from "./routines";
-import { StopButton, StopConfirm, type StopState } from "./StopRow";
+import { StopConfirm, type StopState } from "./StopRow";
+import { useContextActions } from "../../../shared/interaction/contextMenu";
+import { copyText } from "../../../shared/desktop/clipboard";
 
 /** What a section that is read on its own can be showing. */
 export type SheetFeed<T> = { kind: "ready"; items: T } | { kind: "loading" } | { kind: "error"; message: string };
@@ -76,7 +78,7 @@ function routinesCount(feed: SheetFeed<{ routines: Routine[]; reminders: Reminde
 
 /**
  * The agent's popover, on the one anatomy every popover keeps: its name and primary action, centred and pinned; the facts block (what it was
- * asked, when the answer is due, who it asked, what it told and saved, when it checks back); the actions row (Open thread, Stop);
+ * asked, when the answer is due, who it asked, what it told and saved, when it checks back); Open thread in the header, whose orb and name offer Stop agent (while it works, asking first), Open thread and Copy agent name on right-click, with no Stop button;
  * then inset sections: what the thread waits on, helper tasks, wakes, routines and reminders, and what the agent is. It draws what
  * it is given; {@link AgentSheet} reads the agent, routines and tasks, and the timeline reads its own wakes.
  */
@@ -86,11 +88,20 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
   const stoppable = agent.presence.state === "working";
   const names = routines.kind === "ready" ? routines.items : { routines: [], reminders: [] };
   const hasRoutines = routines.kind !== "ready" || activeRoutines(routines.items.routines).length > 0 || routines.items.reminders.length > 0;
-  const stopShown = stoppable || stop.pending || stop.result !== null || stop.error !== null;
+  const stopShown = confirming || stop.pending || stop.result !== null || stop.error !== null;
+  const headerMenu = useContextActions(() => [
+    ...(stoppable && !stop.pending ? [{ id: "agent.stop", label: "Stop agent", icon: "power" as const, destructive: true, run: () => setConfirming(true) }, "separator" as const] : []),
+    { id: "agent.open-thread", label: "Open thread", icon: "chat" as const, run: onOpenThread },
+    { id: "agent.copy-name", label: "Copy agent name", icon: "copy" as const, run: () => copyText(agent.name) },
+  ]);
   return (
     <Card className="min-h-0 w-full flex-1" style={{ border: "none", background: "transparent", boxShadow: "none", borderRadius: 0 }}>
       <PopoverHeader
-        title={<AgentName name={agent.name} icon={agent.icon} avatarSize={40} />}
+        title={
+          <span {...headerMenu} tabIndex={0} aria-label={`${agent.name}: right-click or Shift+F10 for its actions`} className="inline-flex min-w-0 rounded-[12px] outline-offset-2">
+            <AgentName name={agent.name} icon={agent.icon} avatarSize={40} />
+          </span>
+        }
         action={
           <Button tone="sage" size="sm" onClick={onOpenThread}>
             Open thread
@@ -113,9 +124,7 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
           </PopoverFacts>
         )}
         {stopShown ? (
-          <PopoverActions below={<StopConfirm stop={stop} confirming={confirming} setConfirming={setConfirming} onStop={onStop} />}>
-            <StopButton agentId={agent.id} stop={stop} stoppable={stoppable} confirming={confirming} setConfirming={setConfirming} />
-          </PopoverActions>
+          <StopConfirm stop={stop} confirming={confirming} setConfirming={setConfirming} onStop={onStop} />
         ) : null}
         <HelperTasks owner={agent.name} tasks={tasks} onHalt={onHaltTask} now={now} />
         {hasRoutines ? (

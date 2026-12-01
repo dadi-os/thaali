@@ -9,6 +9,8 @@ import { nasTasks } from "../../../dev/fixtures/tasks";
 import { wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
 import type { WakeCursor } from "../../../types/hath";
 import { AgentSheetPanel } from "./Panel";
+import { installContextMenu, type ContextRequest } from "../../../shared/interaction/contextMenu";
+import type { Action } from "../../../shared/interaction/actions";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
@@ -74,17 +76,15 @@ describe("AgentSheetPanel", () => {
     expect(text).not.toContain("About");
   });
 
-  it("puts the primary action in the header, before the close control, and keeps Stop out of it", async () => {
+  it("puts the primary action in the header, before the close control, and draws no Stop button anywhere", async () => {
     await mount("finance-specialist");
     const buttons = [...host.querySelectorAll("button")];
     const open = buttons.findIndex((button) => button.textContent === "Open thread");
     const close = buttons.findIndex((button) => button.getAttribute("aria-label") === "Close");
-    const stop = buttons.findIndex((button) => button.getAttribute("aria-label") === "Stop finance-specialist");
     expect(open).toBeGreaterThanOrEqual(0);
     expect(host.querySelector("header")!.contains(buttons[open]!)).toBe(true);
-    expect(stop).toBeGreaterThan(open);
-    expect(host.querySelector("header")!.contains(buttons[stop]!)).toBe(false);
     expect(close === -1 || close > open).toBe(true);
+    expect(buttons.some((button) => /^stop\b/i.test(button.textContent ?? "") || /^stop /i.test(button.getAttribute("aria-label") ?? ""))).toBe(false);
   });
 
   it("shows the same short facts for a working, a waiting and an idle agent, and nothing of what it is doing now", async () => {
@@ -99,16 +99,29 @@ describe("AgentSheetPanel", () => {
     }
   });
 
-  it("offers Stop only while the agent works", async () => {
+  it("offers Stop agent only while it works, from the header's right-click, and asks first", async () => {
+    const menuOf = () => {
+      let request: ContextRequest | null = null;
+      const stopMenu = installContextMenu((next) => (request = next));
+      const header = host.querySelector("header [data-context]")!;
+      act(() => {
+        header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
+      });
+      stopMenu();
+      return ((request as ContextRequest | null)?.actions ?? []).filter((entry): entry is Action => entry !== "separator");
+    };
     await mount("finance-specialist");
-    expect(host.querySelector("button[aria-label='Stop finance-specialist']")).not.toBeNull();
+    const actions = menuOf();
+    expect(actions.map((action) => action.label)).toEqual(["Stop agent", "Open thread", "Copy agent name"]);
+    act(() => void actions[0]!.run());
+    expect(host.textContent).toContain("Ends the run and its helper tasks.");
     await mount("networking-specialist");
-    expect(host.querySelector("button[aria-label='Stop networking-specialist']")).toBeNull();
+    expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
     await mount("career-manager");
-    expect(host.querySelector("button[aria-label='Stop career-manager']")).toBeNull();
+    expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
   });
 
-  it("shows routines as cards: collapsed they say when, opened they show the procedure and Cancel", async () => {
+  it("shows routines as cards: collapsed they say when, opened they show the procedure, with no Cancel button", async () => {
     await mount("finance-specialist");
     expect(host.textContent).toContain("Morning money check");
     expect(host.textContent).toContain("Every day at 7:30 AM");
@@ -116,6 +129,6 @@ describe("AgentSheetPanel", () => {
     const toggle = [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].find((button) => host.querySelector(`#${CSS.escape(button.getAttribute("aria-labelledby")!)}`)?.textContent === "Morning money check")!;
     act(() => toggle.click());
     expect(host.textContent).toContain("compare them with the budget");
-    expect(host.querySelector("button[aria-label='Cancel Morning money check']")).not.toBeNull();
+    expect(host.querySelector("button[aria-label='Cancel Morning money check']")).toBeNull();
   });
 });

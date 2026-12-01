@@ -24,8 +24,8 @@ export type RoutineRowProps = {
 /**
  * One routine or reminder as a card on the shared expandable. Shut it says what it is and when: the title, the cadence
  * ("Weekdays at 9:00 AM") and "Next Mon 9:00 AM · last ran 2 h ago". Open it shows the whole procedure as formatted text, the days
- * it runs, when it was made, and Cancel, which asks once. There is no editor: a routine is its agent's to change. Right-click offers
- * its actions.
+ * it runs and when it was made. There is no editor: a routine is its agent's to change. Right-click (or Shift+F10) offers its
+ * actions; Cancel is only there, and asks once in the open card.
  */
 export function RoutineRow({ item, onCancel, now }: RoutineRowProps) {
   const [open, setOpen] = useState(false);
@@ -77,23 +77,17 @@ export function RoutineRow({ item, onCancel, now }: RoutineRowProps) {
             {routine ? <KeyValue label="Runs">{daysLabel(item.routine.days)}</KeyValue> : null}
             <KeyValue label="Created">{formatDay(routine ? item.routine.created_at : item.reminder.run_at)}</KeyValue>
           </div>
-          <div className="flex items-center gap-2">
-            {confirming ? (
-              <>
-                <span className="mr-auto text-[12.5px] text-ink-muted">{routine ? "It will not run again." : "The agent will not be woken for it."}</span>
-                <Button tone="danger" size="sm" disabled={pending} onClick={() => void cancel()}>
-                  {routine ? "Cancel routine" : "Cancel reminder"}
-                </Button>
-                <Button tone="quiet" size="sm" disabled={pending} onClick={() => setConfirming(false)}>
-                  Keep
-                </Button>
-              </>
-            ) : (
-              <Button tone="quiet" size="sm" aria-label={`Cancel ${title}`} onClick={() => setConfirming(true)}>
-                Cancel
+          {confirming ? (
+            <div className="flex items-center gap-2">
+              <span className="mr-auto text-[12.5px] text-ink-muted">{routine ? "It will not run again." : "The agent will not be woken for it."}</span>
+              <Button tone="danger" size="sm" disabled={pending} onClick={() => void cancel()}>
+                {routine ? "Cancel routine" : "Cancel reminder"}
               </Button>
-            )}
-          </div>
+              <Button tone="quiet" size="sm" disabled={pending} onClick={() => setConfirming(false)}>
+                Keep
+              </Button>
+            </div>
+          ) : null}
           <AnimatePresence initial={false}>
             {error === null ? null : (
               <motion.span key="error" {...FADE} data-selectable className="text-[12.5px] text-error">

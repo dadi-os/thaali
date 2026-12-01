@@ -436,6 +436,20 @@ function liveWakeJobs() {
 }
 
 /**
+ * The agent popover's header menu (`--flow agent-menu`): finance-specialist's details with no Stop button, its orb and name
+ * right-clicked (Stop agent, Open thread, Copy agent name), Stop agent chosen (it asks first), and a routine's menu with Cancel.
+ */
+function agentMenuJobs() {
+  const read = `[...document.querySelectorAll("button")].filter((b) => /^(stop|cancel)/i.test(b.textContent.trim())).map((b) => b.textContent.trim()).join(", ") + " | " + [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ")`;
+  const job = (tag, steps) => ({ name: `flow-agent-menu-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
+  return [
+    job("header", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-header.png" }]),
+    job("confirm", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-confirm.png" }]),
+    job("routine", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-routine.png" }]),
+  ];
+}
+
+/**
  * The agent popover's helper rows (`--flow helper-stop`): finance-specialist's details opened from its Now tile's menu, its
  * browser task's row with no Stop button, then right-clicked for its menu (Stop task last), then Stop task chosen to ask first.
  */
@@ -1007,7 +1021,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }
