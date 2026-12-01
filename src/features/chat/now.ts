@@ -65,3 +65,17 @@ export const NOW_CARD = { width: 88, height: 124, orb: 48 } as const;
 export function nowColumns(width: number): number {
   return Math.max(1, Math.floor((width + NOW_GAP_PX) / (NOW_CARD.width + NOW_GAP_PX)));
 }
+
+/** The widest a card grows to share a row's spare room, in px. */
+export const NOW_CARD_MAX_PX = 120;
+
+/**
+ * Every card's width in a grid `width` px wide: as many columns as fit at the card's own width, then the row's spare room
+ * shared between them (at most {@link NOW_CARD_MAX_PX}), so a full row spans the view. One width for every card, so a lone
+ * card or a short last row is the same card, never stretched.
+ */
+export function nowCardWidth(width: number): number {
+  const columns = nowColumns(width);
+  const shared = Math.floor((width - NOW_GAP_PX * (columns - 1)) / columns);
+  return Math.max(NOW_CARD.width, Math.min(NOW_CARD_MAX_PX, shared));
+}

@@ -11,7 +11,7 @@ import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { AgentName } from "../../shared/ui/AgentName";
 import { CalmLine } from "../../shared/ui/CalmLine";
 import { ProcessingMark } from "./ActivityChip";
-import { NOW_CARD, NOW_GAP_PX, nowColumns, nowLine, nowWords } from "./now";
+import { NOW_CARD, NOW_GAP_PX, nowCardWidth, nowColumns, nowLine, nowWords } from "./now";
 
 /** Props of {@link NowSection}. */
 export type NowSectionProps = {
@@ -60,6 +60,7 @@ export function NowSection(props: NowSectionProps) {
 function NowGrid({ tiles, presences, unread, icons, selectedAgentId, onOpen, onShowDetails, actionsOf }: NowSectionProps) {
   const [box, size] = useSize<HTMLDivElement>();
   const columns = nowColumns(size.width - 12);
+  const cardWidth = size.width === 0 ? NOW_CARD.width : nowCardWidth(size.width - 12);
   const [focusId, setFocusId] = useState<string | null>(null);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const tabbable = tiles.some((t) => t.agent_id === focusId) ? focusId : (tiles[0]?.agent_id ?? null);
@@ -84,6 +85,7 @@ function NowGrid({ tiles, presences, unread, icons, selectedAgentId, onOpen, onS
         {tiles.map((conv) => (
           <NowTile
             key={conv.agent_id}
+            width={cardWidth}
             conversation={conv}
             presence={presences[conv.agent_id]}
             unread={unread[conv.agent_id] ?? 0}
@@ -109,6 +111,8 @@ function NowGrid({ tiles, presences, unread, icons, selectedAgentId, onOpen, onS
 }
 
 type NowTileProps = {
+  /** The card's width: every card the same, sharing the row's spare room. */
+  width: number;
   conversation: Conversation;
   presence: AgentPresence | undefined;
   unread: number;
@@ -128,7 +132,7 @@ type NowTileProps = {
  * wrapping and never cut; and one line in the name's size, muted: what Hath says it is doing, Waiting, or N unread. No dots, badges, counts or rings: the line carries the state. The whole tile is the target;
  * right-click (or the context-menu key) opens its menu.
  */
-function NowTile({ conversation, presence, unread, icon, selected, tabbable, onFocus, buttonRef, onOpen, onShowDetails, actions }: NowTileProps) {
+function NowTile({ width, conversation, presence, unread, icon, selected, tabbable, onFocus, buttonRef, onOpen, onShowDetails, actions }: NowTileProps) {
   const reduced = useReducedMotion() ?? false;
   const ref = useRef<HTMLDivElement>(null);
   const context = useContextActions(() =>
@@ -145,7 +149,7 @@ function NowTile({ conversation, presence, unread, icon, selected, tabbable, onF
       exit={{ opacity: 0, scale: 0.5 }}
       transition={reduced ? { duration: 0 } : SPRING_REFLOW}
       className="flex"
-      style={{ width: NOW_CARD.width, height: NOW_CARD.height }}
+      style={{ width, height: NOW_CARD.height }}
     >
       <button
         ref={buttonRef}
