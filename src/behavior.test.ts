@@ -130,12 +130,16 @@ describe("chatSidebar thread", () => {
 });
 
 describe("activity chip", () => {
-  it("says only working or waiting, never a tool count or a wait target, and nothing at rest", () => {
+  it("says Hath's own activity phrase while working (else working), waiting without its target, and nothing at rest", () => {
     expect(activityLabel(undefined)).toBeNull();
     expect(activityLabel("idle")).toBeNull();
     expect(activityLabel("stopped")).toBeNull();
     expect(activityLabel("working")).toBe("working");
     expect(activityLabel("waiting")).toBe("waiting");
+    expect(activityLabel("working", "Reading chase.com")).toBe("Reading chase.com");
+    expect(activityLabel("working", "  ")).toBe("working");
+    expect(activityLabel("waiting", "Waiting on career-manager")).toBe("waiting");
+    expect(activityLabel("idle", "Reading chase.com")).toBeNull();
   });
 });
 
