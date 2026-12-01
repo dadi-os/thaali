@@ -175,10 +175,12 @@ function nowJobs() {
 }
 
 /**
- * Search in a thread (`--flow thread-search`), in the default rail and the widest (560 px), on the `chat-rich` thread (links,
- * a table, headings, bold, code): closed with the magnifier; open and typed with every match washed and the newest current;
+ * Search in a thread (`--flow thread-search`), in the narrowest (260 px), default and widest (560 px) rail, on the `chat-rich`
+ * thread (links, a table, headings, bold, code): closed with the magnifier; growing into the field mid-motion; open (the focus
+ * and the capsule's width read back); typed with every match washed and the newest current;
  * two Enters later (the current match older, scrolled to the middle); Shift+Enter; No matches; and closed again by Escape,
- * with the highlight count read back from the page each time so a search that painted nothing shows in the results.
+ * shrinking back mid-motion, with the highlight count read back from the page each time so a search that painted nothing
+ * shows in the results, and where the focus returned.
  */
 function threadSearchJobs() {
   const read = `(() => JSON.stringify({ status: document.querySelector("[role=search] [role=status]")?.textContent ?? null, matches: CSS.highlights?.get("thread-match")?.size ?? null, current: CSS.highlights?.get("thread-match-current")?.size ?? null, at: (() => { const r = [...(CSS.highlights?.get("thread-match-current") ?? [])][0]; if (!r) return null; const b = r.getBoundingClientRect(); return [r.toString(), r.startContainer.parentElement?.closest("[data-message-key]")?.textContent.slice(0, 40), Math.round(b.top), Math.round(b.width)]; })(), bar: document.querySelector("[role=search]") !== null }))()`;
@@ -189,14 +191,18 @@ function threadSearchJobs() {
     height: 900,
     settleMs: 2500,
     steps: [
-      { eval: `localStorage.setItem("thaali.railWidth", ${JSON.stringify(String(tag === "wide" ? 560 : 300))}); 0` },
+      { eval: `localStorage.setItem("thaali.railWidth", ${JSON.stringify(String(tag === "wide" ? 560 : tag === "narrowest" ? 260 : 300))}); 0` },
       { eval: "location.reload(); 0" },
       { wait: 2500 },
       { eval: sidebarRow("schedule-specialist") },
       { wait: 1200 },
       { shot: `flow-thread-search-${tag}~closed.png` },
       { click: 'button[aria-label="Search this thread"]' },
-      { wait: 300 },
+      { wait: 110 },
+      { shot: `flow-thread-search-${tag}~growing.png` },
+      { wait: 400 },
+      { shot: `flow-thread-search-${tag}~open.png` },
+      { eval: `document.activeElement?.getAttribute("aria-label") + " | capsule " + Math.round(document.querySelector(".thread-search").getBoundingClientRect().width)` },
       { eval: typeInto("input[aria-label='Search this thread']", "statement") },
       { wait: 900 },
       { shot: `flow-thread-search-${tag}~matches.png` },
@@ -217,13 +223,17 @@ function threadSearchJobs() {
       { wait: 500 },
       { shot: `flow-thread-search-${tag}~none.png` },
       { eval: read },
+      { eval: `(() => { window.__capsule = []; const t0 = performance.now(); const tick = () => { const w = Math.round(document.querySelector(".thread-search").getBoundingClientRect().width); window.__capsule.push([Math.round(performance.now() - t0), w]); if (performance.now() - t0 < 600) requestAnimationFrame(tick); }; requestAnimationFrame(tick); })(); 0` },
       { eval: pressActive("Escape") },
-      { wait: 600 },
+      { wait: 120 },
+      { shot: `flow-thread-search-${tag}~closing.png` },
+      { wait: 500 },
       { shot: `flow-thread-search-${tag}~closed-again.png` },
       { eval: read },
+      { eval: `document.activeElement?.getAttribute("aria-label") + " | capsule " + Math.round(document.querySelector(".thread-search").getBoundingClientRect().width) + " | " + JSON.stringify(window.__capsule.filter((_, i) => i % 4 === 0))` },
     ],
   });
-  return [job("narrow", 1440), job("wide", 1440)];
+  return [job("narrow", 1440), job("wide", 1440), job("narrowest", 1440)];
 }
 
 /**

@@ -512,6 +512,15 @@
   box-shadow: 0 1px 2px rgb(92 107 82 / 0.08), 0 6px 18px rgb(44 48 42 / 0.08);
 }
 
+/* The thread header's magnifier grown into the search field: the glass thickens as it grows, so the words typed read clearly over the messages under it. */
+.thread-search {
+  transition: background-color 260ms var(--ease);
+}
+
+.thread-search[data-open] {
+  background: color-mix(in srgb, var(--glass-solid) 94%, transparent);
+}
+
 /* The thread's Newest button: a plain glass circle beside the chip, in the chip's border and shadow. */
 .newest-button {
   display: inline-flex;

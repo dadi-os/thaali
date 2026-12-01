@@ -81,7 +81,7 @@ import { newestShows, ThreadFloat } from "./ThreadFloat";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
 import { ThreadView } from "./thread";
 import { StateView } from "../../shared/states/ModuleState";
-import { SEARCH_BAR_PX, ThreadSearchBar } from "./thread/SearchBar";
+import { ThreadSearchBar } from "./thread/SearchBar";
 import { useThreadSearch } from "./thread/search";
 import { ThreadSkeleton } from "./thread/ThreadSkeleton";
 import { useMarkRead } from "./useMarkRead";
@@ -754,23 +754,13 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             onOpenDetails={openAgentId === null ? undefined : (anchor) => setDetails({ id: openAgentId, anchor })}
             onSearch={openAgentRecord ? () => (searching ? setSearchQuery(null) : openSearch()) : undefined}
             searching={searching}
+            searchField={
+              searching ? <ThreadSearchBar query={searchQuery} onQuery={setSearchQuery} search={threadSearch} onClose={() => setSearchQuery(null)} inputRef={searchInputRef} /> : null
+            }
           />
           <div className="relative flex min-h-0 flex-1 flex-col" style={{ paddingTop: showHostPin ? THREAD_HEADER_PX : 0 }}>
             <HostPin browser={liveBrowser} terminal={liveTerminal} />
             <div className="relative min-h-0 flex-1">
-              <AnimatePresence initial={false}>
-                {searching ? (
-                  <ThreadSearchBar
-                    key="search"
-                    query={searchQuery}
-                    onQuery={setSearchQuery}
-                    search={threadSearch}
-                    onClose={() => setSearchQuery(null)}
-                    inputRef={searchInputRef}
-                    top={showHostPin ? 4 : THREAD_HEADER_PX - 6}
-                  />
-                ) : null}
-              </AnimatePresence>
               <AnimatePresence initial={false}>
                 {openAgentView?.kind === "error" ? (
                   <motion.div key="error" {...FADE} className="absolute inset-0 flex items-center justify-center px-6" style={{ paddingBottom: composerPad }}>
@@ -788,7 +778,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                   onDismissKeyboard={dismissKeyboard}
                   composerPad={composerPad}
                   fadeTop={showHostPin}
-                  headerPad={(showHostPin ? 0 : THREAD_HEADER_PX) + (searching ? SEARCH_BAR_PX : 0)}
+                  headerPad={(showHostPin ? 0 : THREAD_HEADER_PX)}
                   searching={searching}
                   messages={threadMessages}
                   onRetry={(msg) => {
