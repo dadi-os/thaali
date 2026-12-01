@@ -3,10 +3,12 @@ import { readFileSync } from "node:fs";
 import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
+import { MotionGlobalConfig } from "motion/react";
 import { useDismiss } from "../interaction/dismiss";
 import { Modal } from "./Modal";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+MotionGlobalConfig.skipAnimations = true;
 
 /** A modal with a floating menu opened over it, as a right-click inside the modal opens one. */
 function Harness({ onClose }: { onClose: () => void }) {
