@@ -404,6 +404,22 @@ function systemFooterJobs() {
 }
 
 /**
+ * Yaad's kind menu beside the search (`--flow yaad-kind`): closed, open, narrowed to People, nothing matching (Tasks plus a
+ * search nobody matches) and a narrow window; the button's words and the URL are read back.
+ */
+function yaadKindJobs() {
+  const read = `document.querySelector(".kind-select")?.getAttribute("aria-label") + " | " + location.search`;
+  const job = (tag, route, steps, width = 1440, height = 900) => ({ name: `flow-yaad-kind-${tag}`, url: `${ORIGIN}${route}`, width, height, settleMs: 3500, steps: [...steps, { shot: `flow-yaad-kind-${tag}.png` }, { eval: read }] });
+  return [
+    job("closed", "/yaad?fixtures=normal", []),
+    job("open", "/yaad?fixtures=normal", [{ eval: 'document.querySelector(".kind-select").click(); 0' }, { wait: 500 }]),
+    job("people", "/yaad?fixtures=normal", [{ eval: 'document.querySelector(".kind-select").click(); 0' }, { wait: 400 }, { eval: clickText("[role=menuitem]", "People") }, { wait: 900 }]),
+    job("none", "/yaad?fixtures=normal&kind=task", [{ eval: typeInto("input[aria-label='Search memory']", "zzqx") }, { wait: 700 }]),
+    job("narrow", "/yaad?fixtures=normal&kind=place", [], 1000, 700),
+  ];
+}
+
+/**
  * The Planner widget's motion, read from frames: the progress line's scale and the live ring's opacity a second and four
  * seconds after load (both must change), the loading skeleton once the tiles have risen, and a run across the end of a plan
  * (11:39 for a minute) whose frames show the list advancing.
@@ -890,7 +906,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

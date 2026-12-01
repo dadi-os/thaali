@@ -18,6 +18,8 @@ export type Action = {
   disabledReason?: string;
   /** The row shows a check: the current choice of a few. */
   selected?: boolean;
+  /** A count at the row's end, in tabular figures, for a choice that narrows to that many. */
+  count?: number;
   /** The menu stays open after the row is chosen, for a menu of toggles. */
   keepOpen?: boolean;
   /** Runs the action. A rejected promise reaches the person as a toast. */

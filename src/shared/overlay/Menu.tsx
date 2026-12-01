@@ -103,6 +103,7 @@ export function MenuSurface({ actions, onChosen, origin = "top left", width = 22
             <span style={{ display: "flex", width: 15, color: row.destructive ? "var(--error)" : "var(--ink-muted)" }}>{row.icon ? <Icon name={row.icon} size={15} /> : null}</span>
             <Truncate text={row.label} style={{ flex: 1, minWidth: 0 }} />
             {row.shortcut ? <span style={{ fontSize: 12, color: "var(--ink-faint)" }}>{shortcutLabel(row.shortcut)}</span> : null}
+            {row.count === undefined ? null : <span style={{ fontSize: 12.5, color: "var(--ink-muted)", fontVariantNumeric: "tabular-nums" }}>{row.count}</span>}
             {row.selected ? (
               <span style={{ display: "flex", color: "var(--sage-deep)" }}>
                 <Icon name="check" size={15} />

@@ -6,7 +6,8 @@ import { createMemorySimulation, KIND_TOKEN, mergeGraph, type GraphData } from "
 import { MemoryGraph3D } from "../features/memory/MemoryGraph3D";
 import { NodeSheet } from "../features/memory/NodeSheet";
 import { isMeshOnline, yaad } from "../shared/api";
-import { Pill } from "../shared/ui/Button";
+import { AnchoredMenu } from "../shared/overlay/AnchoredMenu";
+import type { ActionList } from "../shared/interaction/actions";
 import { Card } from "../shared/ui/Card";
 import { syncForceSimulation } from "../shared/components/Graph/ForceGraph";
 import { Icon } from "../shared/ui/Icon";
@@ -28,24 +29,36 @@ const DOCK_ABOVE = 900;
 /** The node sheet's width in px. */
 const SHEET_WIDTH = 344;
 
-/** The kind chips after Everything, in the order the page draws them. */
+/** The kinds after Everything, in the order the menu lists them. */
 const KINDS = Object.keys(KIND_TOKEN) as NodeKind[];
-/** The name each kind's chip carries. */
+/** The name each kind goes by in the menu. */
 const KIND_CHIP = { person: "People", place: "Places", memory: "Memories", plan: "Plans", task: "Tasks" } as const satisfies Record<NodeKind, string>;
 /** The graph before Yaad has answered. */
 const EMPTY: GraphData = { nodes: [], edges: [] };
 
 /**
- * Yaad page: everything Yaad remembers as a live 3D graph under the kind chips, and the focused node's sheet docked beside it,
- * or a drawer over it when the page is narrow. The search box narrows the graph to the nodes matching it. `?focus=` names the
- * node to open on, `?kind=` the chip to start on, so the planner's links and a link open the page on a node.
+ * Yaad page: everything Yaad remembers as a live 3D graph, and the focused node's sheet docked beside it, or a drawer over it
+ * when the page is narrow. A kind menu beside the search box (Everything, People, Places, Memories, Plans, Tasks, each with
+ * its count) and the search narrow the graph to the nodes matching both, saying so when nothing does. `?focus=` names the node
+ * to open on and `?kind=` the kind shown (kept as it changes), so the planner's links and a link open the page on a node.
  */
 export function YaadPage() {
   const { state: connection } = useConnection();
   const location = useLocation();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
+  const [kindMenu, setKindMenu] = useState<DOMRect | null>(null);
   const [focusId, setFocusId] = useState<string | null>(params.get("focus"));
-  const [kind, setKind] = useState<NodeKind | null>(KINDS.find((k) => k === params.get("kind")) ?? null);
+  const kind: NodeKind | null = KINDS.find((k) => k === params.get("kind")) ?? null;
+  const setKind = (next: NodeKind | null) =>
+    setParams(
+      (current) => {
+        const out = new URLSearchParams(current);
+        if (next === null) out.delete("kind");
+        else out.set("kind", next);
+        return out;
+      },
+      { replace: true },
+    );
   const [query, setQuery] = useState("");
 
   const graphQuery = useQuery({
@@ -78,6 +91,11 @@ export function YaadPage() {
     }
     return byKind;
   }, [graph.nodes]);
+  const kindActions: ActionList = [
+    { id: "kind.all", label: "Everything", selected: kind === null, count: graph.nodes.length, run: () => setKind(null) },
+    "separator",
+    ...KINDS.map((k) => ({ id: `kind.${k}`, label: KIND_CHIP[k], selected: kind === k, count: counts.get(k) ?? 0, run: () => setKind(k) })),
+  ];
   const picked = matches?.size === 1 ? [...matches][0]! : (graph.nodes.find((n) => n.title.toLowerCase() === query.trim().toLowerCase())?.id ?? null);
 
   let content;
@@ -127,6 +145,13 @@ export function YaadPage() {
     content = (
       <Card style={{ flex: 1, minWidth: 0, minHeight: 0, position: "relative" }}>
         <Measured style={{ position: "absolute", inset: 0 }}>{() => <MemoryGraph3D sim={sim} graph={graph} focusId={focusId} matches={matches} onFocus={setFocusId} />}</Measured>
+        {matches !== null && matches.size === 0 ? (
+          <div style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+            <div style={{ background: "var(--glass-solid)", borderRadius: 18, padding: "16px 8px", display: "flex", width: 340 }}>
+              <StateView dense kind="empty" title="Nothing matches" detail={kind === null ? `No memory is called “${query.trim()}”.` : `No ${KIND_CHIP[kind].toLowerCase()} ${query.trim() === "" ? "yet" : `match “${query.trim()}”`}.`} />
+            </div>
+          </div>
+        ) : null}
       </Card>
     );
   }
@@ -144,7 +169,22 @@ export function YaadPage() {
         meta={ready ? `${graph.nodes.length} things remembered · ${graph.links.length} connections` : undefined}
         trailing={
           ready ? (
-            <div style={{ width: 260 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flex: "0 1 auto", minWidth: 0 }}>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={kindMenu !== null}
+                aria-label={`Show: ${kind === null ? "Everything" : KIND_CHIP[kind]}`}
+                className="kind-select ui-trans"
+                data-narrowed={kind === null ? undefined : ""}
+                onClick={(event) => setKindMenu(kindMenu === null ? event.currentTarget.getBoundingClientRect() : null)}
+              >
+                <Icon name="filter" size={15} />
+                <span className="kind-select__label">{kind === null ? "Everything" : KIND_CHIP[kind]}</span>
+                <Icon name="chevDown" size={13} />
+              </button>
+              <AnchoredMenu actions={kindActions} anchor={kindMenu} onClose={() => setKindMenu(null)} width={200} />
+              <div style={{ flex: "0 1 260px", minWidth: 120 }}>
               <label className="search-field">
                 <Icon name="search" size={15} />
                 <input
@@ -163,23 +203,12 @@ export function YaadPage() {
                   }}
                 />
               </label>
+              </div>
             </div>
           ) : undefined
         }
       />
       {ready && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Yaad reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={() => void graphQuery.refetch()} /> : null}
-      {ready ? (
-        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-          <Pill active={kind === null} count={graph.nodes.length} onClick={() => setKind(null)}>
-            Everything
-          </Pill>
-          {KINDS.map((k) => (
-            <Pill key={k} active={kind === k} count={counts.get(k) ?? 0} onClick={() => setKind(kind === k ? null : k)}>
-              {KIND_CHIP[k]}
-            </Pill>
-          ))}
-        </div>
-      ) : null}
       {content}
     </Page>
   );
