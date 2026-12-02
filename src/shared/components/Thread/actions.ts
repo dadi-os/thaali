@@ -9,15 +9,15 @@ import { applyThreadRead, getChatState, seqToMark, type ChatMessage, type Conver
 export type ConversationActionDeps = {
   /** Messages to you the conversation holds unread: Mark as read is offered only then. */
   unread: number;
-  /** The agent's loop is running: Stop is offered only then. */
-  working: boolean;
+  /** The agent works or waits, so there is something to stop: Stop agent is offered only then. */
+  stoppable: boolean;
   /** Open the conversation's thread in the rail. */
   onOpenThread: () => void;
   /** Open the agent's details popover. */
   onShowDetails: () => void;
   /** Open the agent in the Hath page. */
   onOpenInHath: () => void;
-  /** Ask to stop the working agent; the surface confirms before it stops. */
+  /** Ask to stop the agent; the surface confirms before it stops. */
   onStop: () => void;
 };
 
@@ -47,7 +47,7 @@ export function conversationActions(conversation: Conversation, deps: Conversati
     { id: "conversation.hath", label: "Open in Hath", icon: "graph", run: deps.onOpenInHath },
     "separator",
     ...(deps.unread > 0 ? [{ id: "conversation.read", label: "Mark as read", icon: "check" as const, run: () => markRead(conversation.agent_id) }] : []),
-    ...(deps.working ? [{ id: "conversation.stop", label: "Stop", icon: "power" as const, destructive: true, run: deps.onStop }] : []),
+    ...(deps.stoppable ? [{ id: "conversation.stop", label: "Stop agent", icon: "power" as const, destructive: true, run: deps.onStop }] : []),
     "separator",
     { id: "conversation.copy-name", label: "Copy agent name", icon: "copy", run: () => copyText(conversation.agent_name) },
   ]);

@@ -78,7 +78,7 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, remind
   const [confirming, setConfirming] = useState(false);
   const [allReminders, setAllReminders] = useState(false);
   const facts = agentFacts({ agent, now, parent });
-  const stoppable = agent.presence.state === "working";
+  const stoppable = agent.presence.state === "working" || agent.presence.state === "waiting";
   const known = reminders.kind === "ready" ? reminders.items : [];
   const active = activeReminders(known);
   const shown = allReminders || active.length <= REMINDERS_SHOWN + 1 ? active : active.slice(0, REMINDERS_SHOWN);

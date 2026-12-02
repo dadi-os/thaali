@@ -100,7 +100,7 @@ describe("AgentSheetPanel", () => {
     }
   });
 
-  it("offers Stop agent only while it works, from the header's right-click, and asks first", async () => {
+  it("offers Stop agent only while it works or waits, from the header's right-click, and asks first", async () => {
     const menuOf = () => {
       let request: ContextRequest | null = null;
       const stopMenu = installContextMenu((next) => (request = next));
@@ -117,7 +117,7 @@ describe("AgentSheetPanel", () => {
     act(() => void actions[0]!.run());
     expect(host.textContent).toContain("Ends the run and its helper tasks.");
     await mount("networking-specialist");
-    expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
+    expect(menuOf().map((action) => action.label)).toEqual(["Stop agent", "Open thread", "Copy agent name"]);
     await mount("career-manager");
     expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
   });

@@ -7,6 +7,8 @@ import type { Scenario } from "./scenario";
 
 /** How long a fixture answer takes, so a loading state is seen before the data. */
 const LATENCY_MS = 160;
+/** How long a fixture stop takes. */
+const STOP_MS = 1500;
 /** When the `blip` scenario loses the mesh after connecting. */
 const BLIP_AFTER_MS = 4_000;
 /** Services the `module-offline` scenario answers 502 for. */
@@ -163,6 +165,10 @@ export class FixtureTransport implements Transport {
     }
     if (this.scenario === "module-offline" && DOWN_IN_MODULE_OFFLINE.includes(host)) {
       throw apiError(opts.baseUrl, 502, `${host}.dadi is not answering`);
+    }
+    if (host === "hath" && opts.method === "POST" && opts.path.endsWith("/stop")) {
+      // A stop takes a moment on the box (it ends the run and halts helpers), long enough to see "Stopping…".
+      await new Promise((resolve) => setTimeout(resolve, STOP_MS));
     }
     return this.fixtures.respond({ host, method: opts.method, path: opts.path, body: opts.body, form: opts.form, responseType: opts.responseType }) as T;
   }

@@ -17,7 +17,7 @@ import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Skeleton } from "../../shared/ui/Skeleton";
-import { Clamp, NameTruncate, Truncate } from "../../shared/ui/Truncate";
+import { Clamp, Truncate } from "../../shared/ui/Truncate";
 
 /** Every gallery case by id, each the app's version of a design generator case (gen/gate.mjs). */
 export const CASES: Record<string, () => ReactNode> = {};
@@ -138,8 +138,6 @@ CASES["text.trunc"] = () => <Truncate text="application-manager-archive-1010" />
 CASES["text.clamp"] = () => (
   <Clamp text="Reading the October statement to check the two pending charges against last month" lines={2} style={{ fontSize: 13.5, lineHeight: "19px" }} />
 );
-CASES["text.name.short"] = () => <NameTruncate name="finance-specialist" style={{ fontSize: 15 }} />;
-CASES["text.name.cut"] = () => <NameTruncate name="networking-specialist" style={{ fontSize: 15 }} />;
 CASES["skeleton.bar"] = () => <Skeleton width="100%" height={12} />;
 CASES["card.plain"] = () => (
   <Card style={{ padding: 16, gap: 8 }}>

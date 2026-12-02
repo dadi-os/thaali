@@ -50,7 +50,7 @@ CASES["agent.avatar.glass"] = () => (
           now={Date.now()}
           onOpen={() => undefined}
           onShowDetails={() => undefined}
-          actions={{ unread: 0, working: false, onOpenInHath: () => undefined, onStop: () => undefined }}
+          actions={{ unread: 0, stoppable: false, onOpenInHath: () => undefined, onStop: () => undefined }}
         />
       ))}
     </div>

@@ -165,7 +165,8 @@ export class Fixtures {
 
   private stop(agentId: string): StopResult {
     this.stopped.add(agentId);
-    return { agent_id: agentId, ended_run: true, job: 1175, stopped_tasks: [], halt_failed: [] };
+    const failed = agentId === "networking-specialist" ? [{ task: "task/browser/9c41e2", error: "the browser did not answer" }] : [];
+    return { agent_id: agentId, ended_run: true, stopped_tasks: [], halt_failed: failed };
   }
 
   private nas(route: string, url: URL, body: unknown, form: FormData | undefined, responseType: FixtureRequest["responseType"]): unknown {

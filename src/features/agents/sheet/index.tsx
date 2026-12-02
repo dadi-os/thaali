@@ -50,6 +50,13 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
     setStop({ pending: false, result: null, error: null });
   }, [agentId]);
 
+  const presenceState = presences[agentId]?.state;
+  useEffect(() => {
+    if (presenceState === "working") {
+      setStop((current) => (current.pending || current.result === null ? current : { pending: false, result: null, error: null }));
+    }
+  }, [presenceState]);
+
   const agents = useQuery({ ...agentsQueryOptions, enabled: connected });
   const reminders = useQuery({ queryKey: ["agent-reminders", agentId], queryFn: () => hath.listReminders(agentId).then((list) => list.reminders), enabled: connected });
   const detail = useQuery({ queryKey: ["agent", agentId], queryFn: () => hath.getAgent(agentId), enabled: connected });

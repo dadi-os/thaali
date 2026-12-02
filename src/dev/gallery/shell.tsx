@@ -212,7 +212,7 @@ const ROW = conversationsOf("normal").find((c) => c.agent_id === SELECTED)!;
 const ROW_ICON = hath.agents("normal").find((a) => a.id === SELECTED)!.icon;
 const row = (selected: boolean, wide: boolean) => () => (
   <div style={{ width: 300, padding: "0 4px" }}>
-    <RailRow conversation={ROW} icon={ROW_ICON} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onShowDetails={noop} actions={{ unread: 0, working: false, onOpenInHath: noop, onStop: noop }} />
+    <RailRow conversation={ROW} icon={ROW_ICON} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onShowDetails={noop} actions={{ unread: 0, stoppable: false, onOpenInHath: noop, onStop: noop }} />
   </div>
 );
 CASES["rail.row.rest"] = row(false, false);

@@ -238,14 +238,15 @@ export type ReminderList = { reminders: Reminder[] };
 
 
 /** POST /agents/:id/stop: Ankur's hard stop. */
+// BRIDGE: every StopResult field optional while Hath's stop response is re-shaped (its job fields go) / remove when the new stop contract is deployed and these fields are made exact.
 export type StopResult = {
-  agent_id: string;
+  agent_id?: string;
   /** True when a running loop was ended. */
-  ended_run: boolean;
-  /** The stopped job's number, null when the agent had no open job. */
-  job: number | null;
-  stopped_tasks: string[];
-  halt_failed: { task: string; error: string }[];
+  ended_run?: boolean;
+  /** The helper tasks halted. */
+  stopped_tasks?: string[];
+  /** The helpers Hath could not halt; the only field the client shows. */
+  halt_failed?: { task: string; error: string }[];
 };
 
 
