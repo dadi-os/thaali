@@ -46,7 +46,7 @@ export type DurableMessage = {
   from_agent_id: string | null;
   to_agent_id: string | null;
   content: string;
-  /** notice: hath's note to an agent; it belongs inside a run, not in the human thread. */
+  /** notice: hath's note to an agent; it belongs to the agent's work, not to the human thread. */
   kind?: MessageKind;
   created_at: string;
 };
@@ -131,7 +131,7 @@ export type PresenceTarget =
 /** `presence` on every agent record: the one source of what an agent is doing. */
 export type AgentPresence = {
   state: PresenceState;
-  /** One short sentence (`Reading piazza.com`, `Waiting on a browser helper (piazza.com)`), never model-written; null when idle or before a run's first call. */
+  /** One short sentence (`Reading piazza.com`, `Waiting on a browser helper (piazza.com)`), never model-written; null when idle or before its work's first call. */
   activity: string | null;
   /** What it waits on, in the watch's order; empty unless waiting. */
   waiting_on: PresenceTarget[];

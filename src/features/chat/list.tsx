@@ -240,7 +240,7 @@ export function ConversationList({
       <ConfirmDialog
         open={stopping !== null}
         title={`Stop ${stopping?.name ?? ""}?`}
-        detail="Ends the run and its helper tasks."
+        detail="Ends its work and its helper tasks."
         confirmLabel="Stop"
         icon="power"
         scoped={false}
