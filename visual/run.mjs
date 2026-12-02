@@ -393,7 +393,7 @@ function newestJobs() {
 
 /**
  * The agent popover's running wake stays live (`--flow live-wake`): finance-specialist's details opened and scrolled to its
- * running wake, then a scripted stream of Hath's events (two thinking tails for the step in flight, then the wake ending),
+ * running wake, then a scripted stream of Hath's events (four overlapping thinking tails of one step, stitched into the whole thought, then the wake ending),
  * framed before, while thinking, as the thinking grows, and after the end; the live block's words are read back.
  */
 function liveWakeJobs() {
@@ -416,14 +416,19 @@ function liveWakeJobs() {
         { eval: toWake },
         { wait: 600 },
         { shot: "flow-live-wake-before.png" },
-        { eval: thought("Checking the October statement against the budget lines") },
-        { wait: 700 },
+        { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exact") },
+        { wait: 500 },
+        { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. The receipts folder has no entry for the gym this mont") },
+        { wait: 500 },
         { eval: `document.querySelector("[aria-label='Thinking now']")?.scrollIntoView({ block: "center" }); 0` },
         { wait: 300 },
         { shot: "flow-live-wake-thinking.png" },
         { eval: read },
-        { eval: thought("…against the budget lines; the Spotify charge matches last month, so only the gym charge needs a receipt") },
-        { wait: 700 },
+        { eval: thought("\u2026last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. The receipts folder has no entry for the gym this month, which means I should search the mail for the gym's invoice before I tell Ankur anything. If the invoice is there I wi") },
+        { wait: 500 },
+        { eval: thought("\u2026has no entry for the gym this month, which means I should search the mail for the gym's invoice before I tell Ankur anything. If the invoice is there I will attach it to the budget sheet and mark the line reconciled; if not I will ask him whether he cancelled the membership.") },
+        { wait: 500 },
+        { wait: 300 },
         { shot: "flow-live-wake-grows.png" },
         { eval: read },
         { eval: emit({ type: "wake_ended", agent_id: "finance-specialist", wake_id: wake, outcome: "yielded" }) },

@@ -221,6 +221,7 @@ describe("the open running wake stays live", () => {
     });
     await tick();
     expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Spotify renews on the 3rd");
+    expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Comparing the statement");
 
     const written: WakeEntry = { ord: 10_000, at: new Date().toISOString(), type: "turn", usage: { input_tokens: 1, output_tokens: 1, cache_write: 0, cache_read: 0 }, thinking: "Spotify renews on the 3rd", text: "Both pending charges are expected.", calls: [] };
     api.getWake.mockImplementation((agentId: string, wakeId: string) => Promise.resolve(wakeId === running.id ? { ...before, entries: [...before.entries, written] } : wakeDetail("normal", agentId, wakeId)));

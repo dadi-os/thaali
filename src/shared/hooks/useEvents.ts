@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HATH_URL, hath, transport } from "../api";
 import type { AgentRecord, HathEvent } from "../../types/hath";
+import { nextThought, type HeldThought } from "../lib/thought";
 import type { ConnectionState } from "../api/transport";
 import { subscribeConnection } from "../../contexts/connection";
 import {
@@ -47,8 +48,8 @@ export const wakeKey = (agentId: string, wakeId: string) => ["agent-wake", agent
 /** React Query key of the live thinking tail of a running wake's step in flight (Hath's `agent_thought`); set from events, never fetched. */
 export const wakeThoughtKey = (agentId: string, wakeId: string) => ["agent-wake-thought", agentId, wakeId] as const;
 
-/** What a running wake's step in flight is thinking, as Hath's `agent_thought` last said it. */
-export type WakeThought = { step: number; text: string; at: string };
+/** What a running wake's step in flight is thinking: all of it the client has seen, built append-only (see `shared/lib/thought`). */
+export type WakeThought = HeldThought;
 
 /** How long a running wake's refetch trails its events: at most one read of the wake and the list per agent in this time. */
 export const WAKE_REFRESH_MS = 400;
@@ -84,7 +85,7 @@ export function wakeLive(queryClient: QueryClient): { handle: (event: HathEvent)
   return {
     handle: (event) => {
       if (event.type === "agent_thought") {
-        queryClient.setQueryData<WakeThought>(wakeThoughtKey(event.agent_id, event.wake_id), { step: event.step, text: event.text, at: event.at });
+        queryClient.setQueryData<WakeThought | null>(wakeThoughtKey(event.agent_id, event.wake_id), (held) => nextThought(held ?? null, event));
         refresh(event.agent_id, event.wake_id);
       } else if (event.type === "wake_activity") {
         refresh(event.agent_id, event.wake_id);

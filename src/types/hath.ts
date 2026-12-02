@@ -391,8 +391,12 @@ export type HathEvent =
     }
   /** An agent's presence changed; Hath sends it at most once a second per agent, only when it differs from the last one sent. */
   | { type: "agent_presence"; agent_id: string; presence: AgentPresence; at: string }
-  /** The tail (at most 280 characters, one line, a leading `…` when cut) of the summarized thinking of the agent's step in flight. */
-  | { type: "agent_thought"; agent_id: string; wake_id: string; step: number; text: string; at: string }
+  /**
+   * The summarized thinking of the agent's step in flight. Hath sends `text`, its tail (at most 280 characters, one line, a
+   * leading `…` when cut). Proposed additively (see the README): `thinking`, the full text so far, or `delta` appended, each
+   * with a `seq` per step and `reset` when a retried call starts again. The client reads whichever is there.
+   */
+  | { type: "agent_thought"; agent_id: string; wake_id: string; step: number; text?: string; thinking?: string; delta?: string; seq?: number; reset?: boolean; at: string }
   | {
       type: "device_command";
       command_id: string;

@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
 import type { WakeEntry, WakeToolCall } from "../../../types/hath";
@@ -45,6 +45,7 @@ function inMinutes(entries: WakeEntry[]): Array<{ clock: string; entries: WakeEn
 
 /** The entries of an open wake, oldest to newest: messages as bubbles aligned by direction, model turns as quiet blocks. */
 export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeEntryListProps) {
+  const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
   return (
     <div className="flex flex-col gap-3">
       {inMinutes(entries).map((group) => (
@@ -53,7 +54,7 @@ export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeE
           <AnimatePresence initial={false}>
             {group.entries.map((entry) => (
               <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
-                {entry.type === "message" ? <MessageBubble entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} /> : <TurnBlock entry={entry} agentId={agentId} />}
+                {entry.type === "message" ? <MessageBubble entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} /> : <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} />}
               </motion.div>
             ))}
           </AnimatePresence>
@@ -63,26 +64,72 @@ export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeE
   );
 }
 
+/** How far from the bottom, in px, the live thinking still counts as followed: new text keeps it at its end. */
+const FOLLOW_PX = 24;
+
 /**
- * The Thinking of a running wake's step in flight, as it streams: Hath's rolling tail of it (a leading … once it is long),
- * growing in place under a pulsing dot until the step is written as a turn. Nothing when there is none.
+ * The Thinking of a running wake's step in flight: all of it the client has seen, append-only (see `shared/lib/thought`),
+ * growing in place under a pulsing dot. A long thought scrolls inside a cap of 40% of the window, kept at its newest text
+ * while the reader is at its end. It is not a live region: a screen reader reads it when asked, not at every word. When the
+ * step is written as a turn it closes (its height easing away, at once under reduced motion) and the turn's collapsed
+ * "Thought for …" row and its tool calls take its place. Nothing when there is none.
  */
 export function LiveThinking({ thought }: { thought: WakeThought | null }) {
+  const reduced = useReducedMotion() ?? false;
+  const box = useRef<HTMLDivElement>(null);
+  const following = useRef(true);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (el !== null && following.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [thought?.text]);
   return (
     <AnimatePresence initial={false}>
       {thought === null ? null : (
-        <motion.div key="live-thinking" role="status" aria-label="Thinking now" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: SLOW_S, ease: EASE }} className="flex flex-col gap-1 border-l border-sage-line pl-3">
-          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
-            <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
-            Thinking
-          </span>
-          <span data-selectable className="block text-[12px] leading-[17px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
-            {thought.text}
-          </span>
+        <motion.div
+          key={`live-thinking-${thought.step}`}
+          aria-label="Thinking now"
+          initial={{ opacity: 0, height: 0 }}
+          animate={{ opacity: 1, height: "auto" }}
+          exit={{ opacity: 0, height: 0 }}
+          transition={reduced ? { duration: 0 } : { duration: 0.2, ease: EASE }}
+          className="overflow-hidden"
+        >
+          <div className="flex flex-col gap-1 border-l border-sage-line pl-3">
+            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+              <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
+              Thinking
+            </span>
+            <div
+              ref={box}
+              onScroll={(event) => {
+                const el = event.currentTarget;
+                following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_PX;
+              }}
+              className="max-h-[40vh] overflow-y-auto"
+            >
+              <span data-selectable className="block text-[12px] leading-[17px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
+                {thought.text}
+              </span>
+            </div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>
   );
+}
+
+/** How long a turn thought, from the entry before it (when its step began) to the turn (when it was written): "Thought for 12s". */
+export function thoughtFor(startedAt: string | null, endedAt: string): string {
+  if (startedAt === null) {
+    return "Thought";
+  }
+  const seconds = Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 1000);
+  if (!Number.isFinite(seconds) || seconds < 1) {
+    return "Thought";
+  }
+  return seconds < 60 ? `Thought for ${seconds}s` : `Thought for ${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
 /** One message of the wake: received at the left, sent at the right, under its counterpart's name and the time. */
@@ -108,18 +155,20 @@ function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<WakeEn
   );
 }
 
-/** One model turn: its time, what it said, its thinking behind a disclosure, and a line per tool call. */
-function TurnBlock({ entry, agentId }: { entry: Extract<WakeEntry, { type: "turn" }>; agentId: string }) {
+/**
+ * One model turn, in the order it happened: its thinking as one collapsed row ("Thought for 12s", opened to read it all), what
+ * it said, then a line per tool call (several when it called them at once).
+ */
+function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<WakeEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
   const [thinkingOpen, setThinkingOpen] = useState(false);
-  const firstLine = entry.thinking?.split("\n").find((line) => line.trim() !== "") ?? "";
   return (
     <div className="flex flex-col gap-1.5 border-l border-rule pl-3">
-      {entry.text === null ? null : <Rich source={entry.text} size={13} lineHeight={19} />}
       {entry.thinking === null ? null : (
-        <Expandable look="row" open={thinkingOpen} onToggle={() => setThinkingOpen(!thinkingOpen)} title={<span className="font-semibold">Thinking</span>} secondary={thinkingOpen ? undefined : <span className="block truncate italic">{firstLine}</span>}>
+        <Expandable look="row" open={thinkingOpen} onToggle={() => setThinkingOpen(!thinkingOpen)} title={<span className="font-semibold">{thoughtFor(startedAt, entry.at)}</span>}>
           <span data-selectable className="block text-[12px] leading-[17px] whitespace-pre-wrap text-ink-muted [overflow-wrap:anywhere]">{entry.thinking}</span>
         </Expandable>
       )}
+      {entry.text === null ? null : <Rich source={entry.text} size={13} lineHeight={19} />}
       {entry.calls.map((call) => (
         <CallRow key={call.id} call={call} agentId={agentId} />
       ))}
