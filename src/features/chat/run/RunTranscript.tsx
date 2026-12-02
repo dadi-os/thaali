@@ -14,7 +14,7 @@ function RunSkeleton({ run }: { run: RunRecord }) {
     <div className="flex flex-col gap-3 pt-1" aria-label="Loading run">
       <div className="flex flex-col gap-2.5">
         {Array.from({ length: entries }, (_, index) => (
-          <div key={index} className="flex flex-col gap-1.5 border-l border-rule pl-3">
+          <div key={index} className="flex flex-col gap-1.5 px-1.5">
             <span className="sk h-3 w-[30%]" />
             <span className="sk h-3 w-full" />
             <span className="sk h-3 w-[70%]" />

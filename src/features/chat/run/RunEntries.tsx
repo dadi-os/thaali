@@ -1,18 +1,20 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
 import type { RunEntry, RunToolCall } from "../../../types/hath";
 import { EASE, REVEAL, SLOW_S } from "../../../shared/motion";
 import type { HeldThought } from "../../../shared/lib/thought";
-import { formatClock } from "../../../shared/lib/ux/time";
+import { copyText } from "../../../shared/desktop/clipboard";
+import { useContextActions } from "../../../shared/interaction/contextMenu";
+import { Icon } from "../../../shared/ui/Icon";
+import { ProcessingMark } from "../ActivityChip";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
-import { Truncate } from "../../../shared/ui/Truncate";
 import { AgentLink } from "../../agents/sheet/AgentLink";
 import { Arrive } from "./Arrive";
 import { Expand, Rich } from "./Rich";
-import { callTarget, prettyJson, rawContent } from "./words";
+import { callTarget, inputFields, prettyJson, rawContent } from "./words";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";
 
@@ -28,38 +30,27 @@ export type RunEntryListProps = {
   onSelectAgent: (agentId: string) => void;
 };
 
-/** The entries in runs that share a minute, each run with the one clock time it is drawn under. */
-function inMinutes(entries: RunEntry[]): Array<{ clock: string; entries: RunEntry[] }> {
-  const groups: Array<{ clock: string; entries: RunEntry[] }> = [];
-  for (const entry of entries) {
-    const clock = formatClock(entry.at);
-    const last = groups[groups.length - 1];
-    if (last !== undefined && last.clock === clock) {
-      last.entries.push(entry);
-    } else {
-      groups.push({ clock, entries: [entry] });
-    }
-  }
-  return groups;
-}
-
-/** The entries of an open run, oldest to newest: messages as bubbles aligned by direction, model turns as quiet blocks. */
+/**
+ * The entries of an open run, oldest to newest, on one left edge with no clock column: messages as bubbles aligned by
+ * direction, and each model turn's thought, words and tool calls as flat rows.
+ */
 export function RunEntryList({ entries, agentId, nameOf, onSelectAgent }: RunEntryListProps) {
   const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
   return (
-    <div className="flex flex-col gap-3">
-      {inMinutes(entries).map((group) => (
-        <div key={group.entries[0]!.ord} className="flex flex-col gap-2">
-          <span className="text-[11.5px] text-ink-ghost tabular-nums">{group.clock}</span>
-          <AnimatePresence initial={false}>
-            {group.entries.map((entry) => (
-              <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
-                {entry.type === "message" ? <MessageBubble entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} /> : <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} />}
-              </motion.div>
-            ))}
-          </AnimatePresence>
-        </div>
-      ))}
+    <div className="flex flex-col gap-1">
+      <AnimatePresence initial={false}>
+        {entries.map((entry) => (
+          <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
+            {entry.type === "message" ? (
+              <div className="py-1.5">
+                <MessageBubble entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} />
+              </div>
+            ) : (
+              <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} />
+            )}
+          </motion.div>
+        ))}
+      </AnimatePresence>
     </div>
   );
 }
@@ -156,19 +147,23 @@ function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<RunEnt
 }
 
 /**
- * One model turn, in the order it happened: its thinking as one collapsed row ("Thought for 12s", opened to read it all), what
- * it said, then a line per tool call (several when it called them at once).
+ * One model turn, in the order it happened, each part a flat row on the list's edge: its thinking as one collapsed row ("Thought
+ * for 12s", opened to read it all), what it said, then a row per tool call (several when it called them at once).
  */
 function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<RunEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
   const [thinkingOpen, setThinkingOpen] = useState(false);
   return (
-    <div className="flex flex-col gap-1.5 border-l border-rule pl-3">
+    <div className="flex flex-col gap-0.5">
       {entry.thinking === null ? null : (
-        <Expandable look="row" open={thinkingOpen} onToggle={() => setThinkingOpen(!thinkingOpen)} title={<span className="font-semibold">{thoughtFor(startedAt, entry.at)}</span>}>
-          <span data-selectable className="block text-[12px] leading-[17px] whitespace-pre-wrap text-ink-muted [overflow-wrap:anywhere]">{entry.thinking}</span>
+        <Expandable look="row" flush icon="sparkles" open={thinkingOpen} onToggle={() => setThinkingOpen(!thinkingOpen)} title={<span className="text-[12.5px] font-medium text-ink-muted">{thoughtFor(startedAt, entry.at)}</span>}>
+          <span data-selectable className="block border-l-2 border-rule pl-2.5 text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted [overflow-wrap:anywhere]">{entry.thinking}</span>
         </Expandable>
       )}
-      {entry.text === null ? null : <Rich source={entry.text} size={13} lineHeight={19} />}
+      {entry.text === null ? null : (
+        <div className="px-1.5 py-1">
+          <Rich source={entry.text} size={13} lineHeight={19} />
+        </div>
+      )}
       {entry.calls.map((call) => (
         <CallRow key={call.id} call={call} agentId={agentId} />
       ))}
@@ -176,7 +171,82 @@ function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<RunEntry, { t
   );
 }
 
-/** One tool call as a line (state dot, name, target, a cut-short mark) that opens to its input and result. */
+/** How a call ended, quietly, at its row's end: working dots, an error, cut short, or a check. */
+function CallState({ result }: { result: RunToolCall["result"] }) {
+  if (result === null) {
+    return (
+      <span role="status" aria-label="Working" className="inline-flex">
+        <ProcessingMark />
+      </span>
+    );
+  }
+  if (result.is_error) {
+    return <span className="text-error">error</span>;
+  }
+  if (result.truncated) {
+    return <span className="text-ink-ghost">cut short</span>;
+  }
+  return (
+    <span aria-label="Done" className="inline-flex text-ink-ghost">
+      <Icon name="check" size={12} />
+    </span>
+  );
+}
+
+/** A block of tool text: monospaced, in a quiet well that scrolls on its own past a cap; right-click copies all of it. */
+function MonoWell({ text, error = false, label }: { text: string; error?: boolean; label: string }) {
+  const context = useContextActions(() => [{ id: "run.copy", label: `Copy ${label.toLowerCase()}`, icon: "copy", run: () => copyText(text) }]);
+  return (
+    <div {...context} className="max-h-[240px] overflow-auto rounded-[8px] bg-bone-raised px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--rule)]">
+      <span data-selectable className={`${MONO_TEXT} ${error ? "text-error" : "text-ink"}`}>
+        {text}
+      </span>
+    </div>
+  );
+}
+
+/** A labelled part of an opened call: Input, Result. */
+function CallPart({ label, note, children }: { label: string; note?: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="flex items-baseline gap-2">
+        <span className="ui-label text-[11px]">{label}</span>
+        {note === undefined ? null : <span className="text-[11.5px] text-ink-ghost">{note}</span>}
+      </span>
+      {children}
+    </div>
+  );
+}
+
+/** A call's input as key and value rows: muted keys in a column, values in ink that wrap; structure and anything else as JSON. */
+function CallInput({ input }: { input: unknown }) {
+  const fields = inputFields(input);
+  const context = useContextActions(() => [{ id: "run.copy-input", label: "Copy input", icon: "copy", run: () => copyText(prettyJson(input)) }]);
+  if (fields === null) {
+    return <MonoWell text={prettyJson(input)} label="Input" />;
+  }
+  if (fields.length === 0) {
+    return <span className="text-[12.5px] text-ink-ghost">No arguments</span>;
+  }
+  return (
+    <div {...context} className="grid grid-cols-[minmax(64px,max-content)_minmax(0,1fr)] gap-x-3 gap-y-1">
+      {fields.map((field) => (
+        <Fragment key={field.key}>
+          <span className="pt-px text-[11.5px] leading-[18px] text-ink-muted">{field.key}</span>
+          {field.structured ? (
+            <MonoWell text={field.value} label={field.key} />
+          ) : (
+            <span data-selectable className="text-[12.5px] leading-[18px] text-ink whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {field.value}
+            </span>
+          )}
+        </Fragment>
+      ))}
+    </div>
+  );
+}
+
+/** One tool call as a flat row, its name then what it acts on and how it ended, that opens to its input and result. */
 function CallRow({ call, agentId }: { call: RunToolCall; agentId: string }) {
   const [open, setOpen] = useState(false);
   const [wantFull, setWantFull] = useState(false);
@@ -190,42 +260,43 @@ function CallRow({ call, agentId }: { call: RunToolCall; agentId: string }) {
   return (
     <Expandable
       look="row"
+      flush
+      icon="wrench"
       open={open}
       onToggle={() => setOpen(!open)}
       title={
-        <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 items-baseline gap-2.5">
           <span className={`flex-none font-numeric text-[12px] leading-[16px] ${result?.is_error ? "text-error" : "text-ink"}`}>{call.name}</span>
-          <Truncate text={target} className="ui-mono min-w-0 flex-1" />
+          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted" title={target}>
+            {target}
+          </span>
         </span>
       }
-      trailing={result === null ? <span role="status" className="text-sage-text">running</span> : result.is_error ? <span className="text-error">error</span> : result.truncated ? <span className="text-ink-ghost">cut short</span> : undefined}
+      trailing={<CallState result={result} />}
     >
-      <div className="flex flex-col gap-2">
-        <div className="flex flex-col gap-0.5">
-          <span className="ui-label text-[11px]">Input</span>
-          <span data-selectable className={MONO_TEXT}>{prettyJson(call.input)}</span>
-        </div>
+      <div className="flex flex-col gap-3">
+        <CallPart label="Input">
+          <CallInput input={call.input} />
+        </CallPart>
         {result === null ? null : (
-          <div className="flex flex-col gap-0.5">
-            <span className="ui-label text-[11px]">{result.truncated ? `Result (first ${result.content.length} of ${result.chars} characters)` : "Result"}</span>
-            <span data-selectable className={`${MONO_TEXT} ${result.is_error ? "text-error" : ""}`}>{prettyJson(result.content)}</span>
+          <CallPart label={result.is_error ? "Error" : "Result"} note={result.truncated ? `first ${result.content.length.toLocaleString()} of ${result.chars.toLocaleString()} characters` : undefined}>
+            <MonoWell text={prettyJson(result.content)} error={result.is_error} label="Result" />
             {result.truncated && call.log_id !== null && !wantFull ? (
               <TextLink className="self-start text-[12px]" onClick={() => setWantFull(true)}>
                 Show full result
               </TextLink>
             ) : null}
-          </div>
+          </CallPart>
         )}
         <AnimatePresence initial={false}>
           {wantFull ? (
             <motion.div key="full" {...REVEAL} className="overflow-hidden">
-              <div className="flex flex-col gap-0.5">
-                <span className="ui-label text-[11px]">Full result</span>
+              <CallPart label="Full result">
                 {full.error !== null ? <span data-selectable className="text-[12px] text-error">{full.error.message}</span> : null}
                 <Arrive ready={full.data !== undefined || full.error !== null} skeleton={<span className="sk h-3 w-full" />}>
-                  {full.data === undefined ? null : <span data-selectable className={MONO_TEXT}>{prettyJson(rawContent(full.data.log))}</span>}
+                  {full.data === undefined ? null : <MonoWell text={prettyJson(rawContent(full.data.log))} label="Full result" />}
                 </Arrive>
-              </div>
+              </CallPart>
             </motion.div>
           ) : null}
         </AnimatePresence>

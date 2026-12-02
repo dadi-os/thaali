@@ -12,6 +12,7 @@ import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
 import { RunThreadRow } from "../run/RunThreadRow";
 import { threadItems } from "../run/thread";
+import { NEAR_BOTTOM_PX } from "../constants";
 
 /** Messages drawn when a thread opens, and added by each press on the button above them. */
 const PAGE = 40;
@@ -80,6 +81,12 @@ function flashMessage(pane: HTMLElement | null, key: string): void {
   row.addEventListener("animationend", () => row.classList.remove("message-flash"), { once: true });
 }
 
+/** A message right after a run's button: the button stands between them, so no fading line and the even gap. */
+const AFTER_RUN = { separated: false, tight: false };
+
+/** How long a run row the reader opened or closed holds its place: its reveal, with room to spare. */
+const TOGGLE_HOLD_MS = 900;
+
 /**
  * Open thread scroll pane: the agent's whole transcript. Its messages with Ankur, and between them a quiet "Worked for" row for
  * every run of the agent in the time the messages drawn cover, whatever started it, at the run's start, so a running run sits at
@@ -107,8 +114,10 @@ export function ThreadView({
   onSelectAgent,
 }: ThreadViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const toggledRef = useRef<{ row: Element; top: number; until: number } | null>(null);
   // A running run's row grows as it thinks and calls tools with no message arriving: while the reader is at the bottom it stays
-  // there; scrolled up, nothing moves under them.
+  // there; scrolled up, nothing moves under them. A row the reader opens or closes stays where it was while it moves, even at
+  // the bottom, and the pane follows the bottom afterwards only if it still ends there.
   useEffect(() => {
     const pane = scrollRef.current;
     const list = listRef.current;
@@ -116,6 +125,13 @@ export function ThreadView({
       return undefined;
     }
     const observer = new ResizeObserver(() => {
+      const toggled = toggledRef.current;
+      if (toggled !== null && performance.now() < toggled.until && toggled.row.isConnected) {
+        pane.scrollTop += toggled.row.getBoundingClientRect().top - toggled.top;
+        stickRef.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= NEAR_BOTTOM_PX;
+        return;
+      }
+      toggledRef.current = null;
       if (stickRef.current) {
         pane.scrollTop = pane.scrollHeight;
       }
@@ -190,7 +206,15 @@ export function ThreadView({
         }`}
         style={{ paddingTop: headerPad + 16, paddingBottom: composerPad }}
       >
-        <motion.div ref={listRef} className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
+        <motion.div
+          ref={listRef}
+          onClickCapture={(event) => {
+            const row = (event.target as Element).closest("[data-run] button[aria-expanded]")?.closest("[data-run]");
+            if (row) {
+              toggledRef.current = { row, top: row.getBoundingClientRect().top, until: performance.now() + TOGGLE_HOLD_MS };
+            }
+          }}
+          className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
           {!ready ? null : hidden > 0 ? (
             <button type="button" className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={() => setShown((count) => count + PAGE)}>
               {`Show ${Math.min(PAGE, hidden)} earlier ${Math.min(PAGE, hidden) === 1 ? "message" : "messages"}`}
@@ -200,7 +224,7 @@ export function ThreadView({
             {items.map((item, at) => {
               if (item.kind === "run") {
                 return (
-                  <motion.div key={`run:${item.run.id}`} data-tight={items[at - 1]?.kind === "run" ? "" : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <motion.div key={`run:${item.run.id}`} data-run="" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                     <RunThreadRow run={item.run} nameOf={nameOf} onSelectAgent={onSelectAgent} />
                   </motion.div>
                 );
@@ -212,7 +236,7 @@ export function ThreadView({
               <MessageBubble
                 key={messageKey(msg)}
                 message={msg}
-                rhythm={rhythmOf(drawn[index - 1], msg)}
+                rhythm={items[at - 1]?.kind === "run" ? AFTER_RUN : rhythmOf(drawn[index - 1], msg)}
                 live={liveRef.current.has(messageKey(msg))}
                 onRetry={
                   msg.from_user ? () => onRetry(msg) : undefined

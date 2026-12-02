@@ -186,6 +186,11 @@ body {
   margin-top: var(--thread-gap-tight);
 }
 
+/* Runs in a row with no message between them are one stack of buttons; the stack keeps the even gap before and after it. */
+.thread-list > [data-run] + [data-run] {
+  margin-top: var(--thread-gap-run);
+}
+
 /* The time that opens an agent message, with the same gap below as above, so after another agent message its line sits midway between the two. */
 .thread-time {
   display: flex;
@@ -216,14 +221,67 @@ body {
   color: var(--ink-muted);
 }
 
-.run-row--failed {
+/* A run's button: compact, centred, a solid sage-washed fill on the small button radius, its parts in tabular figures. */
+.run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  height: 28px;
+  padding: 0 10px 0 11px;
+  border-radius: 10px;
+  background: var(--run-btn);
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.run-btn:hover {
+  background: var(--run-btn-hover);
+  color: var(--ink);
+}
+
+.run-btn:active {
+  background: var(--run-btn-press);
+  scale: 0.98;
+}
+
+.run-btn[aria-expanded="true"] {
+  background: var(--run-btn-hover);
+  color: var(--ink);
+}
+
+.run-btn:focus-visible {
+  outline: 2px solid var(--sage-line);
+  outline-offset: 2px;
+}
+
+.run-btn__quiet {
+  color: var(--ink-muted);
+  opacity: 0.8;
+}
+
+.run-row--failed .run-btn {
+  background: var(--run-btn-failed);
   color: var(--error);
+}
+
+.run-row--failed .run-btn:hover,
+.run-row--failed .run-btn[aria-expanded="true"] {
+  background: var(--run-btn-failed-hover);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-btn:active {
+    scale: 1;
+  }
 }
 
 .run-row__transcript {
   max-height: 50vh;
   overflow-y: auto;
-  padding: 4px 2px 2px 22px;
+  padding: 2px 0;
   color: var(--ink);
 }
 
@@ -432,21 +490,81 @@ body {
   font-size: 0.88em;
 }
 
+/*
+ * A link in chat text reads as a plain blue word at rest: no underline, no fill, no border. Hovered or focused, a square-cornered
+ * chip of solid link blue fades in behind it and the text turns to the chip's ink. The chip is drawn by the background and two
+ * offset shadows, never padding, so nothing on the line moves, and each line of a wrapped link gets its own.
+ */
 .chat-link {
   color: var(--link);
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
+  border-radius: 3px;
+  background-color: transparent;
+  box-shadow: -3px 0 0 2px transparent, 3px 0 0 2px transparent;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  transition:
+    background-color 160ms var(--ease),
+    color 160ms var(--ease),
+    box-shadow 160ms var(--ease);
 }
 
 .chat-link:hover,
 .chat-link:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  outline: none;
+  background-color: var(--link-chip);
+  color: var(--link-chip-ink);
+  box-shadow: -3px 0 0 2px var(--link-chip), 3px 0 0 2px var(--link-chip);
+}
+
+/* A file link is a button, which sits as one box: it keeps the text's own height so its chip matches a web link's. */
+button.chat-link {
+  padding: 0;
+  line-height: 1.2;
+  vertical-align: baseline;
+}
+
+.chat-link:active {
+  background-color: var(--link-chip-press);
+  box-shadow: -3px 0 0 2px var(--link-chip-press), 3px 0 0 2px var(--link-chip-press);
+}
+
+/* Its favicon or file glyph stays quiet at rest, grey and faint, and takes its colour inside the chip. */
+.chat-link .chat-link__icon,
+.chat-link .chat-link__glyph {
+  opacity: 0.5;
+  filter: grayscale(1);
+  transition:
+    opacity 160ms var(--ease),
+    filter 160ms var(--ease);
+}
+
+.chat-link:hover .chat-link__icon,
+.chat-link:focus-visible .chat-link__icon,
+.chat-link:hover .chat-link__glyph,
+.chat-link:focus-visible .chat-link__glyph {
+  opacity: 1;
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-link,
+  .chat-link .chat-link__icon,
+  .chat-link .chat-link__glyph {
+    transition: none;
+  }
 }
 
 .chat-link__url {
   word-break: break-all;
+}
+
+.chat-link__glyph {
+  display: inline-block;
+  margin-right: 0.3em;
+  vertical-align: -0.1em;
 }
 
 .chat-link__icon {

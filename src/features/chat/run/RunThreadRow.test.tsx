@@ -56,11 +56,12 @@ async function settle() {
 const toggle = () => host.querySelector<HTMLButtonElement>("button[aria-expanded]")!;
 
 describe("RunThreadRow", () => {
-  it("is one quiet line: how long it worked and its tool calls, closed, its transcript not read", () => {
+  it("is one centred button: how long it worked, its tool calls and its tokens, closed, its transcript not read", () => {
     const run: RunRecord = { ...runs()[1]!, started_at: at(10), ended_at: at(7), outcome: "yielded", counts: { tool_calls: 6, messages_sent: 1, messages_received: 1 } };
     draw(run);
-    expect(host.textContent).toContain("Worked for 3m");
-    expect(host.textContent).toContain("6 tool calls");
+    expect(host.textContent).toContain("Worked for 3 min · 6 tool calls · 274k tokens");
+    expect(toggle().tagName).toBe("BUTTON");
+    expect(host.textContent).not.toMatch(/\d:\d\d/);
     expect(toggle().getAttribute("aria-expanded")).toBe("false");
     expect(api.getRun).not.toHaveBeenCalled();
   });
@@ -68,7 +69,7 @@ describe("RunThreadRow", () => {
   it("has no lead label, and says a failed run failed", () => {
     const base = runs()[1]!;
     draw({ ...base, started_at: at(10), ended_at: at(8), outcome: "yielded" });
-    expect(host.textContent).toMatch(/^Worked for 2m/);
+    expect(host.textContent).toMatch(/^Worked for 2 min/);
     draw({ ...base, started_at: at(10), ended_at: at(9.5), outcome: "failed", error: "The run stopped" });
     expect(host.textContent).toMatch(/^Failed after 30s/);
   });

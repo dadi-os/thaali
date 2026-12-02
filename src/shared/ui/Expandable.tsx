@@ -40,6 +40,8 @@ export type ExpandableProps = {
   rowProps?: HTMLAttributes<HTMLDivElement> & { [attribute: `data-${string}`]: string | undefined };
   /** What opens, inline with the REVEAL preset, mounted only while open. In the `folder` look its children enter one after another. Left out, a `folder` row is a leaf: no chevron. */
   children?: ReactNode;
+  /** `row` look: the open content starts on the row's own left edge, not under its title, for a flat list of disclosures. */
+  flush?: boolean;
 };
 
 /** How many children are staggered before the rest enter together. */
@@ -56,7 +58,7 @@ const STAGGER_S = 0.035;
  * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
  * radius (13 px inside the 14 px box), square at the bottom while open so the fill ends cleanly where the content begins.
  */
-export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, rowProps, children }: ExpandableProps) {
+export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, rowProps, children, flush = false }: ExpandableProps) {
   const id = useId();
   if (look === "folder") {
     const branch = children !== undefined;
@@ -166,7 +168,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
       <AnimatePresence initial={false}>
         {open ? (
           <motion.div key="content" {...REVEAL} className="overflow-hidden">
-            <div className={card ? "px-3 pb-3 pl-[34px]" : "pb-1 pl-[26px]"}>{children}</div>
+            <div className={card ? "px-3 pb-3 pl-[34px]" : flush ? "px-1.5 pt-1 pb-2" : "pb-1 pl-[26px]"}>{children}</div>
           </motion.div>
         ) : null}
       </AnimatePresence>

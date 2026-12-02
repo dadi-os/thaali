@@ -25,7 +25,7 @@ const WORK_CALLS: ReadonlyArray<{ name: string; input: Record<string, unknown>; 
   { name: "read_file", input: { path: "~/finance/budget.md" }, result: "Spotify 12.40 monthly\nGym 38.00 monthly" },
   { name: "search_files", input: { pattern: "Spotify", path: "~/finance/receipts" }, result: "index unavailable: receipts are not indexed yet", error: true },
   { name: "run_command", input: { cmd: "grep -ril spotify ~/finance/receipts" }, result: '{"exit":0,"stdout":"receipts/spotify-oct.pdf\\n"}', text: "The index is down, so I searched the receipts folder directly." },
-  { name: "recall", input: { query: "gym membership monthly charge" }, result: "Gym: $38.00 monthly, charged on the 6th." },
+  { name: "recall", input: { query: "gym membership monthly charge, and whether the October statement lists it twice with the pending charge from the 6th", limit: 5, filters: { kinds: ["fact", "event"], since: "2026-09-01" } }, result: "Gym: $38.00 monthly, charged on the 6th." },
 ];
 
 /** The other agent that opens some of an agent's runs. */

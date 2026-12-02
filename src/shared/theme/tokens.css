@@ -16,9 +16,16 @@
   --sage-deep-hover: #4c5944;
   --sage-deep-press: #414d3a;
   --sage-line: #b9c9ab;
-  /* The thread's one rhythm: the even gap between message blocks (and around the time row that opens an agent message), the tighter one for a quick burst of agent one-liners, and the fading line between agent messages. */
+  /* The thread's one rhythm: the even gap between message blocks (and around the time row that opens an agent message), the tighter one for a quick burst of agent one-liners, the run rows' own gap inside a stack of runs, and the fading line between agent messages. */
   --thread-gap: 20px;
   --thread-gap-tight: 12px;
+  --thread-gap-run: 6px;
+  /* A run's button in the thread: solid fills mixed from the ground, so they read the same over the bloom in either scheme. */
+  --run-btn: color-mix(in srgb, var(--sage) 13%, var(--bone));
+  --run-btn-hover: color-mix(in srgb, var(--sage) 21%, var(--bone));
+  --run-btn-press: color-mix(in srgb, var(--sage) 28%, var(--bone));
+  --run-btn-failed: color-mix(in srgb, var(--error) 11%, var(--bone));
+  --run-btn-failed-hover: color-mix(in srgb, var(--error) 18%, var(--bone));
   --thread-line: var(--sage-line);
   --sage-faint: rgba(143, 163, 130, 0.13);
   --sage-fill: rgba(143, 163, 130, 0.1);
@@ -40,6 +47,10 @@
   --tide-line: rgba(125, 154, 166, 0.38);
   --tide-wash: rgba(125, 154, 166, 0.08);
   --link: #2b6a8f;
+  /* A chat link's hover chip: solid link blue, its ink, and a shade deeper while pressed. */
+  --link-chip: var(--link);
+  --link-chip-ink: #ffffff;
+  --link-chip-press: color-mix(in srgb, var(--link) 84%, #000000);
 
   /* Ink */
   --ink: #2c302a;
@@ -173,6 +184,8 @@
     --tide-line: rgba(157, 184, 194, 0.36);
     --tide-wash: rgba(157, 184, 194, 0.08);
     --link: #8cc0e0;
+    --link-chip-ink: #0e1418;
+    --link-chip-press: color-mix(in srgb, var(--link) 84%, #ffffff);
 
     --ink: #e6ebe0;
     --ink-muted: #a3ab98;
