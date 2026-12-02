@@ -376,7 +376,7 @@ export type HathEvent =
   | { type: "router_started"; run_id: string; at: string }
   | { type: "router_finished"; run_id: string; at: string }
   | { type: "router_failed"; run_id: string; message: string; at: string }
-  /** A reminder was set, changed, snoozed, cancelled or fired; names none, so refetch the lists shown. */
+  /** A reminder was set, changed, cancelled or fired; names none, so refetch the lists shown. */
   | { type: "schedules_changed"; at: string }
   /** The tasks an agent owns or steered changed; `sessions` on GET /agents is out of date. */
   | { type: "sessions_changed"; at: string }
