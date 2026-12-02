@@ -7,6 +7,7 @@ import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
 import { ConversationRow } from "../../shared/components/Thread/ConversationRow";
 import type { SurfaceActionDeps } from "../../shared/components/Thread/actions";
 import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
+import { dismissToast, getToasts, pushToast } from "../../contexts/toasts";
 import { FADE, SPRING_REFLOW } from "../../shared/motion";
 import { StateView } from "../../shared/states/ModuleState";
 import { ScrollEdge } from "../../shared/ui/ScrollEdge";
@@ -55,7 +56,7 @@ export type ConversationListProps = {
 };
 
 /** The agent Stop is being asked about, and the state of that ask. */
-type Stopping = { agentId: string; name: string; pending: boolean; error: string | null };
+type Stopping = { agentId: string; name: string };
 
 /**
  * The conversation list: a search over agent names, then Now (a tile for each agent that works, waits or holds unread
@@ -99,7 +100,7 @@ export function ConversationList({
     unread: unread[conv.agent_id] ?? 0,
     stoppable: presences[conv.agent_id]?.state === "working" || presences[conv.agent_id]?.state === "waiting",
     onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
-    onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name, pending: false, error: null }),
+    onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name }),
   });
   /** A row (or the Idle heading) pinning itself into Now or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
   const pin = {
@@ -108,15 +109,30 @@ export function ConversationList({
     exit: { height: 0, opacity: 0 },
     transition: reduced ? { duration: 0 } : SPRING_REFLOW,
   };
+  /**
+   * Stops the agent once Ankur confirmed: the dialog closes at once, a quiet "Stopping…" toast stands while Hath works, and the
+   * outcome takes its place: "Stopped.", what Hath could not halt, or why the stop failed.
+   */
   const stop = async (target: Stopping) => {
-    setStopping({ ...target, pending: true, error: null });
+    setStopping(null);
+    const key = `hath:stop:${target.agentId}`;
+    const pendingKey = `${key}:pending`;
+    pushToast({ key: pendingKey, tone: "info", module: "hath", title: `Stopping ${target.name}…` });
+    const settle = (outcome: Parameters<typeof pushToast>[0]) => {
+      const pending = getToasts().find((toast) => toast.key === pendingKey);
+      if (pending !== undefined) dismissToast(pending.id);
+      pushToast(outcome);
+    };
     try {
       const result = await hath.stopAgent(target.agentId);
       await queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
-      const halt = result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ");
-      setStopping(halt === "" ? null : { ...target, pending: false, error: halt });
+      if (result.halt_failed.length === 0) {
+        settle({ key, tone: "ok", module: "hath", title: `Stopped ${target.name}.`, body: "It stays stopped until you or another agent message it." });
+      } else {
+        settle({ key, tone: "error", module: "hath", title: `Stopped ${target.name}, but not every helper`, body: result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ") });
+      }
     } catch (failure) {
-      setStopping({ ...target, pending: false, error: failure instanceof Error ? failure.message : String(failure) });
+      settle({ key, tone: "error", module: "hath", title: `Could not stop ${target.name}`, body: failure instanceof Error ? failure.message : String(failure) });
     }
   };
 
@@ -225,11 +241,9 @@ export function ConversationList({
         open={stopping !== null}
         title={`Stop ${stopping?.name ?? ""}?`}
         detail="Ends the run and its helper tasks."
-        confirmLabel={stopping?.pending === true ? "Stopping…" : "Stop"}
+        confirmLabel="Stop"
         icon="power"
         scoped={false}
-        pending={stopping?.pending === true}
-        error={stopping?.error ?? null}
         onCancel={() => setStopping(null)}
         onConfirm={() => stopping !== null && void stop(stopping)}
       />

@@ -5,7 +5,7 @@ import { MotionGlobalConfig } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTask } from "../../../types/hath";
 import { getToasts, resetToasts } from "../../../contexts/toasts";
-import { HelperTasks, type SheetTask } from "./HelperTasks";
+import { haltSentence, HelperTasks, type SheetTask } from "./HelperTasks";
 import { installContextMenu, type ContextRequest } from "../../../shared/interaction/contextMenu";
 import type { Action } from "../../../shared/interaction/actions";
 
@@ -155,5 +155,13 @@ describe("HelperTasks", () => {
     await settle();
     const [toast] = getToasts();
     expect(toast).toMatchObject({ tone: "error", body: "The task changed while stopping it; try again." });
+  });
+});
+
+describe("haltSentence", () => {
+  it("turns Hath's error codes into plain sentences", () => {
+    expect(haltSentence(new Error('HTTP 404 POST http://hath.dadi/x: {"error":{"type":"task_not_found"}}'))).toBe("That task no longer exists.");
+    expect(haltSentence(new Error("HTTP 409 POST x: task_conflict"))).toBe("The task changed while stopping it; try again.");
+    expect(haltSentence(new Error("HTTP 502 POST x: nas down"))).toBe("Nas did not answer, so the task was not stopped.");
   });
 });

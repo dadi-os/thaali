@@ -317,8 +317,7 @@ function tooltipJobs() {
 }
 
 /**
- * The disclosures (`--flow disclosure`): every Expandable on the agent sheet (wake, reminder and charter cards, tool and
- * thought rows), the Chaavi folders and the Planner's Done fold, closed, hovered, open and keyboard-focused, in the rail's
+ * The disclosures (`--flow disclosure`): every Expandable on the agent sheet (reminder and charter cards), the Chaavi folders and the Planner's Done fold, closed, hovered, open and keyboard-focused, in the rail's
  * default and a narrow window. Each capture reads back, for every header, the caret's vertical offset from the x-height
  * centre of its title's first line, its gap to the box's left edge and to the title, and its size, in px.
  */
@@ -392,66 +391,50 @@ function newestJobs() {
 }
 
 /**
- * The agent popover's running wake stays live (`--flow live-wake`): finance-specialist's details opened and scrolled to its
- * running wake, then a scripted stream of Hath's events (four overlapping thinking tails of one step, stitched into the whole thought, then the wake ending),
- * framed before, while thinking, as the thinking grows, and after the end; the live block's words are read back.
+ * The thread's "Worked for" rows (`--flow thread-runs`): finance-specialist's thread with every run of the agent as a quiet line
+ * between the messages (one failed), its running run open at the bottom and live under a scripted stream of Hath's events (the
+ * step's whole thinking growing, then the run ending, which closes it), a finished run opened to its transcript, and a long one
+ * scrolled inside its cap; the rows' words and the live block are read back.
  */
-function liveWakeJobs() {
-  const wake = "0b6f7d5e-6a0c-4b1e-9a43-2f1d7c3a1000";
-  const thought = (text) => emit({ type: "agent_thought", agent_id: "finance-specialist", wake_id: wake, step: 99, text });
-  const read = `document.querySelector("[aria-label='Thinking now']")?.textContent ?? "no live thinking"`;
-  const toWake = `(() => { const el = [...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && e.textContent.trim() === "Wakes"); el?.scrollIntoView({ block: "start" }); return el ? "wake" : "no wake"; })()`;
+function threadRunsJobs() {
+  const run = "0b6f7d5e-6a0c-4b1e-9a43-2f1d7c3a1000";
+  let seq = 0;
+  const thought = (thinking) => emit({ type: "agent_thought", agent_id: "finance-specialist", run_id: run, step: 99, thinking, text: thinking.slice(-280), seq: ++seq });
+  const read = `[...document.querySelectorAll(".run-row")].map((r) => r.querySelector("button")?.textContent.trim()).join(" / ") + " | live: " + (document.querySelector("[aria-label='Thinking now']")?.textContent.slice(0, 80) ?? "none")`;
+  const toRow = (index) => `(() => { const rows = [...document.querySelectorAll(".run-row")]; const row = rows.at(${index}); row?.scrollIntoView({ block: "center" }); return rows.length + " rows"; })()`;
+  const open = (index) => `[...document.querySelectorAll(".run-row")].at(${index})?.querySelector("button")?.click(); 0`;
+  const job = (tag, steps) => ({ name: `flow-thread-runs-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 1800 }, ...steps] });
   return [
-    {
-      name: "flow-live-wake",
-      url: `${ORIGIN}/?fixtures=normal`,
-      width: 1440,
-      height: 900,
-      settleMs: 3000,
-      steps: [
-        { eval: rightClick(".now-tile", "finance") },
-        { wait: 500 },
-        { eval: clickText("[role=menuitem]", "Agent details") },
-        { wait: 1500 },
-        { eval: toWake },
-        { wait: 600 },
-        { shot: "flow-live-wake-before.png" },
-        { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exact") },
-        { wait: 500 },
-        { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. The receipts folder has no entry for the gym this mont") },
-        { wait: 500 },
-        { eval: `document.querySelector("[aria-label='Thinking now']")?.scrollIntoView({ block: "center" }); 0` },
-        { wait: 300 },
-        { shot: "flow-live-wake-thinking.png" },
-        { eval: read },
-        { eval: thought("\u2026last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. The receipts folder has no entry for the gym this month, which means I should search the mail for the gym's invoice before I tell Ankur anything. If the invoice is there I wi") },
-        { wait: 500 },
-        { eval: thought("\u2026has no entry for the gym this month, which means I should search the mail for the gym's invoice before I tell Ankur anything. If the invoice is there I will attach it to the budget sheet and mark the line reconciled; if not I will ask him whether he cancelled the membership.") },
-        { wait: 500 },
-        { wait: 300 },
-        { shot: "flow-live-wake-grows.png" },
-        { eval: read },
-        { eval: emit({ type: "wake_ended", agent_id: "finance-specialist", wake_id: wake, outcome: "yielded" }) },
-        { wait: 900 },
-        { shot: "flow-live-wake-ended.png" },
-        { eval: read },
-      ],
-    },
+    job("live", [
+      { shot: "flow-thread-runs-running.png" },
+      { eval: read },
+      { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly.") },
+      { wait: 700 },
+      { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. I should search the mail for the gym's invoice before I tell Ankur anything.") },
+      { wait: 900 },
+      { shot: "flow-thread-runs-thinking.png" },
+      { eval: read },
+      { eval: emit({ type: "run_ended", agent_id: "finance-specialist", run_id: run, outcome: "yielded" }) },
+      { wait: 1200 },
+      { shot: "flow-thread-runs-ended.png" },
+      { eval: read },
+    ]),
+    job("collapsed", [{ eval: toRow(-3) }, { wait: 500 }, { shot: "flow-thread-runs-collapsed.png" }, { eval: read }]),
+    job("expanded", [{ eval: toRow(-2) }, { eval: open(-2) }, { wait: 1200 }, { eval: toRow(-2) }, { wait: 400 }, { shot: "flow-thread-runs-expanded.png" }, { eval: read }]),
+    job("failed", [{ eval: `(() => { const row = document.querySelector(".run-row--failed"); row?.scrollIntoView({ block: "center" }); row?.querySelector("button")?.click(); return row ? "failed row" : "no failed row"; })()` }, { wait: 1200 }, { shot: "flow-thread-runs-failed.png" }, { eval: read }]),
+    job("long", [{ eval: toRow(-2) }, { eval: open(-2) }, { wait: 1200 }, { eval: `(() => { const t = [...document.querySelectorAll(".run-row__transcript")].at(-1); if (!t) return "none"; t.scrollIntoView({ block: "center" }); t.scrollTop = 9999; return t.scrollHeight + " in " + t.clientHeight; })()` }, { wait: 500 }, { shot: "flow-thread-runs-long.png" }]),
   ];
 }
 
 /**
- * The agent popover's header menu (`--flow agent-menu`): finance-specialist's details with no Stop button, its orb and name
- * right-clicked (Stop agent, Open thread, Copy agent name), Stop agent chosen (it asks first), and a reminder's menu with Stop repeating.
+ * The agent popover (`--flow agent-menu`): finance-specialist's details, with no Stop anywhere: a helper row opening its modal
+ * with the popover closed first, the Reminders card, and a reminder's menu with Stop repeating.
  */
 function agentMenuJobs() {
   const read = `[...document.querySelectorAll("button")].filter((b) => /^(stop|cancel)/i.test(b.textContent.trim())).map((b) => b.textContent.trim()).join(", ") + " | " + [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ")`;
   const job = (tag, steps) => ({ name: `flow-agent-menu-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
   return [
-    job("header", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-header.png" }]),
-    job("confirm", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-confirm.png" }]),
-    job("stopping", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 500 }, { eval: clickText("button", "Stop") }, { wait: 500 }, { shot: "flow-agent-menu-stopping.png" }, { eval: read }, { wait: 1800 }, { shot: "flow-agent-menu-stopped.png" }, { eval: `document.body.innerText.includes("Stopped. It stays stopped") ? "stopped line" : "no stopped line"` }]),
-    { ...job("waiting", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-waiting.png" }, { eval: read }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 500 }, { eval: clickText("button", "Stop") }, { wait: 2300 }, { shot: "flow-agent-menu-halt-failed.png" }, { eval: `document.body.innerText.includes("Could not halt") ? "halt failed shown" : "no halt failure"` }]), steps: [{ eval: rightClick(".now-tile", "networking") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, { eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-waiting.png" }, { eval: read }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 500 }, { eval: clickText("button", "Stop") }, { wait: 2300 }, { shot: "flow-agent-menu-halt-failed.png" }, { eval: `document.body.innerText.includes("Could not halt") ? "halt failed shown" : "no halt failure"` }] },
+    { name: "flow-agent-menu-rail-stop", url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { shot: "flow-agent-menu-rail-menu.png" }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-rail-confirm.png" }, { eval: clickText("[role=dialog] button", "Stop") }, { wait: 500 }, { shot: "flow-agent-menu-rail-stopping.png" }, { wait: 1800 }, { shot: "flow-agent-menu-rail-stopped.png" }, { eval: `[...document.querySelectorAll("[role=status], [role=alert]")].map((t) => t.textContent.trim()).join(" / ")` }, { eval: rightClick(".now-tile", "networking") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 500 }, { eval: clickText("[role=dialog] button", "Stop") }, { wait: 2300 }, { shot: "flow-agent-menu-rail-halt-failed.png" }, { eval: `document.body.innerText.includes("Could not halt") ? "halt failure shown" : "no halt failure"` }] },
     job("helper", [{ eval: clickText("button", "Chase checking") }, { wait: 1500 }, { shot: "flow-agent-menu-helper.png" }, { eval: `(document.querySelector(".popover-glass") ? "popover open" : "popover closed") + " | modal " + (document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "none") + " | focus in modal " + (document.querySelector("[role=dialog]")?.contains(document.activeElement) ?? false)` }]),
     job("names", [{ eval: `[...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && /^Reminders/.test(e.textContent.trim()))?.scrollIntoView({ block: "start" }); 0` }, { wait: 500 }, { shot: "flow-agent-menu-names.png" }, { eval: `[...document.querySelectorAll("button[aria-expanded][aria-labelledby]")].map((b) => document.getElementById(b.getAttribute("aria-labelledby"))?.textContent).filter(Boolean).join(" / ")` }]),
     job("reminder", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-reminder.png" }]),
@@ -673,8 +656,8 @@ function flowJobs(scenario) {
       { eval: "window.__mountSince = performance.now(); 0" },
       { eval: emit(message(3001, "Both pending charges are expected: Spotify and the gym, nothing else due before Friday.")) },
       ...frames("toast-info", [80, 320, 900]),
-      { eval: emit({ type: "wake_ended", agent_id: "finance-specialist", wake_id: "00000000-0000-4000-9000-000000000008", outcome: "failed" }) },
-      { eval: emit({ type: "wake_ended", agent_id: "finance-specialist", wake_id: "00000000-0000-4000-9000-000000000008", outcome: "failed" }) },
+      { eval: emit({ type: "run_ended", agent_id: "finance-specialist", run_id: "00000000-0000-4000-9000-000000000008", outcome: "failed" }) },
+      { eval: emit({ type: "run_ended", agent_id: "finance-specialist", run_id: "00000000-0000-4000-9000-000000000008", outcome: "failed" }) },
       ...frames("toast-error-folded", [1300]),
       { checks: "toasts" },
     ]),
@@ -767,18 +750,6 @@ function flowJobs(scenario) {
       ...frames("hath-reminders-cancelled", [700]),
       { eval: expectText("Application sweep", true) },
     ]),
-    job("hath-activity", "/hath?agent=finance-specialist", [
-      ...frames("hath-activity-open", [600]),
-      { checks: "activity-open" },
-      { eval: expectText("Current call") },
-      { eval: clickText("button", "earlier steps") },
-      { wait: 700 },
-      { eval: clickText("button[aria-expanded=false]", "search_files") },
-      ...frames("hath-activity-unfolded", [700]),
-      { eval: expectText("pattern") },
-      { eval: clickText("button", "Load earlier") },
-      ...frames("hath-activity-older", [700]),
-    ]),
     ...["health-specialist", "cse-300-specialist", "efficiency-specialist", "coding-manager", "networking-specialist"].map((agent) => job(`hath-state-${agent}`, `/hath?agent=${agent}`, [{ wait: 700 }, { shot: `flow-hath-state-${agent}~${scenario}.png` }])),
     job("hath-popover-open", "/hath", [
       { eval: `document.querySelector('circle[aria-label="Open finance-specialist"]').dispatchEvent(new MouseEvent("click", { bubbles: true })); 0` },
@@ -793,12 +764,6 @@ function flowJobs(scenario) {
     ]),
     job("hath-long", "/hath?agent=application-wells-fargo-technology-summer-internship-software-engineering&fixtures=long", [{ wait: 800 }, { shot: "flow-hath-long~long.png" }]),
     job("hath-narrow", "/hath?agent=finance-specialist", [{ wait: 800 }, { shot: `flow-hath-narrow~${scenario}.png` }], 2500, 640, 760),
-    job("hath-wake-open", "/hath?agent=finance-specialist", [
-      { eval: `document.querySelector("[role=dialog] .scroll").scrollTop = 99999; 0` },
-      { wait: 500 },
-      { eval: clickText("[role=dialog] [class*='cursor-pointer']", "Reminder") },
-      ...frames("hath-wake-open", [200, 800]),
-    ]),
     job("folder-someday", "/planner?someday=1&clock=11:00", [
       { wait: 600 },
       { eval: toggleTitled("Gym training split") },
@@ -821,14 +786,6 @@ function flowJobs(scenario) {
     job("hath-popover-list", "/hath?view=list", [
       { eval: `[...document.querySelectorAll(".agent-row")].find((b) => b.textContent.includes("finance-specialist")).click(); 0` },
       ...frames("hath-popover-list", [50, 160, 320, 520, 800, 1400]),
-    ]),
-    job("hath-stop", "/hath?agent=finance-specialist", [
-      { eval: `document.querySelector("button[aria-label='Stop finance-specialist']").click(); 0` },
-      ...frames("hath-stop-confirm", [400]),
-      { eval: expectText("Ends the run and its helper tasks.") },
-      { eval: clickText("button", "Stop") },
-      ...frames("hath-stop-stopped", [1000]),
-      { eval: expectText("Stopped by you") },
     ]),
     job("hath-search", "/hath", [
       { eval: typeInto("[data-page=hath] input[aria-label='Search agents']", "finance") },
@@ -1011,7 +968,7 @@ function polishJobs() {
     job("thread", "/?fixtures=normal", [
       { eval: sidebarRow("finance-specialist") },
       { wait: 900 },
-      { eval: emit({ type: "wake_started", agent_id: "finance-specialist", wake_id: "00000000-0000-4000-9000-000000000009", reason: { kind: "message", ref: null } }) },
+      { eval: emit({ type: "run_started", agent_id: "finance-specialist", run_id: "00000000-0000-4000-9000-000000000009" }) },
       { wait: 900 },
       { shot: "polish-thread-pill.png" },
     ]),
@@ -1083,7 +1040,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadRunsJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

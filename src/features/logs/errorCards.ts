@@ -15,7 +15,7 @@ export type ErrorCard = {
   context: string | null;
   /** The provider or HTTP status the cause came with, when it names one. */
   code: number | null;
-  /** The request the error came from as what was asked and how it went ("POST /wake · 529 · 4210 ms"), else null. */
+  /** The request the error came from as what was asked and how it went ("POST /chat/complete · 529 · 4210 ms"), else null. */
   request: string | null;
   /** Text a log line of this error contains, so the logs can be narrowed to it. */
   q: string;

@@ -49,7 +49,7 @@ export class Fixtures {
   private readonly tasks: NasTask[];
   private readonly files = new FixtureFiles();
   private readonly reminders = new Map<string, ReminderList>();
-  /** Agents Ankur stopped since the page loaded: their loop ends and their job reads stopped. */
+  /** Agents Ankur stopped since the page loaded: their loop ends and they read idle. */
   private readonly stopped = new Set<string>();
   /** The line typed after each terminal's prompt, by terminal id, as keys sent to it build it. */
   private readonly typed = new Map<string, string>();

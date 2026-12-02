@@ -9,10 +9,10 @@ import { formatClock } from "../../../shared/lib/ux/time";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
 import { Truncate } from "../../../shared/ui/Truncate";
-import { AgentLink } from "./AgentLink";
+import { AgentLink } from "../../agents/sheet/AgentLink";
 import { Arrive } from "./Arrive";
 import { Expand, Rich } from "./Rich";
-import { callTarget, prettyJson, rawContent } from "./runs";
+import { callTarget, prettyJson, rawContent } from "./words";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";
 

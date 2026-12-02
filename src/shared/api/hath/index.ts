@@ -139,7 +139,7 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** GET /agents/:id/runs — one page of the agent's runs, newest first; pass the previous page's `next_before` as `before` for the next. */
+    /** GET /agents/:id/runs — the agent's newest runs, a page at a time; pass a page's `next_before` as `before` for the one before it. */
     listRuns(agentId: string, query?: { limit?: number; before?: RunCursor }): Promise<RunList> {
       const params = new URLSearchParams();
       if (query?.limit !== undefined) {

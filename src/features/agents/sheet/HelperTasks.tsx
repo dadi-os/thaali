@@ -5,7 +5,21 @@ import { InsetCard } from "../../../shared/components/Module";
 import { TaskRow } from "../../../shared/components/Task/TaskRow";
 import { pushToast } from "../../../contexts/toasts";
 import { Button } from "../../../shared/ui/Button";
-import { haltSentence } from "./runs";
+
+/** The plain sentence for a halt that Hath refused, by its error code; the code itself when it is one this does not know. */
+export function haltSentence(error: unknown): string {
+  const text = error instanceof Error ? error.message : String(error);
+  if (text.includes("task_not_found")) {
+    return "That task no longer exists.";
+  }
+  if (text.includes("task_conflict")) {
+    return "The task changed while stopping it; try again.";
+  }
+  if (/HTTP 502/.test(text)) {
+    return "Nas did not answer, so the task was not stopped.";
+  }
+  return text;
+}
 
 /** A helper task of the agent as the sheet lists it. */
 export type SheetTask = {

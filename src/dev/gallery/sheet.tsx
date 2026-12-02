@@ -1,6 +1,6 @@
 import * as hath from "../fixtures/hath";
 import { nasTasks } from "../fixtures/tasks";
-import { AgentSheetPanel, type StopState } from "../../features/agents/sheet/Panel";
+import { AgentSheetPanel } from "../../features/agents/sheet/Panel";
 import type { SheetTask } from "../../features/agents/sheet/HelperTasks";
 import type { Scenario } from "../scenario";
 import { CASES } from "./cases";
@@ -9,13 +9,10 @@ import { CASES } from "./cases";
 
 const noop = () => undefined;
 const resolved = () => Promise.resolve();
-const idle = { pending: false, result: null, error: null };
 
 type SheetCase = {
   scenario: Scenario;
   agentId: string;
-  /** How the Stop control stands. */
-  stop?: StopState;
   /** Helper tasks added to the agent's own, as `[hex, status]`: a mix the fixtures do not hold. */
   extra?: ReadonlyArray<readonly [string, SheetTask["task"]["status"]]>;
   /** Whether the agent's own tasks are left out. */
@@ -23,7 +20,7 @@ type SheetCase = {
 };
 
 /** The sheet of one fixture agent, as tall as the popover grows. */
-function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: SheetCase) {
+function sheet({ scenario, agentId, extra = [], bare = false }: SheetCase) {
   const agent = hath.agents(scenario).find((candidate) => candidate.id === agentId);
   if (agent === undefined) {
     throw new Error(`no fixture agent ${agentId}`);
@@ -46,14 +43,10 @@ function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: She
         agent={agent}
         tasks={tasks}
         onHaltTask={resolved}
-        stop={stop}
-        onStop={noop}
         reminders={{ kind: "ready", items: hath.reminders(agentId).reminders }}
         onCancelReminder={resolved}
         parent={hath.agents(scenario).find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null}
         onSelectAgent={noop}
-        nameOf={(id) => id ?? "Ankur"}
-        connected
         onOpenThread={noop}
         now={Date.now()}
       />
@@ -64,7 +57,6 @@ function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: She
 CASES["agent.sheet.working"] = () => sheet({ scenario: "normal", agentId: "finance-specialist" });
 CASES["agent.sheet.waiting"] = () => sheet({ scenario: "asking", agentId: "networking-specialist" });
 CASES["agent.sheet.overdue"] = () => sheet({ scenario: "normal", agentId: "coding-manager" });
-CASES["agent.sheet.stopped"] = () => sheet({ scenario: "normal", agentId: "efficiency-specialist" });
 CASES["agent.sheet.idle"] = () => sheet({ scenario: "normal", agentId: "career-manager" });
 CASES["agent.sheet.tasks-mixed"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["f00d42", "working"], ["d4e5f6", "asleep"]] });
 CASES["agent.sheet.tasks-idle"] = () => sheet({ scenario: "normal", agentId: "career-manager", bare: true, extra: [["a1b2c3", "idle"], ["d4e5f6", "asleep"]] });

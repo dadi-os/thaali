@@ -6,7 +6,7 @@ import { useConnection } from "../../../shared/hooks/useConnection";
 import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../../shared/hooks/useEvents";
 import { openAgent } from "../../../contexts/chat";
 import { getPresence, subscribePresence } from "../../../contexts/presence";
-import { AgentSheetPanel, type SheetFeed, type StopState } from "./Panel";
+import { AgentSheetPanel, type SheetFeed } from "./Panel";
 import type { SheetTask } from "./HelperTasks";
 
 /** How often the sheet's relative words are measured again. */
@@ -38,24 +38,12 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const presences = useSyncExternalStore(subscribePresence, getPresence);
-  const [stop, setStop] = useState<StopState>({ pending: false, result: null, error: null });
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), TICK_MS);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    setStop({ pending: false, result: null, error: null });
-  }, [agentId]);
-
-  const presenceState = presences[agentId]?.state;
-  useEffect(() => {
-    if (presenceState === "working") {
-      setStop((current) => (current.pending || current.result === null ? current : { pending: false, result: null, error: null }));
-    }
-  }, [presenceState]);
 
   const agents = useQuery({ ...agentsQueryOptions, enabled: connected });
   const reminders = useQuery({ queryKey: ["agent-reminders", agentId], queryFn: () => hath.listReminders(agentId).then((list) => list.reminders), enabled: connected });
@@ -68,22 +56,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   }
   const agent: AgentRecord = { ...listed, ...detail.data, presence: presences[agentId] ?? listed.presence };
   const parent = agents.data?.find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null;
-  const nameOf = (id: string | null) => (id === null ? "Ankur" : (agents.data?.find((candidate) => candidate.id === id)?.name ?? id));
   const refreshReminders = () => queryClient.invalidateQueries({ queryKey: ["agent-reminders"] });
-  const stopAgent = async () => {
-    setStop({ pending: true, result: null, error: null });
-    try {
-      const result = await hath.stopAgent(agentId);
-      setStop({ pending: false, result, error: null });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY }),
-        queryClient.invalidateQueries({ queryKey: ["agent", agentId] }),
-        queryClient.invalidateQueries({ queryKey: ["nas", "tasks"] }),
-      ]);
-    } catch (failure) {
-      setStop({ pending: false, result: null, error: failure instanceof Error ? failure.message : String(failure) });
-    }
-  };
   const haltTask = async (taskId: string) => {
     await hath.haltSession(agentId, taskId);
     await Promise.all([
@@ -103,8 +76,6 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       agent={agent}
       tasks={sheetTasks}
       onHaltTask={haltTask}
-      stop={stop}
-      onStop={() => void stopAgent()}
       reminders={feedOf(reminders)}
       onCancelReminder={async (id) => {
         await hath.cancelReminder(id);
@@ -112,8 +83,6 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       }}
       parent={parent}
       onSelectAgent={onSelect}
-      nameOf={nameOf}
-      connected={connected}
       onOpenThread={() => openAgent(agentId)}
       onClose={onClose}
       now={now}

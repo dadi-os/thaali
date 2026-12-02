@@ -8,26 +8,18 @@ import { RISE } from "../../../shared/motion";
 import { InsetCard, KeyValue, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
 import { Charter } from "./Charter";
 import { AgentLink } from "./AgentLink";
-import { Activity } from "./Activity";
 import { HelperTasks, type SheetTask } from "./HelperTasks";
 import { agentFacts } from "./facts";
 import { ReminderRow } from "./ReminderRow";
 import { activeReminders } from "./reminders";
-import { StopConfirm, type StopState } from "./StopRow";
-import { useContextActions } from "../../../shared/interaction/contextMenu";
-import { copyText } from "../../../shared/desktop/clipboard";
 import { setTakeover } from "../../../contexts/takeover";
 
 /** What a section that is read on its own can be showing. */
 export type SheetFeed<T> = { kind: "ready"; items: T } | { kind: "loading" } | { kind: "error"; message: string };
 
-export type { StopState };
 
 export type AgentSheetPanelProps = {
   agent: AgentRecord;
-  stop: StopState;
-  /** Stops the agent: Hath ends its run and halts its helper tasks. */
-  onStop: () => void;
   /** The agent's helper tasks, with the status Nas reports now; an `asking` one is waiting on this agent. */
   tasks: SheetTask[];
   /** Halts a helper task by its address; rejects with Hath's reason. */
@@ -38,12 +30,8 @@ export type AgentSheetPanelProps = {
   onCancelReminder: (id: string) => Promise<void>;
   /** The agent's parent when it is one of the agents on the page; its name is a link. */
   parent: AgentRecord | null;
-  /** Selects another agent: the parent, or one that started a run. */
+  /** Selects another agent: its parent. */
   onSelectAgent: (id: string) => void;
-  /** An agent's display name by id; null is Ankur. */
-  nameOf: (id: string | null) => string;
-  /** Whether Hath can be reached; the runs are not read while it cannot. */
-  connected: boolean;
   /** Opens the agent's chat in the rail. */
   onOpenThread: () => void;
   /** Closes the card it sits in; no close control is drawn without it. */
@@ -69,32 +57,21 @@ function FeedState({ feed }: { feed: SheetFeed<unknown> }) {
 const REMINDERS_SHOWN = 5;
 
 /**
- * The agent's popover, on the one anatomy every popover keeps: its name and primary action, centred and pinned; the facts block (what it was
- * asked, when the answer is due, who it asked, what it told and saved, when it checks back); Open thread in the header, whose orb and name offer Stop agent (while it works, asking first), Open thread and Copy agent name on right-click, with no Stop button;
- * then inset sections: what the thread waits on, helper tasks, reminders, runs, and what the agent is. It draws what
- * it is given; {@link AgentSheet} reads the agent, its reminders and tasks, and the timeline reads its own runs.
+ * The agent's popover, on the one anatomy every popover keeps: its name and Open thread, centred and pinned; the facts block;
+ * then inset sections: helper tasks, reminders, and what the agent is. Its runs are in the thread, and Stop is a right-click on
+ * the agent where agents are listed, never here. It draws what it is given; {@link AgentSheet} reads the agent, its reminders and tasks.
  */
-export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
-  const [confirming, setConfirming] = useState(false);
+export function AgentSheetPanel({ agent, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [allReminders, setAllReminders] = useState(false);
   const facts = agentFacts({ agent, now, parent });
-  const stoppable = agent.presence.state === "working" || agent.presence.state === "waiting";
   const known = reminders.kind === "ready" ? reminders.items : [];
   const active = activeReminders(known);
   const shown = allReminders || active.length <= REMINDERS_SHOWN + 1 ? active : active.slice(0, REMINDERS_SHOWN);
-  const stopShown = confirming || stop.pending || stop.result !== null || stop.error !== null;
-  const headerMenu = useContextActions(() => [
-    ...(stoppable && !stop.pending ? [{ id: "agent.stop", label: "Stop agent", icon: "power" as const, destructive: true, run: () => setConfirming(true) }, "separator" as const] : []),
-    { id: "agent.open-thread", label: "Open thread", icon: "chat" as const, run: onOpenThread },
-    { id: "agent.copy-name", label: "Copy agent name", icon: "copy" as const, run: () => copyText(agent.name) },
-  ]);
   return (
     <Card className="min-h-0 w-full flex-1" style={{ border: "none", background: "transparent", boxShadow: "none", borderRadius: 0 }}>
       <PopoverHeader
         title={
-          <span {...headerMenu} tabIndex={0} aria-label={`${agent.name}: right-click or Shift+F10 for its actions`} className="inline-flex min-w-0 rounded-[12px] outline-offset-2">
-            <AgentName name={agent.name} icon={agent.icon} avatarSize={40} />
-          </span>
+          <AgentName name={agent.name} icon={agent.icon} avatarSize={40} />
         }
         action={
           <Button tone="sage" size="sm" onClick={onOpenThread}>
@@ -117,9 +94,6 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, remind
             ))}
           </PopoverFacts>
         )}
-        {stopShown ? (
-          <StopConfirm stop={stop} confirming={confirming} setConfirming={setConfirming} onStop={onStop} />
-        ) : null}
         <HelperTasks
           owner={agent.name}
           tasks={tasks}
@@ -155,7 +129,6 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, remind
             )}
           </InsetCard>
         )}
-        <Activity agentId={agent.id} connected={connected} nameOf={nameOf} onSelectAgent={onSelectAgent} now={now} />
         <Charter agent={agent} />
       </PopoverBody>
     </Card>

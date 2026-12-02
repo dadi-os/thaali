@@ -1,22 +1,20 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
 import { runKey, runsKey, runThoughtKey, type RunThought } from "../../../shared/hooks/useEvents";
-import type { RunCursor, RunInFlight } from "../../../types/hath";
+import type { RunInFlight } from "../../../types/hath";
 import type { HeldThought } from "../../../shared/lib/thought";
 
-/** How many runs one page of the timeline reads. */
-const RUNS_PAGE = 20;
+/** How many of an agent's newest runs the thread reads: enough to cover the messages it draws at first. */
+const THREAD_RUNS = 40;
 
 /**
- * An agent's runs, newest first, a page at a time; `fetchNextPage` reads the page before the last one held. Hath's run events
- * refetch it (see `useEvents`), so it needs no polling.
+ * An agent's newest runs, for the thread's "Worked for" rows. Hath's run events read it again (see `useEvents`), so it needs no
+ * polling.
  */
-export function useRunList(agentId: string, enabled: boolean) {
-  return useInfiniteQuery({
+export function useThreadRuns(agentId: string, enabled: boolean) {
+  return useQuery({
     queryKey: runsKey(agentId),
-    queryFn: ({ pageParam }) => hath.listRuns(agentId, { limit: RUNS_PAGE, ...(pageParam === null ? {} : { before: pageParam }) }),
-    initialPageParam: null as RunCursor | null,
-    getNextPageParam: (page) => page.next_before,
+    queryFn: () => hath.listRuns(agentId, { limit: THREAD_RUNS }).then((list) => list.runs),
     enabled,
   });
 }

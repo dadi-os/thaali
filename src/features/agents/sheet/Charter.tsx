@@ -1,7 +1,14 @@
 import { useState } from "react";
 import type { AgentRecord } from "../../../types/hath";
 import { Expandable } from "../../../shared/ui/Expandable";
-import { compact } from "./runs";
+
+/** A count of thousands as `1.2k`, of millions as `3.4M`, below that the number. */
+function compact(n: number): string {
+  if (n >= 1_000_000) {
+    return `${(n / 1_000_000).toFixed(1)}M`;
+  }
+  return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
+}
 
 /** Characters per token Hath measured for the model's text; a charter's size in tokens is its characters over this. */
 const CHARS_PER_TOKEN = 2.37;

@@ -6,25 +6,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agents, reminders } from "../../../dev/fixtures/hath";
 import { nasTasks } from "../../../dev/fixtures/tasks";
-import { runDetail, runList } from "../../../dev/fixtures/runs";
-import type { RunCursor } from "../../../types/hath";
 import { AgentSheetPanel } from "./Panel";
 import { getTakeover, setTakeover, subscribeTakeover } from "../../../contexts/takeover";
-import { installContextMenu, type ContextRequest } from "../../../shared/interaction/contextMenu";
-import type { Action } from "../../../shared/interaction/actions";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
 
-const api = vi.hoisted(() => ({ listRuns: vi.fn(), getRun: vi.fn(), getLog: vi.fn() }));
-vi.mock("../../../shared/api", () => ({ hath: api }));
+vi.mock("../../../shared/api", () => ({ hath: {} }));
 
 let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
-  api.listRuns.mockImplementation((agentId: string, query?: { limit?: number; before?: RunCursor }) => Promise.resolve(runList("normal", agentId, query?.limit ?? 20, query?.before ?? null)));
-  api.getRun.mockImplementation((agentId: string, runId: string) => Promise.resolve(runDetail("normal", agentId, runId)));
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -45,16 +38,12 @@ async function mount(agentId: string, onClose: () => void = () => undefined) {
       <QueryClientProvider client={client}>
         <AgentSheetPanel
           agent={agent}
-          stop={{ pending: false, result: null, error: null }}
-          onStop={() => undefined}
           tasks={tasks}
           onHaltTask={() => Promise.resolve()}
           reminders={{ kind: "ready", items: reminders(agentId).reminders }}
           onCancelReminder={() => Promise.resolve()}
           parent={null}
           onSelectAgent={() => undefined}
-          nameOf={(id) => id ?? "Ankur"}
-          connected
           onOpenThread={() => undefined}
           onClose={onClose}
           now={Date.now()}
@@ -68,16 +57,17 @@ async function mount(agentId: string, onClose: () => void = () => undefined) {
 }
 
 describe("AgentSheetPanel", () => {
-  it("keeps one order: header, facts, helper tasks, reminders, runs, then the charter at the foot, with no About section", async () => {
+  it("keeps one order: header, facts, helper tasks, reminders, then the charter at the foot, with no About section and no runs", async () => {
     await mount("finance-specialist");
     const text = host.textContent ?? "";
-    const order = ["Last active", "Created", "Helper tasks", "Reminders", "Runs", "Charter"].map((word) => text.indexOf(word));
+    const order = ["Last active", "Created", "Helper tasks", "Reminders", "Charter"].map((word) => text.indexOf(word));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).not.toContain("About");
+    expect(text).not.toContain("Runs");
   });
 
-  it("puts the primary action in the header, before the close control, and draws no Stop button anywhere", async () => {
+  it("puts the primary action in the header, before the close control, and offers no Stop at all: no button, no menu", async () => {
     await mount("finance-specialist");
     const buttons = [...host.querySelectorAll("button")];
     const open = buttons.findIndex((button) => button.textContent === "Open thread");
@@ -86,6 +76,7 @@ describe("AgentSheetPanel", () => {
     expect(host.querySelector("header")!.contains(buttons[open]!)).toBe(true);
     expect(close === -1 || close > open).toBe(true);
     expect(buttons.some((button) => /^stop\b/i.test(button.textContent ?? "") || /^stop /i.test(button.getAttribute("aria-label") ?? ""))).toBe(false);
+    expect(host.querySelector("header [data-context]")).toBeNull();
   });
 
   it("shows the same short facts for a working, a waiting and an idle agent, and nothing of what it is doing now", async () => {
@@ -98,28 +89,6 @@ describe("AgentSheetPanel", () => {
         expect(text).not.toContain(gone);
       }
     }
-  });
-
-  it("offers Stop agent only while it works or waits, from the header's right-click, and asks first", async () => {
-    const menuOf = () => {
-      let request: ContextRequest | null = null;
-      const stopMenu = installContextMenu((next) => (request = next));
-      const header = host.querySelector("header [data-context]")!;
-      act(() => {
-        header.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
-      });
-      stopMenu();
-      return ((request as ContextRequest | null)?.actions ?? []).filter((entry): entry is Action => entry !== "separator");
-    };
-    await mount("finance-specialist");
-    const actions = menuOf();
-    expect(actions.map((action) => action.label)).toEqual(["Stop agent", "Open thread", "Copy agent name"]);
-    act(() => void actions[0]!.run());
-    expect(host.textContent).toContain("Ends the run and its helper tasks.");
-    await mount("networking-specialist");
-    expect(menuOf().map((action) => action.label)).toEqual(["Stop agent", "Open thread", "Copy agent name"]);
-    await mount("career-manager");
-    expect(menuOf().map((action) => action.label)).toEqual(["Open thread", "Copy agent name"]);
   });
 
   it("closes itself before a helper task's live view opens, so the modal never stacks over it", async () => {
@@ -157,16 +126,12 @@ describe("the reminders card with many reminders", () => {
         <QueryClientProvider client={client}>
           <AgentSheetPanel
             agent={agent}
-            stop={{ pending: false, result: null, error: null }}
-            onStop={() => undefined}
             tasks={[]}
             onHaltTask={() => Promise.resolve()}
             reminders={{ kind: "ready", items: list }}
             onCancelReminder={() => Promise.resolve()}
             parent={null}
             onSelectAgent={() => undefined}
-            nameOf={(id) => id ?? "Ankur"}
-            connected
             onOpenThread={() => undefined}
             now={Date.now()}
           />

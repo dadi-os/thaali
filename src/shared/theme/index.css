@@ -210,6 +210,23 @@ body {
   background: linear-gradient(90deg, var(--thread-line), transparent 85%);
 }
 
+/* A run of the agent between the messages: one quiet line, its transcript under it when opened, capped so a long run scrolls on its own. */
+.run-row {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.run-row--failed {
+  color: var(--error);
+}
+
+.run-row__transcript {
+  max-height: 50vh;
+  overflow-y: auto;
+  padding: 4px 2px 2px 22px;
+  color: var(--ink);
+}
+
 .thread-agent-text .chat-md {
   gap: 0.5em;
 }

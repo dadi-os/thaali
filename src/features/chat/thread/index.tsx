@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject, type UIEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FADE } from "../../../shared/motion";
-import type { AgentRecord } from "../../../types/hath";
+import type { AgentRecord, RunRecord } from "../../../types/hath";
 import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { trackIncoming } from "../incoming";
 import { ScrollEdge } from "../../../shared/ui/ScrollEdge";
@@ -10,6 +10,8 @@ import { parseReply, quotes } from "../../../shared/components/Thread/replyQuote
 import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
+import { RunThreadRow } from "../run/RunThreadRow";
+import { threadItems } from "../run/thread";
 
 /** Messages drawn when a thread opens, and added by each press on the button above them. */
 const PAGE = 40;
@@ -42,6 +44,14 @@ export interface ThreadViewProps {
   onSuggest: (text: string) => void;
   /** Search is open: every loaded message is drawn so it can be found, and stays drawn after search closes so nothing jumps. */
   searching: boolean;
+  /** True while the reader is at the bottom: the pane follows what grows there (a running run's row), and nothing moves otherwise. */
+  stickRef: RefObject<boolean>;
+  /** The agent's newest runs, each drawn as a row between the messages. */
+  runs: readonly RunRecord[];
+  /** An agent's display name by id; null is Ankur. */
+  nameOf: (id: string | null) => string;
+  /** Selects an agent a run's transcript names. */
+  onSelectAgent: (agentId: string) => void;
 }
 
 /** Room the scroll-edge effect takes beyond the floating elements, so text dissolves before it reaches them. */
@@ -70,7 +80,11 @@ function flashMessage(pane: HTMLElement | null, key: string): void {
   row.addEventListener("animationend", () => row.classList.remove("message-flash"), { once: true });
 }
 
-/** Open thread scroll pane: the human thread's messages. The composer's activity pill shows what the agent is doing, and the agent's newest message carries what the thread still waits on. */
+/**
+ * Open thread scroll pane: the agent's whole transcript. Its messages with Ankur, and between them a quiet "Worked for" row for
+ * every run of the agent in the time the messages drawn cover, whatever started it, at the run's start, so a running run sits at
+ * the bottom. The composer's activity pill shows what the agent is doing; the row carries what it did.
+ */
 export function ThreadView({
   scrollRef,
   onScroll,
@@ -87,7 +101,28 @@ export function ThreadView({
   ready,
   onSuggest,
   searching,
+  runs,
+  stickRef,
+  nameOf,
+  onSelectAgent,
 }: ThreadViewProps) {
+  const listRef = useRef<HTMLDivElement>(null);
+  // A running run's row grows as it thinks and calls tools with no message arriving: while the reader is at the bottom it stays
+  // there; scrolled up, nothing moves under them.
+  useEffect(() => {
+    const pane = scrollRef.current;
+    const list = listRef.current;
+    if (pane === null || list === null) {
+      return undefined;
+    }
+    const observer = new ResizeObserver(() => {
+      if (stickRef.current) {
+        pane.scrollTop = pane.scrollHeight;
+      }
+    });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [scrollRef, stickRef]);
   const knownRef = useRef<Set<string>>(new Set());
   const liveRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
@@ -115,6 +150,9 @@ export function ThreadView({
   }, [searching, messages.length]);
   const hidden = searching ? 0 : Math.max(0, messages.length - shown);
   const drawn = hidden > 0 ? messages.slice(hidden) : messages;
+  const from = hidden > 0 && drawn.length > 0 ? Date.parse(drawn[0]!.at) : -Infinity;
+  const rows = runs.filter((run) => Date.parse(run.started_at) >= from);
+  const items = threadItems(drawn, rows);
   const isEmpty = messages.length === 0;
 
   return (
@@ -152,14 +190,22 @@ export function ThreadView({
         }`}
         style={{ paddingTop: headerPad + 16, paddingBottom: composerPad }}
       >
-        <motion.div className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
+        <motion.div ref={listRef} className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
           {!ready ? null : hidden > 0 ? (
             <button type="button" className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={() => setShown((count) => count + PAGE)}>
               {`Show ${Math.min(PAGE, hidden)} earlier ${Math.min(PAGE, hidden) === 1 ? "message" : "messages"}`}
             </button>
           ) : null}
           <AnimatePresence initial={false}>
-            {drawn.map((msg, index) => {
+            {items.map((item, at) => {
+              if (item.kind === "run") {
+                return (
+                  <motion.div key={`run:${item.run.id}`} data-tight={items[at - 1]?.kind === "run" ? "" : undefined} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <RunThreadRow run={item.run} nameOf={nameOf} onSelectAgent={onSelectAgent} />
+                  </motion.div>
+                );
+              }
+              const { message: msg, index } = item;
               const quote = parseReply(msg.content).quote;
               const original = quote === null ? null : quotedKey(drawn, index, quote);
               return (

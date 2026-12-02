@@ -4,10 +4,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionGlobalConfig } from "motion/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Conversation } from "../../contexts/chat";
 import type { PresenceMap } from "../../contexts/presence";
+const stopAgent = vi.hoisted(() => vi.fn());
+vi.mock("../../shared/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../shared/api")>()), hath: { stopAgent } }));
+
 import { ConversationList } from "./list";
+import { getToasts, resetToasts } from "../../contexts/toasts";
+import { installContextMenu, type ContextRequest } from "../../shared/interaction/contextMenu";
+import type { Action } from "../../shared/interaction/actions";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
@@ -72,5 +78,44 @@ describe("ConversationList", () => {
     expect(host.querySelectorAll(".now-tile")).toHaveLength(0);
     expect(headings()).toEqual([]);
     expect(rows()).toEqual(["today", "worker", "yesterday", "older"]);
+  });
+});
+
+describe("Stop from the list", () => {
+  const working = { worker: { state: "working" as const, activity: null, waiting_on: [], since: null } };
+
+  async function stopWorker(): Promise<void> {
+    let request: ContextRequest | null = null;
+    const stopMenu = installContextMenu((next) => (request = next));
+    act(() => {
+      host.querySelector(".now-tile")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
+    });
+    stopMenu();
+    const stop = ((request as ContextRequest | null)?.actions ?? []).find((entry): entry is Action => entry !== "separator" && entry.id === "conversation.stop")!;
+    act(() => void stop.run());
+    const confirm = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent === "Stop")!;
+    await act(async () => {
+      confirm.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+
+  it("asks first, then says Stopping and then Stopped in a toast, never in a popover", async () => {
+    resetToasts();
+    stopAgent.mockResolvedValue({ agent_id: "worker", ended_run: true, stopped_tasks: [], halt_failed: [] });
+    render(working);
+    await stopWorker();
+    expect(stopAgent).toHaveBeenCalledWith("worker");
+    const shown = getToasts().filter((toast) => !toast.leaving).map((toast) => [toast.tone, toast.title, toast.body]);
+    expect(shown).toEqual([["ok", "Stopped worker.", "It stays stopped until you or another agent message it."]]);
+  });
+
+  it("says which helpers could not be halted, as an error", async () => {
+    resetToasts();
+    stopAgent.mockResolvedValue({ agent_id: "worker", ended_run: true, stopped_tasks: [], halt_failed: [{ task: "task/browser/9c41e2", error: "no answer" }] });
+    render(working);
+    await stopWorker();
+    const shown = getToasts().filter((toast) => !toast.leaving);
+    expect(shown.map((toast) => [toast.tone, toast.body])).toEqual([["error", "Could not halt browser/9c41e2: no answer"]]);
   });
 });
