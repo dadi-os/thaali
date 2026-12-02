@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -14,7 +15,7 @@ import { FADE, SLOW_S, sheetMotion } from "../../shared/motion";
 import { hath, nas } from "../../shared/api";
 import type { AgentRecord } from "../../types/hath";
 import { AgentPopover } from "../agents/AgentPopover";
-import { useThreadRuns } from "./run/useRuns";
+import { useThread } from "./work/useWork";
 import { HostPin } from "./HostPin";
 import { pickLiveTasks, tasksRefetchInterval } from "../agents/sessions";
 import { useConnection } from "../../shared/hooks/useConnection";
@@ -689,8 +690,13 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const composerPad = composerHeight + COMPOSER_GAP;
 
 
-  const threadRuns = useThreadRuns(openAgentId ?? "", connected && openAgentId !== null);
-  const nameOf = (id: string | null) => (id === null ? "Ankur" : ((agentsQuery.data ?? []).find((agent) => agent.id === id)?.name ?? id));
+  const thread = useThread(openAgentId ?? "", connected && openAgentId !== null);
+  const { hasNextPage: hasOlderWork, isFetchingNextPage: fetchingOlderWork, fetchNextPage: fetchOlderWork } = thread;
+  const loadOlderWork = useCallback(() => {
+    if (hasOlderWork && !fetchingOlderWork) {
+      void fetchOlderWork();
+    }
+  }, [hasOlderWork, fetchingOlderWork, fetchOlderWork]);
   const openAgentView = resolveOpenAgent(openAgentId, agentsQuery);
   const openAgentRecord = openAgentView?.kind === "ready" ? openAgentView.agent : undefined;
   const picked =
@@ -787,10 +793,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                   headerPad={THREAD_HEADER_PX}
                   searching={searching}
                   messages={threadMessages}
-                  runs={threadRuns.data ?? []}
+                  work={{ pages: thread.data?.pages ?? [], hasOlder: hasOlderWork, loadOlder: loadOlderWork }}
                   stickRef={stickToBottomRef}
-                  nameOf={nameOf}
-                  onSelectAgent={(id) => openAgent(id)}
                   onRetry={(msg) => {
                     void sendThread(openAgentId, msg.content, msg.seq);
                   }}

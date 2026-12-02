@@ -1,5 +1,4 @@
-import { TextLink } from "../../../shared/ui/Button";
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 /** The inline markdown the feed shows: `**bold**` and `code`; anything else is text. */
 function inline(source: string): ReactNode[] {
@@ -55,46 +54,6 @@ export function Rich({ source, size = 12, lineHeight = 18, color = "var(--ink)" 
             </span>
           ),
         )}
-    </div>
-  );
-}
-
-export type ExpandProps = {
-  /** Lines shown before the content is cut. */
-  lines: number;
-  lineHeight: number;
-  /** The expansion is held by the caller so it survives the feed's re-renders. */
-  open: boolean;
-  onToggle: () => void;
-  children: ReactNode;
-};
-
-/** Content cut after `lines` lines with a fade, and a Show all toggle once it is taller than that. */
-export function Expand({ lines, lineHeight, open, onToggle, children }: ExpandProps) {
-  const inner = useRef<HTMLDivElement>(null);
-  const [overflows, setOverflows] = useState(false);
-  useLayoutEffect(() => {
-    const node = inner.current;
-    if (node === null) {
-      return undefined;
-    }
-    const measure = () => setOverflows(node.offsetHeight > lines * lineHeight + 1);
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, [lines, lineHeight]);
-  const cut = overflows && !open;
-  return (
-    <div className="flex flex-col gap-0.5">
-      <div className={cut ? "overflow-hidden [-webkit-mask-image:linear-gradient(to_bottom,black_60%,transparent)]" : ""} style={cut ? { maxHeight: lines * lineHeight } : undefined}>
-        <div ref={inner}>{children}</div>
-      </div>
-      {overflows ? (
-        <TextLink className="self-start text-[12px]" aria-expanded={open} onClick={onToggle}>
-          {open ? "Show less" : "Show all"}
-        </TextLink>
-      ) : null}
     </div>
   );
 }

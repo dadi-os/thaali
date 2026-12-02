@@ -15,13 +15,12 @@ import type {
   StopResult,
   ThreadReadMark,
   ThreadSummary,
-  RunCursor,
-  RunDetail,
-  RunList,
+  ThreadPage,
+  WorkPage,
 } from "../../../types/hath";
 
 /**
- * Hath HTTP client — agents, messages, runs, reminders, and logs over the given transport.
+ * Hath HTTP client — agents, messages, the thread and its work, reminders, and logs over the given transport.
  * Paths live here; callers pass only domain args.
  */
 export function createHathClient(transport: Transport, baseUrl: string) {
@@ -139,29 +138,39 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** GET /agents/:id/runs — the agent's newest runs, a page at a time; pass a page's `next_before` as `before` for the one before it. */
-    listRuns(agentId: string, query?: { limit?: number; before?: RunCursor }): Promise<RunList> {
+    /**
+     * GET /agents/:id/thread — a page of the agent's thread: messages between Ankur and the agent, and the work blocks between
+     * them, oldest first; with no `before` the newest page, ending with the trailing block. `limit` counts thread messages.
+     */
+    getThread(agentId: string, query?: { limit?: number; before?: string }): Promise<ThreadPage> {
       const params = new URLSearchParams();
       if (query?.limit !== undefined) {
         params.set("limit", String(query.limit));
       }
       if (query?.before !== undefined) {
-        params.set("before_started_at", query.before.started_at);
-        params.set("before_id", query.before.id);
+        params.set("before", query.before);
       }
       const search = params.toString();
       return transport.request({
         baseUrl,
-        path: `/agents/${agentId}/runs${search === "" ? "" : `?${search}`}`,
+        path: `/agents/${agentId}/thread${search === "" ? "" : `?${search}`}`,
         method: "GET",
       });
     },
 
-    /** GET /agents/:id/runs/:run_id — one run with its messages and model turns in order, and the step in flight while it runs. */
-    getRun(agentId: string, runId: string): Promise<RunDetail> {
+    /** GET /agents/:id/work/:work_id — a work block's newest entries before the `before` ord, and the model call in flight while it runs. */
+    getWork(agentId: string, workId: string, query?: { limit?: number; before?: number }): Promise<WorkPage> {
+      const params = new URLSearchParams();
+      if (query?.limit !== undefined) {
+        params.set("limit", String(query.limit));
+      }
+      if (query?.before !== undefined) {
+        params.set("before", String(query.before));
+      }
+      const search = params.toString();
       return transport.request({
         baseUrl,
-        path: `/agents/${agentId}/runs/${runId}`,
+        path: `/agents/${agentId}/work/${encodeURIComponent(workId)}${search === "" ? "" : `?${search}`}`,
         method: "GET",
       });
     },

@@ -38,7 +38,7 @@ async function mount(agentId: string, onClose: () => void = () => undefined) {
       <QueryClientProvider client={client}>
         <AgentSheetPanel
           agent={agent}
-          lastRun={{ kind: "ready", run: null }}
+          latest={{ kind: "ready", page: { items: [], next_before: null } }}
           tasks={tasks}
           onHaltTask={() => Promise.resolve()}
           reminders={{ kind: "ready", items: reminders(agentId).reminders }}
@@ -128,7 +128,7 @@ describe("the reminders card with many reminders", () => {
         <QueryClientProvider client={client}>
           <AgentSheetPanel
             agent={agent}
-            lastRun={{ kind: "loading" }}
+            latest={{ kind: "loading" }}
             tasks={[]}
             onHaltTask={() => Promise.resolve()}
             reminders={{ kind: "ready", items: list }}

@@ -365,18 +365,17 @@ export type ScriptedEvent = { afterMs: number; event: HathEvent };
 export const THINKING_PERIOD_MS = 20_000;
 
 /**
- * finance-specialist's run as the event stream tells it: a thought that grows by the second, a tool's sentence, the next step's thought, and the
- * end of the run, which clears it. Presences carry exactly what Hath's `presenceOf` would for each moment.
+ * finance-specialist's work as the event stream tells it: a thought that grows by the second, a tool's sentence, the next step's
+ * thought, and the work going idle. Presences carry exactly what Hath's `presenceOf` would for each moment.
  */
 export function thinkingScript(): ScriptedEvent[] {
   const agent_id = "finance-specialist";
-  const run_id = "live-run";
   const working = (activity: string | null): AgentPresence => ({ state: "working", activity, waiting_on: [], since: ago(2 * MIN) });
   let seq = 0;
-  const thought = (step: number, thinking: string): HathEvent => ({ type: "agent_thought", agent_id, run_id, step, thinking, text: thinking.slice(-280), seq: ++seq, at: ago(0) });
+  const thought = (step: number, thinking: string): HathEvent => ({ type: "agent_thought", agent_id, step, thinking, text: thinking.slice(-280), seq: ++seq, at: ago(0) });
   const presence = (value: AgentPresence): HathEvent => ({ type: "agent_presence", agent_id, presence: value, at: ago(0) });
   return [
-    { afterMs: 0, event: { type: "run_started", agent_id, run_id, at: ago(0) } },
+    { afterMs: 0, event: { type: "work_changed", agent_id, at: ago(0) } },
     { afterMs: 100, event: presence(working("Thinking")) },
     { afterMs: 1_200, event: thought(1, "The task is to check two pending Chase charges against what I expect before Friday.") },
     { afterMs: 3_000, event: thought(1, "The task is to check two pending Chase charges against what I expect before Friday. I should read the October statement first, then the budget sheet.") },
@@ -386,7 +385,7 @@ export function thinkingScript(): ScriptedEvent[] {
     { afterMs: 10_500, event: presence(working("Searching memory")) },
     { afterMs: 12_000, event: thought(3, "Ankur asked before Friday, so one short message with both charges is enough.") },
     { afterMs: 14_500, event: presence(working("Replying")) },
-    { afterMs: 16_000, event: { type: "run_ended", agent_id, run_id, outcome: "yielded", at: ago(0) } },
+    { afterMs: 16_000, event: { type: "work_changed", agent_id, at: ago(0) } },
     { afterMs: 16_100, event: presence({ state: "idle", activity: null, waiting_on: [], since: null }) },
   ];
 }

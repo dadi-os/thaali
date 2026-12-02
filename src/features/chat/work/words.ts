@@ -1,4 +1,4 @@
-import type { LogRecord, RunEntry, RunUsage } from "../../../types/hath";
+import type { LogRecord, WorkUsage } from "../../../types/hath";
 
 /** Input keys that name what a tool call acts on, most telling first. */
 const TARGET_KEYS = ["url", "path", "file_path", "id", "to", "to_agent_id", "query", "command", "name", "instruction", "message", "content"];
@@ -68,15 +68,15 @@ export function compactTokens(count: number): string {
 }
 
 /**
- * Every token a run's model calls processed: what they read fresh, read from cache and wrote to cache, and what they wrote.
- * It is the run's whole volume, the figure the provider counts, so one run reads against another the way their usage does.
+ * Every token a work block's model calls processed: what they read fresh, read from cache and wrote to cache, and what they
+ * wrote. It is the block's whole volume, the figure the provider counts, so one block reads against another as their usage does.
  */
-export function runTokens(usage: RunUsage): number {
+export function workTokens(usage: WorkUsage): number {
   return usage.input_tokens + usage.output_tokens + usage.cache_write + usage.cache_read;
 }
 
-/** How long a run took, in the thread's words: `40s`, `3 min`, `1 h 5 min`. */
-export function runSpanWords(ms: number): string {
+/** How long a block worked, in the thread's words: `40s`, `3 min`, `1 h 5 min`. */
+export function spanWords(ms: number): string {
   const seconds = Math.max(0, Math.round(ms / 1000));
   if (seconds < 60) {
     return `${seconds}s`;
@@ -101,12 +101,4 @@ export function inputFields(input: unknown): InputField[] | null {
   return Object.entries(input as Record<string, unknown>).map(([key, value]) =>
     value !== null && typeof value === "object" ? { key, value: JSON.stringify(value, null, 2), structured: true } : { key, value: String(value), structured: false },
   );
-}
-
-/** The tool that ends an agent's turn: the end marker of its calls, not work, so the thread neither draws nor counts it. */
-export const YIELD_TOOL = "yield";
-
-/** How many of a run's logged tool calls were `yield`, from its loaded entries. */
-export function yieldCalls(entries: RunEntry[]): number {
-  return entries.reduce((sum, entry) => sum + (entry.type === "turn" ? entry.calls.filter((call) => call.name === YIELD_TOOL && call.result !== null).length : 0), 0);
 }

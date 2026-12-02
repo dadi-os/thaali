@@ -222,16 +222,11 @@ export type LogRecord = {
   agent_id: string;
   event: LogEvent;
   payload: Record<string, unknown>;
-  /** The run that wrote the row; null for rows outside any run. */
-  run_id: string | null;
   created_at: string;
 };
 
-/** Where a run stands: `waiting` appears only on an agent's latest run, when the agent watches a helper task or agent. */
-export type RunOutcome = "running" | "waiting" | "yielded" | "failed";
-
-/** Model usage summed over a run's model calls; `calls` is how many. */
-export type RunUsage = {
+/** Model usage summed over a work block's model turns; `calls` is how many. */
+export type WorkUsage = {
   calls: number;
   input_tokens: number;
   output_tokens: number;
@@ -239,11 +234,8 @@ export type RunUsage = {
   cache_read: number;
 };
 
-/** What a run did, counted. */
-export type RunCounts = { tool_calls: number; messages_sent: number; messages_received: number };
-
-/** A message as the run routes return it. */
-export type RunMessage = {
+/** A message as the thread and work routes return it. */
+export type ThreadMessage = {
   id: string;
   seq: number;
   kind: MessageKind;
@@ -253,37 +245,50 @@ export type RunMessage = {
   created_at: string;
 };
 
-/** One run of an agent's loop as `GET /agents/:id/runs` lists it and `GET /agents/:id/runs/:run_id` opens it. */
-export type RunRecord = {
+/**
+ * Everything the agent did between two adjacent thread messages, grouped by Hath (docs/thread-api.md): one "Worked for" button.
+ */
+export type WorkBlock = {
+  type: "work";
+  /** `work-<seq>` of the thread message it follows, or `work-start` for work before the first; stable as the block grows. */
   id: string;
-  agent_id: string;
-  started_at: string;
-  /** Null while the run goes on. */
-  ended_at: string | null;
-  outcome: RunOutcome;
-  /** Set when the outcome is `failed`. */
-  error: string | null;
-  usage: RunUsage;
-  counts: RunCounts;
-  /** True when the run's activity aged out; its messages remain. */
-  activity_trimmed: boolean;
+  from_at: string;
+  /** Null while it runs. */
+  to_at: string | null;
+  /** Time spent working; the gaps between stretches are left out. */
+  active_ms: number;
+  /** Tool calls made, `yield` left out. */
+  tool_calls: number;
+  usage: WorkUsage;
+  /** The agent is working in this block now; true on at most one. */
+  running: boolean;
+  /** The block's latest stretch of work ended on an error. */
+  failed: boolean;
 };
 
-/** A tool call's result inside a run; `content` is cut to the server cap when `truncated`, and `chars` is the full length. */
-export type RunToolResult = { content: string; is_error: boolean; truncated: boolean; chars: number };
+/** One item of an agent's thread: a message between Ankur and the agent, or the work between two of them. */
+export type ThreadItem = { type: "message"; message: ThreadMessage } | WorkBlock;
 
-/** One tool call of a turn, paired with its result; `log_id` and `result` are both null while the call is in flight. */
-export type RunToolCall = {
+/** Response of GET /agents/:id/thread: a page of items, oldest first; `next_before` is the opaque cursor of the older page, null on the oldest. */
+export type ThreadPage = { items: ThreadItem[]; next_before: string | null };
+
+/** A tool call's result; `content` is cut to the server cap when `truncated`, and `chars` is the full length. */
+export type WorkToolResult = { content: string; is_error: boolean; truncated: boolean; chars: number };
+
+/** One tool call of a turn (`yield` never appears), paired with its result; `log_id` and `result` are both null while the call is in flight. */
+export type WorkToolCall = {
   id: string;
   name: string;
   input: unknown;
   log_id: string | null;
-  result: RunToolResult | null;
+  result: WorkToolResult | null;
 };
 
-/** One entry of a run's timeline, ordered by `ord`: a message the agent received or sent, or one model turn. */
-export type RunEntry =
-  | { ord: number; at: string; type: "message"; direction: "sent" | "received"; message: RunMessage }
+/**
+ * One entry of a work block, ordered by `ord` (from 0, oldest first): a model turn, or something that reached the agent and is
+ * not a thread message (another agent's message, a reminder firing, Hath's notice), which the client reads but never draws.
+ */
+export type WorkEntry =
   | {
       ord: number;
       at: string;
@@ -291,20 +296,15 @@ export type RunEntry =
       usage: { input_tokens: number; output_tokens: number; cache_write: number; cache_read: number };
       thinking: string | null;
       text: string | null;
-      calls: RunToolCall[];
-    };
+      calls: WorkToolCall[];
+    }
+  | { ord: number; at: string; type: "message"; message: ThreadMessage };
 
-/** The step of a running run whose model call is out: all of its thinking so far. */
-export type RunInFlight = { step: number; thinking: string; started_at: string };
+/** The model call a running block has out: all of its summarized thinking so far. */
+export type WorkInFlight = { step: number; thinking: string; started_at: string };
 
-/** The keyset position after the last run of a page; the next page starts before it. */
-export type RunCursor = { started_at: string; id: string };
-
-/** Response of GET /agents/:id/runs: one page, newest first; `next_before` is null at the end. */
-export type RunList = { runs: RunRecord[]; next_before: RunCursor | null };
-
-/** Response of GET /agents/:id/runs/:run_id. */
-export type RunDetail = { run: RunRecord; entries: RunEntry[]; in_flight: RunInFlight | null };
+/** Response of GET /agents/:id/work/:work_id: the newest entries before `before`, oldest first; `next_before` is the `ord` of the page before, null at ord 0. */
+export type WorkPage = { entries: WorkEntry[]; next_before: number | null; in_flight: WorkInFlight | null };
 
 /** GET /health — process liveness. `started_at` is process identity, not a chat epoch. */
 export type HathHealth = {
@@ -326,9 +326,8 @@ export type HathEvent =
       kind?: MessageKind;
       at: string;
     }
-  | { type: "run_started"; agent_id: string; run_id: string; at: string }
-  | { type: "run_ended"; agent_id: string; run_id: string; outcome: Exclude<RunOutcome, "running">; at: string }
-  | { type: "run_activity"; agent_id: string; run_id: string; counts: RunCounts }
+  /** The agent's work changed (a turn or tool result written, something reached it, work began or went idle): refetch its newest thread page and an open block. At most once a second while it works. */
+  | { type: "work_changed"; agent_id: string; at: string }
   | { type: "thread_read"; agent_id: string; read_seq: number; unread: number; at: string }
   | { type: "router_started"; run_id: string; at: string }
   | { type: "router_finished"; run_id: string; at: string }
@@ -359,7 +358,7 @@ export type HathEvent =
    * The summarized thinking of the agent's step in flight: `thinking`, all of it so far, with a `seq` per step and `reset` when
    * a retried call starts again, and `text`, its one-line tail.
    */
-  | { type: "agent_thought"; agent_id: string; run_id: string; step: number; text: string; thinking: string; seq: number; reset?: boolean; at: string }
+  | { type: "agent_thought"; agent_id: string; step: number; text: string; thinking: string; seq: number; reset?: boolean; at: string }
   | {
       type: "device_command";
       command_id: string;

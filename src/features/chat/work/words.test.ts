@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callTarget, compactTokens, inputFields, middleCut, prettyJson, rawContent, runSpanWords, runTokens, yieldCalls } from "./words";
+import { callTarget, compactTokens, inputFields, middleCut, prettyJson, rawContent, spanWords, workTokens } from "./words";
 
 describe("callTarget", () => {
   it("prefers the keys that name a target and cuts long text", () => {
@@ -44,7 +44,7 @@ describe("tool text", () => {
   });
 });
 
-describe("run words", () => {
+describe("work words", () => {
   it("says a token count short, rounding to what reads", () => {
     expect(compactTokens(640)).toBe("640");
     expect(compactTokens(2_400)).toBe("2.4k");
@@ -55,27 +55,14 @@ describe("run words", () => {
     expect(compactTokens(1_240_000)).toBe("1.2M");
   });
 
-  it("counts every token the run's calls processed", () => {
-    expect(runTokens({ calls: 7, input_tokens: 52, output_tokens: 6200, cache_write: 18_000, cache_read: 240_000 })).toBe(264_252);
+  it("counts every token the block's calls processed", () => {
+    expect(workTokens({ calls: 7, input_tokens: 52, output_tokens: 6200, cache_write: 18_000, cache_read: 240_000 })).toBe(264_252);
   });
 
-  it("says how long a run took in seconds, minutes, then hours and minutes", () => {
-    expect(runSpanWords(40_000)).toBe("40s");
-    expect(runSpanWords(3 * 60_000)).toBe("3 min");
-    expect(runSpanWords(65 * 60_000)).toBe("1 h 5 min");
-    expect(runSpanWords(120 * 60_000)).toBe("2 h");
-  });
-});
-
-describe("yieldCalls", () => {
-  it("counts the logged yield calls of a run's turns", () => {
-    const usage = { input_tokens: 0, output_tokens: 0, cache_write: 0, cache_read: 0 };
-    const call = (name: string, logged: boolean) => ({ id: name, name, input: {}, log_id: logged ? "l" : null, result: logged ? { content: "", is_error: false, truncated: false, chars: 0 } : null });
-    expect(
-      yieldCalls([
-        { ord: 0, at: "2026-12-01T20:00:00Z", type: "turn", usage, thinking: null, text: null, calls: [call("read_file", true), call("yield", true)] },
-        { ord: 1, at: "2026-12-01T20:00:01Z", type: "turn", usage, thinking: null, text: null, calls: [call("yield", false)] },
-      ]),
-    ).toBe(1);
+  it("says how long a block worked in seconds, minutes, then hours and minutes", () => {
+    expect(spanWords(40_000)).toBe("40s");
+    expect(spanWords(3 * 60_000)).toBe("3 min");
+    expect(spanWords(65 * 60_000)).toBe("1 h 5 min");
+    expect(spanWords(120 * 60_000)).toBe("2 h");
   });
 });

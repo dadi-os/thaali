@@ -13,15 +13,18 @@ import { icons } from "./icons";
 import * as nas from "./nas";
 import { nasTasks } from "./tasks";
 import { plans, setAttended, setTaskDone, tasks } from "./planner";
-import * as runs from "./runs";
+import * as work from "./work";
 import * as yaad from "./yaad";
 import { ago } from "./time";
 
 /** Entries Nas returns from `GET /logs` when the request names no limit. */
 const DEFAULT_LOG_LIMIT = 200;
 
-/** Runs Hath returns from `GET /agents/:id/runs` when the request names no limit. */
-const DEFAULT_RUN_LIMIT = 20;
+/** Thread messages Hath pages `GET /agents/:id/thread` by when the request names no limit. */
+const DEFAULT_THREAD_LIMIT = 30;
+
+/** Entries Hath pages `GET /agents/:id/work/:work_id` by when the request names no limit. */
+const DEFAULT_WORK_LIMIT = 100;
 
 /** A service host in the mesh, as the fixture routes name it. */
 export type Host = "hath" | "nas" | "yaad" | "ghar" | "chaavi";
@@ -96,10 +99,13 @@ export class Fixtures {
       const response: PostMessageResponse = { to_agent_id: sent.to_agent_id, content: sent.content, seq: 2000, created_at: ago(0) };
       return response;
     }
-    const run = /^GET \/agents\/([^/]+)\/runs\/([^/]+)$/.exec(route);
-    if (run) return runs.runDetail(s, run[1]!, run[2]!);
+    const block = /^GET \/agents\/([^/]+)\/work\/([^/]+)$/.exec(route);
+    if (block) {
+      const before = url.searchParams.get("before");
+      return work.workPage(s, block[1]!, decodeURIComponent(block[2]!), Number(url.searchParams.get("limit") ?? DEFAULT_WORK_LIMIT), before === null ? null : Number(before));
+    }
     const log = /^GET \/agents\/([^/]+)\/logs\/([^/]+)$/.exec(route);
-    if (log) return runs.logRow(s, log[1]!, log[2]!);
+    if (log) return work.logRow(s, log[1]!, log[2]!);
     const halt = /^POST \/agents\/([^/]+)\/sessions\/([^/]+)\/halt$/.exec(route);
     if (halt) return this.haltSession(halt[1]!, decodeURIComponent(halt[2]!));
     const cancel = /^DELETE \/reminders\/([^/]+)$/.exec(route);
@@ -110,10 +116,8 @@ export class Fixtures {
       const [, id, sub] = agent;
       if (route.startsWith("GET") && sub === undefined) return this.stoppedAgent(hath.agentDetail(s, id!));
       if (route.startsWith("GET") && sub === "/messages") return { messages: hath.messages(s, id!) };
-      if (route.startsWith("GET") && sub === "/runs") {
-        const before = url.searchParams.get("before_id");
-        const limit = Number(url.searchParams.get("limit") ?? DEFAULT_RUN_LIMIT);
-        return runs.runList(s, id!, limit, before === null ? null : { started_at: url.searchParams.get("before_started_at")!, id: before });
+      if (route.startsWith("GET") && sub === "/thread") {
+        return work.threadPage(s, id!, Number(url.searchParams.get("limit") ?? DEFAULT_THREAD_LIMIT), url.searchParams.get("before"));
       }
       if (route.startsWith("GET") && sub === "/reminders") return structuredClone(this.remindersOf(id!));
       if (route.startsWith("POST") && sub === "/stop") return this.stop(id!);

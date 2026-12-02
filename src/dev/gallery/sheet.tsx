@@ -1,6 +1,6 @@
 import * as hath from "../fixtures/hath";
 import { nasTasks } from "../fixtures/tasks";
-import { runList } from "../fixtures/runs";
+import { threadPage } from "../fixtures/work";
 import { AgentSheetPanel } from "../../features/agents/sheet/Panel";
 import type { SheetTask } from "../../features/agents/sheet/HelperTasks";
 import type { Scenario } from "../scenario";
@@ -42,7 +42,7 @@ function sheet({ scenario, agentId, extra = [], bare = false }: SheetCase) {
     <div style={{ display: "flex", width: 440, height: 620 }}>
       <AgentSheetPanel
         agent={agent}
-        lastRun={{ kind: "ready", run: runList(scenario, agentId, 1, null).runs[0] ?? null }}
+        latest={{ kind: "ready", page: threadPage(scenario, agentId, 1, null) }}
         tasks={tasks}
         onHaltTask={resolved}
         reminders={{ kind: "ready", items: hath.reminders(agentId).reminders }}

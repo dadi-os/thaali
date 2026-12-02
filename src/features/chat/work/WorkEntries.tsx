@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
-import type { RunEntry, RunToolCall } from "../../../types/hath";
+import type { WorkEntry, WorkToolCall } from "../../../types/hath";
 import { EASE, REVEAL, SLOW_S } from "../../../shared/motion";
 import type { HeldThought } from "../../../shared/lib/thought";
 import { copyText } from "../../../shared/desktop/clipboard";
@@ -11,43 +11,34 @@ import { Icon } from "../../../shared/ui/Icon";
 import { ProcessingMark } from "../ActivityChip";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
-import { AgentLink } from "../../agents/sheet/AgentLink";
 import { Arrive } from "./Arrive";
-import { Expand, Rich } from "./Rich";
-import { callTarget, inputFields, prettyJson, rawContent, YIELD_TOOL } from "./words";
+import { Rich } from "./Rich";
+import { callTarget, inputFields, prettyJson, rawContent } from "./words";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";
 
-/** Props of {@link RunEntryList}. */
-export type RunEntryListProps = {
+/** Props of {@link WorkEntryList}. */
+export type WorkEntryListProps = {
   /** The entries to draw, oldest first. */
-  entries: RunEntry[];
-  /** The agent whose run it is; a truncated result is fetched under its id. */
+  entries: WorkEntry[];
+  /** The agent whose work it is; a truncated result is fetched under its id. */
   agentId: string;
-  /** An agent's display name by id; null is Ankur. */
-  nameOf: (id: string | null) => string;
-  /** Selects the agent a message's counterpart names. */
-  onSelectAgent: (agentId: string) => void;
 };
 
 /**
- * The entries of an open run, oldest to newest, on one left edge with no clock column: messages as bubbles aligned by
- * direction, and each model turn's thought, words and tool calls as flat rows.
+ * The entries of an open work block, oldest to newest, on one left edge with no clock column: each model turn's thought, words
+ * and tool calls as flat rows. What reached the agent that is not a thread message (another agent's message, a reminder, Hath's
+ * notice) is read but never drawn.
  */
-export function RunEntryList({ entries, agentId, nameOf, onSelectAgent }: RunEntryListProps) {
+export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
+  const turns = entries.filter((entry): entry is Extract<WorkEntry, { type: "turn" }> => entry.type === "turn");
   const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
   return (
     <div className="flex flex-col gap-1">
       <AnimatePresence initial={false}>
-        {entries.map((entry) => (
+        {turns.map((entry) => (
           <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
-            {entry.type === "message" ? (
-              <div className="py-1.5">
-                <MessageBubble entry={entry} nameOf={nameOf} onSelectAgent={onSelectAgent} />
-              </div>
-            ) : (
-              <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} />
-            )}
+            <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} />
           </motion.div>
         ))}
       </AnimatePresence>
@@ -56,7 +47,7 @@ export function RunEntryList({ entries, agentId, nameOf, onSelectAgent }: RunEnt
 }
 
 /**
- * The Thinking of a running run's step in flight: all of it so far (see `shared/lib/thought`), growing in place under a pulsing
+ * The Thinking of a running block's model call in flight: all of it so far (see `shared/lib/thought`), growing in place under a pulsing
  * dot, in the thread's own flow so the thread follows its newest line (see `thread/follow.ts`). It is not a live region: a
  * screen reader reads it when asked, not at every word. When the step is written as a turn it closes (its height easing away,
  * at once under reduced motion) and the turn's collapsed "Thought for …" row and its tool calls take its place. Nothing when
@@ -103,34 +94,11 @@ export function thoughtFor(startedAt: string | null, endedAt: string): string {
   return seconds < 60 ? `Thought for ${seconds}s` : `Thought for ${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-/** One message of the run: received at the left, sent at the right, under its counterpart's name and the time. */
-function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<RunEntry, { type: "message" }>; nameOf: RunEntryListProps["nameOf"]; onSelectAgent: RunEntryListProps["onSelectAgent"] }) {
-  const [open, setOpen] = useState(false);
-  const received = entry.direction === "received";
-  const counterpartId = received ? entry.message.from_agent_id : entry.message.to_agent_id;
-  const notice = entry.message.kind === "notice";
-  return (
-    <div className={`flex min-w-0 flex-col gap-1 ${received ? "items-start" : "items-end"}`}>
-      <span className="flex max-w-full items-center gap-1.5 text-[11.5px] text-ink-muted">
-        <span>
-          {notice ? "Note from hath" : received ? "From " : "To "}
-          {notice ? null : <span data-selectable className="font-semibold [overflow-wrap:anywhere]"><AgentLink agentId={counterpartId} name={nameOf(counterpartId)} onSelect={onSelectAgent} /></span>}
-        </span>
-      </span>
-      <div data-selectable className={`max-w-[92%] min-w-0 rounded-[12px] border px-3 py-2 text-[13px] leading-[18px] ${notice ? "border-dashed border-rule bg-transparent text-ink-muted" : received ? "border-transparent bg-sage-fill" : "border-glass-border bg-bone-raised"}`}>
-        <Expand lines={5} lineHeight={18} open={open} onToggle={() => setOpen(!open)}>
-          <span className="block whitespace-pre-wrap [overflow-wrap:anywhere]">{entry.message.content}</span>
-        </Expand>
-      </div>
-    </div>
-  );
-}
-
 /**
  * One model turn, in the order it happened, each part a flat row on the list's edge: its thinking as one collapsed row ("Thought
  * for 12s", opened to read it all), what it said, then a row per tool call (several when it called them at once).
  */
-function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<RunEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
+function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<WorkEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
   const [thinkingOpen, setThinkingOpen] = useState(false);
   return (
     <div className="flex flex-col gap-0.5">
@@ -144,17 +112,15 @@ function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<RunEntry, { t
           <Rich source={entry.text} size={13} lineHeight={19} />
         </div>
       )}
-      {entry.calls
-        .filter((call) => call.name !== YIELD_TOOL)
-        .map((call) => (
-          <CallRow key={call.id} call={call} agentId={agentId} />
-        ))}
+      {entry.calls.map((call) => (
+        <CallRow key={call.id} call={call} agentId={agentId} />
+      ))}
     </div>
   );
 }
 
 /** How a call ended, quietly, at its row's end: working dots, an error, cut short, or a check. */
-function CallState({ result }: { result: RunToolCall["result"] }) {
+function CallState({ result }: { result: WorkToolCall["result"] }) {
   if (result === null) {
     return (
       <span role="status" aria-label="Working" className="inline-flex">
@@ -177,7 +143,7 @@ function CallState({ result }: { result: RunToolCall["result"] }) {
 
 /** A block of tool text: monospaced, in a quiet well that scrolls on its own past a cap; right-click copies all of it. */
 function MonoWell({ text, error = false, label }: { text: string; error?: boolean; label: string }) {
-  const context = useContextActions(() => [{ id: "run.copy", label: `Copy ${label.toLowerCase()}`, icon: "copy", run: () => copyText(text) }]);
+  const context = useContextActions(() => [{ id: "work.copy", label: `Copy ${label.toLowerCase()}`, icon: "copy", run: () => copyText(text) }]);
   return (
     <div {...context} className="max-h-[240px] overflow-auto rounded-[8px] bg-bone-raised px-2.5 py-2 shadow-[inset_0_0_0_1px_var(--rule)]">
       <span data-selectable className={`${MONO_TEXT} ${error ? "text-error" : "text-ink"}`}>
@@ -203,7 +169,7 @@ function CallPart({ label, note, children }: { label: string; note?: string; chi
 /** A call's input as key and value rows: muted keys in a column, values in ink that wrap; structure and anything else as JSON. */
 function CallInput({ input }: { input: unknown }) {
   const fields = inputFields(input);
-  const context = useContextActions(() => [{ id: "run.copy-input", label: "Copy input", icon: "copy", run: () => copyText(prettyJson(input)) }]);
+  const context = useContextActions(() => [{ id: "work.copy-input", label: "Copy input", icon: "copy", run: () => copyText(prettyJson(input)) }]);
   if (fields === null) {
     return <MonoWell text={prettyJson(input)} label="Input" />;
   }
@@ -229,7 +195,7 @@ function CallInput({ input }: { input: unknown }) {
 }
 
 /** One tool call as a flat row, its name then what it acts on and how it ended, that opens to its input and result. */
-function CallRow({ call, agentId }: { call: RunToolCall; agentId: string }) {
+function CallRow({ call, agentId }: { call: WorkToolCall; agentId: string }) {
   const [open, setOpen] = useState(false);
   const [wantFull, setWantFull] = useState(false);
   const { result } = call;

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject, type UIEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FADE } from "../../../shared/motion";
-import type { AgentRecord, RunRecord } from "../../../types/hath";
+import type { AgentRecord, ThreadPage } from "../../../types/hath";
 import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { trackIncoming } from "../incoming";
 import { ScrollEdge } from "../../../shared/ui/ScrollEdge";
@@ -10,8 +10,8 @@ import { parseReply, quotes } from "../../../shared/components/Thread/replyQuote
 import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
-import { RunThreadRow } from "../run/RunThreadRow";
-import { threadItems } from "../run/thread";
+import { WorkButton } from "../work/WorkButton";
+import { oldestCoveredSeq, threadItems, workBlocks } from "../work/thread";
 import { distanceFromBottom, FOLLOW_PX, followBehavior, revealBy } from "./follow";
 
 /** Messages drawn when a thread opens, and added by each press on the button above them. */
@@ -43,14 +43,16 @@ export interface ThreadViewProps {
   onSuggest: (text: string) => void;
   /** Search is open: every loaded message is drawn so it can be found, and stays drawn after search closes so nothing jumps. */
   searching: boolean;
-  /** True while the reader is at the bottom: the pane follows what grows there (a running run's row), and nothing moves otherwise. */
+  /** True while the reader is at the bottom: the pane follows what grows there (a running block), and nothing moves otherwise. */
   stickRef: RefObject<boolean>;
-  /** The agent's newest runs, each drawn as a row between the messages. */
-  runs: readonly RunRecord[];
-  /** An agent's display name by id; null is Ankur. */
-  nameOf: (id: string | null) => string;
-  /** Selects an agent a run's transcript names. */
-  onSelectAgent: (agentId: string) => void;
+  /** The agent's thread as Hath groups it, newest page first: its work blocks are drawn after the messages they follow. */
+  work: {
+    pages: readonly ThreadPage[];
+    /** An older page exists. */
+    hasOlder: boolean;
+    /** Read the next older page; asked for when the messages drawn reach past the pages read. */
+    loadOlder: () => void;
+  };
 }
 
 /** Room the scroll-edge effect takes beyond the floating elements, so text dissolves before it reaches them. */
@@ -79,8 +81,8 @@ function flashMessage(pane: HTMLElement | null, key: string): void {
   row.addEventListener("animationend", () => row.classList.remove("message-flash"), { once: true });
 }
 
-/** A message right after a run's button: the button stands between them, so no fading line and the even gap. */
-const AFTER_RUN = { separated: false, tight: false };
+/** A message right after a work button: the button stands between them, so no fading line and the even gap. */
+const AFTER_WORK = { separated: false, tight: false };
 
 /** How long a row the reader opened or closed holds its place: its open or close, with room to spare; then what it opened is brought into view if it ends below the fold. */
 const TOGGLE_HOLD_MS = 620;
@@ -89,9 +91,10 @@ const TOGGLE_HOLD_MS = 620;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Open thread scroll pane: the agent's whole transcript. Its messages with Ankur, and between them a quiet "Worked for" row for
- * every run of the agent in the time the messages drawn cover, whatever started it, at the run's start, so a running run sits at
- * the bottom. The composer's activity pill shows what the agent is doing; the row carries what it did.
+ * Open thread scroll pane: the agent's whole history as Hath groups it (docs/thread-api.md): its messages with Ankur, and after
+ * each the "Worked for" button of what the agent did before the next one, the running block at the bottom. Older thread pages
+ * are read as the messages drawn reach past them. The composer's activity pill shows what the agent is doing; the button
+ * carries what it did.
  */
 export function ThreadView({
   scrollRef,
@@ -108,10 +111,8 @@ export function ThreadView({
   ready,
   onSuggest,
   searching,
-  runs,
+  work,
   stickRef,
-  nameOf,
-  onSelectAgent,
 }: ThreadViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const toggledRef = useRef<{ row: Element; top: number; until: number } | null>(null);
@@ -191,9 +192,17 @@ export function ThreadView({
   }, [searching, messages.length]);
   const hidden = searching ? 0 : Math.max(0, messages.length - shown);
   const drawn = hidden > 0 ? messages.slice(hidden) : messages;
-  const from = hidden > 0 && drawn.length > 0 ? Date.parse(drawn[0]!.at) : -Infinity;
-  const rows = runs.filter((run) => Date.parse(run.started_at) >= from);
-  const items = threadItems(drawn, rows);
+  const covered = oldestCoveredSeq(work.pages);
+  const oldestDrawn = drawn.find((message) => message.seq > 0)?.seq ?? null;
+  const needsOlder = work.hasOlder && oldestDrawn !== null && covered !== null && oldestDrawn < covered;
+  const { loadOlder } = work;
+  useEffect(() => {
+    if (needsOlder) {
+      loadOlder();
+    }
+  }, [needsOlder, loadOlder]);
+  const fromStart = hidden === 0 && !work.hasOlder && (oldestDrawn === null || covered === null || oldestDrawn <= covered);
+  const items = threadItems(drawn, workBlocks(work.pages), fromStart);
   const isEmpty = messages.length === 0;
 
   return (
@@ -232,14 +241,14 @@ export function ThreadView({
         <motion.div
           ref={listRef}
           onClickCapture={(event) => {
-            const button = (event.target as Element).closest("[data-run] button[aria-expanded]");
-            const row = button?.closest("[data-run]");
+            const button = (event.target as Element).closest("[data-work] button[aria-expanded]");
+            const row = button?.closest("[data-work]");
             if (!button || !row) {
               return;
             }
             toggledRef.current = { row, top: row.getBoundingClientRect().top, until: performance.now() + TOGGLE_HOLD_MS };
             if (button.getAttribute("aria-expanded") === "false") {
-              const opened = button.classList.contains("run-btn") ? row : (button.closest("[data-disclosure]")?.parentElement ?? row);
+              const opened = button.classList.contains("work-btn") ? row : (button.closest("[data-disclosure]")?.parentElement ?? row);
               window.setTimeout(() => reveal(opened), TOGGLE_HOLD_MS);
             }
           }}
@@ -251,10 +260,10 @@ export function ThreadView({
           ) : null}
           <AnimatePresence initial={false}>
             {items.map((item, at) => {
-              if (item.kind === "run") {
+              if (item.kind === "work") {
                 return (
-                  <motion.div key={`run:${item.run.id}`} data-run="" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                    <RunThreadRow run={item.run} nameOf={nameOf} onSelectAgent={onSelectAgent} />
+                  <motion.div key={item.block.id} data-work="" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                    <WorkButton agentId={agent.id} block={item.block} />
                   </motion.div>
                 );
               }
@@ -265,7 +274,7 @@ export function ThreadView({
               <MessageBubble
                 key={messageKey(msg)}
                 message={msg}
-                rhythm={items[at - 1]?.kind === "run" ? AFTER_RUN : rhythmOf(drawn[index - 1], msg)}
+                rhythm={items[at - 1]?.kind === "work" ? AFTER_WORK : rhythmOf(drawn[index - 1], msg)}
                 live={liveRef.current.has(messageKey(msg))}
                 onRetry={
                   msg.from_user ? () => onRetry(msg) : undefined

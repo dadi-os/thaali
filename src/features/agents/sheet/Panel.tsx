@@ -9,7 +9,7 @@ import { InsetCard, KeyValue, PopoverBody, PopoverFacts, PopoverHeader } from ".
 import { Charter } from "./Charter";
 import { AgentLink } from "./AgentLink";
 import { HelperTasks, type SheetTask } from "./HelperTasks";
-import { agentFacts, type LastRunFeed } from "./facts";
+import { agentFacts, type LatestThreadFeed } from "./facts";
 import { ReminderRow } from "./ReminderRow";
 import { activeReminders } from "./reminders";
 import { setTakeover } from "../../../contexts/takeover";
@@ -20,8 +20,8 @@ export type SheetFeed<T> = { kind: "ready"; items: T } | { kind: "loading" } | {
 
 export type AgentSheetPanelProps = {
   agent: AgentRecord;
-  /** The agent's newest run, for its Last active fact. */
-  lastRun: LastRunFeed;
+  /** The agent's newest thread page, for its Last active fact. */
+  latest: LatestThreadFeed;
   /** The agent's helper tasks, with the status Nas reports now; an `asking` one is waiting on this agent. */
   tasks: SheetTask[];
   /** Halts a helper task by its address; rejects with Hath's reason. */
@@ -63,9 +63,9 @@ const REMINDERS_SHOWN = 5;
  * then inset sections: helper tasks, reminders, and what the agent is. Its runs are in the thread, and Stop is a right-click on
  * the agent where agents are listed, never here. It draws what it is given; {@link AgentSheet} reads the agent, its reminders and tasks.
  */
-export function AgentSheetPanel({ agent, lastRun, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, onOpenThread, onClose, now }: AgentSheetPanelProps) {
+export function AgentSheetPanel({ agent, latest, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [allReminders, setAllReminders] = useState(false);
-  const facts = agentFacts({ agent, lastRun, now, parent });
+  const facts = agentFacts({ agent, latest, now, parent });
   const known = reminders.kind === "ready" ? reminders.items : [];
   const active = activeReminders(known);
   const shown = allReminders || active.length <= REMINDERS_SHOWN + 1 ? active : active.slice(0, REMINDERS_SHOWN);
