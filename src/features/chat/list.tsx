@@ -113,7 +113,7 @@ export function ConversationList({
     try {
       const result = await hath.stopAgent(target.agentId);
       await queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
-      const halt = (result.halt_failed ?? []).map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ");
+      const halt = result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ");
       setStopping(halt === "" ? null : { ...target, pending: false, error: halt });
     } catch (failure) {
       setStopping({ ...target, pending: false, error: failure instanceof Error ? failure.message : String(failure) });

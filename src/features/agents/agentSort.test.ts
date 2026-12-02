@@ -4,7 +4,7 @@ import type { AgentPresence, AgentRecord, PresenceState } from "../../types/hath
 import { nextSort, parseSort, sortAgents, sortParam } from "./agentSort";
 
 const base = agents("normal")[0]!;
-const presence = (state: PresenceState, activity: string | null = null): AgentPresence => ({ state, activity, waiting_on: [], standing: null, since: null });
+const presence = (state: PresenceState, activity: string | null = null): AgentPresence => ({ state, activity, waiting_on: [], since: null });
 const agent = (id: string, over: { state?: PresenceState; activity?: string | null; tasks?: number; at?: string } = {}): AgentRecord => ({
   ...base,
   id,
@@ -39,7 +39,7 @@ describe("nextSort", () => {
 describe("sortAgents", () => {
   const list = [
     agent("Zeta", { state: "idle", tasks: 2, at: "2026-11-15T10:00:00Z" }),
-    agent("alpha", { state: "stopped", tasks: 0, at: "2026-11-15T11:00:00Z" }),
+    agent("alpha", { state: "idle", tasks: 0, at: "2026-11-15T11:00:00Z" }),
     agent("beta", { state: "working", activity: "Reading piazza.com", tasks: 1, at: "2026-11-15T09:00:00Z" }),
     agent("gamma", { state: "waiting", activity: "Waiting on bob", tasks: 2, at: "2026-11-15T11:00:00Z" }),
   ];
@@ -50,7 +50,7 @@ describe("sortAgents", () => {
   });
 
   it("sorts state by rank, working first, never alphabetically", () => {
-    expect(ids(sortAgents(list, of, { key: "state", dir: "asc" }))).toEqual(["beta", "gamma", "Zeta", "alpha"]);
+    expect(ids(sortAgents(list, of, { key: "state", dir: "asc" }))).toEqual(["beta", "gamma", "alpha", "Zeta"]);
   });
 
   it("puts agents with nothing in flight after the rest when sorted by what they do, either way", () => {

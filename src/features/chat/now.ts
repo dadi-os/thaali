@@ -14,8 +14,8 @@ function rank(presence: AgentPresence | undefined): number {
 
 /**
  * A Now tile's one line under the name. The rail knows three states: working shows Hath's activity (`Reading
- * gradescope.com`), else `Working`; waiting shows `Waiting` (never what it waits on); anything else is idle (a stopped agent
- * included), which says `N unread` for an agent that is in Now only for its replies. A working or waiting agent's state wins
+ * gradescope.com`), else `Working`; waiting shows `Waiting` (never what it waits on); idle says `N unread` for an agent that is
+ * in Now only for its replies. A working or waiting agent's state wins
  * over its unread count. Never the agent's thought: that is the popover's.
  */
 export function nowLine(presence: AgentPresence | undefined, unread: number): string {

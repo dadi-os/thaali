@@ -26,7 +26,7 @@ export type { StopState };
 export type AgentSheetPanelProps = {
   agent: AgentRecord;
   stop: StopState;
-  /** Stops the agent's run and job; hath halts the job's helper tasks. */
+  /** Stops the agent: Hath ends its run and halts its helper tasks. */
   onStop: () => void;
   /** The agent's helper tasks, with the status Nas reports now; an `asking` one is waiting on this agent. */
   tasks: SheetTask[];
@@ -38,11 +38,11 @@ export type AgentSheetPanelProps = {
   onCancelReminder: (id: string) => Promise<void>;
   /** The agent's parent when it is one of the agents on the page; its name is a link. */
   parent: AgentRecord | null;
-  /** Selects another agent: the parent, or one a wake's reason names. */
+  /** Selects another agent: the parent, or one that started a run. */
   onSelectAgent: (id: string) => void;
   /** An agent's display name by id; null is Ankur. */
   nameOf: (id: string | null) => string;
-  /** Whether Hath can be reached; the wakes are not read while it cannot. */
+  /** Whether Hath can be reached; the runs are not read while it cannot. */
   connected: boolean;
   /** Opens the agent's chat in the rail. */
   onOpenThread: () => void;
@@ -71,8 +71,8 @@ const REMINDERS_SHOWN = 5;
 /**
  * The agent's popover, on the one anatomy every popover keeps: its name and primary action, centred and pinned; the facts block (what it was
  * asked, when the answer is due, who it asked, what it told and saved, when it checks back); Open thread in the header, whose orb and name offer Stop agent (while it works, asking first), Open thread and Copy agent name on right-click, with no Stop button;
- * then inset sections: what the thread waits on, helper tasks, reminders, wakes, and what the agent is. It draws what
- * it is given; {@link AgentSheet} reads the agent, its reminders and tasks, and the timeline reads its own wakes.
+ * then inset sections: what the thread waits on, helper tasks, reminders, runs, and what the agent is. It draws what
+ * it is given; {@link AgentSheet} reads the agent, its reminders and tasks, and the timeline reads its own runs.
  */
 export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [confirming, setConfirming] = useState(false);
@@ -155,7 +155,7 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, remind
             )}
           </InsetCard>
         )}
-        <Activity agentId={agent.id} connected={connected} nameOf={nameOf} reminders={known} onSelectAgent={onSelectAgent} now={now} />
+        <Activity agentId={agent.id} connected={connected} nameOf={nameOf} onSelectAgent={onSelectAgent} now={now} />
         <Charter agent={agent} />
       </PopoverBody>
     </Card>

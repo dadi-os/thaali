@@ -15,7 +15,7 @@ export type ComposerProps = {
   setDraft: (v: string) => void;
   placeholder: string;
   canSubmit: boolean;
-  /** The agent's loop is running: the glass takes a live rim. A send is always live; a message mid-wake joins the agent's next step. */
+  /** The agent's loop is running: the glass takes a live rim. A send is always live; a message mid-run joins the agent's next step. */
   working?: boolean;
   /** The message the draft answers, shown over the field; null when it is not a reply. */
   quote?: Omit<QuoteCardProps, "onDrop"> | null;

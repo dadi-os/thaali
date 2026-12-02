@@ -5,7 +5,7 @@ import { InsetCard } from "../../../shared/components/Module";
 import { TaskRow } from "../../../shared/components/Task/TaskRow";
 import { pushToast } from "../../../contexts/toasts";
 import { Button } from "../../../shared/ui/Button";
-import { haltSentence } from "./wakes";
+import { haltSentence } from "./runs";
 
 /** A helper task of the agent as the sheet lists it. */
 export type SheetTask = {

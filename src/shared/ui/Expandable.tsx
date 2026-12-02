@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./Icon";
 /**
  * How an {@link Expandable} sits.
  * - `folder`: a 40 px tree row, a folder glyph that opens, a title, a count and a chevron, its children under a connector line (Chaavi folders, Someday groups, the Done fold).
- * - `card`: a summary row with a facts line that takes a hairline border and a raised fill while open (a wake, a reminder, the charter).
+ * - `card`: a summary row with a facts line that takes a hairline border and a raised fill while open (a run, a reminder, the charter).
  * - `row`: a bare compact line (a tool call, a thought).
  */
 export type ExpandableLook = "folder" | "card" | "row";
@@ -25,7 +25,7 @@ export type ExpandableProps = {
   open: boolean;
   onToggle: () => void;
   look?: ExpandableLook;
-  /** The border colour of a `card` that needs attention, such as a failed wake. */
+  /** The border colour of a `card` that needs attention, such as a failed run. */
   tone?: "late";
   /** `folder` look: this row is the chosen one (a sage wash, semibold title). */
   selected?: boolean;
@@ -52,7 +52,7 @@ const STAGGER_S = 0.035;
  * `aria-expanded`, the title as its name), hover and press washes, the focus ring, and content that eases open inline with the
  * REVEAL preset and is mounted only while open. The `folder` look adds a tree: a folder glyph that crossfades to its open form, a
  * count, and the children under a connector line with an elbow to each, entering one after another; a leaf `folder` row has no
- * chevron and lines up with its siblings. The `card` look is the wake row: title over a facts line, a trailing outcome, and a
+ * chevron and lines up with its siblings. The `card` look is the run row: title over a facts line, a trailing outcome, and a
  * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
  * radius (13 px inside the 14 px box), square at the bottom while open so the fill ends cleanly where the content begins.
  */

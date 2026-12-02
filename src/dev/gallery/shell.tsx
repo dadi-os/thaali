@@ -149,12 +149,12 @@ const NOW_IDLE = ["efficiency-specialist", "recruiter-specialist", "cse-300-spec
 function livePresence(i: number): PresenceMap[string] {
   const kind = i % 4;
   if (kind === 1) {
-    return { state: "waiting", activity: "Waiting on career-manager", waiting_on: [{ kind: "agent", agent_id: "career-manager" }], standing: null, since: new Date().toISOString() };
+    return { state: "waiting", activity: "Waiting on career-manager", waiting_on: [{ kind: "agent", agent_id: "career-manager" }], since: new Date().toISOString() };
   }
   if (kind === 3) {
-    return { state: "idle", activity: null, waiting_on: [], standing: null, since: null };
+    return { state: "idle", activity: null, waiting_on: [], since: null };
   }
-  return { state: "working", activity: NOW_ACTIVITIES[((i >> 1) + (i >> 2)) % NOW_ACTIVITIES.length]!, waiting_on: [], standing: null, since: new Date().toISOString() };
+  return { state: "working", activity: NOW_ACTIVITIES[((i >> 1) + (i >> 2)) % NOW_ACTIVITIES.length]!, waiting_on: [], since: new Date().toISOString() };
 }
 
 /** The rail with `count` live agents in Now (the first one's name the long one when `long`) over four at rest; with none, the plain list. */

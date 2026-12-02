@@ -7,7 +7,6 @@ import type {
   DurableMessage,
   HathEvent,
   HathHealth,
-  JobLedger,
   ReminderList,
   Weekday,
   ThreadSummary,
@@ -62,7 +61,7 @@ const TREE: readonly AgentSeed[] = [
   ["cse-335-specialist", "education-specialist", "You own CSE 335: lectures, assignments and exam dates."],
   ["schedule-specialist", null, "You build Ankur's weekly schedule from every domain's budget."],
   ["health-specialist", null, "You own sleep, gym and meals, and choose the gym days."],
-  ["efficiency-specialist", null, "You review the day each night and schedule the recurring wakes."],
+  ["efficiency-specialist", null, "You review the day each night and set the recurring reminders."],
   ["finance-specialist", null, "You own Ankur's accounts: balances, charges, bills and budgets."],
   ["iah-241-specialist-archive-1010", "education-specialist", "Retired. You owned IAH 241 until the 2026-10-10 reset."],
   ["application-manager-archive-1010", "career-manager", "Retired. You managed applications until the 2026-10-10 reset."],
@@ -85,80 +84,19 @@ function systemPrompt(role: string): string {
   ].join("\n");
 }
 
-/** The job ledger of an agent that is on a job, or null. Each one shows a state the sheet and the list draw differently. */
-function ledgerFor(scenario: Scenario, id: string): JobLedger | null {
-  const tasks = agentTasks(scenario, id).filter((t) => t.status !== "asleep");
-  if (id === "finance-specialist") {
-    return {
-      job: 1175,
-      requester: null,
-      opened: { seq: 1175, at: ago(4 * MIN), content: "Check whether the two pending Chase charges are expected before Friday." },
-      answer_by: ago(-1 * MIN),
-      asks: [{ to: "schedule-specialist", seq: 902, answered_seq: 903 }, { to: "health-specialist", seq: 904, answered_seq: null }],
-      helpers: tasks.map((t) => t.id),
-      stored: ["Chase pending charges, October"],
-      told: [],
-      reminders: [ago(-20 * MIN)],
-      stopped: null,
-    };
-  }
-  if (id === "networking-specialist") {
-    return {
-      job: 2210,
-      requester: "career-manager",
-      opened: { seq: 2210, at: ago(26 * MIN), content: "Send this week's batch of LinkedIn connection requests and log each one in the tracker." },
-      answer_by: null,
-      asks: [],
-      helpers: tasks.map((t) => t.id),
-      stored: [],
-      told: [{ seq: 2211, preview: "Picked up. Signing in to LinkedIn first." }],
-      reminders: [ago(-12 * MIN)],
-      stopped: null,
-    };
-  }
-  if (id === "coding-manager") {
-    return {
-      job: 3301,
-      requester: null,
-      opened: { seq: 3301, at: ago(9 * MIN), content: "Build the fixture transport for thaali and run the type-check." },
-      answer_by: ago(4 * MIN),
-      asks: [],
-      helpers: tasks.map((t) => t.id),
-      stored: [],
-      told: [],
-      reminders: [],
-      stopped: null,
-    };
-  }
-  if (id === "efficiency-specialist") {
-    return {
-      job: 4402,
-      requester: null,
-      opened: { seq: 4402, at: ago(15 * MIN), content: "Nightly review. Recall today's entries and tell me what was missed." },
-      answer_by: ago(10 * MIN),
-      asks: [{ to: "health-specialist", seq: 4403, answered_seq: null }],
-      helpers: [],
-      stored: [],
-      told: [],
-      reminders: [],
-      stopped: { at: ago(6 * MIN), by: "ankur" },
-    };
-  }
-  return null;
-}
-
-/** An agent's `running` block: the ledger of its job. */
+/** An agent's `running` block: whether its loop runs and what it waits on, as its presence says. */
 function runningFor(scenario: Scenario, id: string): AgentRunning {
-  return { job: ledgerFor(scenario, id) };
+  const presence = presenceFor(scenario, id);
+  return { working: presence.state === "working", waiting_on: presence.waiting_on };
 }
 
 /** The presence of the agent that works in the fixtures: the sentence a tool in flight gives. */
 export const WORKING_ACTIVITY = "Reading piazza.com";
 
-/** An agent's presence as Hath serves it: working, waiting on helpers and an agent, stopped, or idle, each with the sentence Hath words for it. */
+/** An agent's presence as Hath serves it: working, waiting on helpers and an agent, or idle, each with the sentence Hath words for it. */
 function presenceFor(scenario: Scenario, id: string): AgentPresence {
   if (id === "finance-specialist" || id === "cse-335-specialist") {
-    return { state: "working", activity: id === "finance-specialist" ? WORKING_ACTIVITY : "Searching the web for “CSE 335 syllabus fall 2026”", waiting_on: [], standing: null, since: ago(2 * MIN) };
+    return { state: "working", activity: id === "finance-specialist" ? WORKING_ACTIVITY : "Searching the web for “CSE 335 syllabus fall 2026”", waiting_on: [], since: ago(2 * MIN) };
   }
   if (id === "networking-specialist") {
     const asking = agentTasks(scenario, id).find((t) => t.status === "asking");
@@ -169,17 +107,13 @@ function presenceFor(scenario: Scenario, id: string): AgentPresence {
         { kind: "helper", task: asking?.id ?? "task/browser/d41e07", helper: "browser", status: asking?.status ?? "asking", host: "linkedin.com" },
         { kind: "agent", agent_id: "career-manager" },
       ],
-      standing: null,
       since: ago(3 * MIN),
     };
   }
   if (id === "coding-manager") {
-    return { state: "waiting", activity: "Waiting on a terminal helper", waiting_on: [{ kind: "helper", task: "task/terminal/c5728f", helper: "terminal", status: "working", host: null }], standing: null, since: ago(30_000) };
+    return { state: "waiting", activity: "Waiting on a terminal helper", waiting_on: [{ kind: "helper", task: "task/terminal/c5728f", helper: "terminal", status: "working", host: null }], since: ago(30_000) };
   }
-  if (id === "efficiency-specialist") {
-    return { state: "stopped", activity: null, waiting_on: [], standing: null, since: ago(6 * MIN) };
-  }
-  return { state: "idle", activity: null, waiting_on: [], standing: null, since: null };
+  return { state: "idle", activity: null, waiting_on: [], since: null };
 }
 
 /** The icon an agent chose: its own, or a worker's by number. */
@@ -303,22 +237,22 @@ export function messages(scenario: Scenario, agentId: string): DurableMessage[] 
   }
   const rows: DurableMessage[] = [
     row(1175, true, "Check whether the two pending Chase charges are expected before Friday.", 52),
-    row(1176, false, "Picked up. I'll read the October statement and compare against the budget.", 51, { status: null }),
+    row(1176, false, "Picked up. I'll read the October statement and compare against the budget.", 51),
     row(1178, true, "Retry the statement read; the first one timed out.", 30),
-    row(1179, false, "Both pending charges are expected:\n- **$12.40** Spotify, renews on the 3rd\n- **$38.00** gym, monthly\n\nReceipt: [receipt.png](box:///var/home/dadi/Inbox/2026-11/receipt.png)", 8, { status: "done" }),
+    row(1179, false, "Both pending charges are expected:\n- **$12.40** Spotify, renews on the 3rd\n- **$38.00** gym, monthly\n\nReceipt: [receipt.png](box:///var/home/dadi/Inbox/2026-11/receipt.png)", 8, {}),
     row(1180, true, "Thanks", 6),
   ];
   if (agentId === "health-specialist") {
-    rows.push(row(1181, false, "Your Thursday lecture moved to 4:00 PM, which collides with the gym block. Should I move gym to Friday morning, or keep Thursday and skip the evening study block?", 12, { status: "needs_input" }));
+    rows.push(row(1181, false, "Your Thursday lecture moved to 4:00 PM, which collides with the gym block. Should I move gym to Friday morning, or keep Thursday and skip the evening study block?", 12, {}));
   }
   if (agentId === "cse-300-specialist") {
-    rows.push(row(1181, false, "I can't open the CSE 300 course page: MSU's sign-in is asking for a passkey approval on your phone, and no one has approved it for 20 minutes. I'll retry once you do.", 20, { status: "blocked" }));
+    rows.push(row(1181, false, "I can't open the CSE 300 course page: MSU's sign-in is asking for a passkey approval on your phone, and no one has approved it for 20 minutes. I'll retry once you do.", 20, {}));
   }
   if (scenario === "chat-rich" && (agentId === "schedule-specialist" || agentId === "finance-specialist")) {
     return richThread(row);
   }
   if (scenario === "long") {
-    rows.push(row(1181, false, `${"A long line of statement detail that wraps across the bubble. ".repeat(60)}\n\n\`\`\`\n${"x".repeat(240)}\n\`\`\``, 3, { status: "done" }));
+    rows.push(row(1181, false, `${"A long line of statement detail that wraps across the bubble. ".repeat(60)}\n\n\`\`\`\n${"x".repeat(240)}\n\`\`\``, 3, {}));
   }
   return rows;
 }
@@ -359,27 +293,27 @@ function richThread(row: (seq: number, fromUser: boolean, content: string, minut
         "https://github.com/dadi-os/thaali/pull/1234/files?diff=split&w=1&utm_source=newsletter&utm_medium=email",
       ].join("\n"),
       55,
-      { status: "done" },
+      {},
     ),
     row(1132, true, "Thanks. Anything else to flag from https://example.com/a/very/long/path/that/keeps/going/and/going/forever/and/ever ?", 20),
-    row(1133, false, `Nothing else. ${"The remaining items are in order and I have noted each in the tracker. ".repeat(6)}`, 8, { status: "done" }),
-    row(1134, false, "Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", 2, { status: "done" }),
+    row(1133, false, `Nothing else. ${"The remaining items are in order and I have noted each in the tracker. ".repeat(6)}`, 8, {}),
+    row(1134, false, "Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", 2, {}),
     row(1135, true, withQuote("Both pending charges are expected. The Spotify renewal lands on the 3rd and the gym is monthly, so nothing needs your attention before Friday.", "Great, thank you"), 1.5),
     row(1136, true, withQuote(`Nothing else. ${"The remaining items are in order and I have noted each in the tracker. ".repeat(6)}`, "Can you move those notes into the budget sheet?\n\n> keep this as a quote\nand then continue"), 1.2),
-    row(1137, false, withQuote("Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", "Noted. I will check again on the 3rd when Spotify renews."), 1, { status: "done" }),
+    row(1137, false, withQuote("Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", "Noted. I will check again on the 3rd when Spotify renews."), 1, {}),
     row(1138, true, withQuote("An older message that is no longer loaded in this thread", "Following up on that one"), 0.8),
     row(1140, true, `[statement.pdf](box:///var/home/dadi/Inbox/2026-11/statement.pdf)\n${withQuote("Noted. I will check again on the 3rd when Spotify renews.", "Here is the October statement").trim()}`, 0.6),
     row(1139, true, encodeQuote("Noted. I will check again on the 3rd when Spotify renews.").trimEnd(), 0.5),
-    row(1141, false, "Statement saved to Documents.", 0.4, { status: "done" }),
-    row(1142, false, "Budget sheet updated with October.", 0.3, { status: "done" }),
-    row(1143, false, "Nothing else is due this week.", 0.2, { status: "done" }),
-    row(1144, false, ["The sheet's total cell, for the record:", "", "```ts", "const total = rows.reduce((sum, row) => sum + row.amount, 0);", "```", "", "| Month | Spent |", "| --- | --- |", "| September | $1,212 |", "| October | $1,148 |"].join("\n"), 0.1, { status: "done" }),
+    row(1141, false, "Statement saved to Documents.", 0.4, {}),
+    row(1142, false, "Budget sheet updated with October.", 0.3, {}),
+    row(1143, false, "Nothing else is due this week.", 0.2, {}),
+    row(1144, false, ["The sheet's total cell, for the record:", "", "```ts", "const total = rows.reduce((sum, row) => sum + row.amount, 0);", "```", "", "| Month | Spent |", "| --- | --- |", "| September | $1,212 |", "| October | $1,148 |"].join("\n"), 0.1, {}),
   );
   return rows;
 }
 
-/** The id of the reminder every fixture agent's scheduled wakes name. */
-export const MORNING_CHECK = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}1`;
+/** The id of each fixture agent's morning reminder. */
+const MORNING_CHECK = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}1`;
 const WEEKLY_SUMMARY = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}2`;
 
 /** Hath `GET /agents/:id/reminders`: the agent's reminders, one-shot and repeating, active and ended, next run first. */
@@ -391,9 +325,7 @@ export function reminders(agentId: string): ReminderList {
     title: null,
     recurrence: null,
     runs: 0,
-    job_id: null,
     last_run_at: null,
-    last_job_id: null,
     active: true,
     created_at: ago(20 * DAY),
     ...fields,
@@ -402,17 +334,17 @@ export function reminders(agentId: string): ReminderList {
   let list: Reminder[] = [];
   if (agentId === "finance-specialist") {
     list = [
-      reminder("q0000000-0000-4000-8000-000000000001", { note: "Check the Chase charges settled", next_run_at: ago(-20 * MIN), job_id: "1175" }),
+      reminder("q0000000-0000-4000-8000-000000000001", { note: "Check the Chase charges settled", next_run_at: ago(-20 * MIN) }),
       reminder(MORNING_CHECK(agentId), { title: "Morning money check", note: "Read yesterday's charges and the pending ones, compare them with the budget, and message Ankur only if something is off.", recurrence: daily(["07:30"]), next_run_at: ago(-14 * HOUR), last_run_at: ago(10 * HOUR), runs: 19 }),
       reminder(WEEKLY_SUMMARY(agentId), { title: "Weekly spend summary", note: "Sum the week's spending by category and send Ankur one short message with the total and the biggest line.", recurrence: daily(["18:00"], ["sun"]), next_run_at: ago(-70 * HOUR), last_run_at: ago(98 * HOUR), runs: 3 }),
-      reminder("q0000000-0000-4000-8000-000000000002", { title: "Statement retry", note: "Try the October statement again; the bank's site was down.", recurrence: { kind: "interval", at_local: null, days: null, every_minutes: 20, max_runs: 3 }, next_run_at: ago(-35 * MIN), job_id: "1175", runs: 1, last_run_at: ago(5 * MIN) }),
+      reminder("q0000000-0000-4000-8000-000000000002", { title: "Statement retry", note: "Try the October statement again; the bank's site was down.", recurrence: { kind: "interval", at_local: null, days: null, every_minutes: 20, max_runs: 3 }, next_run_at: ago(-35 * MIN), runs: 1, last_run_at: ago(5 * MIN) }),
       reminder("q0000000-0000-4000-8000-000000000003", { title: "Old budget nudge", note: "Ended.", recurrence: daily(["09:00"]), next_run_at: ago(2 * DAY), active: false, runs: 4 }),
     ];
   } else if (agentId === "career-manager") {
     list = [reminder(MORNING_CHECK(agentId), { title: "Application sweep", note: "Read the recruiter mail the specialists flagged, update the tracker, and list what needs Ankur's yes.", recurrence: daily(["09:00", "13:00", "19:00"], ["mon", "tue", "wed", "thu", "fri"]), next_run_at: ago(-20 * HOUR), last_run_at: ago(4 * HOUR), runs: 41 })];
   } else if (agentId === "project-manager") {
     list = [
-      reminder("q0000000-0000-4000-8000-000000000010", { note: "Ankur asked to work on his short-form post at 8 PM tonight (job from 4:05 PM). Message him once it is filmed.", next_run_at: ago(-4 * HOUR), job_id: "2201" }),
+      reminder("q0000000-0000-4000-8000-000000000010", { note: "Ankur asked to work on his short-form post at 8 PM tonight (job from 4:05 PM). Message him once it is filmed.", next_run_at: ago(-4 * HOUR) }),
       ...Array.from({ length: 24 }, (_, i) =>
         reminder(`q0000000-0000-4000-8000-${String(100 + i).padStart(12, "0")}`, { title: `x-post-${i + 1}`, note: `Post item ${i + 1} from the approved batch, then log it.`, recurrence: daily([new Date(Date.parse(ago(-(5 + i) * HOUR))).toTimeString().slice(0, 5)]), next_run_at: ago(-(5 + i) * HOUR), runs: i }),
       ),
@@ -433,22 +365,23 @@ export const THINKING_PERIOD_MS = 20_000;
  */
 export function thinkingScript(): ScriptedEvent[] {
   const agent_id = "finance-specialist";
-  const wake_id = "live-wake";
-  const working = (activity: string | null): AgentPresence => ({ state: "working", activity, waiting_on: [], standing: null, since: ago(2 * MIN) });
-  const thought = (step: number, text: string): HathEvent => ({ type: "agent_thought", agent_id, wake_id, step, text, at: ago(0) });
+  const run_id = "live-run";
+  const working = (activity: string | null): AgentPresence => ({ state: "working", activity, waiting_on: [], since: ago(2 * MIN) });
+  let seq = 0;
+  const thought = (step: number, thinking: string): HathEvent => ({ type: "agent_thought", agent_id, run_id, step, thinking, text: thinking.slice(-280), seq: ++seq, at: ago(0) });
   const presence = (value: AgentPresence): HathEvent => ({ type: "agent_presence", agent_id, presence: value, at: ago(0) });
   return [
-    { afterMs: 0, event: { type: "wake_started", agent_id, wake_id, reason: { kind: "message", ref: null }, at: ago(0) } },
+    { afterMs: 0, event: { type: "run_started", agent_id, run_id, at: ago(0) } },
     { afterMs: 100, event: presence(working("Thinking")) },
     { afterMs: 1_200, event: thought(1, "The task is to check two pending Chase charges against what I expect before Friday.") },
-    { afterMs: 3_000, event: thought(1, "…two pending Chase charges against what I expect before Friday. I should read the October statement first, then the budget sheet.") },
+    { afterMs: 3_000, event: thought(1, "The task is to check two pending Chase charges against what I expect before Friday. I should read the October statement first, then the budget sheet.") },
     { afterMs: 5_200, event: presence(working("Reading chase.com")) },
     { afterMs: 6_500, event: thought(2, "The statement lists Spotify at $12.40 and the gym at $38.00.") },
-    { afterMs: 8_800, event: thought(2, "…Spotify at $12.40 and the gym at $38.00. Both match the budget lines, so neither is a surprise.") },
+    { afterMs: 8_800, event: thought(2, "The statement lists Spotify at $12.40 and the gym at $38.00. Both match the budget lines, so neither is a surprise.") },
     { afterMs: 10_500, event: presence(working("Searching memory")) },
     { afterMs: 12_000, event: thought(3, "Ankur asked before Friday, so one short message with both charges is enough.") },
     { afterMs: 14_500, event: presence(working("Replying")) },
-    { afterMs: 16_000, event: { type: "wake_ended", agent_id, wake_id, outcome: "yielded", at: ago(0) } },
-    { afterMs: 16_100, event: presence({ state: "idle", activity: null, waiting_on: [], standing: null, since: null }) },
+    { afterMs: 16_000, event: { type: "run_ended", agent_id, run_id, outcome: "yielded", at: ago(0) } },
+    { afterMs: 16_100, event: presence({ state: "idle", activity: null, waiting_on: [], since: null }) },
   ];
 }

@@ -23,7 +23,7 @@ export type ReminderRowProps = {
 /**
  * One reminder as a card on the shared expandable. Shut it says what it is and when: a small repeat glyph when it repeats, its
  * title (else its note's first line), and "in 4h · Tue 8:00 PM · Daily 9:20 AM, 1:10 PM". Open it shows the next run, how it
- * repeats, when it last ran and how often, its whole note, and whether its runs continue one job. There is no editor: a
+ * repeats, when it last ran and how often, and its whole note. There is no editor: a
  * reminder is its agent's to change. Right-click (or Shift+F10) offers Copy note and Cancel reminder (Stop repeating for a
  * repeating one), which asks once in the open card.
  */
@@ -80,7 +80,6 @@ export function ReminderRow({ reminder, onCancel, now }: ReminderRowProps) {
             <KeyValue label="Repeats">{repeats ? recurrenceWords(reminder.recurrence) : "No, once"}</KeyValue>
             {reminder.last_run_at === null ? null : <KeyValue label="Last ran">{formatRelative(reminder.last_run_at, now)}</KeyValue>}
             {reminder.runs > 0 ? <KeyValue label="Ran">{`${reminder.runs} ${reminder.runs === 1 ? "time" : "times"}`}</KeyValue> : null}
-            <KeyValue label="Each run">{reminder.job_id === null ? "Starts fresh" : "Continues its job"}</KeyValue>
             <KeyValue label="Set">{formatDay(reminder.created_at)}</KeyValue>
           </div>
           <div data-selectable className="text-[13px] leading-[19px] [overflow-wrap:anywhere]">

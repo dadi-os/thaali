@@ -12,9 +12,9 @@ import type { Action } from "../../../shared/interaction/actions";
 MotionGlobalConfig.skipAnimations = true;
 
 const NOW = Date.parse("2026-11-15T12:00:00Z");
-const base: Omit<Reminder, "id" | "title" | "note" | "recurrence" | "next_run_at"> = { agent_id: "finance", runs: 0, job_id: null, last_run_at: null, last_job_id: null, active: true, created_at: "2026-10-01T00:00:00Z" };
+const base: Omit<Reminder, "id" | "title" | "note" | "recurrence" | "next_run_at"> = { agent_id: "finance", runs: 0, last_run_at: null, active: true, created_at: "2026-10-01T00:00:00Z" };
 const repeating: Reminder = { ...base, id: "r1", title: "Morning money check", note: "Read the pending charges.", recurrence: { kind: "daily", at_local: ["07:30", "19:30"], days: null, every_minutes: null, max_runs: null }, next_run_at: "2026-11-15T19:30:00Z", runs: 12, last_run_at: "2026-11-15T07:30:00Z" };
-const once: Reminder = { ...base, id: "q1", title: null, note: "Check the charges settled\nthen tell Ankur.", recurrence: null, next_run_at: "2026-11-15T12:20:00Z", job_id: "12" };
+const once: Reminder = { ...base, id: "q1", title: null, note: "Check the charges settled\nthen tell Ankur.", recurrence: null, next_run_at: "2026-11-15T12:20:00Z" };
 
 let host: HTMLElement;
 let root: Root;
@@ -81,7 +81,7 @@ describe("ReminderRow", () => {
   it("opens to the next run, how it repeats, when it last ran, how often, and its whole note; never says routine", () => {
     mount(repeating);
     open();
-    for (const words of ["Next run", "Repeats", "Last ran", "12 times", "Starts fresh", "Read the pending charges."]) {
+    for (const words of ["Next run", "Repeats", "Last ran", "12 times", "Read the pending charges."]) {
       expect(host.textContent).toContain(words);
     }
     expect(host.textContent?.toLowerCase()).not.toContain("routine");

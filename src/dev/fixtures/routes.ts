@@ -1,7 +1,7 @@
 import type { NasTask } from "../../shared/api/nas";
 import { applyCommand } from "../../features/ghar/model";
 import type { GharCommand, GharCommissionJob, GharDevice, GharTag } from "../../types/ghar";
-import type { AgentPresence, AgentTask, PostMessageResponse, ReminderList, StopResult, ThreadReadMark } from "../../types/hath";
+import type { AgentPresence, AgentRunning, AgentTask, PostMessageResponse, ReminderList, StopResult, ThreadReadMark } from "../../types/hath";
 import type { QueryRequest } from "../../types/yaad";
 import type { AttendedRequest, PlansRequest, TaskDoneRequest, TasksRequest } from "../../types/planner";
 import type { Scenario } from "../scenario";
@@ -13,15 +13,15 @@ import { icons } from "./icons";
 import * as nas from "./nas";
 import { nasTasks } from "./tasks";
 import { plans, setAttended, setTaskDone, tasks } from "./planner";
-import * as wakes from "./wakes";
+import * as runs from "./runs";
 import * as yaad from "./yaad";
 import { ago } from "./time";
 
 /** Entries Nas returns from `GET /logs` when the request names no limit. */
 const DEFAULT_LOG_LIMIT = 200;
 
-/** Wakes Hath returns from `GET /agents/:id/wakes` when the request names no limit. */
-const DEFAULT_WAKE_LIMIT = 20;
+/** Runs Hath returns from `GET /agents/:id/runs` when the request names no limit. */
+const DEFAULT_RUN_LIMIT = 20;
 
 /** A service host in the mesh, as the fixture routes name it. */
 export type Host = "hath" | "nas" | "yaad" | "ghar" | "chaavi";
@@ -96,10 +96,10 @@ export class Fixtures {
       const response: PostMessageResponse = { to_agent_id: sent.to_agent_id, content: sent.content, seq: 2000, created_at: ago(0) };
       return response;
     }
-    const wake = /^GET \/agents\/([^/]+)\/wakes\/([^/]+)$/.exec(route);
-    if (wake) return wakes.wakeDetail(s, wake[1]!, wake[2]!);
+    const run = /^GET \/agents\/([^/]+)\/runs\/([^/]+)$/.exec(route);
+    if (run) return runs.runDetail(s, run[1]!, run[2]!);
     const log = /^GET \/agents\/([^/]+)\/logs\/([^/]+)$/.exec(route);
-    if (log) return wakes.logRow(s, log[1]!, log[2]!);
+    if (log) return runs.logRow(s, log[1]!, log[2]!);
     const halt = /^POST \/agents\/([^/]+)\/sessions\/([^/]+)\/halt$/.exec(route);
     if (halt) return this.haltSession(halt[1]!, decodeURIComponent(halt[2]!));
     const cancel = /^DELETE \/reminders\/([^/]+)$/.exec(route);
@@ -110,10 +110,10 @@ export class Fixtures {
       const [, id, sub] = agent;
       if (route.startsWith("GET") && sub === undefined) return this.stoppedAgent(hath.agentDetail(s, id!));
       if (route.startsWith("GET") && sub === "/messages") return { messages: hath.messages(s, id!) };
-      if (route.startsWith("GET") && sub === "/wakes") {
+      if (route.startsWith("GET") && sub === "/runs") {
         const before = url.searchParams.get("before_id");
-        const limit = Number(url.searchParams.get("limit") ?? DEFAULT_WAKE_LIMIT);
-        return wakes.wakeList(s, id!, limit, before === null ? null : { started_at: url.searchParams.get("before_started_at")!, id: before });
+        const limit = Number(url.searchParams.get("limit") ?? DEFAULT_RUN_LIMIT);
+        return runs.runList(s, id!, limit, before === null ? null : { started_at: url.searchParams.get("before_started_at")!, id: before });
       }
       if (route.startsWith("GET") && sub === "/reminders") return structuredClone(this.remindersOf(id!));
       if (route.startsWith("POST") && sub === "/stop") return this.stop(id!);
@@ -154,13 +154,12 @@ export class Fixtures {
     throw new Error(`fixtures: no reminder ${id}`);
   }
 
-  /** An agent as it reads after Ankur stopped it: its loop ended and its job says it was stopped. */
-  private stoppedAgent<T extends { id: string; running: { job: { stopped: { at: string; by: string } | null } | null }; presence: AgentPresence }>(agent: T): T {
-    if (!this.stopped.has(agent.id) || agent.running.job === null) {
+  /** An agent as it reads after Ankur stopped it: its loop ended, so it is idle. */
+  private stoppedAgent<T extends { id: string; running: AgentRunning; presence: AgentPresence }>(agent: T): T {
+    if (!this.stopped.has(agent.id)) {
       return agent;
     }
-    const at = ago(0);
-    return { ...agent, running: { ...agent.running, job: { ...agent.running.job, stopped: { at, by: "ankur" } } }, presence: { ...agent.presence, state: "stopped", activity: null, waiting_on: [], since: at } };
+    return { ...agent, running: { working: false, waiting_on: [] }, presence: { ...agent.presence, state: "idle", activity: null, waiting_on: [], since: null } };
   }
 
   private stop(agentId: string): StopResult {

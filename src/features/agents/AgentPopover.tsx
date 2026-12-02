@@ -18,7 +18,7 @@ export type AgentPopoverProps = {
 
 /**
  * An agent's details in a popover beside whatever was clicked (a graph node, a list row, the name over a thread): what
- * it is doing now, its helper tasks (which it can stop), its wakes and what each did, its schedules and what it is, with Open thread for its chat. It
+ * it is doing now, its helper tasks (which it can stop), its runs and what each did, its schedules and what it is, with Open thread for its chat. It
  * replaces going to the Hath page to look at an agent, so a thread or the Home tile can show one in place.
  */
 export function AgentPopover({ agentId, anchor, onSelect, onClose }: AgentPopoverProps) {

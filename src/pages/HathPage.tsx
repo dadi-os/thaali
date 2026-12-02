@@ -4,7 +4,7 @@ import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { AgentGraph2D } from "../features/agents/AgentGraph2D";
 import { AgentList } from "../features/agents/AgentList";
-import { agentMark, isLive } from "../features/agents/agentState";
+import { isLive } from "../features/agents/agentState";
 import { parseSort, sortParam } from "../features/agents/agentSort";
 import { AgentPopover } from "../features/agents/AgentPopover";
 import { isMeshOnline } from "../shared/api";
@@ -40,7 +40,6 @@ const LEGEND = [
   ["working", { background: "var(--sage)", border: "none" }],
   ["waiting on a helper or agent", { background: "var(--bone)", border: "2px solid var(--sage)" }],
   ["idle", { background: "#b6bdac", border: "none" }],
-  ["answer overdue or stopped", { background: "var(--bone)", border: "2px solid var(--late-ink)" }],
 ] as const;
 
 /** The graph's grey stand-in while the agents load: two rings of dots round a middle one, in the shape the real graph has. */
@@ -110,7 +109,6 @@ export function HathPage() {
   const agents = state.kind === "ready" ? state.data : [];
   const presenceOf = (agent: AgentRecord) => live[agent.id] ?? agent.presence;
   const stateOf = (agent: AgentRecord) => presenceOf(agent).state;
-  const markOf = (agent: AgentRecord) => agentMark(agent.running, stateOf(agent), Date.now());
   const activityOf = (agent: AgentRecord) => presenceOf(agent).activity;
   const states = agents.map(stateOf);
   const view: View = params.get("view") === "list" ? "list" : "graph";
@@ -185,7 +183,6 @@ export function HathPage() {
             <AgentGraph2D
               agents={agents}
               stateOf={stateOf}
-              markOf={markOf}
               activityOf={activityOf}
               width={size.width}
               height={size.height}

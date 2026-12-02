@@ -61,7 +61,7 @@ const rows = () => [...host.querySelectorAll(".rail-row")].map((el) => el.textCo
 
 describe("ConversationList", () => {
   it("lists everyone newest first under one Idle heading below Now, with no Now or day headings", () => {
-    render({ worker: { state: "working", activity: null, waiting_on: [], standing: null, since: null } });
+    render({ worker: { state: "working", activity: null, waiting_on: [], since: null } });
     expect(host.querySelectorAll(".now-tile")).toHaveLength(1);
     expect(headings()).toEqual(["Idle", "3"]);
     expect(rows()).toEqual(["today", "yesterday", "older"]);

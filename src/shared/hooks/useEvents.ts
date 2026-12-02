@@ -39,34 +39,33 @@ const MAX_BACKOFF_MS = 30_000;
  */
 const TOAST_AFTER_MS = 15_000;
 
-/** React Query key of an agent's wake list (`GET /agents/:id/wakes`, every page). */
-export const wakesKey = (agentId: string) => ["agent-wakes", agentId] as const;
+/** React Query key of an agent's run list (`GET /agents/:id/runs`, every page). */
+export const runsKey = (agentId: string) => ["agent-runs", agentId] as const;
 
-/** React Query key of one open wake (`GET /agents/:id/wakes/:wake_id`). */
-export const wakeKey = (agentId: string, wakeId: string) => ["agent-wake", agentId, wakeId] as const;
+/** React Query key of one run (`GET /agents/:id/runs/:run_id`). */
+export const runKey = (agentId: string, runId: string) => ["agent-run", agentId, runId] as const;
 
-/** React Query key of the live thinking tail of a running wake's step in flight (Hath's `agent_thought`); set from events, never fetched. */
-export const wakeThoughtKey = (agentId: string, wakeId: string) => ["agent-wake-thought", agentId, wakeId] as const;
+/** React Query key of what an agent's step in flight is thinking (Hath's `agent_thought`), by agent: set from events, never fetched. */
+export const runThoughtKey = (agentId: string) => ["agent-run-thought", agentId] as const;
 
-/** What a running wake's step in flight is thinking: all of it the client has seen, built append-only (see `shared/lib/thought`). */
-export type WakeThought = HeldThought;
+/** What an agent's step in flight is thinking: all of it so far (see `shared/lib/thought`), in the run it belongs to. */
+export type RunThought = HeldThought & { runId: string };
 
-/** How long a running wake's refetch trails its events: at most one read of the wake and the list per agent in this time. */
-export const WAKE_REFRESH_MS = 400;
+/** How long a running run's refetch trails its events: at most one read of the run and the list per agent in this time. */
+export const RUN_REFRESH_MS = 400;
 
 /** React Query key for GET /agents. */
 export const AGENTS_QUERY_KEY = ["agents"] as const;
 
 /**
- * Keeps an agent's open wakes live from Hath's events. A running wake and the wake list are read again at most once per
- * {@link WAKE_REFRESH_MS} per agent (trailing) on its `wake_activity`, `agent_thought` and working `agent_presence`: Hath sends
- * `wake_activity` only when a message moves, so the model turns and tool calls written between would otherwise wait for the
- * wake to end. `agent_thought` also keeps the step in flight's thinking tail (see {@link wakeThoughtKey}) for the open wake,
- * cleared when the wake ends. Only observed queries refetch.
+ * Keeps an agent's runs live from Hath's events. The running run and the run list are read again at most once per
+ * {@link RUN_REFRESH_MS} per agent (trailing) on its `run_started`, `run_activity`, `agent_thought` and working
+ * `agent_presence`. `agent_thought` keeps the step in flight's whole thinking (see {@link runThoughtKey}), started again for a
+ * new run or step, and cleared when the run ends. Only observed queries refetch.
  */
-export function wakeLive(queryClient: QueryClient): { handle: (event: HathEvent) => void; stop: () => void } {
+export function runLive(queryClient: QueryClient): { handle: (event: HathEvent) => void; stop: () => void } {
   const due = new Map<string, ReturnType<typeof setTimeout>>();
-  const refresh = (agentId: string, wakeId: string | null) => {
+  const refresh = (agentId: string, runId: string | null) => {
     if (due.has(agentId)) {
       return;
     }
@@ -74,25 +73,28 @@ export function wakeLive(queryClient: QueryClient): { handle: (event: HathEvent)
       agentId,
       setTimeout(() => {
         due.delete(agentId);
-        void queryClient.invalidateQueries({ queryKey: wakesKey(agentId) });
+        void queryClient.invalidateQueries({ queryKey: runsKey(agentId) });
         void queryClient.invalidateQueries({
-          queryKey: ["agent-wake", agentId],
-          predicate: (query) => query.queryKey[2] === wakeId || (query.state.data as { wake?: { outcome?: string } } | undefined)?.wake?.outcome === "running",
+          queryKey: ["agent-run", agentId],
+          predicate: (query) => query.queryKey[2] === runId || (query.state.data as { run?: { outcome?: string } } | undefined)?.run?.outcome === "running",
         });
-      }, WAKE_REFRESH_MS),
+      }, RUN_REFRESH_MS),
     );
   };
   return {
     handle: (event) => {
       if (event.type === "agent_thought") {
-        queryClient.setQueryData<WakeThought | null>(wakeThoughtKey(event.agent_id, event.wake_id), (held) => nextThought(held ?? null, event));
-        refresh(event.agent_id, event.wake_id);
-      } else if (event.type === "wake_activity") {
-        refresh(event.agent_id, event.wake_id);
+        queryClient.setQueryData<RunThought | null>(runThoughtKey(event.agent_id), (held) => {
+          const same = held !== undefined && held !== null && held.runId === event.run_id ? held : null;
+          return { ...nextThought(same, event), runId: event.run_id };
+        });
+        refresh(event.agent_id, event.run_id);
+      } else if (event.type === "run_started" || event.type === "run_activity") {
+        refresh(event.agent_id, event.run_id);
       } else if (event.type === "agent_presence" && event.presence.state === "working") {
         refresh(event.agent_id, null);
-      } else if (event.type === "wake_ended") {
-        queryClient.setQueryData<WakeThought | null>(wakeThoughtKey(event.agent_id, event.wake_id), null);
+      } else if (event.type === "run_ended") {
+        queryClient.setQueryData<RunThought | null>(runThoughtKey(event.agent_id), (held) => (held?.runId === event.run_id ? null : (held ?? null)));
       }
     },
     stop: () => {
@@ -109,9 +111,9 @@ function isHathEvent(data: unknown): data is HathEvent {
   const type = (data as { type?: unknown }).type;
   return (
     type === "message" ||
-    type === "wake_started" ||
-    type === "wake_ended" ||
-    type === "wake_activity" ||
+    type === "run_started" ||
+    type === "run_ended" ||
+    type === "run_activity" ||
     type === "router_started" ||
     type === "router_finished" ||
     type === "router_failed" ||
@@ -201,12 +203,12 @@ export async function hydrateHistory(): Promise<void> {
  * Subscribe to Hath SSE. The stream opens before the refetch so no event falls in the gap between them. Reconnects with backoff on drop, reopens (and so refetches) whenever the window becomes visible, and refetches
  * GET /agents plus GET /threads on reconnect (the stream has no replay), and refetches
  * agent schedules and the agent list (whose `sessions` move without any other event) when Hath says they changed,
- * and an agent's wake list and the wake a `wake_started` or `wake_ended` names; a running wake (and the list) is read again,
- * trailing by {@link WAKE_REFRESH_MS}, on its `wake_activity`, `agent_thought` and working `agent_presence`, and the step's
- * thinking tail is kept for the open wake (see {@link wakeThoughtKey}) until the wake ends.
+ * and an agent's run list and the run a `run_started` or `run_ended` names; a running run (and the list) is read again,
+ * trailing by {@link RUN_REFRESH_MS}, on its `run_activity`, `agent_thought` and working `agent_presence`, and the step's
+ * whole thinking is kept (see {@link runThoughtKey}) until the run ends.
  * An agent → user message is counted unread (unless its chat is open in a visible window) and
  * toasted (unless its chat is open), a `thread_read` from any device takes Hath's count, and,
- * while the window is hidden or unfocused, raises a native notification. A failed wake and
+ * while the window is hidden or unfocused, raises a native notification. A failed run and
  * routing, and a dropped stream, toast as errors.
  */
 export function useEvents(): void {
@@ -228,7 +230,7 @@ export function useEvents(): void {
       }
     };
 
-    const wakes = wakeLive(queryClient);
+    const runs = runLive(queryClient);
 
     const teardownStream = () => {
       unwatchStream?.();
@@ -243,7 +245,7 @@ export function useEvents(): void {
       }
 
       if (data.type === "message") {
-        if (data.kind === "notice" || !isUserThreadMessage(data.from_agent_id, data.to_agent_id)) {
+        if (data.kind === "notice" || data.kind === "reminder" || !isUserThreadMessage(data.from_agent_id, data.to_agent_id)) {
           return;
         }
 
@@ -311,29 +313,29 @@ export function useEvents(): void {
 
       if (data.type === "agent_presence") {
         queueLiveEvent(data);
-        wakes.handle(data);
+        runs.handle(data);
         return;
       }
 
-      if (data.type === "agent_thought" || data.type === "wake_activity") {
-        wakes.handle(data);
+      if (data.type === "agent_thought" || data.type === "run_activity") {
+        runs.handle(data);
         return;
       }
 
-      if (data.type === "wake_started" || data.type === "wake_ended") {
-        void queryClient.invalidateQueries({ queryKey: wakeKey(data.agent_id, data.wake_id) });
-        // A wake is when an agent sets or uses up its reminders: read them again besides `schedules_changed`.
+      if (data.type === "run_started" || data.type === "run_ended") {
+        void queryClient.invalidateQueries({ queryKey: runKey(data.agent_id, data.run_id) });
+        // A run is when an agent sets or uses up its reminders: read them again besides `schedules_changed`.
         void queryClient.invalidateQueries({ queryKey: ["agent-reminders", data.agent_id] });
-        wakes.handle(data);
-        void queryClient.invalidateQueries({ queryKey: wakesKey(data.agent_id) });
+        runs.handle(data);
+        void queryClient.invalidateQueries({ queryKey: runsKey(data.agent_id) });
         void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
-        if (data.type === "wake_ended" && data.outcome === "failed") {
+        if (data.type === "run_ended" && data.outcome === "failed") {
           pushToast({
-            key: `wake_failed:${data.agent_id}`,
+            key: `run_failed:${data.agent_id}`,
             tone: "error",
             title: `${agentNameFromCache(queryClient, data.agent_id)} stopped on an error`,
-            body: "Its run failed; the wake's timeline has the reason.",
-            target: { kind: "logs", service: "hath", q: "wake", at: data.at },
+            body: "Its run failed; the run's timeline has the reason.",
+            target: { kind: "logs", service: "hath", q: "run", at: data.at },
           });
         }
         return;
@@ -478,7 +480,7 @@ export function useEvents(): void {
       document.removeEventListener("visibilitychange", onVisibility);
       clearTimer();
       teardownStream();
-      wakes.stop();
+      runs.stop();
     };
   }, [queryClient]);
 }

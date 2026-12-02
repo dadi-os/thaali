@@ -3,17 +3,15 @@ import type { AgentRecord } from "../../types/hath";
 import { childrenOf, layoutForest, nodeRadius, viewForest, type ForestLink, type ForestNode, type ForestOptions, type GraphLabel, type GraphLabels, type GraphView } from "./graph2d";
 import { useContextActions } from "../../shared/interaction/contextMenu";
 import { agentActions } from "./actions";
-import { isLive, type AgentMark, type AgentState } from "./agentState";
+import { isLive, type AgentState } from "./agentState";
 
-/** The fill of a node by what its agent is doing: sage while its loop runs, a bone ring while it waits, grey at rest or stopped. */
-const FILL: Record<AgentState, string> = { working: "#8fa382", waiting: "var(--bone)", stopped: "#b6bdac", idle: "#b6bdac" };
+/** The fill of a node by what its agent is doing: sage while its loop runs, a bone ring while it waits, grey at rest. */
+const FILL: Record<AgentState, string> = { working: "#8fa382", waiting: "var(--bone)", idle: "#b6bdac" };
 
 export type AgentGraph2DProps = {
   agents: AgentRecord[];
   /** What each agent is doing; a live agent's node has a ring that spreads. */
   stateOf: (agent: AgentRecord) => AgentState;
-  /** What the job ledger flags on an agent, if anything (an answer past its time); a flagged node's ring turns to the late tone, as a stopped agent's does. */
-  markOf?: (agent: AgentRecord) => AgentMark | null;
   /** What each agent is doing now, in Hath's words; shown under a hovered node's name and in its tooltip. */
   activityOf?: (agent: AgentRecord) => string | null;
   /** The pixels the graph is drawn into; it is scaled to them, so names stay legible however far it shrinks. */
@@ -44,13 +42,10 @@ function curve({ from, to }: ForestLink): string {
   return `M${from.x.toFixed(1)} ${from.y.toFixed(1)} Q${(mx + (to.y - from.y) * 0.06).toFixed(1)} ${(my - (to.x - from.x) * 0.06).toFixed(1)} ${to.x.toFixed(1)} ${to.y.toFixed(1)}`;
 }
 
-/** The ring of a node: ink while it is the selected one, the late tone while it is stopped or the ledger flags it, sage while it waits. */
-function ringOf(state: AgentState, mark: AgentMark | null, selected: boolean): string {
+/** The ring of a node: ink while it is the selected one, sage while it waits. */
+function ringOf(state: AgentState, selected: boolean): string {
   if (selected) {
     return "var(--ink)";
-  }
-  if (mark !== null || state === "stopped") {
-    return "var(--late-ink)";
   }
   return state === "waiting" ? "#8fa382" : "var(--bone)";
 }
@@ -58,8 +53,6 @@ function ringOf(state: AgentState, mark: AgentMark | null, selected: boolean): s
 type AgentNodeProps = {
   agent: AgentRecord;
   state: AgentState;
-  /** What the job ledger flags on the agent, shown in the node's tooltip. */
-  mark: AgentMark | null;
   /** What the agent is doing now, shown in the node's tooltip. */
   activity: string | null;
   /** The node's centre and radius in the graph's own units, as the strings the SVG takes. */
@@ -75,7 +68,7 @@ type AgentNodeProps = {
 };
 
 /** One agent's node: a circle that answers a click when the graph picks, and a right-click menu with the agent's actions. */
-function AgentNode({ agent, state, mark, activity, cx, cy, r, stroke, strokeWidth, dimmed, onHover, onPick }: AgentNodeProps) {
+function AgentNode({ agent, state, activity, cx, cy, r, stroke, strokeWidth, dimmed, onHover, onPick }: AgentNodeProps) {
   const ref = useRef<SVGCircleElement>(null);
   const context = useContextActions(() => agentActions(agent, { onShowDetails: onPick === undefined ? undefined : () => onPick(agent, ref.current!.getBoundingClientRect()) }));
   return (
@@ -118,7 +111,7 @@ function AgentNode({ agent, state, mark, activity, cx, cy, r, stroke, strokeWidt
       stroke={stroke}
       strokeWidth={strokeWidth}
     >
-      <title>{[agent.name, state, mark, activity].filter((part) => part !== null).join(" · ")}</title>
+      <title>{[agent.name, state, activity].filter((part) => part !== null).join(" · ")}</title>
     </circle>
   );
 }
@@ -172,7 +165,7 @@ function NodeName({ node, view, nodeScale, visible, faint, raised, at, activity 
 }
 
 /** The agents as a radial forest in one SVG that fills its positioned parent: a node per agent, a line per parent, and a name beside the nodes `labels` picks and the hovered (or focused) one together with the names of its subagents. Which names show never moves a node or the fit. */
-export function AgentGraph2D({ agents, stateOf, markOf, activityOf, width, height, labels, reserve, nodeScale, layout, fontScale, selectedId = null, dimmed = null, onPick }: AgentGraph2DProps) {
+export function AgentGraph2D({ agents, stateOf, activityOf, width, height, labels, reserve, nodeScale, layout, fontScale, selectedId = null, dimmed = null, onPick }: AgentGraph2DProps) {
   const [hovered, setHovered] = useState<AgentRecord | null>(null);
   const view = viewForest(layoutForest(agents, stateOf, layout), { labels, reserve: reserve ?? (labels === "live" ? "all" : labels), width, height, nodeScale, fontScale });
   const { nodes, links, unit } = view;
@@ -210,7 +203,6 @@ export function AgentGraph2D({ agents, stateOf, markOf, activityOf, width, heigh
           const x = n.x.toFixed(1);
           const y = n.y.toFixed(1);
           const selected = n.agent.id === selectedId;
-          const mark = markOf?.(n.agent) ?? null;
           const activity = activityOf?.(n.agent) ?? null;
           return (
             <Fragment key={n.agent.id}>
@@ -218,13 +210,12 @@ export function AgentGraph2D({ agents, stateOf, markOf, activityOf, width, heigh
               <AgentNode
                 agent={n.agent}
                 state={n.state}
-                mark={mark}
                 activity={activity}
                 cx={x}
                 cy={y}
                 r={r}
-                strokeWidth={unit(selected ? 2.4 : n.state === "waiting" || mark !== null ? 2 : 1.5)}
-                stroke={ringOf(n.state, mark, selected)}
+                strokeWidth={unit(selected ? 2.4 : n.state === "waiting" ? 2 : 1.5)}
+                stroke={ringOf(n.state, selected)}
                 dimmed={dimmed?.has(n.agent.id) ?? false}
                 onHover={setHovered}
                 onPick={onPick}

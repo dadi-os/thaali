@@ -333,7 +333,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   /**
    * Load the open thread, then keep it fresh. SSE has no replay, so a dropped
    * stream or tunnel flap would otherwise hide replies until the thread is
-   * reopened. Refreshes run on a slow interval, when the agent's wake
+   * reopened. Refreshes run on a slow interval, when the agent's run
    * goes idle, and when the window regains focus or becomes visible.
    */
   useEffect(() => {

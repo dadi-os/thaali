@@ -15,13 +15,13 @@ import type {
   StopResult,
   ThreadReadMark,
   ThreadSummary,
-  WakeCursor,
-  WakeDetail,
-  WakeList,
+  RunCursor,
+  RunDetail,
+  RunList,
 } from "../../../types/hath";
 
 /**
- * Hath HTTP client — agents, messages, wakes, reminders, and logs over the given transport.
+ * Hath HTTP client — agents, messages, runs, reminders, and logs over the given transport.
  * Paths live here; callers pass only domain args.
  */
 export function createHathClient(transport: Transport, baseUrl: string) {
@@ -139,8 +139,8 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** GET /agents/:id/wakes — one page of the agent's wakes, newest first; pass the previous page's `next_before` as `before` for the next. */
-    listWakes(agentId: string, query?: { limit?: number; before?: WakeCursor }): Promise<WakeList> {
+    /** GET /agents/:id/runs — one page of the agent's runs, newest first; pass the previous page's `next_before` as `before` for the next. */
+    listRuns(agentId: string, query?: { limit?: number; before?: RunCursor }): Promise<RunList> {
       const params = new URLSearchParams();
       if (query?.limit !== undefined) {
         params.set("limit", String(query.limit));
@@ -152,21 +152,21 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       const search = params.toString();
       return transport.request({
         baseUrl,
-        path: `/agents/${agentId}/wakes${search === "" ? "" : `?${search}`}`,
+        path: `/agents/${agentId}/runs${search === "" ? "" : `?${search}`}`,
         method: "GET",
       });
     },
 
-    /** GET /agents/:id/wakes/:wake_id — one wake with its messages and model turns in order. */
-    getWake(agentId: string, wakeId: string): Promise<WakeDetail> {
+    /** GET /agents/:id/runs/:run_id — one run with its messages and model turns in order, and the step in flight while it runs. */
+    getRun(agentId: string, runId: string): Promise<RunDetail> {
       return transport.request({
         baseUrl,
-        path: `/agents/${agentId}/wakes/${wakeId}`,
+        path: `/agents/${agentId}/runs/${runId}`,
         method: "GET",
       });
     },
 
-    /** GET /agents/:id/logs/:log_id — one raw log row, for a tool result the wake cut short. */
+    /** GET /agents/:id/logs/:log_id — one raw log row, for a tool result the run cut short. */
     getLog(agentId: string, logId: string): Promise<{ log: LogRecord }> {
       return transport.request({
         baseUrl,
@@ -184,7 +184,7 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** POST /agents/:id/stop — Ankur's hard stop: ends the run, halts the job's helper tasks and marks the job stopped. */
+    /** POST /agents/:id/stop — Ankur's stop: ends the run, drops its queued runs and halts its helper tasks; it stays stopped until something new is addressed to it. */
     stopAgent(agentId: string): Promise<StopResult> {
       return transport.request({
         baseUrl,

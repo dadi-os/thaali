@@ -1,6 +1,5 @@
 import type {
   DurableMessage,
-  MessageStatus,
   ThreadSummary,
 } from "../types/hath";
 import { pushToast } from "./toasts";
@@ -22,8 +21,6 @@ export type ChatMessage = {
   sendError?: string;
   /** Loaded from durable REST history; skip typewriter on open. */
   historical?: boolean;
-  /** What the agent says about its job in this message to you; null on a plain one, absent on yours. */
-  status?: MessageStatus | null;
 };
 
 export type Conversation = {
@@ -570,10 +567,10 @@ export function hydrateThreadMessages(
   const bySeq = new Map<number, ChatMessage>();
   for (const row of messages) {
     const seen = confirmed.get(row.seq);
-    if (row.kind === "notice") {
+    if (row.kind === "notice" || row.kind === "reminder") {
       continue;
     }
-    if (seen && seen.content === row.content && seen.status === (row.status ?? null)) {
+    if (seen && seen.content === row.content) {
       bySeq.set(row.seq, seen);
       continue;
     }
@@ -595,7 +592,6 @@ export function hydrateThreadMessages(
       content: row.content,
       at: row.created_at,
       historical: seen ? seen.historical : opts?.live ? undefined : true,
-      ...(row.from_agent_id === null ? {} : { status: row.status ?? null }),
     });
   }
   for (const [seq, m] of confirmed) {

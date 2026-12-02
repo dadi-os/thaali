@@ -10,7 +10,7 @@ export type AgentSort = { key: SortKey; dir: "asc" | "desc" } | null;
 const FIRST: Record<SortKey, "asc" | "desc"> = { name: "asc", state: "asc", now: "asc", helpers: "desc", active: "desc" };
 
 /** The order of states when sorted by state, ascending: what needs eyes first. */
-const STATE_RANK: Record<PresenceState, number> = { working: 0, waiting: 1, idle: 2, stopped: 3 };
+const STATE_RANK: Record<PresenceState, number> = { working: 0, waiting: 1, idle: 2 };
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 

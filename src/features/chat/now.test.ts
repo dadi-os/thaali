@@ -3,24 +3,24 @@ import type { AgentPresence, PresenceState } from "../../types/hath";
 import { NOW_CARD, NOW_CARD_MAX_PX, NOW_GAP_PX, nowCardWidth, nowColumns, nowLine, nowWords, splitNow } from "./now";
 
 function presence(state: PresenceState, activity: string | null = null): AgentPresence {
-  return { state, activity, waiting_on: [], standing: null, since: null };
+  return { state, activity, waiting_on: [], since: null };
 }
 
 const conv = (id: string, last_at = "2026-11-30T12:00:00.000Z") => ({ agent_id: id, agent_name: id, last_at });
 
 describe("splitNow", () => {
   it("puts working, waiting and unread agents in Now in that order, by name, and everyone else in Idle by name when they last wrote at once", () => {
-    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "stopped", "working-b", "idle-a"].map((id) => conv(id));
+    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "idle-c", "working-b", "idle-a"].map((id) => conv(id));
     const presences = {
       "waiting-z": presence("waiting", "Waiting on career-manager"),
       "working-y": presence("working", "Reading piazza.com"),
       "working-b": presence("working"),
-      stopped: presence("stopped"),
+      "idle-c": presence("idle"),
       "idle-a": presence("idle"),
     };
     const { now, rest } = splitNow(conversations, presences, { "unread-a": 2, "idle-b": 0 });
     expect(now.map((c) => c.agent_id)).toEqual(["working-b", "working-y", "waiting-z", "unread-a"]);
-    expect(rest.map((c) => c.agent_id)).toEqual(["idle-a", "idle-b", "stopped"]);
+    expect(rest.map((c) => c.agent_id)).toEqual(["idle-a", "idle-b", "idle-c"]);
   });
 
   it("orders Idle newest message first, as Khisso does", () => {
@@ -28,19 +28,18 @@ describe("splitNow", () => {
     expect(rest.map((c) => c.agent_id)).toEqual(["new", "mid", "old"]);
   });
 
-  it("keeps a stopped agent with unread replies in Now as idle, and never lists one agent twice", () => {
-    const { now, rest } = splitNow([conv("a"), conv("b")], { a: presence("stopped") }, { a: 1 });
+  it("keeps an idle agent with unread replies in Now, and never lists one agent twice", () => {
+    const { now, rest } = splitNow([conv("a"), conv("b")], { a: presence("idle") }, { a: 1 });
     expect(now.map((c) => c.agent_id)).toEqual(["a"]);
     expect(rest.map((c) => c.agent_id)).toEqual(["b"]);
   });
 });
 
 describe("nowLine", () => {
-  it("is the activity while working, else Working; Waiting with no target; N unread at rest, a stopped agent included", () => {
+  it("is the activity while working, else Working; Waiting with no target; N unread at rest", () => {
     expect(nowLine(presence("working", "Reading gradescope.com"), 3)).toBe("Reading gradescope.com");
     expect(nowLine(presence("working"), 0)).toBe("Working");
     expect(nowLine(presence("waiting", "Waiting on a browser helper (linkedin.com)"), 2)).toBe("Waiting");
-    expect(nowLine(presence("stopped"), 1)).toBe("1 unread");
     expect(nowLine(presence("idle"), 1)).toBe("1 unread");
     expect(nowLine(undefined, 4)).toBe("4 unread");
   });

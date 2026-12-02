@@ -4,24 +4,21 @@ import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "motion/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { logRow, wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
-import { MORNING_CHECK } from "../../../dev/fixtures/hath";
-import type { Reminder, WakeCursor } from "../../../types/hath";
+import { logRow, runDetail, runList } from "../../../dev/fixtures/runs";
+import type { RunCursor } from "../../../types/hath";
 import { Activity } from "./Activity";
-import { wakeLive, WAKE_REFRESH_MS } from "../../../shared/hooks/useEvents";
-import type { WakeDetail, WakeEntry } from "../../../types/hath";
+import { runLive, RUN_REFRESH_MS } from "../../../shared/hooks/useEvents";
+import type { RunDetail, RunEntry } from "../../../types/hath";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
 
 const AGENT = "finance-specialist";
 
-/** The reminder the fixtures' scheduled wakes name. */
-const REMINDERS = [{ id: MORNING_CHECK(AGENT), title: "Morning money check" }] as Reminder[];
 
 const api = vi.hoisted(() => ({
-  listWakes: vi.fn(),
-  getWake: vi.fn(),
+  listRuns: vi.fn(),
+  getRun: vi.fn(),
   getLog: vi.fn(),
 }));
 
@@ -33,10 +30,10 @@ let failList = false;
 
 beforeEach(() => {
   failList = false;
-  api.listWakes.mockImplementation((agentId: string, query?: { limit?: number; before?: WakeCursor }) =>
-    failList ? Promise.reject(new Error("hath is down")) : Promise.resolve(wakeList("normal", agentId, query?.limit ?? 20, query?.before ?? null)),
+  api.listRuns.mockImplementation((agentId: string, query?: { limit?: number; before?: RunCursor }) =>
+    failList ? Promise.reject(new Error("hath is down")) : Promise.resolve(runList("normal", agentId, query?.limit ?? 20, query?.before ?? null)),
   );
-  api.getWake.mockImplementation((agentId: string, wakeId: string) => Promise.resolve(wakeDetail("normal", agentId, wakeId)));
+  api.getRun.mockImplementation((agentId: string, runId: string) => Promise.resolve(runDetail("normal", agentId, runId)));
   api.getLog.mockImplementation((agentId: string, logId: string) => Promise.resolve(logRow("normal", agentId, logId)));
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -55,7 +52,7 @@ async function render(onSelectAgent: (agentId: string) => void = vi.fn()): Promi
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <Activity agentId={AGENT} connected nameOf={(id) => id ?? "Ankur"} reminders={REMINDERS} onSelectAgent={onSelectAgent} now={Date.now()} />
+        <Activity agentId={AGENT} connected nameOf={(id) => id ?? "Ankur"} onSelectAgent={onSelectAgent} now={Date.now()} />
       </QueryClientProvider>,
     ),
   );
@@ -78,9 +75,9 @@ async function settle() {
   }
 }
 
-/** The wake toggles of the list, newest first: every expandable's button that names a wake, not a call or a thought. */
-function wakeToggles(): HTMLElement[] {
-  return [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].filter((toggle) => /^(You|Reminder|Helper reported|Recovery|Started by)|-/.test(host.querySelector(`#${CSS.escape(toggle.getAttribute("aria-labelledby")!)}`)?.textContent ?? ""));
+/** The run toggles of the list, newest first: every expandable's button that names a run, not a call or a thought. */
+function runToggles(): HTMLElement[] {
+  return [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].filter((toggle) => /^(You|Reminder|Note from Hath|Started by)|-/.test(host.querySelector(`#${CSS.escape(toggle.getAttribute("aria-labelledby")!)}`)?.textContent ?? ""));
 }
 
 /** The toggle of the expandable whose title starts with `prefix`. */
@@ -102,7 +99,7 @@ function button(text: string): HTMLButtonElement {
 }
 
 describe("Activity", () => {
-  it("opens the running wake with its current call and lists the rest collapsed", async () => {
+  it("opens the running run with its current call and lists the rest collapsed", async () => {
     await render();
     expect(host.textContent).toContain("Current call");
     expect(host.textContent).toContain("recall");
@@ -110,7 +107,7 @@ describe("Activity", () => {
     expect(host.textContent).toContain("Running");
     expect(host.textContent).toContain("Failed");
     expect(host.textContent).toContain("The run stopped: the prompt reached the 96000-token ceiling");
-    expect(host.textContent).toContain("Reminder Morning money check");
+    expect(host.textContent).toContain("Reminder: Morning money check");
   });
 
   it("has no lane filter: one loop, one list of entries", async () => {
@@ -119,20 +116,20 @@ describe("Activity", () => {
     expect(host.textContent).not.toMatch(/\b(Process|Work)\b/);
   });
 
-  it("shows a skeleton until the whole wake is read, then every entry at once", async () => {
+  it("shows a skeleton until the whole run is read, then every entry at once", async () => {
     let release: (value: unknown) => void = () => undefined;
-    api.getWake.mockImplementation((agentId: string, wakeId: string) => new Promise((resolve) => (release = () => resolve(wakeDetail("normal", agentId, wakeId)))));
+    api.getRun.mockImplementation((agentId: string, runId: string) => new Promise((resolve) => (release = () => resolve(runDetail("normal", agentId, runId)))));
     await render();
-    expect(host.querySelector('[aria-label="Loading wake"]')).not.toBeNull();
+    expect(host.querySelector('[aria-label="Loading run"]')).not.toBeNull();
     expect(host.textContent).not.toContain("searched the receipts folder directly");
     release(null);
     await settle();
-    expect(host.querySelector('[aria-label="Loading wake"]')).toBeNull();
+    expect(host.querySelector('[aria-label="Loading run"]')).toBeNull();
     expect(host.textContent).toContain("Reconcile the October statement");
     expect(host.textContent).toContain("searched the receipts folder directly");
   });
 
-  it("opens the popover of the agent a wake's reason names", async () => {
+  it("opens the popover of the agent that started a run", async () => {
     const onSelectAgent = vi.fn();
     await render(onSelectAgent);
     const link = [...host.querySelectorAll("button[title^='Show ']")][0] as HTMLButtonElement | undefined;
@@ -141,26 +138,26 @@ describe("Activity", () => {
     expect(onSelectAgent).toHaveBeenCalledTimes(1);
   });
 
-  it("pages earlier wakes with the cursor Hath gave, until it gives none", async () => {
+  it("pages earlier runs with the cursor Hath gave, until it gives none", async () => {
     await render();
-    expect(api.listWakes).toHaveBeenCalledTimes(1);
+    expect(api.listRuns).toHaveBeenCalledTimes(1);
     act(() => button("Load earlier").click());
     await settle();
-    expect(api.listWakes).toHaveBeenCalledTimes(2);
-    expect(api.listWakes.mock.calls[1]![1].before).toEqual(expect.objectContaining({ id: expect.any(String), started_at: expect.any(String) }));
+    expect(api.listRuns).toHaveBeenCalledTimes(2);
+    expect(api.listRuns.mock.calls[1]![1].before).toEqual(expect.objectContaining({ id: expect.any(String), started_at: expect.any(String) }));
     expect([...host.querySelectorAll("button")].some((candidate) => candidate.textContent === "Load earlier")).toBe(false);
   });
 
   it("shows hath's note to the agent as a note, apart from what anyone said", async () => {
     await render();
-    const failed = wakeToggles().find((toggle) => toggle.parentElement!.textContent?.includes("Failed"))!;
+    const failed = runToggles().find((toggle) => toggle.parentElement!.textContent?.includes("Failed"))!;
     act(() => failed.click());
     await settle();
     expect(host.textContent).toContain("Note from hath");
     expect(host.textContent).toContain("The run failed: the prompt reached the 96000-token ceiling.");
   });
 
-  it("fetches the raw row for a result the wake cut short", async () => {
+  it("fetches the raw row for a result the run cut short", async () => {
     await render();
     const readFile = toggleTitled("read_file");
     act(() => readFile.click());
@@ -171,11 +168,11 @@ describe("Activity", () => {
     expect(host.textContent).toContain("row 120:");
   });
 
-  it("says details expired for an aged-out wake but still lists its messages", async () => {
+  it("says details expired for an aged-out run but still lists its messages", async () => {
     await render();
     act(() => button("Load earlier").click());
     await settle();
-    const rows = wakeToggles();
+    const rows = runToggles();
     const trimmed = rows[rows.length - 1]!;
     act(() => trimmed.click());
     await settle();
@@ -183,7 +180,7 @@ describe("Activity", () => {
     expect(host.textContent).toContain("Morning money check: balances and anything pending.");
   });
 
-  it("shows the error with a retry when the wakes cannot be read", async () => {
+  it("shows the error with a retry when the runs cannot be read", async () => {
     failList = true;
     await render();
     expect(host.textContent).toContain("hath is down");
@@ -201,51 +198,52 @@ async function tick() {
   });
 }
 
-describe("the open running wake stays live", () => {
-  it("shows the step in flight's thinking as it streams, reads new entries on the wake's events once per window, and settles when the wake ends", async () => {
+describe("the open running run stays live", () => {
+  it("shows the step in flight's thinking as it streams, reads new entries on the run's events once per window, and settles when the run ends", async () => {
     const client = await render();
-    const running = wakeList("normal", AGENT, 20, null).wakes[0]!;
+    const running = runList("normal", AGENT, 20, null).runs[0]!;
     expect(running.outcome).toBe("running");
-    const before: WakeDetail = wakeDetail("normal", AGENT, running.id);
+    const before: RunDetail = runDetail("normal", AGENT, running.id);
     const turns = before.entries.filter((entry) => entry.type === "turn").length;
-    const live = wakeLive(client);
-    const reads = api.getWake.mock.calls.length;
+    const live = runLive(client);
+    let seq = 0;
+    const reads = api.getRun.mock.calls.length;
 
     await act(async () => {
-      live.handle({ type: "agent_thought", agent_id: AGENT, wake_id: running.id, step: turns + 1, text: "Comparing the statement against the budget", at: new Date().toISOString() });
+      live.handle({ type: "agent_thought", agent_id: AGENT, run_id: running.id, step: turns + 1, thinking: "Comparing the statement against the budget", text: "Comparing the statement against the budget", seq: ++seq, at: new Date().toISOString() });
     });
     await tick();
     expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Comparing the statement against the budget");
     await act(async () => {
-      live.handle({ type: "agent_thought", agent_id: AGENT, wake_id: running.id, step: turns + 1, text: "Comparing the statement against the budget; Spotify renews on the 3rd", at: new Date().toISOString() });
+      live.handle({ type: "agent_thought", agent_id: AGENT, run_id: running.id, step: turns + 1, thinking: "Comparing the statement against the budget; Spotify renews on the 3rd", text: "Comparing the statement against the budget; Spotify renews on the 3rd", seq: ++seq, at: new Date().toISOString() });
     });
     await tick();
     expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Spotify renews on the 3rd");
     expect(host.querySelector("[aria-label='Thinking now']")?.textContent).toContain("Comparing the statement");
 
-    const written: WakeEntry = { ord: 10_000, at: new Date().toISOString(), type: "turn", usage: { input_tokens: 1, output_tokens: 1, cache_write: 0, cache_read: 0 }, thinking: "Spotify renews on the 3rd", text: "Both pending charges are expected.", calls: [] };
-    api.getWake.mockImplementation((agentId: string, wakeId: string) => Promise.resolve(wakeId === running.id ? { ...before, entries: [...before.entries, written] } : wakeDetail("normal", agentId, wakeId)));
+    const written: RunEntry = { ord: 10_000, at: new Date().toISOString(), type: "turn", usage: { input_tokens: 1, output_tokens: 1, cache_write: 0, cache_read: 0 }, thinking: "Spotify renews on the 3rd", text: "Both pending charges are expected.", calls: [] };
+    api.getRun.mockImplementation((agentId: string, runId: string) => Promise.resolve(runId === running.id ? { ...before, entries: [...before.entries, written] } : runDetail("normal", agentId, runId)));
     await act(async () => {
-      for (let i = 0; i < 10; i++) live.handle({ type: "wake_activity", agent_id: AGENT, wake_id: running.id, counts: running.counts });
-      live.handle({ type: "agent_presence", agent_id: AGENT, presence: { state: "working", activity: "Reading chase.com", waiting_on: [], standing: null, since: null }, at: new Date().toISOString() });
+      for (let i = 0; i < 10; i++) live.handle({ type: "run_activity", agent_id: AGENT, run_id: running.id, counts: running.counts });
+      live.handle({ type: "agent_presence", agent_id: AGENT, presence: { state: "working", activity: "Reading chase.com", waiting_on: [], since: null }, at: new Date().toISOString() });
     });
     await tick();
-    expect(api.getWake.mock.calls.length).toBe(reads);
+    expect(api.getRun.mock.calls.length).toBe(reads);
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, WAKE_REFRESH_MS + 50));
+      await new Promise((resolve) => setTimeout(resolve, RUN_REFRESH_MS + 50));
     });
     await settle();
-    expect(api.getWake.mock.calls.filter(([, id]) => id === running.id).length - (reads > 0 ? api.getWake.mock.calls.slice(0, reads).filter(([, id]) => id === running.id).length : 0)).toBe(1);
+    expect(api.getRun.mock.calls.filter(([, id]) => id === running.id).length - (reads > 0 ? api.getRun.mock.calls.slice(0, reads).filter(([, id]) => id === running.id).length : 0)).toBe(1);
     expect(host.textContent).toContain("Both pending charges are expected.");
     expect(host.querySelector("[aria-label='Thinking now']")).toBeNull();
 
     await act(async () => {
-      live.handle({ type: "agent_thought", agent_id: AGENT, wake_id: running.id, step: turns + 2, text: "Drafting the reply", at: new Date().toISOString() });
+      live.handle({ type: "agent_thought", agent_id: AGENT, run_id: running.id, step: turns + 2, thinking: "Drafting the reply", text: "Drafting the reply", seq: ++seq, at: new Date().toISOString() });
     });
     await tick();
     expect(host.querySelector("[aria-label='Thinking now']")).not.toBeNull();
     await act(async () => {
-      live.handle({ type: "wake_ended", agent_id: AGENT, wake_id: running.id, outcome: "yielded", at: new Date().toISOString() });
+      live.handle({ type: "run_ended", agent_id: AGENT, run_id: running.id, outcome: "yielded", at: new Date().toISOString() });
     });
     await settle();
     expect(host.querySelector("[aria-label='Thinking now']")).toBeNull();

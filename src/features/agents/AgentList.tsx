@@ -12,7 +12,7 @@ import { Caret } from "../../shared/ui/Caret";
 import { nextSort, sortAgents, type AgentSort, type SortKey } from "./agentSort";
 import { formatAge } from "../../shared/lib/ux/time";
 import { agentActions } from "./actions";
-import { agentMark, isLive, STATE_LABEL } from "./agentState";
+import { isLive, STATE_LABEL } from "./agentState";
 
 /** How often the ages in the list are read again. */
 const TICK_MS = 30_000;
@@ -99,7 +99,6 @@ function AgentListRow({ row: { agent, depth }, presence, selected, dimmed, showN
   const context = useContextActions(() => agentActions(agent, { onShowDetails: () => onPick(agent, ref.current!.getBoundingClientRect()) }));
   const tasks = agent.sessions.tasks.length;
   const { state } = presence;
-  const mark = agentMark(agent.running, state, now);
   return (
     <motion.div {...RISE} {...context} layout="position" transition={{ ...RISE.transition, layout: reduced ? { duration: 0 } : SPRING_REFLOW }}>
       <ListRow
@@ -114,8 +113,7 @@ function AgentListRow({ row: { agent, depth }, presence, selected, dimmed, showN
           <AgentName name={agent.name} icon={agent.icon} avatarSize={24} selectable={false} className={`text-[14px] ${depth > 0 ? "font-medium" : "font-semibold"}`} />
         </div>
         <span className="w-[124px] flex-none text-left">
-          {state === "idle" || state === "stopped" ? <span className="text-[13px] text-ink-muted">{STATE_LABEL[state]}</span> : <span className="text-[13px] font-medium text-sage-text">{STATE_LABEL[state]}</span>}
-          {mark === null ? null : <span className="ml-1.5 text-[13px] font-medium text-[var(--late-ink)]">{mark}</span>}
+          {state === "idle" ? <span className="text-[13px] text-ink-muted">{STATE_LABEL[state]}</span> : <span className="text-[13px] font-medium text-sage-text">{STATE_LABEL[state]}</span>}
         </span>
         {showNow ? <Truncate text={presence.activity ?? ""} className="min-w-0 flex-1 text-[13px] text-ink-muted" /> : null}
         <span className="w-16 flex-none text-right text-[13px] text-ink-muted tabular-nums">{tasks === 0 ? "–" : tasks}</span>
@@ -127,7 +125,7 @@ function AgentListRow({ row: { agent, depth }, presence, selected, dimmed, showN
 
 /**
  * Every agent as a row: in tree order (each under its parent), or sorted by a column (click a head: its first direction,
- * the other, then back to the tree). Each row says its state (flagged when the job ledger shows an answer overdue), what it
+ * the other, then back to the tree). Each row says its state, what it
  * is doing when the card is wide enough, how many helpers it has and when it was last active. While the pointer is over the
  * rows a live change does not reorder them under it (new agents join at the end); the order catches up when it leaves, rows
  * gliding to their places (at once under reduced motion).

@@ -5,10 +5,9 @@ import { InsetCard, KeyValue } from "../../../shared/components/Module";
 import { formatRelative } from "../../../shared/lib/ux/time";
 import { Button } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
-import { WakeRow } from "./WakeRow";
-import { useWake, useWakeList } from "./useWakes";
-import { nowLine } from "./wakes";
-import type { Reminder } from "../../../types/hath";
+import { RunRow } from "./RunRow";
+import { useRun, useRunList } from "./useRuns";
+import { nowLine } from "./runs";
 
 /** Props of {@link Activity}. */
 export type ActivityProps = {
@@ -17,30 +16,29 @@ export type ActivityProps = {
   connected: boolean;
   /** An agent's display name by id; null is Ankur. */
   nameOf: (id: string | null) => string;
-  /** The agent's reminders, to name a wake one of them started by its title. */
-  reminders: Reminder[];
-  /** Selects the agent a wake's reason names. */
+  /** Selects the agent that started a run. */
   onSelectAgent: (agentId: string) => void;
   /** The time the section's relative words are measured from. */
   now: number;
 };
 
 /**
- * What the agent has done: the current call (the latest call while a wake runs) over the wake timeline,
- * newest first, a page at a time. The running or latest wake is open until another is chosen; one wake is open at a time.
+ * What the agent has done: the current call (the latest call while a run goes on) over its runs, newest first, a page at a
+ * time. The running or latest run is open until another is chosen; one run is open at a time. A run a reminder or another agent
+ * started never reaches Ankur's thread, so this is where every run is seen.
  */
-export function Activity({ agentId, connected, nameOf, reminders, onSelectAgent, now }: ActivityProps) {
-  const list = useWakeList(agentId, connected);
-  const wakes = useMemo(() => list.data?.pages.flatMap((page) => page.wakes), [list.data]);
-  const latest = wakes?.[0];
+export function Activity({ agentId, connected, nameOf, onSelectAgent, now }: ActivityProps) {
+  const list = useRunList(agentId, connected);
+  const runs = useMemo(() => list.data?.pages.flatMap((page) => page.runs), [list.data]);
+  const latest = runs?.[0];
   const running = latest?.outcome === "running" ? latest : undefined;
-  const live = useWake(agentId, running?.id ?? null, connected);
+  const live = useRun(agentId, running?.id ?? null, connected);
   const current = live.data === undefined ? null : nowLine(live.data.entries);
   const [chosen, setChosen] = useState<{ id: string | null } | null>(null);
   const openId = chosen === null ? (latest?.id ?? null) : chosen.id;
 
   return (
-    <InsetCard title="Wakes">
+    <InsetCard title="Runs">
       <AnimatePresence initial={false}>
         {current === null ? null : (
           <motion.div key="current" {...FADE} className="flex flex-col">
@@ -51,29 +49,28 @@ export function Activity({ agentId, connected, nameOf, reminders, onSelectAgent,
         )}
       </AnimatePresence>
       <div className="flex flex-col gap-1.5">
-        {list.error !== null && wakes !== undefined ? <StaleBanner text="Could not refresh the wakes." onRetry={() => void list.refetch()} /> : null}
-        {wakes === undefined ? (
+        {list.error !== null && runs !== undefined ? <StaleBanner text="Could not refresh the runs." onRetry={() => void list.refetch()} /> : null}
+        {runs === undefined ? (
           list.error === null ? (
-            <div className="flex flex-col gap-2 py-1" aria-label="Loading wakes">
+            <div className="flex flex-col gap-2 py-1" aria-label="Loading runs">
               <span className="sk h-10 w-full" />
               <span className="sk h-10 w-full" />
               <span className="sk h-10 w-full" />
             </div>
           ) : (
-            <StateView kind="error" compact title="Could not read the wakes" detail={list.error.message} onRetry={() => void list.refetch()} />
+            <StateView kind="error" compact title="Could not read the runs" detail={list.error.message} onRetry={() => void list.refetch()} />
           )
-        ) : wakes.length === 0 ? (
-          <StateView kind="empty" compact title="No wakes yet" />
+        ) : runs.length === 0 ? (
+          <StateView kind="empty" compact title="No runs yet" />
         ) : (
           <motion.div {...FADE} className="flex flex-col gap-1">
-            {wakes.map((wake) => (
-              <WakeRow
-                key={wake.id}
-                wake={wake}
-                open={openId === wake.id}
-                onToggle={() => setChosen({ id: openId === wake.id ? null : wake.id })}
+            {runs.map((run) => (
+              <RunRow
+                key={run.id}
+                run={run}
+                open={openId === run.id}
+                onToggle={() => setChosen({ id: openId === run.id ? null : run.id })}
                 nameOf={nameOf}
-                reminders={reminders}
                 onSelectAgent={onSelectAgent}
                 now={now}
               />

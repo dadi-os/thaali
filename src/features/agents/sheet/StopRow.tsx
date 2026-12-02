@@ -6,25 +6,23 @@ import { Button } from "../../../shared/ui/Button";
 export type StopState = {
   pending: boolean;
   /** Hath's answer to the last stop of this agent; its `halt_failed` is never hidden. */
-  result: { halt_failed?: { task: string; error: string }[] } | null;
+  result: { halt_failed: { task: string; error: string }[] } | null;
   error: string | null;
 };
 
-/** Props of {@link StopButton}. */
-export type StopButtonProps = {
-  agentId: string;
-  stop: StopState;
-  /** Whether there is anything to stop: the loop runs, or a job is open. */
-  stoppable: boolean;
-  /** Called when Stop is confirmed. */
-  onStop: () => void;
-  /** The confirmation's state and message, for the line that opens under the actions row. */
-  confirming: boolean;
-  setConfirming: (confirming: boolean) => void;
-};
 
 /** The line that eases open under the facts once Stop agent is chosen from the header's menu: what Stop does, Stop and Keep; and, once it ran, what hath could not halt. */
-export function StopConfirm({ stop, confirming, setConfirming, onStop }: Pick<StopButtonProps, "stop" | "confirming" | "setConfirming" | "onStop">) {
+/** Props of {@link StopConfirm}. */
+export type StopConfirmProps = {
+  stop: StopState;
+  /** The ask is open. */
+  confirming: boolean;
+  setConfirming: (confirming: boolean) => void;
+  /** Called when Stop is confirmed. */
+  onStop: () => void;
+};
+
+export function StopConfirm({ stop, confirming, setConfirming, onStop }: StopConfirmProps) {
   return (
     <AnimatePresence initial={false}>
       {confirming ? (
@@ -53,15 +51,15 @@ export function StopConfirm({ stop, confirming, setConfirming, onStop }: Pick<St
           <span className="text-[12.5px] text-ink-muted">Stopping…</span>
         </motion.div>
       ) : null}
-      {stop.result !== null && (stop.result.halt_failed ?? []).length === 0 ? (
+      {stop.result !== null && stop.result.halt_failed.length === 0 ? (
         <motion.div key="stopped" {...REVEAL} role="status" className="overflow-hidden">
           <span className="text-[12.5px] text-ink-muted">Stopped. It stays stopped until you or another agent message it.</span>
         </motion.div>
       ) : null}
-      {stop.result !== null && (stop.result.halt_failed ?? []).length > 0 ? (
+      {stop.result !== null && stop.result.halt_failed.length > 0 ? (
         <motion.div key="halt-failed" {...REVEAL} role="alert" className="overflow-hidden">
           <div data-selectable className="flex flex-col gap-0.5 text-[12.5px] text-error">
-            {(stop.result.halt_failed ?? []).map((failed) => (
+            {stop.result.halt_failed.map((failed) => (
               <span key={failed.task} className="[overflow-wrap:anywhere]">{`Could not halt ${failed.task.replace(/^task\//, "")}: ${failed.error}`}</span>
             ))}
           </div>

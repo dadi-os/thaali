@@ -20,7 +20,7 @@ export type FactInput = {
 /**
  * The agent's facts: only what is true of it whatever it is doing, the same short block for every agent. Who it reports to
  * (when it has a parent), when it was last active ("13d ago", as Khisso's RelativeAge words it) and the day it was created.
- * What it is doing now, its job and what it asked or told are its wakes', below.
+ * What it is doing now, and what it asked or told are its runs', below.
  */
 export function agentFacts({ agent, parent = null, now }: FactInput): Fact[] {
   const facts: Fact[] = [];

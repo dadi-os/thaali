@@ -44,7 +44,7 @@ describe("reminder words", () => {
   });
 
   it("keeps the active ones, next run first, leaving the ended ones out", () => {
-    const base = { agent_id: "a", title: null, note: "n", recurrence: null, runs: 0, job_id: null, last_run_at: null, last_job_id: null, created_at: "2026-12-01T00:00:00Z" };
+    const base = { agent_id: "a", title: null, note: "n", recurrence: null, runs: 0, last_run_at: null, created_at: "2026-12-01T00:00:00Z" };
     const list: Reminder[] = [
       { ...base, id: "late", next_run_at: "2026-12-03T00:00:00Z", active: true },
       { ...base, id: "ended", next_run_at: "2026-12-01T00:00:00Z", active: false },

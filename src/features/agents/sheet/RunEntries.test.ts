@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { thoughtFor } from "./WakeEntries";
+import { thoughtFor } from "./RunEntries";
 
 describe("thoughtFor", () => {
   it("says how long a turn thought, from the entry before it to the turn", () => {

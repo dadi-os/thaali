@@ -6,8 +6,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agents, reminders } from "../../../dev/fixtures/hath";
 import { nasTasks } from "../../../dev/fixtures/tasks";
-import { wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
-import type { WakeCursor } from "../../../types/hath";
+import { runDetail, runList } from "../../../dev/fixtures/runs";
+import type { RunCursor } from "../../../types/hath";
 import { AgentSheetPanel } from "./Panel";
 import { getTakeover, setTakeover, subscribeTakeover } from "../../../contexts/takeover";
 import { installContextMenu, type ContextRequest } from "../../../shared/interaction/contextMenu";
@@ -16,15 +16,15 @@ import type { Action } from "../../../shared/interaction/actions";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
 
-const api = vi.hoisted(() => ({ listWakes: vi.fn(), getWake: vi.fn(), getLog: vi.fn() }));
+const api = vi.hoisted(() => ({ listRuns: vi.fn(), getRun: vi.fn(), getLog: vi.fn() }));
 vi.mock("../../../shared/api", () => ({ hath: api }));
 
 let host: HTMLElement;
 let root: Root;
 
 beforeEach(() => {
-  api.listWakes.mockImplementation((agentId: string, query?: { limit?: number; before?: WakeCursor }) => Promise.resolve(wakeList("normal", agentId, query?.limit ?? 20, query?.before ?? null)));
-  api.getWake.mockImplementation((agentId: string, wakeId: string) => Promise.resolve(wakeDetail("normal", agentId, wakeId)));
+  api.listRuns.mockImplementation((agentId: string, query?: { limit?: number; before?: RunCursor }) => Promise.resolve(runList("normal", agentId, query?.limit ?? 20, query?.before ?? null)));
+  api.getRun.mockImplementation((agentId: string, runId: string) => Promise.resolve(runDetail("normal", agentId, runId)));
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -68,10 +68,10 @@ async function mount(agentId: string, onClose: () => void = () => undefined) {
 }
 
 describe("AgentSheetPanel", () => {
-  it("keeps one order: header, facts, helper tasks, reminders, wakes, then the charter at the foot, with no About section", async () => {
+  it("keeps one order: header, facts, helper tasks, reminders, runs, then the charter at the foot, with no About section", async () => {
     await mount("finance-specialist");
     const text = host.textContent ?? "";
-    const order = ["Last active", "Created", "Helper tasks", "Reminders", "Wakes", "Charter"].map((word) => text.indexOf(word));
+    const order = ["Last active", "Created", "Helper tasks", "Reminders", "Runs", "Charter"].map((word) => text.indexOf(word));
     expect(order.every((at) => at >= 0)).toBe(true);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(text).not.toContain("About");
@@ -94,7 +94,7 @@ describe("AgentSheetPanel", () => {
       const text = host.textContent ?? "";
       expect(text).toContain("Last active");
       expect(text).toContain("Created");
-      for (const gone of ["Asked by", "Started by", "Procedure", "Waiting on", "So far", "Told you", "Answer due", "Answer was due", "Saved to memory", "Reading piazza.com", "a browser helper (linkedin.com)"]) {
+      for (const gone of ["Asked by", "Procedure", "Waiting on", "So far", "Told you", "Answer due", "Answer was due", "Saved to memory", "Reading piazza.com", "a browser helper (linkedin.com)"]) {
         expect(text).not.toContain(gone);
       }
     }

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { AgentRecord } from "../../../types/hath";
 import { Expandable } from "../../../shared/ui/Expandable";
-import { compact } from "./wakes";
+import { compact } from "./runs";
 
 /** Characters per token Hath measured for the model's text; a charter's size in tokens is its characters over this. */
 const CHARS_PER_TOKEN = 2.37;

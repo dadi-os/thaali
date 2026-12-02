@@ -5,11 +5,11 @@
  */
 export type LogEvent = "response" | "tool_result";
 
-/** A message's kind: `notice` is hath's note to an agent, `utterance` the router's. */
-export type MessageKind = "message" | "notice" | "utterance";
-
-/** What a sender says about the job its message closes or parks. */
-export type MessageStatus = "done" | "blocked" | "needs_input";
+/**
+ * A message's kind: `notice` is hath's note to an agent, `utterance` the router's, `reminder` a reminder firing (a message from
+ * the agent to itself, never in Ankur's thread).
+ */
+export type MessageKind = "message" | "notice" | "utterance" | "reminder";
 
 /** Response from Hath POST /messages. */
 export type PostMessageResponse = {
@@ -46,10 +46,8 @@ export type DurableMessage = {
   from_agent_id: string | null;
   to_agent_id: string | null;
   content: string;
-  /** notice: hath's note to an agent; it belongs inside a wake, not in the human thread. */
+  /** notice: hath's note to an agent; it belongs inside a run, not in the human thread. */
   kind?: MessageKind;
-  /** What the agent says about its job in a message to its requester; absent from a hath whose thread route does not carry it. */
-  status?: MessageStatus | null;
   created_at: string;
 };
 
@@ -100,42 +98,14 @@ export type AgentSessions = {
   tasks: AgentTask[];
 };
 
-/**
- * One piece of work an agent is on, as the agent's wake sees it (`running.job` on GET /agents):
- * opened by a message, closed when the requester has been told. The answer to "what is it doing
- * for this ask, and what has it done".
- */
-export type JobLedger = {
-  /** The job's number: its opening message's seq. */
-  job: number;
-  /** Who asked: an agent id, null for Ankur, the agent's own id for a repeating reminder's run. */
-  requester: string | null;
-  /** The opening message, clipped. */
-  opened: { seq: number; at: string; content: string };
-  /** When the answer is due; only Ankur's jobs have one. */
-  answer_by: string | null;
-  /** Each agent it asked, with the seq of that agent's first reply (null while none). */
-  asks: { to: string; seq: number; answered_seq: number | null }[];
-  /** The helper tasks steered in the job. */
-  helpers: string[];
-  /** Titles of what the job stored in memory. */
-  stored: string[];
-  /** What the agent already sent the requester, oldest first, clipped. */
-  told: { seq: number; preview: string }[];
-  /** When the agent will check back, soonest first (ISO). */
-  reminders: string[];
-  /** Set once the job was stopped. */
-  stopped: { at: string; by: string } | null;
-};
-
-/** `running` on an agent row: the job ledger. What the agent is doing now is its {@link AgentPresence}. */
+/** `running` on an agent row: whether its loop runs and what it waits on. What it is doing now is its {@link AgentPresence}. */
 export type AgentRunning = {
-  /** The job of the agent's current wake, or null. */
-  job: JobLedger | null;
+  working: boolean;
+  waiting_on: PresenceTarget[];
 };
 
-/** What an agent is doing, as Hath derives it (working, then stopped, then waiting, else idle); no client re-derives it. */
-export type PresenceState = "working" | "stopped" | "waiting" | "idle";
+/** What an agent is doing, as Hath derives it (working, then waiting, else idle); no client re-derives it. */
+export type PresenceState = "working" | "waiting" | "idle";
 
 /** One thing a waiting agent waits on: another agent, or a helper task with what Nas says of it now. */
 export type PresenceTarget =
@@ -151,24 +121,13 @@ export type PresenceTarget =
       host: string | null;
     };
 
-/** The agent's newest human-thread message when it is its own and asks for input or says it is blocked. */
-export type PresenceStanding = {
-  status: Extract<MessageStatus, "needs_input" | "blocked">;
-  seq: number;
-  /** The message clipped to 400 characters. */
-  content: string;
-  at: string;
-};
-
 /** `presence` on every agent record: the one source of what an agent is doing. */
 export type AgentPresence = {
   state: PresenceState;
-  /** One short sentence (`Reading piazza.com`, `Waiting on a browser helper (piazza.com)`), never model-written; null when stopped, idle, or before a run's first call. */
+  /** One short sentence (`Reading piazza.com`, `Waiting on a browser helper (piazza.com)`), never model-written; null when idle or before a run's first call. */
   activity: string | null;
   /** What it waits on, in the watch's order; empty unless waiting. */
   waiting_on: PresenceTarget[];
-  /** What its newest message to Ankur leaves open; independent of `state`. */
-  standing: PresenceStanding | null;
   /** When it entered `state`; null when idle. */
   since: string | null;
 };
@@ -211,7 +170,7 @@ export type Recurrence = {
 };
 
 /**
- * An agent's own later wake, one-shot or repeating (GET /agents/:id/reminders): what to do (`note`), when next, and how it
+ * An agent's own later run, one-shot or repeating (GET /agents/:id/reminders): what to do (`note`), when next, and how it
  * repeats. Only its agent sets or changes it; Ankur may cancel it.
  */
 export type Reminder = {
@@ -225,10 +184,7 @@ export type Reminder = {
   recurrence: Recurrence | null;
   /** How many times it has fired. */
   runs: number;
-  /** The job each firing continues; null opens a fresh job each run. */
-  job_id: string | null;
   last_run_at: string | null;
-  last_job_id: string | null;
   active: boolean;
   created_at: string;
 };
@@ -238,15 +194,14 @@ export type ReminderList = { reminders: Reminder[] };
 
 
 /** POST /agents/:id/stop: Ankur's hard stop. */
-// BRIDGE: every StopResult field optional while Hath's stop response is re-shaped (its job fields go) / remove when the new stop contract is deployed and these fields are made exact.
 export type StopResult = {
-  agent_id?: string;
+  agent_id: string;
   /** True when a running loop was ended. */
-  ended_run?: boolean;
+  ended_run: boolean;
   /** The helper tasks halted. */
-  stopped_tasks?: string[];
+  stopped_tasks: string[];
   /** The helpers Hath could not halt; the only field the client shows. */
-  halt_failed?: { task: string; error: string }[];
+  halt_failed: { task: string; error: string }[];
 };
 
 
@@ -256,25 +211,16 @@ export type LogRecord = {
   agent_id: string;
   event: LogEvent;
   payload: Record<string, unknown>;
-  /**
-   * The wake that wrote the row; null for rows outside any wake or from before wake ids,
-   * and absent from a hath that does not stamp them yet.
-   */
-  wake_id?: string | null;
+  /** The run that wrote the row; null for rows outside any run. */
+  run_id: string | null;
   created_at: string;
 };
 
-/** Why a wake began. */
-export type WakeReasonKind = "message" | "schedule" | "recovery" | "steer" | "manual";
+/** Where a run stands: `waiting` appears only on an agent's latest run, when the agent watches a helper task or agent. */
+export type RunOutcome = "running" | "waiting" | "yielded" | "failed";
 
-/** The structured reason a wake began; `ref` is the sender agent id for `message`, the reminder id for `schedule`, else null. */
-export type WakeReason = { kind: WakeReasonKind; ref: string | null };
-
-/** Where a wake stands: `waiting` appears only on an agent's latest wake, when the agent watches a helper task or agent. */
-export type WakeOutcome = "running" | "waiting" | "yielded" | "failed";
-
-/** Model usage summed over a wake's model calls; `calls` is how many. */
-export type WakeUsage = {
+/** Model usage summed over a run's model calls; `calls` is how many. */
+export type RunUsage = {
   calls: number;
   input_tokens: number;
   output_tokens: number;
@@ -282,55 +228,55 @@ export type WakeUsage = {
   cache_read: number;
 };
 
-/** What a wake did, counted. */
-export type WakeCounts = { tool_calls: number; messages_sent: number; messages_received: number };
+/** What a run did, counted. */
+export type RunCounts = { tool_calls: number; messages_sent: number; messages_received: number };
 
-/** A message as the wake routes return it. */
-export type WakeMessage = {
+/** A message as the run routes return it: a `reminder` names the reminder that fired. */
+export type RunMessage = {
   id: string;
   seq: number;
   kind: MessageKind;
-  status: MessageStatus | null;
+  /** The firing reminder's title, on a `reminder` message; null when it has none. */
+  reminder_title?: string | null;
   from_agent_id: string | null;
   to_agent_id: string | null;
   content: string;
   created_at: string;
 };
 
-/** One wake as `GET /agents/:id/wakes` lists it and `GET /agents/:id/wakes/:wake_id` opens it. */
-export type WakeSummary = {
+/** One run of an agent's loop as `GET /agents/:id/runs` lists it and `GET /agents/:id/runs/:run_id` opens it. */
+export type RunRecord = {
   id: string;
   agent_id: string;
-  reason: WakeReason;
-  /** The message that opened the wake, when one did. */
-  opened_by: WakeMessage | null;
+  /** The message that opened the run; null for one started by hand or on recovery. */
+  opened_by: RunMessage | null;
   started_at: string;
-  /** Null while the wake runs. */
+  /** Null while the run goes on. */
   ended_at: string | null;
-  outcome: WakeOutcome;
+  outcome: RunOutcome;
   /** Set when the outcome is `failed`. */
   error: string | null;
-  usage: WakeUsage;
-  counts: WakeCounts;
-  /** True when the wake's activity aged out; its messages remain. */
+  usage: RunUsage;
+  counts: RunCounts;
+  /** True when the run's activity aged out; its messages remain. */
   activity_trimmed: boolean;
 };
 
-/** A tool call's result inside a wake; `content` is cut to the server cap when `truncated`, and `chars` is the full length. */
-export type WakeToolResult = { content: string; is_error: boolean; truncated: boolean; chars: number };
+/** A tool call's result inside a run; `content` is cut to the server cap when `truncated`, and `chars` is the full length. */
+export type RunToolResult = { content: string; is_error: boolean; truncated: boolean; chars: number };
 
-/** One tool call of a turn, paired with its result; `log_id` and `result` are both null until the result is logged. */
-export type WakeToolCall = {
+/** One tool call of a turn, paired with its result; `log_id` and `result` are both null while the call is in flight. */
+export type RunToolCall = {
   id: string;
   name: string;
   input: unknown;
   log_id: string | null;
-  result: WakeToolResult | null;
+  result: RunToolResult | null;
 };
 
-/** One entry of a wake's timeline, ordered by `ord`: a message the agent received or sent, or one model turn. */
-export type WakeEntry =
-  | { ord: number; at: string; type: "message"; direction: "sent" | "received"; message: WakeMessage }
+/** One entry of a run's timeline, ordered by `ord`: a message the agent received or sent, or one model turn. */
+export type RunEntry =
+  | { ord: number; at: string; type: "message"; direction: "sent" | "received"; message: RunMessage }
   | {
       ord: number;
       at: string;
@@ -338,17 +284,20 @@ export type WakeEntry =
       usage: { input_tokens: number; output_tokens: number; cache_write: number; cache_read: number };
       thinking: string | null;
       text: string | null;
-      calls: WakeToolCall[];
+      calls: RunToolCall[];
     };
 
-/** The keyset position after the last wake of a page; the next page starts before it. */
-export type WakeCursor = { started_at: string; id: string };
+/** The step of a running run whose model call is out: all of its thinking so far. */
+export type RunInFlight = { step: number; thinking: string; started_at: string };
 
-/** Response of GET /agents/:id/wakes: one page, newest first; `next_before` is null at the end. */
-export type WakeList = { wakes: WakeSummary[]; next_before: WakeCursor | null };
+/** The keyset position after the last run of a page; the next page starts before it. */
+export type RunCursor = { started_at: string; id: string };
 
-/** Response of GET /agents/:id/wakes/:wake_id. */
-export type WakeDetail = { wake: WakeSummary; entries: WakeEntry[] };
+/** Response of GET /agents/:id/runs: one page, newest first; `next_before` is null at the end. */
+export type RunList = { runs: RunRecord[]; next_before: RunCursor | null };
+
+/** Response of GET /agents/:id/runs/:run_id. */
+export type RunDetail = { run: RunRecord; entries: RunEntry[]; in_flight: RunInFlight | null };
 
 /** GET /health — process liveness. `started_at` is process identity, not a chat epoch. */
 export type HathHealth = {
@@ -370,9 +319,9 @@ export type HathEvent =
       kind?: MessageKind;
       at: string;
     }
-  | { type: "wake_started"; agent_id: string; wake_id: string; reason: WakeReason; at: string }
-  | { type: "wake_ended"; agent_id: string; wake_id: string; outcome: Exclude<WakeOutcome, "running">; at: string }
-  | { type: "wake_activity"; agent_id: string; wake_id: string; counts: WakeCounts }
+  | { type: "run_started"; agent_id: string; run_id: string; at: string }
+  | { type: "run_ended"; agent_id: string; run_id: string; outcome: Exclude<RunOutcome, "running">; at: string }
+  | { type: "run_activity"; agent_id: string; run_id: string; counts: RunCounts }
   | { type: "thread_read"; agent_id: string; read_seq: number; unread: number; at: string }
   | { type: "router_started"; run_id: string; at: string }
   | { type: "router_finished"; run_id: string; at: string }
@@ -400,11 +349,10 @@ export type HathEvent =
   /** An agent's presence changed; Hath sends it at most once a second per agent, only when it differs from the last one sent. */
   | { type: "agent_presence"; agent_id: string; presence: AgentPresence; at: string }
   /**
-   * The summarized thinking of the agent's step in flight. Hath sends `text`, its tail (at most 280 characters, one line, a
-   * leading `…` when cut). Proposed additively (see the README): `thinking`, the full text so far, or `delta` appended, each
-   * with a `seq` per step and `reset` when a retried call starts again. The client reads whichever is there.
+   * The summarized thinking of the agent's step in flight: `thinking`, all of it so far, with a `seq` per step and `reset` when
+   * a retried call starts again, and `text`, its one-line tail.
    */
-  | { type: "agent_thought"; agent_id: string; wake_id: string; step: number; text?: string; thinking?: string; delta?: string; seq?: number; reset?: boolean; at: string }
+  | { type: "agent_thought"; agent_id: string; run_id: string; step: number; text: string; thinking: string; seq: number; reset?: boolean; at: string }
   | {
       type: "device_command";
       command_id: string;

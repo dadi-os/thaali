@@ -5,7 +5,7 @@ import type { SheetTask } from "../../features/agents/sheet/HelperTasks";
 import type { Scenario } from "../scenario";
 import { CASES } from "./cases";
 
-/** The agent sheet's cases: the popover's content for an agent of the fixtures; its wakes are read from the fixture transport. */
+/** The agent sheet's cases: the popover's content for an agent of the fixtures; its runs are read from the fixture transport. */
 
 const noop = () => undefined;
 const resolved = () => Promise.resolve();

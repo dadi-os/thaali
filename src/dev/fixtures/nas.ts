@@ -31,7 +31,7 @@ export function logServices(): string[] {
 
 const MESSAGES: Array<[NasLogEntry["level"], string]> = [
   ["info", "request"],
-  ["info", "wake finished"],
+  ["info", "run finished"],
   ["info", "lane started"],
   ["warn", "slow response from dwar: 4.2s"],
   ["error", "lane_failed: dwar returned 529 overloaded"],

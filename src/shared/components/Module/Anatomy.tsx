@@ -75,7 +75,7 @@ export function PopoverActions({ children, below }: PopoverActionsProps) {
 
 /** Props of {@link InsetCard}. */
 export type InsetCardProps = {
-  /** The caps label that heads the card (Notes, About, Wakes). */
+  /** The caps label that heads the card (Notes, About, Runs). */
   title: string;
   /** How many rows it holds, when that is a fact worth showing. */
   count?: number | string;

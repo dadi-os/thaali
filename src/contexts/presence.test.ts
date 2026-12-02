@@ -60,7 +60,7 @@ describe("router runs", () => {
 });
 
 const AT = "2026-11-15T12:00:00.000Z";
-const presence = (over: Partial<AgentPresence> = {}): AgentPresence => ({ state: "idle", activity: null, waiting_on: [], standing: null, since: null, ...over });
+const presence = (over: Partial<AgentPresence> = {}): AgentPresence => ({ state: "idle", activity: null, waiting_on: [], since: null, ...over });
 const agent = (id: string, over: Partial<AgentPresence> = {}) => ({ id, presence: presence(over) }) as AgentRecord;
 const presenceEvent = (agent_id: string, over: Partial<AgentPresence>): LiveEvent => ({ type: "agent_presence", agent_id, presence: presence(over), at: AT });
 

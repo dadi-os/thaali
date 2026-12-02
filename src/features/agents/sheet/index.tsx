@@ -22,16 +22,16 @@ function feedOf<T>(query: { data: T | undefined; error: Error | null }): SheetFe
 
 export type AgentSheetProps = {
   agentId: string;
-  /** Selects another agent, as the sheet's parent link and a wake's reason do. */
+  /** Selects another agent, as the sheet's parent link and a run's opener do. */
   onSelect: (agentId: string) => void;
   /** Closes the surface the sheet is in; the sheet draws a close control when given. */
   onClose?: () => void;
 };
 
 /**
- * The sheet of one agent: it reads the agent from the agents list the page already holds, its reminders, the newest messages
- * and wakes (for what the thread still waits on) and the helper tasks Nas holds, and hands the panel what it draws; the panel's timeline reads the agent's wakes. Nothing is drawn until the
- * agent is in the list.
+ * The sheet of one agent: it reads the agent from the agents list the page already holds, its reminders and the helper tasks
+ * Nas holds, and hands the panel what it draws; the panel's timeline reads the agent's runs. Nothing is drawn until the agent is
+ * in the list.
  */
 export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const queryClient = useQueryClient();

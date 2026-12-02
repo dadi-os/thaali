@@ -1,47 +1,40 @@
-import type { LogRecord, Reminder, WakeEntry, WakeOutcome, WakeReason, WakeSummary, WakeToolCall } from "../../../types/hath";
+import type { LogRecord, RunEntry, RunMessage, RunOutcome, RunRecord, RunToolCall } from "../../../types/hath";
 import { countNoun } from "../../../shared/lib/ux/plural";
 import { formatSpan } from "../../../shared/lib/ux/time";
 
-/** A turn entry of a wake. */
-export type TurnEntry = Extract<WakeEntry, { type: "turn" }>;
+/** A turn entry of a run. */
+export type TurnEntry = Extract<RunEntry, { type: "turn" }>;
 
-/** The words of each wake outcome. */
-export const OUTCOME_LABEL: Record<WakeOutcome, string> = {
+/** The words of each run outcome. */
+export const OUTCOME_LABEL: Record<RunOutcome, string> = {
   running: "Running",
   waiting: "Waiting",
   yielded: "Yielded",
   failed: "Failed",
 };
 
-/** A wake's reason as a sentence: the words before the name, and the agent it names when one does (`agentId` null for Ankur or no one). */
-export type ReasonLine = { lead: string; agentId: string | null; name: string | null };
-
+/** What started a run, as a line: its words, and the agent it names when one does (`agentId` null for Ankur or no one). */
+export type OpenerLine = { lead: string; agentId: string | null; name: string | null };
 
 /**
- * What woke an agent, in the one vocabulary Thaali uses for it (and Khisso mirrors):
- * - a reminder (one-shot or repeating, the agent's own, including a Hath alert): "Reminder", with its title when it has one and
- *   the sheet still lists it, never linked; a scheduled message the agent sent itself is a "Reminder" too;
- * - a message from Ankur: "You"; from another agent: that agent's name, linked;
- * - anything else by its plain kind: "Recovery", "Helper reported back", "Started by hand".
+ * What started a run, in the one vocabulary Thaali uses for it (and Khisso mirrors), from the message that opened it:
+ * - Ankur's message: "You"; another agent's: that agent's name, linked;
+ * - a reminder firing: "Reminder: <its title>", or "Reminder" when it has none, never linked;
+ * - Hath's note (a helper's report, a wait that ran out, an async result, a failure, a restart): "Note from Hath";
+ * - no message: "Started by hand".
  */
-export function reasonLine(reason: WakeReason, reminders: Reminder[], agentId: string | null = null): ReasonLine {
-  switch (reason.kind) {
-    case "message":
-      if (reason.ref === null) {
-        return { lead: "You", agentId: null, name: null };
-      }
-      return reason.ref === agentId ? { lead: "Reminder", agentId: null, name: null } : { lead: "", agentId: reason.ref, name: reason.ref };
-    case "schedule": {
-      const title = reminders.find((candidate) => candidate.id === reason.ref)?.title ?? null;
-      return { lead: "Reminder", agentId: null, name: title };
-    }
-    case "recovery":
-      return { lead: "Recovery", agentId: null, name: null };
-    case "steer":
-      return { lead: "Helper reported back", agentId: null, name: null };
-    case "manual":
-      return { lead: "Started by hand", agentId: null, name: null };
+export function openerLine(openedBy: RunMessage | null): OpenerLine {
+  if (openedBy === null) {
+    return { lead: "Started by hand", agentId: null, name: null };
   }
+  if (openedBy.kind === "reminder") {
+    const title = openedBy.reminder_title ?? null;
+    return { lead: title === null ? "Reminder" : `Reminder: ${title}`, agentId: null, name: null };
+  }
+  if (openedBy.kind === "notice") {
+    return { lead: "Note from Hath", agentId: null, name: null };
+  }
+  return openedBy.from_agent_id === null ? { lead: "You", agentId: null, name: null } : { lead: "", agentId: openedBy.from_agent_id, name: openedBy.from_agent_id };
 }
 
 /** A count of thousands as `1.2k`, of millions as `3.4M`, below that the number. */
@@ -52,8 +45,8 @@ export function compact(n: number): string {
   return n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n);
 }
 
-/** A wake's counts as one line, leaving out what is zero; empty when it did nothing. */
-export function countsLine(counts: WakeSummary["counts"]): string {
+/** A run's counts as one line, leaving out what is zero; empty when it did nothing. */
+export function countsLine(counts: RunRecord["counts"]): string {
   return [
     counts.tool_calls > 0 ? `${counts.tool_calls} tool ${countNoun(counts.tool_calls, "call")}` : null,
     counts.messages_sent > 0 ? `${counts.messages_sent} ${countNoun(counts.messages_sent, "message")} sent` : null,
@@ -62,10 +55,10 @@ export function countsLine(counts: WakeSummary["counts"]): string {
     .join(" · ");
 }
 
-/** How long a wake took, or has taken so far when it still runs. */
-export function wakeDuration(wake: Pick<WakeSummary, "started_at" | "ended_at">, now: number): string {
-  const end = wake.ended_at === null ? now : Date.parse(wake.ended_at);
-  return formatSpan(Math.max(0, end - Date.parse(wake.started_at)));
+/** How long a run took, or has taken so far when it still runs. */
+export function runDuration(run: Pick<RunRecord, "started_at" | "ended_at">, now: number): string {
+  const end = run.ended_at === null ? now : Date.parse(run.ended_at);
+  return formatSpan(Math.max(0, end - Date.parse(run.started_at)));
 }
 
 /** Input keys that name what a tool call acts on, most telling first. */
@@ -89,7 +82,7 @@ export function callTarget(input: unknown): string {
   return oneLine.length > TARGET_MAX ? `${oneLine.slice(0, TARGET_MAX - 1)}…` : oneLine;
 }
 
-/** What the agent is doing this moment: the latest call of a running wake. */
+/** What the agent is doing this moment: the latest call of a running run. */
 export type NowLine = {
   name: string;
   target: string;
@@ -99,12 +92,12 @@ export type NowLine = {
   at: string;
 };
 
-/** The last call of the latest turn in a running wake's entries; null when the agent has not called anything. */
-export function nowLine(entries: WakeEntry[]): NowLine | null {
+/** The last call of the latest turn in a running run's entries; null when the agent has not called anything. */
+export function nowLine(entries: RunEntry[]): NowLine | null {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const entry = entries[index]!;
     if (entry.type === "turn") {
-      const call: WakeToolCall | undefined = entry.calls[entry.calls.length - 1];
+      const call: RunToolCall | undefined = entry.calls[entry.calls.length - 1];
       if (call === undefined) {
         continue;
       }

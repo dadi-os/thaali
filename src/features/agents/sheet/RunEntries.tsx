@@ -2,9 +2,9 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
-import type { WakeEntry, WakeToolCall } from "../../../types/hath";
+import type { RunEntry, RunToolCall } from "../../../types/hath";
 import { EASE, REVEAL, SLOW_S } from "../../../shared/motion";
-import type { WakeThought } from "../../../shared/hooks/useEvents";
+import type { HeldThought } from "../../../shared/lib/thought";
 import { formatClock } from "../../../shared/lib/ux/time";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
@@ -12,15 +12,15 @@ import { Truncate } from "../../../shared/ui/Truncate";
 import { AgentLink } from "./AgentLink";
 import { Arrive } from "./Arrive";
 import { Expand, Rich } from "./Rich";
-import { callTarget, prettyJson, rawContent } from "./wakes";
+import { callTarget, prettyJson, rawContent } from "./runs";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";
 
-/** Props of {@link WakeEntryList}. */
-export type WakeEntryListProps = {
+/** Props of {@link RunEntryList}. */
+export type RunEntryListProps = {
   /** The entries to draw, oldest first. */
-  entries: WakeEntry[];
-  /** The agent whose wake it is; a truncated result is fetched under its id. */
+  entries: RunEntry[];
+  /** The agent whose run it is; a truncated result is fetched under its id. */
   agentId: string;
   /** An agent's display name by id; null is Ankur. */
   nameOf: (id: string | null) => string;
@@ -29,8 +29,8 @@ export type WakeEntryListProps = {
 };
 
 /** The entries in runs that share a minute, each run with the one clock time it is drawn under. */
-function inMinutes(entries: WakeEntry[]): Array<{ clock: string; entries: WakeEntry[] }> {
-  const groups: Array<{ clock: string; entries: WakeEntry[] }> = [];
+function inMinutes(entries: RunEntry[]): Array<{ clock: string; entries: RunEntry[] }> {
+  const groups: Array<{ clock: string; entries: RunEntry[] }> = [];
   for (const entry of entries) {
     const clock = formatClock(entry.at);
     const last = groups[groups.length - 1];
@@ -43,8 +43,8 @@ function inMinutes(entries: WakeEntry[]): Array<{ clock: string; entries: WakeEn
   return groups;
 }
 
-/** The entries of an open wake, oldest to newest: messages as bubbles aligned by direction, model turns as quiet blocks. */
-export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeEntryListProps) {
+/** The entries of an open run, oldest to newest: messages as bubbles aligned by direction, model turns as quiet blocks. */
+export function RunEntryList({ entries, agentId, nameOf, onSelectAgent }: RunEntryListProps) {
   const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
   return (
     <div className="flex flex-col gap-3">
@@ -68,13 +68,13 @@ export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeE
 const FOLLOW_PX = 24;
 
 /**
- * The Thinking of a running wake's step in flight: all of it the client has seen, append-only (see `shared/lib/thought`),
+ * The Thinking of a running run's step in flight: all of it so far (see `shared/lib/thought`),
  * growing in place under a pulsing dot. A long thought scrolls inside a cap of 40% of the window, kept at its newest text
  * while the reader is at its end. It is not a live region: a screen reader reads it when asked, not at every word. When the
  * step is written as a turn it closes (its height easing away, at once under reduced motion) and the turn's collapsed
  * "Thought for …" row and its tool calls take its place. Nothing when there is none.
  */
-export function LiveThinking({ thought }: { thought: WakeThought | null }) {
+export function LiveThinking({ thought }: { thought: HeldThought | null }) {
   const reduced = useReducedMotion() ?? false;
   const box = useRef<HTMLDivElement>(null);
   const following = useRef(true);
@@ -132,8 +132,8 @@ export function thoughtFor(startedAt: string | null, endedAt: string): string {
   return seconds < 60 ? `Thought for ${seconds}s` : `Thought for ${Math.floor(seconds / 60)}m ${seconds % 60}s`;
 }
 
-/** One message of the wake: received at the left, sent at the right, under its counterpart's name and the time. */
-function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<WakeEntry, { type: "message" }>; nameOf: WakeEntryListProps["nameOf"]; onSelectAgent: WakeEntryListProps["onSelectAgent"] }) {
+/** One message of the run: received at the left, sent at the right, under its counterpart's name and the time. */
+function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<RunEntry, { type: "message" }>; nameOf: RunEntryListProps["nameOf"]; onSelectAgent: RunEntryListProps["onSelectAgent"] }) {
   const [open, setOpen] = useState(false);
   const received = entry.direction === "received";
   const counterpartId = received ? entry.message.from_agent_id : entry.message.to_agent_id;
@@ -159,7 +159,7 @@ function MessageBubble({ entry, nameOf, onSelectAgent }: { entry: Extract<WakeEn
  * One model turn, in the order it happened: its thinking as one collapsed row ("Thought for 12s", opened to read it all), what
  * it said, then a line per tool call (several when it called them at once).
  */
-function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<WakeEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
+function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<RunEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
   const [thinkingOpen, setThinkingOpen] = useState(false);
   return (
     <div className="flex flex-col gap-1.5 border-l border-rule pl-3">
@@ -177,7 +177,7 @@ function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<WakeEntry, { 
 }
 
 /** One tool call as a line (state dot, name, target, a cut-short mark) that opens to its input and result. */
-function CallRow({ call, agentId }: { call: WakeToolCall; agentId: string }) {
+function CallRow({ call, agentId }: { call: RunToolCall; agentId: string }) {
   const [open, setOpen] = useState(false);
   const [wantFull, setWantFull] = useState(false);
   const { result } = call;
