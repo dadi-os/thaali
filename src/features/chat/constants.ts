@@ -1,6 +1,5 @@
 /** Chat sidebar layout and timing constants. */
 
-export const NEAR_BOTTOM_PX = 80;
 export const TEXTAREA_MAX_PX = 160;
 /** Hath GET /agents/:id/messages max when opening a thread. */
 export const HISTORY_LOG_LIMIT = 200;

@@ -216,6 +216,12 @@ body {
 }
 
 /* A run of the agent between the messages: one quiet line, its transcript under it when opened, capped so a long run scrolls on its own. */
+/* A live helper preview floating over the thread: lifted off the messages that pass under it. */
+.host-pin {
+  border-radius: var(--radius-card);
+  box-shadow: 0 2px 6px rgba(44, 48, 42, 0.1), 0 14px 36px rgba(44, 48, 42, 0.18);
+}
+
 .run-row {
   font-size: 13px;
   color: var(--ink-muted);
@@ -227,8 +233,8 @@ body {
   align-items: center;
   gap: 7px;
   max-width: 100%;
-  height: 28px;
-  padding: 0 10px 0 11px;
+  height: 26px;
+  padding: 0 10px 0 10px;
   border-radius: 10px;
   background: var(--run-btn);
   color: var(--ink-muted);
@@ -257,6 +263,12 @@ body {
   outline-offset: 2px;
 }
 
+/* The run's glyph: a small filled bolt in sage, as Khisso draws it. */
+.run-btn__bolt {
+  display: inline-flex;
+  color: var(--sage-text);
+}
+
 .run-btn__quiet {
   color: var(--ink-muted);
   opacity: 0.8;
@@ -278,10 +290,16 @@ body {
   }
 }
 
+/* A finished run's transcript scrolls on its own only past 70% of the window; a running one flows in the thread, which follows it. */
 .run-row__transcript {
-  max-height: 50vh;
+  max-height: 70vh;
   overflow-y: auto;
   padding: 2px 0;
+}
+
+.run-row--running .run-row__transcript {
+  max-height: none;
+  overflow: visible;
   color: var(--ink);
 }
 

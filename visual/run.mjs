@@ -421,6 +421,7 @@ function threadRunsJobs() {
       { eval: read },
     ]),
     job("stack", [{ eval: toRow(-4) }, { wait: 500 }, { shot: "flow-thread-runs-stack.png" }, { eval: `[...document.querySelectorAll(".thread-list > [data-run]")].map((r) => Math.round(r.getBoundingClientRect().top)).join(",")` }]),
+    job("reveal", [{ wait: 1500 }, { eval: `(() => { const row = [...document.querySelectorAll(".run-row")].at(-7); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); pane.scrollTop += row.getBoundingClientRect().bottom - (box.bottom - 200); row.setAttribute("data-probe", ""); return "placed"; })()` }, { wait: 400 }, { eval: `(() => { const row = document.querySelector("[data-probe]"); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); const r = row.getBoundingClientRect(); return "row " + Math.round(r.top) + "-" + Math.round(r.bottom) + " pane " + Math.round(box.top) + "-" + Math.round(box.bottom); })()` }, { eval: `document.querySelector("[data-probe] .run-btn").click(); 0` }, { wait: 1600 }, { shot: "flow-thread-runs-reveal.png" }, { eval: `(() => { const row = document.querySelector("[data-probe]"); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); const r = row.getBoundingClientRect(); return "row " + Math.round(r.top) + "-" + Math.round(r.bottom) + " pane " + Math.round(box.top) + "-" + Math.round(box.bottom); })()` }]),
     job("anchor", [{ wait: 1500 }, { eval: toRow(-5) }, { wait: 500 }, { eval: `(() => { const rows = [...document.querySelectorAll(".run-row")].filter((r) => { const b = r.getBoundingClientRect(); return b.top > 80 && b.bottom < innerHeight - 140; }); const row = rows.at(-1); row?.setAttribute("data-probe", ""); return rows.length + " visible"; })()` }, { eval: `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const row = document.querySelector("[data-probe]"); return row ? "row top " + Math.round(row.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " of " + (pane.scrollHeight - pane.clientHeight) : "no row"; })()` }, { eval: `document.querySelector("[data-probe] button")?.click(); 0` }, { wait: 1200 }, { eval: `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const row = document.querySelector("[data-probe]"); return row ? "row top " + Math.round(row.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " of " + (pane.scrollHeight - pane.clientHeight) : "no row"; })()` }, { shot: "flow-thread-runs-anchor.png" }, { eval: `document.querySelector("[data-probe] button")?.click(); 0` }, { wait: 1200 }, { eval: `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const row = document.querySelector("[data-probe]"); return row ? "row top " + Math.round(row.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " of " + (pane.scrollHeight - pane.clientHeight) : "no row"; })()` }]),
     job("hover", [{ eval: toRow(-3) }, { wait: 500 }, { eval: `[...document.querySelectorAll(".run-btn")].at(-3)?.setAttribute("data-probe", ""); 0` }, { hover: "[data-probe]" }, { wait: 900 }, { shot: "flow-thread-runs-hover.png" }]),
     job("collapsed", [{ eval: toRow(-3) }, { wait: 500 }, { shot: "flow-thread-runs-collapsed.png" }, { eval: read }]),
@@ -457,6 +458,26 @@ function agentMenuJobs() {
  * code block (Copy code first), inside a table (Copy table first), on a time (no tooltip, never copied), and on his bubble;
  * each menu's rows are read back.
  */
+/**
+ * The helper preview over a thread (`--flow host-pin`): finance-specialist's thread with its live browser floating over the top,
+ * then with the preview taken out of the page and put back; the first message's place and the scroll offset are read each
+ * time and must not change, since the preview is an overlay and not part of the thread.
+ */
+function hostPinJobs() {
+  const measure = `(() => { const m = document.querySelector(".thread-list > :not([data-run])"); const pane = document.querySelector(".thread-list").parentElement; return "first message y " + Math.round(m.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " pins " + document.querySelectorAll(".host-pin").length; })()`;
+  const pin = (shown) => `document.querySelectorAll(".host-pin").forEach((p) => { p.parentElement.style.display = ${shown ? '""' : '"none"'}; }); 0`;
+  return [
+    {
+      name: "flow-host-pin",
+      url: `${ORIGIN}/?fixtures=normal`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
+    },
+  ];
+}
+
 /**
  * Links in chat text (`--flow links`), on the `chat-rich` thread: plain blue text at rest, the solid chip on hover and on keyboard
  * focus, a link wrapped over two lines hovered (a chip per line), a link in a table and a box:// file link hovered; each reads
@@ -1083,7 +1104,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadRunsJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadRunsJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

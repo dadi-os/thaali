@@ -12,7 +12,7 @@ import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
 import { RunThreadRow } from "../run/RunThreadRow";
 import { threadItems } from "../run/thread";
-import { NEAR_BOTTOM_PX } from "../constants";
+import { distanceFromBottom, FOLLOW_PX, followBehavior, revealBy } from "./follow";
 
 /** Messages drawn when a thread opens, and added by each press on the button above them. */
 const PAGE = 40;
@@ -23,8 +23,6 @@ export interface ThreadViewProps {
   onDismissKeyboard: () => void;
   /** Measured space under the floating composer, so the last line clears it. */
   composerPad: number;
-  /** A host pin sits above the pane; dissolve messages as they scroll under it. */
-  fadeTop: boolean;
   /** Space kept clear at the top for the floating header, which messages scroll under. */
   headerPad: number;
   messages: ChatMessage[];
@@ -84,8 +82,11 @@ function flashMessage(pane: HTMLElement | null, key: string): void {
 /** A message right after a run's button: the button stands between them, so no fading line and the even gap. */
 const AFTER_RUN = { separated: false, tight: false };
 
-/** How long a run row the reader opened or closed holds its place: its reveal, with room to spare. */
-const TOGGLE_HOLD_MS = 900;
+/** How long a row the reader opened or closed holds its place: its open or close, with room to spare; then what it opened is brought into view if it ends below the fold. */
+const TOGGLE_HOLD_MS = 620;
+
+/** Whether the reader asked for less motion. */
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
  * Open thread scroll pane: the agent's whole transcript. Its messages with Ankur, and between them a quiet "Worked for" row for
@@ -97,7 +98,6 @@ export function ThreadView({
   onScroll,
   onDismissKeyboard,
   composerPad,
-  fadeTop,
   headerPad,
   messages,
   onRetry,
@@ -115,30 +115,55 @@ export function ThreadView({
 }: ThreadViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const toggledRef = useRef<{ row: Element; top: number; until: number } | null>(null);
-  // A running run's row grows as it thinks and calls tools with no message arriving: while the reader is at the bottom it stays
-  // there; scrolled up, nothing moves under them. A row the reader opens or closes stays where it was while it moves, even at
-  // the bottom, and the pane follows the bottom afterwards only if it still ends there.
+  // The thread's growth follows the rules in `follow.ts`: while the reader is at the bottom, anything that grows (a message, a
+  // live thought, a tool call) keeps the newest in view, one scroll per frame; scrolled up, nothing moves under them. A row the
+  // reader opens or closes stays where it was while it moves, even at the bottom; then, opened, it is brought into view if it
+  // ends below the fold, and the pane follows the bottom afterwards only if it ends there.
   useEffect(() => {
     const pane = scrollRef.current;
     const list = listRef.current;
     if (pane === null || list === null) {
       return undefined;
     }
+    let frame = 0;
+    const follow = () => {
+      frame = 0;
+      const distance = distanceFromBottom(pane);
+      if (distance >= 1) {
+        pane.scrollTo({ top: pane.scrollHeight, behavior: followBehavior(distance, pane.clientHeight, reducedMotion()) });
+      }
+    };
     const observer = new ResizeObserver(() => {
       const toggled = toggledRef.current;
       if (toggled !== null && performance.now() < toggled.until && toggled.row.isConnected) {
         pane.scrollTop += toggled.row.getBoundingClientRect().top - toggled.top;
-        stickRef.current = pane.scrollHeight - pane.scrollTop - pane.clientHeight <= NEAR_BOTTOM_PX;
+        stickRef.current = distanceFromBottom(pane) <= FOLLOW_PX;
         return;
       }
       toggledRef.current = null;
-      if (stickRef.current) {
-        pane.scrollTop = pane.scrollHeight;
+      if (stickRef.current && frame === 0) {
+        frame = requestAnimationFrame(follow);
       }
     });
     observer.observe(list);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
   }, [scrollRef, stickRef]);
+  /** Brings a row the reader opened into view once it has opened, if what it opened ends below the fold. */
+  const reveal = (row: Element) => {
+    const pane = scrollRef.current;
+    if (pane === null || !row.isConnected) {
+      return;
+    }
+    const box = pane.getBoundingClientRect();
+    const block = row.getBoundingClientRect();
+    const by = revealBy({ blockTop: block.top, blockBottom: block.bottom, visibleTop: box.top + headerPad + 8, visibleBottom: box.bottom - composerPad - 8 });
+    if (by > 0) {
+      pane.scrollBy({ top: by, behavior: reducedMotion() ? "auto" : "smooth" });
+    }
+  };
   const knownRef = useRef<Set<string>>(new Set());
   const liveRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
@@ -201,17 +226,21 @@ export function ThreadView({
         onScroll={onScroll}
         onClick={onDismissKeyboard}
         data-edge-fade="off"
-        className={`scroll h-full overflow-y-auto overscroll-contain px-3.5 pb-4 ${
-          fadeTop ? "thread-fade-top" : ""
-        }`}
+        className="scroll h-full overflow-y-auto overscroll-contain px-3.5 pb-4"
         style={{ paddingTop: headerPad + 16, paddingBottom: composerPad }}
       >
         <motion.div
           ref={listRef}
           onClickCapture={(event) => {
-            const row = (event.target as Element).closest("[data-run] button[aria-expanded]")?.closest("[data-run]");
-            if (row) {
-              toggledRef.current = { row, top: row.getBoundingClientRect().top, until: performance.now() + TOGGLE_HOLD_MS };
+            const button = (event.target as Element).closest("[data-run] button[aria-expanded]");
+            const row = button?.closest("[data-run]");
+            if (!button || !row) {
+              return;
+            }
+            toggledRef.current = { row, top: row.getBoundingClientRect().top, until: performance.now() + TOGGLE_HOLD_MS };
+            if (button.getAttribute("aria-expanded") === "false") {
+              const opened = button.classList.contains("run-btn") ? row : (button.closest("[data-disclosure]")?.parentElement ?? row);
+              window.setTimeout(() => reveal(opened), TOGGLE_HOLD_MS);
             }
           }}
           className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>

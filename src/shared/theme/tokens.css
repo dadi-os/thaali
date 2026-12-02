@@ -702,12 +702,6 @@
   text-indent: 0;
 }
 
-/* Thread under a host pin: messages dissolve as they scroll up beneath it. */
-.thread-fade-top {
-  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 1.25rem);
-  mask-image: linear-gradient(to bottom, transparent 0, #000 1.25rem);
-}
-
 /* Talk to Dadi routing: a thread line with a bead running down it. */
 .routing-thread {
   position: relative;

@@ -74,6 +74,19 @@ describe("RunThreadRow", () => {
     expect(host.textContent).toMatch(/^Failed after 30s/);
   });
 
+  it("draws no yield call, the end of a turn, and leaves it out of the count once the run is read", async () => {
+    const run = runs()[1]!;
+    const calls = run.counts.tool_calls;
+    draw(run);
+    expect(host.textContent).toContain(`${calls} tool calls`);
+    act(() => toggle().click());
+    await settle();
+    expect(api.getRun).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain(`${calls - 1} tool calls`);
+    expect([...host.querySelectorAll(".run-row__transcript button[aria-expanded]")].map((button) => button.textContent)).not.toContainEqual(expect.stringContaining("yield"));
+    expect(host.textContent).toContain("Both pending charges are expected");
+  });
+
   it("opens a running run at once, live, and keeps it open through its steps; it closes when the run ends unless Ankur chose", async () => {
     const running = runs()[0]!;
     expect(running.outcome).toBe("running");

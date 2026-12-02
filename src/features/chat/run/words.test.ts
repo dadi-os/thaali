@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { callTarget, compactTokens, inputFields, middleCut, prettyJson, rawContent, runSpanWords, runTokens } from "./words";
+import { callTarget, compactTokens, inputFields, middleCut, prettyJson, rawContent, runSpanWords, runTokens, yieldCalls } from "./words";
 
 describe("callTarget", () => {
   it("prefers the keys that name a target and cuts long text", () => {
@@ -64,5 +64,18 @@ describe("run words", () => {
     expect(runSpanWords(3 * 60_000)).toBe("3 min");
     expect(runSpanWords(65 * 60_000)).toBe("1 h 5 min");
     expect(runSpanWords(120 * 60_000)).toBe("2 h");
+  });
+});
+
+describe("yieldCalls", () => {
+  it("counts the logged yield calls of a run's turns", () => {
+    const usage = { input_tokens: 0, output_tokens: 0, cache_write: 0, cache_read: 0 };
+    const call = (name: string, logged: boolean) => ({ id: name, name, input: {}, log_id: logged ? "l" : null, result: logged ? { content: "", is_error: false, truncated: false, chars: 0 } : null });
+    expect(
+      yieldCalls([
+        { ord: 0, at: "2026-12-01T20:00:00Z", type: "turn", usage, thinking: null, text: null, calls: [call("read_file", true), call("yield", true)] },
+        { ord: 1, at: "2026-12-01T20:00:01Z", type: "turn", usage, thinking: null, text: null, calls: [call("yield", false)] },
+      ]),
+    ).toBe(1);
   });
 });

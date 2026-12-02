@@ -1,4 +1,4 @@
-import type { LogRecord, RunUsage } from "../../../types/hath";
+import type { LogRecord, RunEntry, RunUsage } from "../../../types/hath";
 
 /** Input keys that name what a tool call acts on, most telling first. */
 const TARGET_KEYS = ["url", "path", "file_path", "id", "to", "to_agent_id", "query", "command", "name", "instruction", "message", "content"];
@@ -101,4 +101,12 @@ export function inputFields(input: unknown): InputField[] | null {
   return Object.entries(input as Record<string, unknown>).map(([key, value]) =>
     value !== null && typeof value === "object" ? { key, value: JSON.stringify(value, null, 2), structured: true } : { key, value: String(value), structured: false },
   );
+}
+
+/** The tool that ends an agent's turn: the end marker of its calls, not work, so the thread neither draws nor counts it. */
+export const YIELD_TOOL = "yield";
+
+/** How many of a run's logged tool calls were `yield`, from its loaded entries. */
+export function yieldCalls(entries: RunEntry[]): number {
+  return entries.reduce((sum, entry) => sum + (entry.type === "turn" ? entry.calls.filter((call) => call.name === YIELD_TOOL && call.result !== null).length : 0), 0);
 }

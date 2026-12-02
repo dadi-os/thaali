@@ -10,7 +10,8 @@ import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { ProcessingMark } from "../ActivityChip";
 import { RunTranscript } from "./RunTranscript";
 import { runSpan } from "./thread";
-import { compactTokens, runSpanWords, runTokens } from "./words";
+import { useRun } from "./useRuns";
+import { compactTokens, runSpanWords, runTokens, yieldCalls } from "./words";
 
 /** How the run's transcript opens and closes: its height eases over 220 ms while it fades, at once under reduced motion. */
 const OPEN = {
@@ -77,12 +78,22 @@ export function RunThreadRow({ run, nameOf, onSelectAgent }: RunThreadRowProps) 
   const open = chosen ?? running;
   const failed = run.outcome === "failed";
   const ms = runSpan(run, Date.now());
-  const calls = run.counts.tool_calls;
+  // Hath counts every tool call, `yield` (the end of a turn) too; once the run's entries are read its yields come off.
+  const detail = useRun(run.agent_id, run.id, false).data;
+  const calls = Math.max(0, run.counts.tool_calls - (detail === undefined ? 0 : yieldCalls(detail.entries)));
   const tokens = runTokens(run.usage);
   const what = running ? "Working" : failed ? `Failed after ${runSpanWords(ms)}` : `Worked for ${runSpanWords(ms)}`;
   const button = (
     <button type="button" className="run-btn ui-trans" aria-expanded={open} onClick={() => setChosen(!open)}>
-      {running ? <ProcessingMark /> : <Icon name={failed ? "alert" : "bolt"} size={13} />}
+      {running ? (
+        <ProcessingMark />
+      ) : failed ? (
+        <Icon name="alert" size={13} />
+      ) : (
+        <span className="run-btn__bolt">
+          <Icon name="bolt" size={11} style={{ fill: "currentColor", strokeLinejoin: "round" }} />
+        </span>
+      )}
       <span className="min-w-0 truncate">
         {what}
         {running ? (
@@ -99,7 +110,7 @@ export function RunThreadRow({ run, nameOf, onSelectAgent }: RunThreadRowProps) 
     </button>
   );
   return (
-    <div className={`run-row ${failed ? "run-row--failed" : ""}`} data-run-id={run.id}>
+    <div className={`run-row ${failed ? "run-row--failed" : ""} ${running ? "run-row--running" : ""}`} data-run-id={run.id}>
       <div className="flex justify-center">{tokens > 0 ? <Tooltip content={<UsageBreakdown usage={run.usage} />}>{button}</Tooltip> : button}</div>
       <AnimatePresence initial={false}>
         {open ? (

@@ -1,4 +1,4 @@
-import { Fragment, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
@@ -14,7 +14,7 @@ import { TextLink } from "../../../shared/ui/Button";
 import { AgentLink } from "../../agents/sheet/AgentLink";
 import { Arrive } from "./Arrive";
 import { Expand, Rich } from "./Rich";
-import { callTarget, inputFields, prettyJson, rawContent } from "./words";
+import { callTarget, inputFields, prettyJson, rawContent, YIELD_TOOL } from "./words";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";
 
@@ -55,26 +55,15 @@ export function RunEntryList({ entries, agentId, nameOf, onSelectAgent }: RunEnt
   );
 }
 
-/** How far from the bottom, in px, the live thinking still counts as followed: new text keeps it at its end. */
-const FOLLOW_PX = 24;
-
 /**
- * The Thinking of a running run's step in flight: all of it so far (see `shared/lib/thought`),
- * growing in place under a pulsing dot. A long thought scrolls inside a cap of 40% of the window, kept at its newest text
- * while the reader is at its end. It is not a live region: a screen reader reads it when asked, not at every word. When the
- * step is written as a turn it closes (its height easing away, at once under reduced motion) and the turn's collapsed
- * "Thought for …" row and its tool calls take its place. Nothing when there is none.
+ * The Thinking of a running run's step in flight: all of it so far (see `shared/lib/thought`), growing in place under a pulsing
+ * dot, in the thread's own flow so the thread follows its newest line (see `thread/follow.ts`). It is not a live region: a
+ * screen reader reads it when asked, not at every word. When the step is written as a turn it closes (its height easing away,
+ * at once under reduced motion) and the turn's collapsed "Thought for …" row and its tool calls take its place. Nothing when
+ * there is none.
  */
 export function LiveThinking({ thought }: { thought: HeldThought | null }) {
   const reduced = useReducedMotion() ?? false;
-  const box = useRef<HTMLDivElement>(null);
-  const following = useRef(true);
-  useLayoutEffect(() => {
-    const el = box.current;
-    if (el !== null && following.current) {
-      el.scrollTop = el.scrollHeight;
-    }
-  }, [thought?.text]);
   return (
     <AnimatePresence initial={false}>
       {thought === null ? null : (
@@ -87,23 +76,14 @@ export function LiveThinking({ thought }: { thought: HeldThought | null }) {
           transition={reduced ? { duration: 0 } : { duration: 0.2, ease: EASE }}
           className="overflow-hidden"
         >
-          <div className="flex flex-col gap-1 border-l border-sage-line pl-3">
+          <div className="flex flex-col gap-1 border-l-2 border-sage-line px-1.5 pl-2.5">
             <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
               <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
               Thinking
             </span>
-            <div
-              ref={box}
-              onScroll={(event) => {
-                const el = event.currentTarget;
-                following.current = el.scrollHeight - el.scrollTop - el.clientHeight <= FOLLOW_PX;
-              }}
-              className="max-h-[40vh] overflow-y-auto"
-            >
-              <span data-selectable className="block text-[12px] leading-[17px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
-                {thought.text}
-              </span>
-            </div>
+            <span data-selectable className="block text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
+              {thought.text}
+            </span>
           </div>
         </motion.div>
       )}
@@ -164,9 +144,11 @@ function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<RunEntry, { t
           <Rich source={entry.text} size={13} lineHeight={19} />
         </div>
       )}
-      {entry.calls.map((call) => (
-        <CallRow key={call.id} call={call} agentId={agentId} />
-      ))}
+      {entry.calls
+        .filter((call) => call.name !== YIELD_TOOL)
+        .map((call) => (
+          <CallRow key={call.id} call={call} agentId={agentId} />
+        ))}
     </div>
   );
 }

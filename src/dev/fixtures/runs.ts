@@ -87,6 +87,7 @@ function build(agentId: string, n: number, running: boolean, waiting: boolean): 
     });
     if (!(running && n === 0)) {
       entries.push({ ord: ord++, at: at(durationMin - 0.2), type: "message", direction: "sent", message: reply });
+      entries.push({ ord: ord++, at: at(durationMin - 0.1), type: "turn", usage, thinking: null, text: null, calls: [{ id: `toolu_${n}_yield`, name: "yield", input: {}, log_id: `a1f0c0de-0000-4000-8000-${String(n).padStart(4, "0")}99999999`, result: { content: "", is_error: false, truncated: false, chars: 0 } }] });
     }
   } else if (opener !== null) {
     entries.push({ ord: ord++, at: reply.created_at, type: "message", direction: "sent", message: reply });

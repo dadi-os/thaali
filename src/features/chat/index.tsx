@@ -70,13 +70,13 @@ import { THREAD_HEADER_PX, ThreadHeader } from "../../shared/components/Thread/T
 import {
   COMPOSER_GAP,
   HISTORY_LOG_LIMIT,
-  NEAR_BOTTOM_PX,
   TEXTAREA_MAX_PX,
   LIST_REFRESH_MS,
   THREAD_REFRESH_MS,
   PIN_LINGER_MS,
 } from "./constants";
 import { Dock } from "./Dock";
+import { distanceFromBottom, FOLLOW_PX, followsAfterScroll, READER_SCROLL_MS } from "./thread/follow";
 import { ConversationList, WIDE_ROW_PX } from "./list";
 import { newestShows, ThreadFloat } from "./ThreadFloat";
 import { ResizeHandle, useRailWidth } from "./ResizeHandle";
@@ -152,6 +152,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const readerScrolledRef = useRef(false);
   /** Newest is taking the thread down: the smooth scroll's own frames do not unstick it. */
   const seekingNewestRef = useRef(false);
+  /** When the reader last wheeled, touched, pressed or used a scroll key in the pane: a scroll soon after is theirs. */
+  const readerInputAtRef = useRef(-Infinity);
   /** The Newest button shows: the reader scrolled more than a screen above the newest message. */
   const [showsNewest, setShowsNewest] = useState(false);
   /** The router dock is open as a composer. */
@@ -287,6 +289,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
         return;
       }
       readerScrolledRef.current = true;
+      readerInputAtRef.current = performance.now();
       seekingNewestRef.current = false;
     };
     const events = ["wheel", "touchmove", "pointerdown", "keydown"] as const;
@@ -303,6 +306,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     scrollToBottom(matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth");
   };
 
+  // The pane's own size changes (the composer grows, the activity pill shows) keep a following pane at its bottom; what the
+  // thread itself grows by, the thread follows (see `thread/follow.ts`).
   useLayoutEffect(() => {
     if (!viewingThread || !stickToBottomRef.current) {
       return;
@@ -312,7 +317,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       return;
     }
     el.scrollTop = el.scrollHeight;
-  }, [threadMessages, busy, viewingThread, composerHeight]);
+  }, [busy, viewingThread, composerHeight]);
 
   useEffect(() => {
     const el = textareaRef.current;
@@ -441,11 +446,11 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     if (!el) {
       return;
     }
-    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
-    if (distance <= NEAR_BOTTOM_PX) {
+    const distance = distanceFromBottom(el);
+    stickToBottomRef.current = followsAfterScroll({ following: stickToBottomRef.current, distance, seekingNewest: seekingNewestRef.current, byReader: performance.now() - readerInputAtRef.current < READER_SCROLL_MS });
+    if (distance <= FOLLOW_PX) {
       seekingNewestRef.current = false;
     }
-    stickToBottomRef.current = seekingNewestRef.current || distance <= NEAR_BOTTOM_PX;
     setShowsNewest((shown) => !seekingNewestRef.current && newestShows(shown, distance, el.clientHeight, readerScrolledRef.current));
   };
 
@@ -695,7 +700,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   pinnedTasksRef.current = new Set([picked.browser?.task, picked.terminal?.task].filter((task) => task !== undefined));
   const liveBrowser = useLingering(picked.browser, PIN_LINGER_MS);
   const liveTerminal = useLingering(picked.terminal, PIN_LINGER_MS);
-  const showHostPin = viewingThread && (liveBrowser !== null || liveTerminal !== null);
 
   const icons = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, agent.icon]));
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
@@ -761,8 +765,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
               searching ? <ThreadSearchBar query={searchQuery} onQuery={setSearchQuery} search={threadSearch} onClose={() => setSearchQuery(null)} inputRef={searchInputRef} /> : null
             }
           />
-          <div className="relative flex min-h-0 flex-1 flex-col" style={{ paddingTop: showHostPin ? THREAD_HEADER_PX : 0 }}>
-            <HostPin browser={liveBrowser} terminal={liveTerminal} />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            <HostPin browser={liveBrowser} terminal={liveTerminal} top={THREAD_HEADER_PX} />
             <div className="relative min-h-0 flex-1">
               <AnimatePresence initial={false}>
                 {openAgentView?.kind === "error" ? (
@@ -780,8 +784,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                   onScroll={onScroll}
                   onDismissKeyboard={dismissKeyboard}
                   composerPad={composerPad}
-                  fadeTop={showHostPin}
-                  headerPad={(showHostPin ? 0 : THREAD_HEADER_PX)}
+                  headerPad={THREAD_HEADER_PX}
                   searching={searching}
                   messages={threadMessages}
                   runs={threadRuns.data ?? []}
