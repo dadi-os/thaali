@@ -70,14 +70,14 @@ export function ReminderRow({ reminder, onCancel, now }: ReminderRowProps) {
             <span className="block min-w-0 truncate">{reminderName(reminder)}</span>
           </span>
         }
-        secondary={<span className="block truncate">{`${nextRunWords(reminder.next_run_at, now)} · ${recurrenceWords(reminder.recurrence)}`}</span>}
+        secondary={<span className="block truncate">{`${nextRunWords(reminder.next_run_at, now)} · ${recurrenceWords(reminder.recurrence, now)}`}</span>}
       >
         <div className="flex flex-col gap-2">
           <div className="flex flex-col">
             <KeyValue label="Next run">
               <span className="font-semibold">{nextRunWords(reminder.next_run_at, now)}</span>
             </KeyValue>
-            <KeyValue label="Repeats">{repeats ? recurrenceWords(reminder.recurrence) : "No, once"}</KeyValue>
+            <KeyValue label="Repeats">{repeats ? recurrenceWords(reminder.recurrence, now) : "No, once"}</KeyValue>
             {reminder.last_run_at === null ? null : <KeyValue label="Last ran">{formatRelative(reminder.last_run_at, now)}</KeyValue>}
             {reminder.runs > 0 ? <KeyValue label="Ran">{`${reminder.runs} ${reminder.runs === 1 ? "time" : "times"}`}</KeyValue> : null}
             <KeyValue label="Set">{formatDay(reminder.created_at)}</KeyValue>

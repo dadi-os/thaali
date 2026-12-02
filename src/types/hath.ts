@@ -98,10 +98,17 @@ export type AgentSessions = {
   tasks: AgentTask[];
 };
 
-/** `running` on an agent row: whether its loop runs and what it waits on. What it is doing now is its {@link AgentPresence}. */
+/** What an agent waits on (`running.waiting_on`): the addresses it watches, since when, and when the watch next wakes it. */
+export type AgentWaiting = {
+  targets: string[];
+  since: string;
+  wakes_by: string;
+};
+
+/** `running` on an agent row: whether it has a run in progress, and what it waits on. What it is doing now is its {@link AgentPresence}. */
 export type AgentRunning = {
   working: boolean;
-  waiting_on: PresenceTarget[];
+  waiting_on: AgentWaiting | null;
 };
 
 /** What an agent is doing, as Hath derives it (working, then waiting, else idle); no client re-derives it. */
@@ -137,6 +144,8 @@ export type AgentRecord = {
   id: string;
   name: string;
   system_prompt: string;
+  /** The agent's directory entry; null until it sets one. */
+  description: string | null;
   parent_agent_id: string | null;
   active: boolean;
   /** The icon the agent chose, a key of the icon catalogue (`GET /icons`); Hath requires one. */
@@ -167,6 +176,8 @@ export type Recurrence = {
   every_minutes: number | null;
   /** How many runs before it ends; null runs on. */
   max_runs: number | null;
+  /** The instant the cadence ends: it goes inactive once its next run would pass this; null runs on. */
+  until?: string | null;
 };
 
 /**
@@ -231,13 +242,11 @@ export type RunUsage = {
 /** What a run did, counted. */
 export type RunCounts = { tool_calls: number; messages_sent: number; messages_received: number };
 
-/** A message as the run routes return it: a `reminder` names the reminder that fired. */
+/** A message as the run routes return it. */
 export type RunMessage = {
   id: string;
   seq: number;
   kind: MessageKind;
-  /** The firing reminder's title, on a `reminder` message; null when it has none. */
-  reminder_title?: string | null;
   from_agent_id: string | null;
   to_agent_id: string | null;
   content: string;
@@ -248,8 +257,6 @@ export type RunMessage = {
 export type RunRecord = {
   id: string;
   agent_id: string;
-  /** The message that opened the run; null for one started by hand or on recovery. */
-  opened_by: RunMessage | null;
   started_at: string;
   /** Null while the run goes on. */
   ended_at: string | null;
@@ -315,7 +322,7 @@ export type HathEvent =
       to_agent_id: string | null;
       content: string;
       seq: number;
-      /** notice for hath's word that an agent's work stopped; absent on a message someone wrote. */
+      /** `notice` for hath's word, `reminder` for a reminder firing (the agent to itself); absent on a message someone wrote. */
       kind?: MessageKind;
       at: string;
     }

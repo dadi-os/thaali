@@ -49,7 +49,7 @@ function build(agentId: string, n: number, running: boolean, waiting: boolean): 
   const seq0 = 24000 - n * 4;
   const opener =
     shape === "peer" ? message(seq0, PEER, agentId, "Can you confirm the gym charge for the weekly review?", startedMin)
-    : shape === "schedule" ? { ...message(seq0, agentId, agentId, "Morning money check: balances and anything pending.", startedMin), kind: "reminder" as const, reminder_title: "Morning money check" }
+    : shape === "schedule" ? { ...message(seq0, agentId, agentId, "Morning money check: balances and anything pending.", startedMin), kind: "reminder" as const }
     : shape === "steer" ? { ...message(seq0, null, agentId, "A browser helper reported back: the statement page loaded.", startedMin), kind: "notice" as const }
     : shape === "manual" ? null
     : message(seq0, null, agentId, "Reconcile the October statement against the budget.", startedMin);
@@ -96,7 +96,6 @@ function build(agentId: string, n: number, running: boolean, waiting: boolean): 
   const summary: RunRecord = {
     id: runId,
     agent_id: agentId,
-    opened_by: opener,
     started_at: ago(startedMin * MIN),
     ended_at: running && n === 0 ? null : ago((startedMin - durationMin) * MIN),
     outcome: running && n === 0 ? "running" : failed ? "failed" : n === 0 && waiting ? "waiting" : "yielded",

@@ -84,10 +84,14 @@ function systemPrompt(role: string): string {
   ].join("\n");
 }
 
-/** An agent's `running` block: whether its loop runs and what it waits on, as its presence says. */
+/** An agent's `running` block: whether it has a run in progress and, when it waits, the watch its presence describes. */
 function runningFor(scenario: Scenario, id: string): AgentRunning {
   const presence = presenceFor(scenario, id);
-  return { working: presence.state === "working", waiting_on: presence.waiting_on };
+  const waiting =
+    presence.state === "waiting" && presence.since !== null
+      ? { targets: presence.waiting_on.map((target) => (target.kind === "agent" ? target.agent_id : target.task)), since: presence.since, wakes_by: new Date(Date.parse(presence.since) + 30 * MIN).toISOString() }
+      : null;
+  return { working: presence.state === "working", waiting_on: waiting };
 }
 
 /** The presence of the agent that works in the fixtures: the sentence a tool in flight gives. */
@@ -127,6 +131,7 @@ function record(scenario: Scenario, [id, parent, role]: AgentSeed, i: number): A
     id,
     name: id,
     system_prompt: systemPrompt(role),
+    description: null,
     parent_agent_id: parent,
     active: !id.includes("-archive-"),
     icon: iconOf(id, i),
@@ -337,7 +342,7 @@ export function reminders(agentId: string): ReminderList {
       reminder("q0000000-0000-4000-8000-000000000001", { note: "Check the Chase charges settled", next_run_at: ago(-20 * MIN) }),
       reminder(MORNING_CHECK(agentId), { title: "Morning money check", note: "Read yesterday's charges and the pending ones, compare them with the budget, and message Ankur only if something is off.", recurrence: daily(["07:30"]), next_run_at: ago(-14 * HOUR), last_run_at: ago(10 * HOUR), runs: 19 }),
       reminder(WEEKLY_SUMMARY(agentId), { title: "Weekly spend summary", note: "Sum the week's spending by category and send Ankur one short message with the total and the biggest line.", recurrence: daily(["18:00"], ["sun"]), next_run_at: ago(-70 * HOUR), last_run_at: ago(98 * HOUR), runs: 3 }),
-      reminder("q0000000-0000-4000-8000-000000000002", { title: "Statement retry", note: "Try the October statement again; the bank's site was down.", recurrence: { kind: "interval", at_local: null, days: null, every_minutes: 20, max_runs: 3 }, next_run_at: ago(-35 * MIN), runs: 1, last_run_at: ago(5 * MIN) }),
+      reminder("q0000000-0000-4000-8000-000000000002", { title: "Statement retry", note: "Try the October statement again; the bank's site was down.", recurrence: { kind: "interval", at_local: null, days: null, every_minutes: 20, max_runs: 3, until: new Date(Date.now() + 10 * DAY).toISOString() }, next_run_at: ago(-35 * MIN), runs: 1, last_run_at: ago(5 * MIN) }),
       reminder("q0000000-0000-4000-8000-000000000003", { title: "Old budget nudge", note: "Ended.", recurrence: daily(["09:00"]), next_run_at: ago(2 * DAY), active: false, runs: 4 }),
     ];
   } else if (agentId === "career-manager") {

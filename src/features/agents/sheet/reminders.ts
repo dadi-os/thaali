@@ -35,21 +35,29 @@ function spanLabel(minutes: number): string {
   return hours === 0 ? `${rest} min` : rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
+/** The day a cadence ends, short: `Dec 20`, with the year only when it is not this year's. */
+function untilLabel(iso: string, now: number): string {
+  const date = new Date(iso);
+  const year = date.getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
+  return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year }).format(date);
+}
+
 /**
  * How a reminder repeats, in plain words: `Once`; `Daily 9:20 AM, 1:10 PM, 7:40 PM`; `Weekdays 8:00 AM`; `Every 20 min`
- * (with its days when it keeps to some, and `3 runs` when it stops after a number).
+ * (with its days when it keeps to some, `3 runs` when it stops after a number, and `until Dec 20` when it ends on a day).
  */
-export function recurrenceWords(recurrence: Recurrence | null): string {
+export function recurrenceWords(recurrence: Recurrence | null, now = Date.now()): string {
   if (recurrence === null) {
     return "Once";
   }
-  const runs = recurrence.max_runs === null ? "" : `, ${recurrence.max_runs} ${recurrence.max_runs === 1 ? "run" : "runs"}`;
+  const limit = recurrence.max_runs === null ? "" : `, ${recurrence.max_runs} ${recurrence.max_runs === 1 ? "run" : "runs"}`;
+  const runs = recurrence.until == null ? limit : `${limit}, until ${untilLabel(recurrence.until, now)}`;
   if (recurrence.every_minutes !== null) {
     const days = recurrence.days === null ? "" : ` on ${daysLabel(recurrence.days)}`;
     return `Every ${spanLabel(recurrence.every_minutes)}${days}${runs}`;
   }
   const times = (recurrence.at_local ?? []).map(timeLabel).join(", ");
-  return `${daysLabel(recurrence.days)} ${times}${runs}`;
+  return times === "" ? `Repeats${runs}` : `${daysLabel(recurrence.days)} ${times}${runs}`;
 }
 
 /** When a reminder fires next, nearest first: `in 4h · Tue 8:00 PM` within a week, else with the date. */

@@ -57,7 +57,7 @@ const toggle = () => host.querySelector<HTMLButtonElement>("button[aria-expanded
 
 describe("RunThreadRow", () => {
   it("is one quiet line: how long it worked and its tool calls, closed, its transcript not read", () => {
-    const run: RunRecord = { ...runs()[1]!, opened_by: { ...runs()[0]!.opened_by!, from_agent_id: null, kind: "message" }, started_at: at(10), ended_at: at(7), outcome: "yielded", counts: { tool_calls: 6, messages_sent: 1, messages_received: 1 } };
+    const run: RunRecord = { ...runs()[1]!, started_at: at(10), ended_at: at(7), outcome: "yielded", counts: { tool_calls: 6, messages_sent: 1, messages_received: 1 } };
     draw(run);
     expect(host.textContent).toContain("Worked for 3m");
     expect(host.textContent).toContain("6 tool calls");
@@ -65,12 +65,11 @@ describe("RunThreadRow", () => {
     expect(api.getRun).not.toHaveBeenCalled();
   });
 
-  it("says nothing of what started it, and says a failed run failed", () => {
+  it("has no lead label, and says a failed run failed", () => {
     const base = runs()[1]!;
-    draw({ ...base, opened_by: { ...base.opened_by!, kind: "reminder", from_agent_id: AGENT, reminder_title: "Morning money check" }, started_at: at(10), ended_at: at(8), outcome: "yielded" });
+    draw({ ...base, started_at: at(10), ended_at: at(8), outcome: "yielded" });
     expect(host.textContent).toMatch(/^Worked for 2m/);
-    expect(host.textContent).not.toContain("Reminder");
-    draw({ ...base, opened_by: null, started_at: at(10), ended_at: at(9.5), outcome: "failed", error: "The run stopped" });
+    draw({ ...base, started_at: at(10), ended_at: at(9.5), outcome: "failed", error: "The run stopped" });
     expect(host.textContent).toMatch(/^Failed after 30s/);
   });
 

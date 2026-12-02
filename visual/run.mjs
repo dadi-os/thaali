@@ -483,7 +483,8 @@ function yaadFilterJobs() {
 
 /**
  * The agent popover's Reminders card (`--flow reminders`): project-manager's one one-shot and 24 repeating reminders (five,
- * then Show all), and finance-specialist's repeating reminder opened; the rows' words are read back.
+ * then Show all), finance-specialist's repeating reminder opened, and its interval with a run limit and an end day
+ * (`until`) opened; the rows' words are read back.
  */
 function remindersJobs() {
   const toCard = `[...document.querySelectorAll("[role=dialog] span, [role=dialog] h3")].find((e) => e.childElementCount === 0 && e.textContent.trim() === "Reminders")?.scrollIntoView({ block: "start" }); 0`;
@@ -493,6 +494,7 @@ function remindersJobs() {
     job("many", "project-manager", [{ shot: "flow-reminders-many.png" }]),
     job("all", "project-manager", [{ eval: clickText("[role=dialog] button", "Show all") }, { wait: 600 }, { shot: "flow-reminders-all.png" }]),
     job("open", "finance-specialist", [{ eval: `(() => { const b = [...document.querySelectorAll("[role=dialog] button[aria-expanded][aria-labelledby]")].find((x) => document.getElementById(x.getAttribute("aria-labelledby")).textContent.includes("Morning money check")); b?.click(); b?.scrollIntoView({ block: "start" }); })(); 0` }, { wait: 700 }, { shot: "flow-reminders-open.png" }]),
+    job("until", "finance-specialist", [{ eval: `(() => { const b = [...document.querySelectorAll("[role=dialog] button[aria-expanded][aria-labelledby]")].find((x) => document.getElementById(x.getAttribute("aria-labelledby")).textContent.includes("Statement retry")); b?.click(); b?.scrollIntoView({ block: "center" }); return Boolean(b); })()` }, { wait: 700 }, { shot: "flow-reminders-until.png" }]),
   ];
 }
 

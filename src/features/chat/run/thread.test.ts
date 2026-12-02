@@ -9,7 +9,6 @@ const NOW = Date.parse(T(30));
 const run = (over: Partial<RunRecord>): RunRecord => ({
   id: "r",
   agent_id: "a",
-  opened_by: null,
   started_at: T(0),
   ended_at: T(1),
   outcome: "yielded",

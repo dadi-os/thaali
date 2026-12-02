@@ -24,6 +24,21 @@ describe("recurrenceWords", () => {
     expect(recurrenceWords({ kind: "interval", at_local: null, days: ["mon", "tue", "wed", "thu", "fri"], every_minutes: 90, max_runs: 3 })).toBe("Every 1 h 30 min on Weekdays, 3 runs");
     expect(recurrenceWords(daily(["07:00"], null, 1))).toBe("Daily 7:00 AM, 1 run");
   });
+
+  it("says the day a cadence ends, with its run limit, and the year only when it is not this year's", () => {
+    const now = Date.parse("2026-12-01T12:00:00");
+    const until = new Date("2026-12-20T23:00:00").toISOString();
+    expect(recurrenceWords({ ...daily(["09:20"]), until }, now)).toBe("Daily 9:20 AM, until Dec 20");
+    expect(recurrenceWords({ kind: "interval", at_local: null, days: null, every_minutes: 20, max_runs: 3, until }, now)).toBe("Every 20 min, 3 runs, until Dec 20");
+    expect(recurrenceWords({ ...daily(["09:20"]), until: new Date("2027-01-04T09:00:00").toISOString() }, now)).toBe("Daily 9:20 AM, until Jan 4, 2027");
+    expect(recurrenceWords({ ...daily(["09:20"]), until: null }, now)).toBe("Daily 9:20 AM");
+  });
+
+  it("reads the fields, not the kind, so a kind this build does not know still says something", () => {
+    const unknown = (fields: Omit<Recurrence, "kind">) => ({ kind: "fortnightly", ...fields }) as unknown as Recurrence;
+    expect(recurrenceWords(unknown({ at_local: ["08:00"], days: null, every_minutes: null, max_runs: null }))).toBe("Daily 8:00 AM");
+    expect(recurrenceWords(unknown({ at_local: null, days: null, every_minutes: null, max_runs: 2 }))).toBe("Repeats, 2 runs");
+  });
 });
 
 describe("reminder words", () => {
