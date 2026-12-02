@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "motion/react";
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { TooltipHost } from "../../overlay/Tooltip";
 import { installTooltips, TOOLTIP_DELAY_MS } from "../../interaction/tooltip";
@@ -100,6 +101,25 @@ describe("ChatLink in markdown", () => {
     expect(document.querySelector('[role="tooltip"]')?.textContent).toBe(full);
     stop();
     vi.useRealTimers();
+  });
+
+  it("is plain text at rest and a solid chip on hover or focus, drawn without padding so the line never moves", () => {
+    const css = readFileSync(`${process.cwd()}/src/shared/theme/index.css`, "utf8");
+    const rule = (head: string) => {
+      const start = css.indexOf(`\n${head}{`);
+      return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
+    };
+    const rest = rule(".chat-link ");
+    expect(rest).not.toBe("");
+    expect(rest).toContain("text-decoration: none");
+    expect(rest).toContain("background-color: transparent");
+    expect(rest).toContain("box-decoration-break: clone");
+    expect(rest).not.toMatch(/padding|border:/);
+    const hover = rule(".chat-link:hover,\n.chat-link:focus-visible ");
+    expect(hover).not.toBe("");
+    expect(hover).toContain("background-color: var(--link-chip)");
+    expect(hover).toContain("color: var(--link-chip-ink)");
+    expect(hover).not.toMatch(/padding|text-decoration/);
   });
 
   it("swaps a favicon that fails to load for the link glyph", async () => {

@@ -63,7 +63,11 @@ export function linkLabel(url: URL, children: ReactNode): ReactNode {
 function Favicon({ domain }: { domain: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
-    return <Icon name="link" size={12} style={{ display: "inline-block", verticalAlign: "-0.1em", marginRight: "0.3em", opacity: 0.7 }} />;
+    return (
+      <span className="chat-link__glyph">
+        <Icon name="link" size={12} />
+      </span>
+    );
   }
   return (
     <img
@@ -86,8 +90,8 @@ export type ChatLinkProps = {
 };
 
 /**
- * An inline link in chat text: the site's favicon before blue text, underlined only on hover, with the full URL in a
- * tooltip on hover and keyboard focus. It opens outside the app. A target that is not an absolute http(s) URL is plain text.
+ * An inline link in chat text: plain blue text after the site's faint favicon at rest; hovered or focused, a solid chip fades
+ * in behind it (see `.chat-link`), with the full URL in a tooltip. It opens outside the app. A target that is not an absolute http(s) URL is plain text.
  */
 export function ChatLink({ href, children }: ChatLinkProps) {
   const url = parseHttp(href);

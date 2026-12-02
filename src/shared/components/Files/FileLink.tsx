@@ -26,8 +26,8 @@ export type FileLinkProps = {
 };
 
 /**
- * A link to a file or folder on the box, in a message: the file's icon before its name in the link style, like a web link
- * with its favicon (no chip). A press opens the explorer at that path. When it scrolls into view it asks Nas whether the
+ * A link to a file or folder on the box, in a message: the file's faint icon before its name in the link style, like a web
+ * link with its favicon, and the same chip on hover. A press opens the explorer at that path. When it scrolls into view it asks Nas whether the
  * path still exists (never while the mesh is out of reach); a path that is gone shows its name struck through with
  * "File removed", still opening the nearest folder. Right-click offers the file actions. A target that is not a
  * `box://` path is plain text.
@@ -53,7 +53,9 @@ function BoxLink({ path, folder, label }: BoxLinkProps) {
   return (
     <Tooltip content={path} className="inline!">
       <button ref={watch} {...context} type="button" onClick={() => setOpenBoxPath(path)} className="chat-link inline text-left">
-        <Icon name={iconFor(entry)} size={13} style={{ display: "inline-block", verticalAlign: "-0.1em", marginRight: "0.3em", opacity: 0.8 }} />
+        <span className="chat-link__glyph">
+          <Icon name={iconFor(entry)} size={13} />
+        </span>
         <span className={gone ? "line-through opacity-70" : undefined}>{label}</span>
         {gone ? <span className="ml-1.5 text-[0.85em] text-ink-muted">File removed</span> : null}
       </button>
