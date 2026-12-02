@@ -108,7 +108,7 @@ export type AgentSessions = {
 export type JobLedger = {
   /** The job's number: its opening message's seq. */
   job: number;
-  /** Who asked: an agent id, null for Ankur, the agent's own id for a routine run. */
+  /** Who asked: an agent id, null for Ankur, the agent's own id for a repeating reminder's run. */
   requester: string | null;
   /** The opening message, clipped. */
   opened: { seq: number; at: string; content: string };
@@ -194,40 +194,47 @@ export type AgentDetail = AgentRecord & {
   children: AgentRecord[];
 };
 
-/** The weekdays a routine can run on. */
+/** The weekdays a reminder can repeat on. */
 export type Weekday = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
 
-/** An agent's own standing duty (GET /agents/:id/routines). Only its agent changes it; Ankur may cancel it. */
-export type Routine = {
+/** How a reminder repeats: at set local times (several share one note), on some weekdays, or every so many minutes, for a number of runs or on. */
+export type Recurrence = {
+  kind: "daily" | "weekly" | "interval";
+  /** `HH:MM` set times in the box's zone, sorted; null for an interval. */
+  at_local: string[] | null;
+  /** The weekdays it runs on; null is every day. */
+  days: Weekday[] | null;
+  /** The interval's length; null for set times. */
+  every_minutes: number | null;
+  /** How many runs before it ends; null runs on. */
+  max_runs: number | null;
+};
+
+/**
+ * An agent's own later wake, one-shot or repeating (GET /agents/:id/reminders): what to do (`note`), when next, and how it
+ * repeats. Only its agent sets or changes it; Ankur may cancel it.
+ */
+export type Reminder = {
   id: string;
   agent_id: string;
-  title: string;
-  procedure: string;
-  /** Local time of day, `HH:MM`, in the box's zone. */
-  at: string;
-  /** The days it runs on; null is every day. */
-  days: Weekday[] | null;
+  /** Its handle, when the agent gave one. */
+  title: string | null;
+  note: string;
   next_run_at: string;
+  /** Null for a one-shot. */
+  recurrence: Recurrence | null;
+  /** How many times it has fired. */
+  runs: number;
+  /** The job each firing continues; null opens a fresh job each run. */
+  job_id: string | null;
   last_run_at: string | null;
   last_job_id: string | null;
   active: boolean;
   created_at: string;
 };
 
-/** A one-shot "check back at" that belongs to a job. */
-export type Reminder = {
-  id: string;
-  agent_id: string;
-  job_id: string | null;
-  note: string;
-  run_at: string;
-};
-
-/** GET /agents/:id/routines, next run first in each list. */
-export type RoutineList = {
-  routines: Routine[];
-  reminders: Reminder[];
-};
+/** GET /agents/:id/reminders: active and ended, next run first. */
+export type ReminderList = { reminders: Reminder[] };
 
 
 /** POST /agents/:id/stop: Ankur's hard stop. */
@@ -259,7 +266,7 @@ export type LogRecord = {
 /** Why a wake began. */
 export type WakeReasonKind = "message" | "schedule" | "recovery" | "steer" | "manual";
 
-/** The structured reason a wake began; `ref` is the sender agent id for `message`, the routine or reminder id for `schedule`, else null. */
+/** The structured reason a wake began; `ref` is the sender agent id for `message`, the reminder id for `schedule`, else null. */
 export type WakeReason = { kind: WakeReasonKind; ref: string | null };
 
 /** Where a wake stands: `waiting` appears only on an agent's latest wake, when the agent watches a helper task or agent. */
@@ -369,7 +376,7 @@ export type HathEvent =
   | { type: "router_started"; run_id: string; at: string }
   | { type: "router_finished"; run_id: string; at: string }
   | { type: "router_failed"; run_id: string; message: string; at: string }
-  /** A routine or reminder was created, ended, cancelled or fired; names none, so refetch the lists shown. */
+  /** A reminder was set, changed, snoozed, cancelled or fired; names none, so refetch the lists shown. */
   | { type: "schedules_changed"; at: string }
   /** The tasks an agent owns or steered changed; `sessions` on GET /agents is out of date. */
   | { type: "sessions_changed"; at: string }

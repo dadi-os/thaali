@@ -1,4 +1,4 @@
-import type { LogRecord, Reminder, Routine, WakeEntry, WakeOutcome, WakeReason, WakeSummary, WakeToolCall } from "../../../types/hath";
+import type { LogRecord, Reminder, WakeEntry, WakeOutcome, WakeReason, WakeSummary, WakeToolCall } from "../../../types/hath";
 import { countNoun } from "../../../shared/lib/ux/plural";
 import { formatSpan } from "../../../shared/lib/ux/time";
 
@@ -16,20 +16,15 @@ export const OUTCOME_LABEL: Record<WakeOutcome, string> = {
 /** A wake's reason as a sentence: the words before the name, and the agent it names when one does (`agentId` null for Ankur or no one). */
 export type ReasonLine = { lead: string; agentId: string | null; name: string | null };
 
-/** What the sheet can name about the routines and reminders that wake an agent. */
-export type ScheduleNames = { routines: Routine[]; reminders: Reminder[] };
 
 /**
  * What woke an agent, in the one vocabulary Thaali uses for it (and Khisso mirrors):
- * - a recurring schedule: "Routine" and its title;
- * - a one-shot schedule (a reminder or check-back the agent set, or a Hath alert), or a scheduled message the agent sent itself:
- *   "Reminder", alone (a reminder is always the agent's own, so it names no one); a schedule the sheet no longer lists is a
- *   reminder too, since a reminder is deleted once it fires and a routine stays listed;
+ * - a reminder (one-shot or repeating, the agent's own, including a Hath alert): "Reminder", with its title when it has one and
+ *   the sheet still lists it, never linked; a scheduled message the agent sent itself is a "Reminder" too;
  * - a message from Ankur: "You"; from another agent: that agent's name, linked;
  * - anything else by its plain kind: "Recovery", "Helper reported back", "Started by hand".
- * Never "routine or reminder".
  */
-export function reasonLine(reason: WakeReason, names: ScheduleNames, agentId: string | null = null): ReasonLine {
+export function reasonLine(reason: WakeReason, reminders: Reminder[], agentId: string | null = null): ReasonLine {
   switch (reason.kind) {
     case "message":
       if (reason.ref === null) {
@@ -37,8 +32,8 @@ export function reasonLine(reason: WakeReason, names: ScheduleNames, agentId: st
       }
       return reason.ref === agentId ? { lead: "Reminder", agentId: null, name: null } : { lead: "", agentId: reason.ref, name: reason.ref };
     case "schedule": {
-      const routine = names.routines.find((candidate) => candidate.id === reason.ref);
-      return routine === undefined ? { lead: "Reminder", agentId: null, name: null } : { lead: "Routine", agentId: null, name: routine.title };
+      const title = reminders.find((candidate) => candidate.id === reason.ref)?.title ?? null;
+      return { lead: "Reminder", agentId: null, name: title };
     }
     case "recovery":
       return { lead: "Recovery", agentId: null, name: null };

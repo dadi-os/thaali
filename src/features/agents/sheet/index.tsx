@@ -29,7 +29,7 @@ export type AgentSheetProps = {
 };
 
 /**
- * The sheet of one agent: it reads the agent from the agents list the page already holds, its routines, the newest messages
+ * The sheet of one agent: it reads the agent from the agents list the page already holds, its reminders, the newest messages
  * and wakes (for what the thread still waits on) and the helper tasks Nas holds, and hands the panel what it draws; the panel's timeline reads the agent's wakes. Nothing is drawn until the
  * agent is in the list.
  */
@@ -51,7 +51,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   }, [agentId]);
 
   const agents = useQuery({ ...agentsQueryOptions, enabled: connected });
-  const routines = useQuery({ queryKey: ["agent-routines", agentId], queryFn: () => hath.listRoutines(agentId), enabled: connected });
+  const reminders = useQuery({ queryKey: ["agent-reminders", agentId], queryFn: () => hath.listReminders(agentId).then((list) => list.reminders), enabled: connected });
   const detail = useQuery({ queryKey: ["agent", agentId], queryFn: () => hath.getAgent(agentId), enabled: connected });
   const tasks = useQuery({ queryKey: ["nas", "tasks"], queryFn: () => nas.listTasks(), enabled: connected });
 
@@ -62,7 +62,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const agent: AgentRecord = { ...listed, ...detail.data, presence: presences[agentId] ?? listed.presence };
   const parent = agents.data?.find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null;
   const nameOf = (id: string | null) => (id === null ? "Ankur" : (agents.data?.find((candidate) => candidate.id === id)?.name ?? id));
-  const refreshRoutines = () => queryClient.invalidateQueries({ queryKey: ["agent-routines"] });
+  const refreshReminders = () => queryClient.invalidateQueries({ queryKey: ["agent-reminders"] });
   const stopAgent = async () => {
     setStop({ pending: true, result: null, error: null });
     try {
@@ -98,14 +98,10 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       onHaltTask={haltTask}
       stop={stop}
       onStop={() => void stopAgent()}
-      routines={feedOf(routines)}
-      onCancelRoutine={async (id) => {
-        await hath.cancelRoutine(id);
-        await refreshRoutines();
-      }}
+      reminders={feedOf(reminders)}
       onCancelReminder={async (id) => {
         await hath.cancelReminder(id);
-        await refreshRoutines();
+        await refreshReminders();
       }}
       parent={parent}
       onSelectAgent={onSelect}

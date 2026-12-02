@@ -1,6 +1,6 @@
 import type { LogRecord, MessageStatus, WakeCursor, WakeEntry, WakeList, WakeMessage, WakeSummary, WakeToolCall } from "../../types/hath";
 import type { Scenario } from "../scenario";
-import { agents, ROUTINE_MORNING } from "./hath";
+import { agents, MORNING_CHECK } from "./hath";
 import { ago, MIN } from "./time";
 
 /** One wake as the fixtures hold it: its summary and the entries `GET /agents/:id/wakes/:wake_id` returns. */
@@ -54,7 +54,7 @@ function build(agentId: string, n: number, running: boolean, waiting: boolean): 
     : message(seq0, null, agentId, "Reconcile the October statement against the budget.", startedMin);
   const reason: WakeSummary["reason"] =
     shape === "peer" ? { kind: "message", ref: PEER }
-    : shape === "schedule" ? { kind: "schedule", ref: ROUTINE_MORNING(agentId) }
+    : shape === "schedule" ? { kind: "schedule", ref: MORNING_CHECK(agentId) }
     : shape === "steer" ? { kind: "steer", ref: null }
     : { kind: "message", ref: null };
   const asks = n === 0 && agentId === "health-specialist";

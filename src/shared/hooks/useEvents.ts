@@ -281,7 +281,7 @@ export function useEvents(): void {
       }
 
       if (data.type === "schedules_changed") {
-        void queryClient.invalidateQueries({ queryKey: ["agent-routines"] });
+        void queryClient.invalidateQueries({ queryKey: ["agent-reminders"] });
         return;
       }
 
@@ -322,8 +322,8 @@ export function useEvents(): void {
 
       if (data.type === "wake_started" || data.type === "wake_ended") {
         void queryClient.invalidateQueries({ queryKey: wakeKey(data.agent_id, data.wake_id) });
-        // A wake is when an agent sets or uses up its routines and reminders: read them again besides `schedules_changed`.
-        void queryClient.invalidateQueries({ queryKey: ["agent-routines", data.agent_id] });
+        // A wake is when an agent sets or uses up its reminders: read them again besides `schedules_changed`.
+        void queryClient.invalidateQueries({ queryKey: ["agent-reminders", data.agent_id] });
         wakes.handle(data);
         void queryClient.invalidateQueries({ queryKey: wakesKey(data.agent_id) });
         void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });

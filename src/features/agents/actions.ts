@@ -1,22 +1,20 @@
 import { copyText } from "../../shared/desktop/clipboard";
 import type { ActionList } from "../../shared/interaction/actions";
 import { openAgent } from "../../contexts/chat";
-import type { AgentRecord, Reminder, Routine } from "../../types/hath";
+import type { AgentRecord, Reminder } from "../../types/hath";
 
-/** What a routine or reminder's actions need from its row. */
-export type RoutineActionDeps = {
+/** What a reminder's actions need from its row. */
+export type ReminderActionDeps = {
   /** Open the row already asking to cancel. */
   onCancel: () => void;
 };
 
-/** The actions on a routine or reminder row, declared once for its right-click menu: copy what it says, cancel it. */
-export function routineActions(item: { kind: "routine"; routine: Routine } | { kind: "reminder"; reminder: Reminder }, deps: RoutineActionDeps): ActionList {
-  const routine = item.kind === "routine";
+/** The actions on a reminder row, declared once for its right-click menu: copy its note, cancel it (stop repeating, for a repeating one). */
+export function reminderActions(reminder: Reminder, deps: ReminderActionDeps): ActionList {
   return [
-    { id: "routine.copy-title", label: routine ? "Copy title" : "Copy note", icon: "copy", run: () => copyText(routine ? item.routine.title : item.reminder.note) },
-    ...(routine ? [{ id: "routine.copy-procedure", label: "Copy procedure", icon: "copy" as const, run: () => copyText(item.routine.procedure) }] : []),
+    { id: "reminder.copy-note", label: "Copy note", icon: "copy", run: () => copyText(reminder.note) },
     "separator",
-    { id: "routine.cancel", label: routine ? "Cancel routine" : "Cancel reminder", icon: "trash", destructive: true, run: deps.onCancel },
+    { id: "reminder.cancel", label: reminder.recurrence === null ? "Cancel reminder" : "Stop repeating", icon: "trash", destructive: true, run: deps.onCancel },
   ];
 }
 

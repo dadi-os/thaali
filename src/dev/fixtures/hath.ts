@@ -8,7 +8,8 @@ import type {
   HathEvent,
   HathHealth,
   JobLedger,
-  RoutineList,
+  ReminderList,
+  Weekday,
   ThreadSummary,
 } from "../../types/hath";
 import type { Scenario } from "../scenario";
@@ -361,10 +362,10 @@ function richThread(row: (seq: number, fromUser: boolean, content: string, minut
       { status: "done" },
     ),
     row(1132, true, "Thanks. Anything else to flag from https://example.com/a/very/long/path/that/keeps/going/and/going/forever/and/ever ?", 20),
-    row(1133, false, `Nothing else. ${"The remaining items are routine and I have noted each in the tracker. ".repeat(6)}`, 8, { status: "done" }),
+    row(1133, false, `Nothing else. ${"The remaining items are in order and I have noted each in the tracker. ".repeat(6)}`, 8, { status: "done" }),
     row(1134, false, "Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", 2, { status: "done" }),
     row(1135, true, withQuote("Both pending charges are expected. The Spotify renewal lands on the 3rd and the gym is monthly, so nothing needs your attention before Friday.", "Great, thank you"), 1.5),
-    row(1136, true, withQuote(`Nothing else. ${"The remaining items are routine and I have noted each in the tracker. ".repeat(6)}`, "Can you move those notes into the budget sheet?\n\n> keep this as a quote\nand then continue"), 1.2),
+    row(1136, true, withQuote(`Nothing else. ${"The remaining items are in order and I have noted each in the tracker. ".repeat(6)}`, "Can you move those notes into the budget sheet?\n\n> keep this as a quote\nand then continue"), 1.2),
     row(1137, false, withQuote("Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", "Noted. I will check again on the 3rd when Spotify renews."), 1, { status: "done" }),
     row(1138, true, withQuote("An older message that is no longer loaded in this thread", "Following up on that one"), 0.8),
     row(1140, true, `[statement.pdf](box:///var/home/dadi/Inbox/2026-11/statement.pdf)\n${withQuote("Noted. I will check again on the 3rd when Spotify renews.", "Here is the October statement").trim()}`, 0.6),
@@ -377,38 +378,47 @@ function richThread(row: (seq: number, fromUser: boolean, content: string, minut
   return rows;
 }
 
-/** The id of the routine every fixture agent's scheduled wakes name. */
-export const ROUTINE_MORNING = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}1`;
-const ROUTINE_WEEKLY = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}2`;
+/** The id of the reminder every fixture agent's scheduled wakes name. */
+export const MORNING_CHECK = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}1`;
+const WEEKLY_SUMMARY = (agentId: string): string => `r0000000-0000-4000-8000-${agentId.length.toString().padStart(11, "0")}2`;
 
-/** Hath `GET /agents/:id/routines`: the agent's standing duties and its job's check-backs, next run first. */
-export function routines(agentId: string): RoutineList {
-  const routine = (id: string, title: string, procedure: string, at: string, days: RoutineList["routines"][number]["days"], nextHours: number, lastHours: number | null) => ({
+/** Hath `GET /agents/:id/reminders`: the agent's reminders, one-shot and repeating, active and ended, next run first. */
+export function reminders(agentId: string): ReminderList {
+  type Reminder = ReminderList["reminders"][number];
+  const reminder = (id: string, fields: Partial<Reminder> & Pick<Reminder, "note" | "next_run_at">): Reminder => ({
     id,
     agent_id: agentId,
-    title,
-    procedure,
-    at,
-    days,
-    next_run_at: ago(-nextHours * HOUR),
-    last_run_at: lastHours === null ? null : ago(lastHours * HOUR),
-    last_job_id: lastHours === null ? null : "4402",
+    title: null,
+    recurrence: null,
+    runs: 0,
+    job_id: null,
+    last_run_at: null,
+    last_job_id: null,
     active: true,
     created_at: ago(20 * DAY),
+    ...fields,
   });
+  const daily = (at: string[], days: Weekday[] | null = null): Reminder["recurrence"] => ({ kind: days === null ? "daily" : "weekly", at_local: at, days, every_minutes: null, max_runs: null });
+  let list: Reminder[] = [];
   if (agentId === "finance-specialist") {
-    return {
-      routines: [
-        routine(ROUTINE_MORNING(agentId), "Morning money check", "Read yesterday's charges and the pending ones, compare them with the budget, and message Ankur only if something is off.", "07:30", null, 14, 10),
-        routine(ROUTINE_WEEKLY(agentId), "Weekly spend summary", "Sum the week's spending by category and send Ankur one short message with the total and the biggest line.", "18:00", ["sun"], 70, 98),
-      ],
-      reminders: [{ id: "q0000000-0000-4000-8000-000000000001", agent_id: agentId, job_id: "1175", note: "Check the Chase charges settled", run_at: ago(-20 * MIN) }],
-    };
+    list = [
+      reminder("q0000000-0000-4000-8000-000000000001", { note: "Check the Chase charges settled", next_run_at: ago(-20 * MIN), job_id: "1175" }),
+      reminder(MORNING_CHECK(agentId), { title: "Morning money check", note: "Read yesterday's charges and the pending ones, compare them with the budget, and message Ankur only if something is off.", recurrence: daily(["07:30"]), next_run_at: ago(-14 * HOUR), last_run_at: ago(10 * HOUR), runs: 19 }),
+      reminder(WEEKLY_SUMMARY(agentId), { title: "Weekly spend summary", note: "Sum the week's spending by category and send Ankur one short message with the total and the biggest line.", recurrence: daily(["18:00"], ["sun"]), next_run_at: ago(-70 * HOUR), last_run_at: ago(98 * HOUR), runs: 3 }),
+      reminder("q0000000-0000-4000-8000-000000000002", { title: "Statement retry", note: "Try the October statement again; the bank's site was down.", recurrence: { kind: "interval", at_local: null, days: null, every_minutes: 20, max_runs: 3 }, next_run_at: ago(-35 * MIN), job_id: "1175", runs: 1, last_run_at: ago(5 * MIN) }),
+      reminder("q0000000-0000-4000-8000-000000000003", { title: "Old budget nudge", note: "Ended.", recurrence: daily(["09:00"]), next_run_at: ago(2 * DAY), active: false, runs: 4 }),
+    ];
+  } else if (agentId === "career-manager") {
+    list = [reminder(MORNING_CHECK(agentId), { title: "Application sweep", note: "Read the recruiter mail the specialists flagged, update the tracker, and list what needs Ankur's yes.", recurrence: daily(["09:00", "13:00", "19:00"], ["mon", "tue", "wed", "thu", "fri"]), next_run_at: ago(-20 * HOUR), last_run_at: ago(4 * HOUR), runs: 41 })];
+  } else if (agentId === "project-manager") {
+    list = [
+      reminder("q0000000-0000-4000-8000-000000000010", { note: "Ankur asked to work on his short-form post at 8 PM tonight (job from 4:05 PM). Message him once it is filmed.", next_run_at: ago(-4 * HOUR), job_id: "2201" }),
+      ...Array.from({ length: 24 }, (_, i) =>
+        reminder(`q0000000-0000-4000-8000-${String(100 + i).padStart(12, "0")}`, { title: `x-post-${i + 1}`, note: `Post item ${i + 1} from the approved batch, then log it.`, recurrence: daily([new Date(Date.parse(ago(-(5 + i) * HOUR))).toTimeString().slice(0, 5)]), next_run_at: ago(-(5 + i) * HOUR), runs: i }),
+      ),
+    ];
   }
-  if (agentId === "career-manager") {
-    return { routines: [routine(ROUTINE_MORNING(agentId), "Application sweep", "Read the recruiter mail the specialists flagged, update the tracker, and list what needs Ankur's yes.", "09:00", ["mon", "tue", "wed", "thu", "fri"], 20, 4)], reminders: [] };
-  }
-  return { routines: [], reminders: [] };
+  return { reminders: list.sort((a, b) => Date.parse(a.next_run_at) - Date.parse(b.next_run_at)) };
 }
 
 /** One step of the `thinking` scenario: Hath sends `event` this many ms after the stream opens (the script repeats). */

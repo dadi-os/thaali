@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./Icon";
 /**
  * How an {@link Expandable} sits.
  * - `folder`: a 40 px tree row, a folder glyph that opens, a title, a count and a chevron, its children under a connector line (Chaavi folders, Someday groups, the Done fold).
- * - `card`: a summary row with a facts line that takes a hairline border and a raised fill while open (a wake, a routine, the charter).
+ * - `card`: a summary row with a facts line that takes a hairline border and a raised fill while open (a wake, a reminder, the charter).
  * - `row`: a bare compact line (a tool call, a thought).
  */
 export type ExpandableLook = "folder" | "card" | "row";

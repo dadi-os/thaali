@@ -317,7 +317,7 @@ function tooltipJobs() {
 }
 
 /**
- * The disclosures (`--flow disclosure`): every Expandable on the agent sheet (wake, routine and charter cards, tool and
+ * The disclosures (`--flow disclosure`): every Expandable on the agent sheet (wake, reminder and charter cards, tool and
  * thought rows), the Chaavi folders and the Planner's Done fold, closed, hovered, open and keyboard-focused, in the rail's
  * default and a narrow window. Each capture reads back, for every header, the caret's vertical offset from the x-height
  * centre of its title's first line, its gap to the box's left edge and to the title, and its size, in px.
@@ -442,7 +442,7 @@ function liveWakeJobs() {
 
 /**
  * The agent popover's header menu (`--flow agent-menu`): finance-specialist's details with no Stop button, its orb and name
- * right-clicked (Stop agent, Open thread, Copy agent name), Stop agent chosen (it asks first), and a routine's menu with Cancel.
+ * right-clicked (Stop agent, Open thread, Copy agent name), Stop agent chosen (it asks first), and a reminder's menu with Stop repeating.
  */
 function agentMenuJobs() {
   const read = `[...document.querySelectorAll("button")].filter((b) => /^(stop|cancel)/i.test(b.textContent.trim())).map((b) => b.textContent.trim()).join(", ") + " | " + [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ")`;
@@ -451,8 +451,8 @@ function agentMenuJobs() {
     job("header", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { shot: "flow-agent-menu-header.png" }]),
     job("confirm", [{ eval: rightClick("header [data-context]") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-confirm.png" }]),
     job("helper", [{ eval: clickText("button", "Chase checking") }, { wait: 1500 }, { shot: "flow-agent-menu-helper.png" }, { eval: `(document.querySelector(".popover-glass") ? "popover open" : "popover closed") + " | modal " + (document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "none") + " | focus in modal " + (document.querySelector("[role=dialog]")?.contains(document.activeElement) ?? false)` }]),
-    job("names", [{ eval: `[...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && /^Routines/.test(e.textContent.trim()))?.scrollIntoView({ block: "start" }); 0` }, { wait: 500 }, { shot: "flow-agent-menu-names.png" }, { eval: `[...document.querySelectorAll("button[aria-expanded][aria-labelledby]")].map((b) => document.getElementById(b.getAttribute("aria-labelledby"))?.textContent).filter(Boolean).join(" / ")` }]),
-    job("routine", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-routine.png" }]),
+    job("names", [{ eval: `[...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && /^Reminders/.test(e.textContent.trim()))?.scrollIntoView({ block: "start" }); 0` }, { wait: 500 }, { shot: "flow-agent-menu-names.png" }, { eval: `[...document.querySelectorAll("button[aria-expanded][aria-labelledby]")].map((b) => document.getElementById(b.getAttribute("aria-labelledby"))?.textContent).filter(Boolean).join(" / ")` }]),
+    job("reminder", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-reminder.png" }]),
   ];
 }
 
@@ -493,6 +493,21 @@ function yaadFilterJobs() {
       settleMs: 9000,
       steps: [{ eval: mark }, ...["Places", "Memories", "Plans", "Tasks"].flatMap(pick), ...pick("People"), { shot: "flow-yaad-filter-people.png" }, ...pick("Everything"), { shot: "flow-yaad-filter-everything.png" }],
     },
+  ];
+}
+
+/**
+ * The agent popover's Reminders card (`--flow reminders`): project-manager's one one-shot and 24 repeating reminders (five,
+ * then Show all), and finance-specialist's repeating reminder opened; the rows' words are read back.
+ */
+function remindersJobs() {
+  const toCard = `[...document.querySelectorAll("[role=dialog] span, [role=dialog] h3")].find((e) => e.childElementCount === 0 && e.textContent.trim() === "Reminders")?.scrollIntoView({ block: "start" }); 0`;
+  const read = `[...document.querySelectorAll("[role=dialog] button[aria-expanded][aria-labelledby]")].map((b) => b.textContent.trim()).filter((t) => !/^You|Reminder|Charter/.test(t)).slice(0, 7).join(" / ")`;
+  const job = (tag, agent, steps) => ({ name: `flow-reminders-${tag}`, url: `${ORIGIN}/hath?agent=${agent}&fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ wait: 600 }, { eval: toCard }, { wait: 500 }, ...steps, { eval: read }] });
+  return [
+    job("many", "project-manager", [{ shot: "flow-reminders-many.png" }]),
+    job("all", "project-manager", [{ eval: clickText("[role=dialog] button", "Show all") }, { wait: 600 }, { shot: "flow-reminders-all.png" }]),
+    job("open", "finance-specialist", [{ eval: `(() => { const b = [...document.querySelectorAll("[role=dialog] button[aria-expanded][aria-labelledby]")].find((x) => document.getElementById(x.getAttribute("aria-labelledby")).textContent.includes("Morning money check")); b?.click(); b?.scrollIntoView({ block: "start" }); })(); 0` }, { wait: 700 }, { shot: "flow-reminders-open.png" }]),
   ];
 }
 
@@ -737,15 +752,17 @@ function flowJobs(scenario) {
       { eval: clickText("button", "Cancel") },
       ...frames("chaavi-delete-cancel", [100, 250, 600]),
     ]),
-    job("hath-routines", "/hath?agent=career-manager", [
-      ...frames("hath-routines-open", [500]),
+    job("hath-reminders", "/hath?agent=career-manager", [
+      ...frames("hath-reminders-open", [500]),
       { eval: expectText("Application sweep") },
-      { eval: expectText("Weekdays at 9:00 AM") },
-      { eval: `document.querySelector("button[aria-label='Cancel Application sweep']").click(); 0` },
-      ...frames("hath-routines-confirm", [400]),
+      { eval: expectText("Weekdays 9:00 AM, 1:00 PM, 7:00 PM") },
+      { eval: rightClick("[role=dialog] [data-context]", "Application sweep") },
+      { wait: 300 },
+      { eval: clickText("[role=menuitem]", "Stop repeating") },
+      ...frames("hath-reminders-confirm", [400]),
       { eval: expectText("It will not run again.") },
-      { eval: clickText("button", "Cancel routine") },
-      ...frames("hath-routines-cancelled", [700]),
+      { eval: clickText("button", "Stop repeating") },
+      ...frames("hath-reminders-cancelled", [700]),
       { eval: expectText("Application sweep", true) },
     ]),
     job("hath-activity", "/hath?agent=finance-specialist", [
@@ -777,7 +794,7 @@ function flowJobs(scenario) {
     job("hath-wake-open", "/hath?agent=finance-specialist", [
       { eval: `document.querySelector("[role=dialog] .scroll").scrollTop = 99999; 0` },
       { wait: 500 },
-      { eval: clickText("[role=dialog] [class*='cursor-pointer']", "Routine") },
+      { eval: clickText("[role=dialog] [class*='cursor-pointer']", "Reminder") },
       ...frames("hath-wake-open", [200, 800]),
     ]),
     job("folder-someday", "/planner?someday=1&clock=11:00", [
@@ -794,14 +811,10 @@ function flowJobs(scenario) {
       { eval: `document.querySelector("button[aria-label='Expand Development']")?.click(); 0` },
       ...frames("folder-chaavi-open", [80, 200, 500, 900]),
     ]),
-    job("hath-routine-open", "/hath?agent=finance-specialist", [
+    job("hath-reminder-open", "/hath?agent=finance-specialist", [
       { wait: 600 },
-      { eval: `document.querySelector("[role=dialog] .scroll").scrollTop = 99999; 0` },
-      { wait: 400 },
       { eval: `(() => { const b = [...document.querySelectorAll("[role=dialog] button[aria-expanded][aria-labelledby]")].find((x) => document.getElementById(x.getAttribute("aria-labelledby")).textContent === "Morning money check"); b?.click(); b?.scrollIntoView({ block: "center" }); })(); 0` },
-      ...frames("hath-routine-open", [500]),
-      { eval: `document.querySelector("[role=dialog] button[aria-label='Cancel Morning money check']")?.click(); 0` },
-      ...frames("hath-routine-cancel", [500]),
+      ...frames("hath-reminder-open", [500]),
     ]),
     job("hath-popover-list", "/hath?view=list", [
       { eval: `[...document.querySelectorAll(".agent-row")].find((b) => b.textContent.includes("finance-specialist")).click(); 0` },
@@ -1068,7 +1081,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...messageMenuJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...liveWakeJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

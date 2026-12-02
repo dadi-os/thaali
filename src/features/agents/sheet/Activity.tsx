@@ -7,7 +7,8 @@ import { Button } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { WakeRow } from "./WakeRow";
 import { useWake, useWakeList } from "./useWakes";
-import { nowLine, type ScheduleNames } from "./wakes";
+import { nowLine } from "./wakes";
+import type { Reminder } from "../../../types/hath";
 
 /** Props of {@link Activity}. */
 export type ActivityProps = {
@@ -16,8 +17,8 @@ export type ActivityProps = {
   connected: boolean;
   /** An agent's display name by id; null is Ankur. */
   nameOf: (id: string | null) => string;
-  /** The routines and reminders that wake the agent, to name a scheduled wake. */
-  schedules: ScheduleNames;
+  /** The agent's reminders, to name a wake one of them started by its title. */
+  reminders: Reminder[];
   /** Selects the agent a wake's reason names. */
   onSelectAgent: (agentId: string) => void;
   /** The time the section's relative words are measured from. */
@@ -28,7 +29,7 @@ export type ActivityProps = {
  * What the agent has done: the current call (the latest call while a wake runs) over the wake timeline,
  * newest first, a page at a time. The running or latest wake is open until another is chosen; one wake is open at a time.
  */
-export function Activity({ agentId, connected, nameOf, schedules, onSelectAgent, now }: ActivityProps) {
+export function Activity({ agentId, connected, nameOf, reminders, onSelectAgent, now }: ActivityProps) {
   const list = useWakeList(agentId, connected);
   const wakes = useMemo(() => list.data?.pages.flatMap((page) => page.wakes), [list.data]);
   const latest = wakes?.[0];
@@ -72,7 +73,7 @@ export function Activity({ agentId, connected, nameOf, schedules, onSelectAgent,
                 open={openId === wake.id}
                 onToggle={() => setChosen({ id: openId === wake.id ? null : wake.id })}
                 nameOf={nameOf}
-                schedules={schedules}
+                reminders={reminders}
                 onSelectAgent={onSelectAgent}
                 now={now}
               />

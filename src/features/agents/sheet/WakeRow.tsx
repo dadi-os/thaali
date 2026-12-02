@@ -1,11 +1,11 @@
-import type { WakeOutcome, WakeSummary } from "../../../types/hath";
+import type { Reminder, WakeOutcome, WakeSummary } from "../../../types/hath";
 import { formatRelative } from "../../../shared/lib/ux/time";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { StateView } from "../../../shared/states/ModuleState";
 import { AgentLink } from "./AgentLink";
 import { Arrive } from "./Arrive";
 import { LiveThinking, WakeEntryList } from "./WakeEntries";
-import { countsLine, OUTCOME_LABEL, reasonLine, wakeDuration, type ScheduleNames } from "./wakes";
+import { countsLine, OUTCOME_LABEL, reasonLine, wakeDuration } from "./wakes";
 import { useWake, useWakeThought } from "./useWakes";
 
 /** The most entry blocks the loading skeleton draws. */
@@ -33,8 +33,8 @@ export type WakeRowProps = {
   onToggle: () => void;
   /** An agent's display name by id; null is Ankur. */
   nameOf: (id: string | null) => string;
-  /** The routines and reminders that wake the agent, to name a scheduled wake. */
-  schedules: ScheduleNames;
+  /** The agent's reminders, to name a wake one of them started by its title. */
+  reminders: Reminder[];
   /** Selects the agent a wake's reason names. */
   onSelectAgent: (agentId: string) => void;
   /** The time the row's relative words are measured from. */
@@ -45,8 +45,8 @@ export type WakeRowProps = {
  * One wake of the timeline: why it began, when and for how long, its outcome (with the error of a failed one), what it did
  * and what it cost. Opened, it reads the wake and lists its entries.
  */
-export function WakeRow({ wake, open, onToggle, nameOf, schedules, onSelectAgent, now }: WakeRowProps) {
-  const reason = reasonLine(wake.reason, schedules, wake.agent_id);
+export function WakeRow({ wake, open, onToggle, nameOf, reminders, onSelectAgent, now }: WakeRowProps) {
+  const reason = reasonLine(wake.reason, reminders, wake.agent_id);
   const counts = countsLine(wake.counts);
   return (
     <Expandable

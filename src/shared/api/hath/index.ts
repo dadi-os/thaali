@@ -11,7 +11,7 @@ import type {
   PostRouterResponse,
   RouterState,
   PostMessageResponse,
-  RoutineList,
+  ReminderList,
   StopResult,
   ThreadReadMark,
   ThreadSummary,
@@ -21,7 +21,7 @@ import type {
 } from "../../../types/hath";
 
 /**
- * Hath HTTP client — agents, messages, wakes, routines, and logs over the given transport.
+ * Hath HTTP client — agents, messages, wakes, reminders, and logs over the given transport.
  * Paths live here; callers pass only domain args.
  */
 export function createHathClient(transport: Transport, baseUrl: string) {
@@ -193,25 +193,16 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** GET /agents/:id/routines — the agent's routines and reminders, next run first. */
-    listRoutines(agentId: string): Promise<RoutineList> {
+    /** GET /agents/:id/reminders — the agent's reminders, one-shot and repeating, active and ended, next run first. */
+    listReminders(agentId: string): Promise<ReminderList> {
       return transport.request({
         baseUrl,
-        path: `/agents/${agentId}/routines`,
+        path: `/agents/${agentId}/reminders`,
         method: "GET",
       });
     },
 
-    /** DELETE /routines/:id — cancel a routine as Ankur. There is no edit: a change is a message to the agent. */
-    cancelRoutine(id: string): Promise<unknown> {
-      return transport.request({
-        baseUrl,
-        path: `/routines/${id}`,
-        method: "DELETE",
-      });
-    },
-
-    /** DELETE /reminders/:id — cancel a reminder as Ankur. */
+    /** DELETE /reminders/:id — cancel a reminder as Ankur (a repeating one stops repeating). There is no edit: a change is a message to the agent. */
     cancelReminder(id: string): Promise<unknown> {
       return transport.request({
         baseUrl,

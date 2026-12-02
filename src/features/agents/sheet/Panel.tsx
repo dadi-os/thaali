@@ -1,19 +1,18 @@
 import { useState } from "react";
-import type { AgentRecord, Reminder, Routine } from "../../../types/hath";
+import type { AgentRecord, Reminder } from "../../../types/hath";
 import { Button, TextLink } from "../../../shared/ui/Button";
 import { Card } from "../../../shared/ui/Card";
 import { AnimatePresence, motion } from "motion/react";
 import { AgentName } from "../../../shared/ui/AgentName";
 import { RISE } from "../../../shared/motion";
-import { countNoun } from "../../../shared/lib/ux/plural";
 import { InsetCard, KeyValue, PopoverBody, PopoverFacts, PopoverHeader } from "../../../shared/components/Module";
 import { Charter } from "./Charter";
 import { AgentLink } from "./AgentLink";
 import { Activity } from "./Activity";
 import { HelperTasks, type SheetTask } from "./HelperTasks";
 import { agentFacts } from "./facts";
-import { RoutineRow } from "./RoutineRow";
-import { activeRoutines } from "./routines";
+import { ReminderRow } from "./ReminderRow";
+import { activeReminders } from "./reminders";
 import { StopConfirm, type StopState } from "./StopRow";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import { copyText } from "../../../shared/desktop/clipboard";
@@ -33,10 +32,9 @@ export type AgentSheetPanelProps = {
   tasks: SheetTask[];
   /** Halts a helper task by its address; rejects with Hath's reason. */
   onHaltTask: (taskId: string) => Promise<void>;
-  /** The agent's routines and reminders. */
-  routines: SheetFeed<{ routines: Routine[]; reminders: Reminder[] }>;
-  /** Cancels a routine or a reminder; reject with Hath's reason. */
-  onCancelRoutine: (id: string) => Promise<void>;
+  /** The agent's reminders, one-shot and repeating, active and ended. */
+  reminders: SheetFeed<Reminder[]>;
+  /** Cancels a reminder; reject with Hath's reason. */
   onCancelReminder: (id: string) => Promise<void>;
   /** The agent's parent when it is one of the agents on the page; its name is a link. */
   parent: AgentRecord | null;
@@ -67,39 +65,23 @@ function FeedState({ feed }: { feed: SheetFeed<unknown> }) {
   );
 }
 
-/** The summary of the routines section: what it holds once read, none while it loads. */
-/** How many routines (or reminders) the schedules card lists before Show all. */
-const SCHEDULES_SHOWN = 5;
-
-/**
- * The schedules card's heading and count: "Routines and reminders" with both counts while both kinds are there (each group
- * then has its own label), else "Routines" or "Reminders" with its count; "Routines and reminders" while they load.
- */
-export function schedulesHeading(feed: SheetFeed<{ routines: Routine[]; reminders: Reminder[] }>): { title: string; count: string | undefined } {
-  if (feed.kind !== "ready") {
-    return { title: "Routines and reminders", count: undefined };
-  }
-  const routines = activeRoutines(feed.items.routines).length;
-  const reminders = feed.items.reminders.length;
-  if (routines > 0 && reminders > 0) {
-    return { title: "Routines and reminders", count: `${routines} ${countNoun(routines, "routine")} · ${reminders} ${countNoun(reminders, "reminder")}` };
-  }
-  return routines > 0 ? { title: "Routines", count: String(routines) } : { title: "Reminders", count: String(reminders) };
-}
+/** How many reminders the card lists before Show all. */
+const REMINDERS_SHOWN = 5;
 
 /**
  * The agent's popover, on the one anatomy every popover keeps: its name and primary action, centred and pinned; the facts block (what it was
  * asked, when the answer is due, who it asked, what it told and saved, when it checks back); Open thread in the header, whose orb and name offer Stop agent (while it works, asking first), Open thread and Copy agent name on right-click, with no Stop button;
- * then inset sections: what the thread waits on, helper tasks, wakes, routines and reminders, and what the agent is. It draws what
- * it is given; {@link AgentSheet} reads the agent, routines and tasks, and the timeline reads its own wakes.
+ * then inset sections: what the thread waits on, helper tasks, reminders, wakes, and what the agent is. It draws what
+ * it is given; {@link AgentSheet} reads the agent, its reminders and tasks, and the timeline reads its own wakes.
  */
-export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routines, onCancelRoutine, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
+export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, nameOf, connected, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const [confirming, setConfirming] = useState(false);
-  const [allSchedules, setAllSchedules] = useState(false);
+  const [allReminders, setAllReminders] = useState(false);
   const facts = agentFacts({ agent, now, parent });
   const stoppable = agent.presence.state === "working";
-  const names = routines.kind === "ready" ? routines.items : { routines: [], reminders: [] };
-  const hasRoutines = routines.kind !== "ready" || activeRoutines(routines.items.routines).length > 0 || routines.items.reminders.length > 0;
+  const known = reminders.kind === "ready" ? reminders.items : [];
+  const active = activeReminders(known);
+  const shown = allReminders || active.length <= REMINDERS_SHOWN + 1 ? active : active.slice(0, REMINDERS_SHOWN);
   const stopShown = confirming || stop.pending || stop.result !== null || stop.error !== null;
   const headerMenu = useContextActions(() => [
     ...(stoppable && !stop.pending ? [{ id: "agent.stop", label: "Stop agent", icon: "power" as const, destructive: true, run: () => setConfirming(true) }, "separator" as const] : []),
@@ -148,38 +130,23 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
             setTakeover(taskId);
           }}
         />
-        {hasRoutines ? (
-          <InsetCard title={schedulesHeading(routines).title} count={schedulesHeading(routines).count}>
-            {routines.kind !== "ready" ? (
-              <FeedState feed={routines} />
+        {reminders.kind === "ready" && active.length === 0 ? null : (
+          <InsetCard title="Reminders" count={reminders.kind === "ready" ? String(active.length) : undefined}>
+            {reminders.kind !== "ready" ? (
+              <FeedState feed={reminders} />
             ) : (
               <div className="flex flex-col gap-1 pt-1">
-                {[
-                  { label: "Reminders", items: [...routines.items.reminders].sort((a, b) => Date.parse(a.run_at) - Date.parse(b.run_at)).map((reminder) => ({ key: reminder.id, item: { kind: "reminder" as const, reminder }, cancel: onCancelReminder })) },
-                  { label: "Routines", items: activeRoutines(routines.items.routines).map((routine) => ({ key: routine.id, item: { kind: "routine" as const, routine }, cancel: onCancelRoutine })) },
-                ].map((group, _index, groups) =>
-                  group.items.length === 0 ? null : (
-                    <div key={group.label} className="flex flex-col gap-1">
-                      {groups.every((other) => other.items.length > 0) ? (
-                        <span className="ui-label flex items-baseline gap-1.5 px-1 pt-1">
-                          {group.label}
-                          <span className="text-ink-faint tabular-nums">{group.items.length}</span>
-                        </span>
-                      ) : null}
-                      <AnimatePresence initial={false}>
-                        {(allSchedules || group.items.length <= SCHEDULES_SHOWN + 1 ? group.items : group.items.slice(0, SCHEDULES_SHOWN)).map(({ key, item, cancel }) => (
-                          <motion.div key={key} {...RISE} layout="position">
-                            <RoutineRow item={item} onCancel={cancel} now={now} />
-                          </motion.div>
-                        ))}
-                      </AnimatePresence>
-                      {allSchedules || group.items.length <= SCHEDULES_SHOWN + 1 ? null : (
-                        <TextLink className="self-start px-1 text-[12.5px]" onClick={() => setAllSchedules(true)}>
-                          {`Show all ${group.items.length}`}
-                        </TextLink>
-                      )}
-                    </div>
-                  ),
+                <AnimatePresence initial={false}>
+                  {shown.map((reminder) => (
+                    <motion.div key={reminder.id} {...RISE} layout="position">
+                      <ReminderRow reminder={reminder} onCancel={onCancelReminder} now={now} />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+                {shown.length === active.length ? null : (
+                  <TextLink className="self-start px-1 text-[12.5px]" onClick={() => setAllReminders(true)}>
+                    {`Show all ${active.length}`}
+                  </TextLink>
                 )}
                 <span className="px-1 pt-1 text-[12.5px] text-ink-muted">
                   To change or add one, <TextLink onClick={onOpenThread}>message the agent</TextLink>.
@@ -187,8 +154,8 @@ export function AgentSheetPanel({ agent, stop, onStop, tasks, onHaltTask, routin
               </div>
             )}
           </InsetCard>
-        ) : null}
-        <Activity agentId={agent.id} connected={connected} nameOf={nameOf} schedules={names} onSelectAgent={onSelectAgent} now={now} />
+        )}
+        <Activity agentId={agent.id} connected={connected} nameOf={nameOf} reminders={known} onSelectAgent={onSelectAgent} now={now} />
         <Charter agent={agent} />
       </PopoverBody>
     </Card>

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { WakeEntry } from "../../../types/hath";
 import { wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
-import type { Reminder, Routine } from "../../../types/hath";
-import { callTarget, countsLine, haltSentence, nowLine, prettyJson, rawContent, reasonLine, wakeDuration, type ScheduleNames } from "./wakes";
+import type { Reminder } from "../../../types/hath";
+import { callTarget, countsLine, haltSentence, nowLine, prettyJson, rawContent, reasonLine, wakeDuration } from "./wakes";
 
 /** The newest wake of the fixtures' working agent: running, with its last call unanswered. */
 function runningEntries(): WakeEntry[] {
@@ -10,8 +10,8 @@ function runningEntries(): WakeEntry[] {
   return wakeDetail("normal", "finance-specialist", newest!.id).entries;
 }
 
-const NONE: ScheduleNames = { routines: [], reminders: [] };
-const KNOWN: ScheduleNames = { routines: [{ id: "r1", title: "Morning money check" } as Routine], reminders: [{ id: "q1", agent_id: "a", job_id: null, note: "Check the charges settled", run_at: "2026-11-15T12:20:00Z" } as Reminder] };
+const NONE: Reminder[] = [];
+const KNOWN = [{ id: "r1", title: "Morning money check" }, { id: "q1", title: null, note: "Check the charges settled" }] as Reminder[];
 
 describe("reasonLine", () => {
   it("calls Ankur's message You and another agent's by its name, linked", () => {
@@ -19,20 +19,20 @@ describe("reasonLine", () => {
     expect(reasonLine({ kind: "message", ref: "career-manager" }, NONE, "a")).toEqual({ lead: "", agentId: "career-manager", name: "career-manager" });
   });
 
-  it("calls a routine Routine with its title, and a reminder, a fired one, a Hath alert or the agent's own scheduled message just Reminder", () => {
-    expect(reasonLine({ kind: "schedule", ref: "r1" }, KNOWN, "a")).toEqual({ lead: "Routine", agentId: null, name: "Morning money check" });
+  it("calls any reminder's wake Reminder, with its title when it has one, never linked; a fired one, a Hath alert or the agent's own scheduled message too", () => {
+    expect(reasonLine({ kind: "schedule", ref: "r1" }, KNOWN, "a")).toEqual({ lead: "Reminder", agentId: null, name: "Morning money check" });
     expect(reasonLine({ kind: "schedule", ref: "q1" }, KNOWN, "a")).toEqual({ lead: "Reminder", agentId: null, name: null });
     expect(reasonLine({ kind: "schedule", ref: "gone" }, KNOWN, "a")).toEqual({ lead: "Reminder", agentId: null, name: null });
     expect(reasonLine({ kind: "schedule", ref: null }, NONE, "a")).toEqual({ lead: "Reminder", agentId: null, name: null });
     expect(reasonLine({ kind: "message", ref: "a" }, NONE, "a")).toEqual({ lead: "Reminder", agentId: null, name: null });
   });
 
-  it("states every other reason by its kind without naming anyone, and never says routine or reminder", () => {
+  it("states every other reason by its kind without naming anyone, and never says routine", () => {
     expect(reasonLine({ kind: "recovery", ref: null }, NONE).lead).toBe("Recovery");
     expect(reasonLine({ kind: "steer", ref: null }, NONE).lead).toBe("Helper reported back");
     expect(reasonLine({ kind: "manual", ref: null }, NONE)).toEqual({ lead: "Started by hand", agentId: null, name: null });
     for (const kind of ["message", "schedule", "recovery", "steer", "manual"] as const) {
-      expect(reasonLine({ kind, ref: "gone" }, KNOWN, "a").lead.toLowerCase()).not.toContain("routine or reminder");
+      expect(reasonLine({ kind, ref: "gone" }, KNOWN, "a").lead.toLowerCase()).not.toContain("routine");
     }
   });
 });

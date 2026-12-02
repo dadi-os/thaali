@@ -49,7 +49,7 @@ export function WakeEntryList({ entries, agentId, nameOf, onSelectAgent }: WakeE
   return (
     <div className="flex flex-col gap-3">
       {inMinutes(entries).map((group) => (
-        <div key={group.clock} className="flex flex-col gap-2">
+        <div key={group.entries[0]!.ord} className="flex flex-col gap-2">
           <span className="text-[11.5px] text-ink-ghost tabular-nums">{group.clock}</span>
           <AnimatePresence initial={false}>
             {group.entries.map((entry) => (

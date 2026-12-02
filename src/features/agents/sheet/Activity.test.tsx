@@ -5,8 +5,8 @@ import { MotionGlobalConfig } from "motion/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logRow, wakeDetail, wakeList } from "../../../dev/fixtures/wakes";
-import { ROUTINE_MORNING } from "../../../dev/fixtures/hath";
-import type { Routine, WakeCursor } from "../../../types/hath";
+import { MORNING_CHECK } from "../../../dev/fixtures/hath";
+import type { Reminder, WakeCursor } from "../../../types/hath";
 import { Activity } from "./Activity";
 import { wakeLive, WAKE_REFRESH_MS } from "../../../shared/hooks/useEvents";
 import type { WakeDetail, WakeEntry } from "../../../types/hath";
@@ -16,8 +16,8 @@ MotionGlobalConfig.skipAnimations = true;
 
 const AGENT = "finance-specialist";
 
-/** The routine the fixtures' scheduled wakes name. */
-const SCHEDULES = { routines: [{ id: ROUTINE_MORNING(AGENT), title: "Morning money check" } as Routine], reminders: [] };
+/** The reminder the fixtures' scheduled wakes name. */
+const REMINDERS = [{ id: MORNING_CHECK(AGENT), title: "Morning money check" }] as Reminder[];
 
 const api = vi.hoisted(() => ({
   listWakes: vi.fn(),
@@ -55,7 +55,7 @@ async function render(onSelectAgent: (agentId: string) => void = vi.fn()): Promi
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <Activity agentId={AGENT} connected nameOf={(id) => id ?? "Ankur"} schedules={SCHEDULES} onSelectAgent={onSelectAgent} now={Date.now()} />
+        <Activity agentId={AGENT} connected nameOf={(id) => id ?? "Ankur"} reminders={REMINDERS} onSelectAgent={onSelectAgent} now={Date.now()} />
       </QueryClientProvider>,
     ),
   );
@@ -80,7 +80,7 @@ async function settle() {
 
 /** The wake toggles of the list, newest first: every expandable's button that names a wake, not a call or a thought. */
 function wakeToggles(): HTMLElement[] {
-  return [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].filter((toggle) => /^(You|Routine|Reminder|Helper reported|Recovery|Started by)|-/.test(host.querySelector(`#${CSS.escape(toggle.getAttribute("aria-labelledby")!)}`)?.textContent ?? ""));
+  return [...host.querySelectorAll<HTMLElement>("button[aria-expanded][aria-labelledby]")].filter((toggle) => /^(You|Reminder|Helper reported|Recovery|Started by)|-/.test(host.querySelector(`#${CSS.escape(toggle.getAttribute("aria-labelledby")!)}`)?.textContent ?? ""));
 }
 
 /** The toggle of the expandable whose title starts with `prefix`. */
@@ -110,7 +110,7 @@ describe("Activity", () => {
     expect(host.textContent).toContain("Running");
     expect(host.textContent).toContain("Failed");
     expect(host.textContent).toContain("The run stopped: the prompt reached the 96000-token ceiling");
-    expect(host.textContent).toContain("Routine Morning money check");
+    expect(host.textContent).toContain("Reminder Morning money check");
   });
 
   it("has no lane filter: one loop, one list of entries", async () => {

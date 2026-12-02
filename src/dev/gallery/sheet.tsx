@@ -48,8 +48,7 @@ function sheet({ scenario, agentId, stop = idle, extra = [], bare = false }: She
         onHaltTask={resolved}
         stop={stop}
         onStop={noop}
-        routines={{ kind: "ready", items: hath.routines(agentId) }}
-        onCancelRoutine={resolved}
+        reminders={{ kind: "ready", items: hath.reminders(agentId).reminders }}
         onCancelReminder={resolved}
         parent={hath.agents(scenario).find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null}
         onSelectAgent={noop}
