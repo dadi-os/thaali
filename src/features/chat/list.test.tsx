@@ -106,16 +106,25 @@ describe("Stop from the list", () => {
     render(working);
     await stopWorker();
     expect(stopAgent).toHaveBeenCalledWith("worker");
-    const shown = getToasts().filter((toast) => !toast.leaving).map((toast) => [toast.tone, toast.title, toast.body]);
-    expect(shown).toEqual([["ok", "Stopped worker.", "It stays stopped until you or another agent message it."]]);
+    const shown = getToasts().filter((toast) => !toast.leaving).map((toast) => [toast.tone, toast.title, toast.body, toast.persistent]);
+    expect(shown).toEqual([["ok", "Stopped worker.", "It stays stopped until you or another agent message it.", false]]);
   });
 
-  it("says which helpers could not be halted, as an error", async () => {
+  it("says which helpers could not be halted, as an error that stays until dismissed", async () => {
     resetToasts();
     stopAgent.mockResolvedValue({ agent_id: "worker", ended_run: true, stopped_tasks: [], halt_failed: [{ task: "task/browser/9c41e2", error: "no answer" }] });
     render(working);
     await stopWorker();
     const shown = getToasts().filter((toast) => !toast.leaving);
-    expect(shown.map((toast) => [toast.tone, toast.body])).toEqual([["error", "Could not halt browser/9c41e2: no answer"]]);
+    expect(shown.map((toast) => [toast.tone, toast.body, toast.persistent])).toEqual([["error", "Could not halt browser/9c41e2: no answer", true]]);
+  });
+
+  it("says a failed stop as an error that stays until dismissed", async () => {
+    resetToasts();
+    stopAgent.mockRejectedValue(new Error("hath is down"));
+    render(working);
+    await stopWorker();
+    const shown = getToasts().filter((toast) => !toast.leaving);
+    expect(shown.map((toast) => [toast.tone, toast.title, toast.persistent])).toEqual([["error", "Could not stop worker", true]]);
   });
 });

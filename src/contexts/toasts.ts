@@ -42,6 +42,8 @@ export type Toast = {
   module: ToastModule | null;
   /** A button on the toast that undoes or follows up what it reports; null for a toast with none. */
   action: ToastAction | null;
+  /** Stays until Ankur dismisses it: a partial failure or a decision he has to see, not a passing notice. */
+  persistent: boolean;
   /** Set once it is on its way out; the Toaster removes it when the exit animation ends. */
   leaving: boolean;
 };
@@ -57,6 +59,8 @@ export type ToastInput = Pick<Toast, "key" | "tone" | "title"> & {
   module?: ToastModule;
   /** A button on the toast, such as Undo. */
   action?: ToastAction;
+  /** Keep it up until dismissed; only for a partial failure or a decision Ankur has to see. */
+  persistent?: boolean;
 };
 
 /** A log service's name as the module it belongs to. */
@@ -125,6 +129,7 @@ export function pushToast(input: ToastInput, now: number = Date.now()): void {
     target: input.target ?? null,
     module: moduleOf(input),
     action: input.action ?? null,
+    persistent: input.persistent ?? false,
   };
   const existing = toasts.find((t) => t.key === input.key);
   if (existing) {

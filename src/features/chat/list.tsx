@@ -129,10 +129,10 @@ export function ConversationList({
       if (result.halt_failed.length === 0) {
         settle({ key, tone: "ok", module: "hath", title: `Stopped ${target.name}.`, body: "It stays stopped until you or another agent message it." });
       } else {
-        settle({ key, tone: "error", module: "hath", title: `Stopped ${target.name}, but not every helper`, body: result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ") });
+        settle({ key, tone: "error", persistent: true, module: "hath", title: `Stopped ${target.name}, but not every helper`, body: result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ") });
       }
     } catch (failure) {
-      settle({ key, tone: "error", module: "hath", title: `Could not stop ${target.name}`, body: failure instanceof Error ? failure.message : String(failure) });
+      settle({ key, tone: "error", persistent: true, module: "hath", title: `Could not stop ${target.name}`, body: failure instanceof Error ? failure.message : String(failure) });
     }
   };
 

@@ -62,7 +62,7 @@ export function Toaster() {
                 title={toast.count > 1 ? `${toast.title} ×${toast.count}` : toast.title}
                 body={toast.body}
                 action={toast.action === null ? undefined : { label: toast.action.label, onRun: () => { toast.action!.run(); dismissToast(toast.id); } }}
-                visibleMs={VISIBLE_MS}
+                visibleMs={toast.persistent ? null : VISIBLE_MS}
                 restartKey={toast.at}
                 style={{ animation: "none" }}
                 onActivate={() => {
