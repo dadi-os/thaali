@@ -3,10 +3,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hath, isMeshOnline, nas } from "../../../shared/api";
 import type { AgentRecord } from "../../../types/hath";
 import { useConnection } from "../../../shared/hooks/useConnection";
-import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../../shared/hooks/useEvents";
+import { AGENTS_QUERY_KEY, agentsQueryOptions, lastRunKey } from "../../../shared/hooks/useEvents";
 import { openAgent } from "../../../contexts/chat";
 import { getPresence, subscribePresence } from "../../../contexts/presence";
 import { AgentSheetPanel, type SheetFeed } from "./Panel";
+import type { LastRunFeed } from "./facts";
 import type { SheetTask } from "./HelperTasks";
 
 /** How often the sheet's relative words are measured again. */
@@ -30,7 +31,7 @@ export type AgentSheetProps = {
 
 /**
  * The sheet of one agent: it reads the agent from the agents list the page already holds, its reminders and the helper tasks
- * Nas holds, and hands the panel what it draws; the panel's timeline reads the agent's runs. Nothing is drawn until the agent is
+ * Nas holds, and hands the panel what it draws, with its newest run for Last active. Nothing is drawn until the agent is
  * in the list.
  */
 export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
@@ -48,6 +49,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   const agents = useQuery({ ...agentsQueryOptions, enabled: connected });
   const reminders = useQuery({ queryKey: ["agent-reminders", agentId], queryFn: () => hath.listReminders(agentId).then((list) => list.reminders), enabled: connected });
   const detail = useQuery({ queryKey: ["agent", agentId], queryFn: () => hath.getAgent(agentId), enabled: connected });
+  const lastRun = useQuery({ queryKey: lastRunKey(agentId), queryFn: () => hath.listRuns(agentId, { limit: 1 }).then((list) => list.runs[0] ?? null), enabled: connected });
   const tasks = useQuery({ queryKey: ["nas", "tasks"], queryFn: () => nas.listTasks(), enabled: connected });
 
   const listed = agents.data?.find((candidate) => candidate.id === agentId);
@@ -65,6 +67,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       queryClient.invalidateQueries({ queryKey: ["nas", "tasks"] }),
     ]);
   };
+  const lastRunFeed: LastRunFeed = lastRun.error !== null ? { kind: "error" } : lastRun.data === undefined ? { kind: "loading" } : { kind: "ready", run: lastRun.data };
   const sheetTasks = agent.sessions.tasks.map((row): SheetTask => {
     const live = tasks.data?.find((candidate) => candidate.task === row.id);
     return { task: live === undefined ? row : { ...row, status: live.status }, question: live?.state ?? "" };
@@ -74,6 +77,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
     <AgentSheetPanel
       key={agentId}
       agent={agent}
+      lastRun={lastRunFeed}
       tasks={sheetTasks}
       onHaltTask={haltTask}
       reminders={feedOf(reminders)}

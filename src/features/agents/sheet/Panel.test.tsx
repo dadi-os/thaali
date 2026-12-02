@@ -38,6 +38,7 @@ async function mount(agentId: string, onClose: () => void = () => undefined) {
       <QueryClientProvider client={client}>
         <AgentSheetPanel
           agent={agent}
+          lastRun={{ kind: "ready", run: null }}
           tasks={tasks}
           onHaltTask={() => Promise.resolve()}
           reminders={{ kind: "ready", items: reminders(agentId).reminders }}
@@ -84,6 +85,7 @@ describe("AgentSheetPanel", () => {
       await mount(id);
       const text = host.textContent ?? "";
       expect(text).toContain("Last active");
+      expect(text).toContain("Never");
       expect(text).toContain("Created");
       for (const gone of ["Asked by", "Procedure", "Waiting on", "So far", "Told you", "Answer due", "Answer was due", "Saved to memory", "Reading piazza.com", "a browser helper (linkedin.com)"]) {
         expect(text).not.toContain(gone);
@@ -126,6 +128,7 @@ describe("the reminders card with many reminders", () => {
         <QueryClientProvider client={client}>
           <AgentSheetPanel
             agent={agent}
+            lastRun={{ kind: "loading" }}
             tasks={[]}
             onHaltTask={() => Promise.resolve()}
             reminders={{ kind: "ready", items: list }}
@@ -142,6 +145,8 @@ describe("the reminders card with many reminders", () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
     });
     const text = host.textContent ?? "";
+    expect(host.querySelector("[aria-label=Loading]")).not.toBeNull();
+    expect(text).not.toContain("Never");
     expect(text).toContain("Reminders25");
     expect(text).toContain("Ankur asked to work on his short-form post");
     expect(text.indexOf("Ankur asked to work")).toBeLessThan(text.indexOf("x-post-1"));

@@ -121,8 +121,8 @@ export type ItemModalProps = {
   scoped?: boolean;
 };
 
-/** The modal's panel: a form's width, as tall as the window allows. */
-const PANEL = "h-[min(780px,calc(100%-96px))] w-[min(560px,calc(100%-48px))]";
+/** The modal's panel: a form's width, as tall as its fields up to what the window allows, then the fields scroll. */
+const PANEL = "max-h-[min(780px,calc(100%-96px))] w-[min(560px,calc(100%-48px))]";
 
 /** The order the kind select lists kinds in. */
 const KINDS: ChaaviItemType[] = ["login", "note", "card", "bankAccount", "identity", "sshKey", "driversLicense", "passport"];

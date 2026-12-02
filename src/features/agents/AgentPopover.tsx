@@ -2,7 +2,7 @@ import { Popover } from "../../shared/overlay/Popover";
 import { useRetained } from "../../shared/hooks/useRetained";
 import { AgentSheet } from "./sheet";
 
-/** The tallest the popover grows, in px, before its content scrolls. */
+/** The tallest the popover grows, in px, before its content scrolls; below that it is as tall as what it shows. */
 const MAX_HEIGHT = 620;
 
 /** Props of {@link AgentPopover}. */
@@ -35,7 +35,7 @@ export function AgentPopover({ agentId, anchor, onSelect, onClose }: AgentPopove
       widthPx={440}
       maxHeightPx={MAX_HEIGHT}
       contentKey={shownId}
-      style={{ height: `min(${MAX_HEIGHT}px, calc(100vh - 32px))`, maxHeight: "none", padding: 0, outline: "none" }}
+      style={{ padding: 0, outline: "none" }}
       onClose={onClose}
     >
       <AgentSheet agentId={shownId} onSelect={onSelect} onClose={onClose} />

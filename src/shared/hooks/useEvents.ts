@@ -42,6 +42,9 @@ const TOAST_AFTER_MS = 15_000;
 /** React Query key of an agent's run list (`GET /agents/:id/runs`, every page). */
 export const runsKey = (agentId: string) => ["agent-runs", agentId] as const;
 
+/** React Query key of an agent's newest run (`GET /agents/:id/runs?limit=1`), its popover's Last active; read again when a run starts or ends. */
+export const lastRunKey = (agentId: string) => ["agent-last-run", agentId] as const;
+
 /** React Query key of one run (`GET /agents/:id/runs/:run_id`). */
 export const runKey = (agentId: string, runId: string) => ["agent-run", agentId, runId] as const;
 
@@ -328,6 +331,7 @@ export function useEvents(): void {
         void queryClient.invalidateQueries({ queryKey: ["agent-reminders", data.agent_id] });
         runs.handle(data);
         void queryClient.invalidateQueries({ queryKey: runsKey(data.agent_id) });
+        void queryClient.invalidateQueries({ queryKey: lastRunKey(data.agent_id) });
         void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
         if (data.type === "run_ended" && data.outcome === "failed") {
           pushToast({
