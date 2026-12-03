@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { isMeshOnline, planner } from "../../shared/api";
@@ -22,7 +22,6 @@ import { courseLabel, dayTasksKey, groupTasks, progressOf } from "./tasks";
 import { taskStatus } from "./timeState";
 import { useTaskTick } from "./useTaskTick";
 
-const LABEL: CSSProperties = { fontSize: 11, fontWeight: 600, letterSpacing: 2.5, lineHeight: "14px", textTransform: "uppercase" };
 
 type RowProps = {
   task: Task;
@@ -93,7 +92,7 @@ type GroupProps = {
 function Group({ label, count, tone, children }: GroupProps) {
   return (
     <section aria-label={label} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-      <div style={{ ...LABEL, display: "flex", alignItems: "center", gap: 7, padding: "10px 8px 4px", color: tone === "late" ? "var(--late-ink)" : "var(--ink-muted)" }}>
+      <div className="ui-label" style={{ display: "flex", alignItems: "center", gap: 7, padding: "10px 8px 4px", ...(tone === "late" ? { color: "var(--late-ink)" } : {}) }}>
         {tone === "late" ? <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--late)" }} /> : null}
         {label}
         <span style={{ fontWeight: 500, letterSpacing: 0.5 }}>{count}</span>
