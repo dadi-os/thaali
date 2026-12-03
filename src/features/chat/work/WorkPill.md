@@ -23,3 +23,8 @@ One object, two places: the live pill above the composer (`working`, `waiting`) 
 - If the slot is off screen (the reader scrolled up), the block fades and rises 6 pt into place over 280 ms; nothing scrolls.
 - No pill carried it (opening a thread, older pages): no motion.
 - A flight waits 3 s for its block, then is forgotten.
+
+## What woke a block, and what reached it
+- A reminder that started a block is a one-line marker above the pill, outside it: 12 pt, ghost ink, centred, the reminder's plain title (`reminder_title`) or "Reminder" without one. It is not a bubble; the pill follows it.
+- A block with no thread message directly above it that an agent (or Hath) woke carries a faint line under the pill, 11.5 pt ghost, centred: "Woken by statement-helper" / "Woken by Hath".
+- Inside the open pill, what reached the agent from another agent is an arrival row in order with the thoughts and calls: inbox glyph and "<sender> sent a message" in ghost 12 pt, then a gray excerpt (not italic, plain rule) cut to three lines with "Read more". Messages the agent sends stay tool calls.

@@ -1,3 +1,4 @@
+import { wakeLine, type Wake } from "./wake";
 import { useEffect, useRef, useState } from "react";
 import { TextLink } from "../../../shared/ui/Button";
 import type { WorkBlock } from "../../../types/hath";
@@ -13,6 +14,8 @@ export type WorkButtonProps = {
   block: WorkBlock;
   /** Its earlier entries are on an older page: `partial`, whether that page is `loading` or its read `failed`, and how to read it. */
   earlier?: { partial: boolean; loading: boolean; failed: boolean; load: () => void };
+  /** What woke it, when no thread message sits above it: a faint line under the pill says so. */
+  wake?: Wake | null;
 };
 
 /** Pages read on their own when a long block opens, before it asks with a button; a page is 100 units. */
@@ -25,7 +28,7 @@ const AUTO_PAGES = 5;
  * the sides and down to the column's width and holds everything the block did. A running block is not drawn here; the live pill
  * above the composer carries it, and when it stops that pill lands here. Its content comes with it from `/thread`, so it opens at once.
  */
-export function WorkButton({ agentId, block, earlier }: WorkButtonProps) {
+export function WorkButton({ agentId, block, earlier, wake = null }: WorkButtonProps) {
   const failed = block.failed;
   const calls = block.tool_calls;
   const tokens = workTokens(block.usage);
@@ -80,6 +83,7 @@ export function WorkButton({ agentId, block, earlier }: WorkButtonProps) {
         }}
         flight={{ blockId: block.id, as: "lands" }}
       />
+      {wake === null || wakeLine(wake) === null ? null : <div className="pt-1 text-center text-[11.5px] text-ink-ghost">{wakeLine(wake)}</div>}
     </div>
   );
 }

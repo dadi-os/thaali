@@ -232,6 +232,8 @@ export type ThreadMessage = {
   to_agent_id: string | null;
   content: string;
   created_at: string;
+  /** A reminder firing's plain title, when Hath sends one; absent or null otherwise. */
+  reminder_title?: string | null;
 };
 
 /**

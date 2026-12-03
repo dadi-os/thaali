@@ -82,7 +82,7 @@ describe("WorkButton", () => {
     expect(host.querySelector(".work-pill")?.contains(host.querySelector("[role=region]"))).toBe(true);
   });
 
-  it("closes again with Escape from inside it, and never draws what reached the agent outside the thread", () => {
+  it("closes again with Escape from inside it, and leaves the reminder that started the block to the marker above it", () => {
     const failed = blocks().find((block) => block.failed)!;
     expect(failed.entries.some((entry) => entry.type === "message")).toBe(true);
     draw(failed);

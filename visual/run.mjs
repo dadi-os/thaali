@@ -426,6 +426,10 @@ function threadWorkJobs() {
       { shot: "flow-thread-work-land-4-settled.png" },
       { eval: `window.__frames.filter((f) => f.ms < 700).map((f) => f.ms + "ms st" + f.st + "/" + f.sh + " " + f.pills.map((p) => p.kind + " cx" + p.cx + " b" + p.bottom + " w" + p.w + " o" + p.o).join(" | ")).join("\\n")` },
     ]),
+    job("reminder-marker", [
+      { eval: toRow(0) }, { wait: 800 },
+      { shot: "flow-thread-work-reminder-marker.png" },
+    ]),
     job("arrival", [
       { eval: toRow(-1) }, { wait: 600 },
       { shot: "flow-thread-work-arrival-shut.png" },

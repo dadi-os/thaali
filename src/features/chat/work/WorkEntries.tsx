@@ -28,14 +28,14 @@ export type WorkEntryListProps = {
 
 /**
  * The entries of an open work block, oldest to newest, on one left edge with no clock column: each model turn's thought, words
- * and tool calls as flat rows (thoughts inline, in order), what reached the agent that is not a thread message (another agent's message, a reminder, Hath's notice) as a quiet
+ * and tool calls as flat rows (thoughts inline, in order; a reminder that started the block is the thread's marker above it, not a row), what reached the agent that is not a thread message (another agent's message, a reminder, Hath's notice) as a quiet
  * labelled row, and where its work stopped on an error.
  */
 export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
   return (
     <div className="flex flex-col gap-1">
       <AnimatePresence initial={false}>
-        {entries.map((entry) =>
+        {entries.filter((entry) => !(entry.ord === 0 && entry.type === "message" && entry.message.kind === "reminder")).map((entry) =>
           <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
             {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : <FailureRow />}
           </motion.div>,
@@ -57,26 +57,19 @@ export function arrivalLabel(message: Extract<WorkEntry, { type: "message" }>["m
 }
 
 /**
- * Something that reached the agent while it worked: another agent's message, a reminder, Hath's notice. A quiet row that names
- * the sender and says "sent a message", shut by default so a long draft never reads as the agent's own words or its reply to
- * Ankur; its text opens on demand under a rule, in the quiet ink.
+ * Something that reached the agent while it worked: another agent's message, a reminder, Hath's notice. A quiet row, in order with
+ * the thoughts and calls around it, that names the sender and shows a gray excerpt cut short with "Read more" (opened in place), so
+ * a long draft never reads as the agent's own words or its reply to Ankur.
  */
 function ArrivalRow({ message }: { message: Extract<WorkEntry, { type: "message" }>["message"] }) {
-  const [open, setOpen] = useState(false);
   return (
-    <Expandable
-      look="row"
-      flush
-      icon="inbox"
-      open={open}
-      onToggle={() => setOpen(!open)}
-      title={<span className="text-[12px] text-ink-ghost">{arrivalLabel(message)}</span>}
-      trailing={<span className="text-[11.5px] text-ink-ghost">{`${message.content.length.toLocaleString()} characters`}</span>}
-    >
-      <span data-selectable className="block max-h-[240px] overflow-auto border-l-2 border-rule pl-2.5 text-[12px] leading-[17px] whitespace-pre-wrap text-ink-ghost [overflow-wrap:anywhere]">
-        {message.content}
+    <div className="flex flex-col gap-0.5 px-1.5 py-0.5">
+      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-ghost">
+        <Icon name="inbox" size={12} />
+        {arrivalLabel(message)}
       </span>
-    </Expandable>
+      <ThoughtRow text={message.content} quiet />
+    </div>
   );
 }
 
@@ -116,7 +109,7 @@ export function LiveThinking({ thought }: { thought: HeldThought | null }) {
               <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
               Thinking
             </span>
-            <span data-selectable className="block text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
+            <span data-selectable className="block text-[13.5px] leading-[20px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
               {tidy(thought.text)}
             </span>
           </div>

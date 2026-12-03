@@ -49,7 +49,7 @@ function entriesOf(key: string, fromMs: number, calls: typeof WORK_CALLS, runnin
   let ord = 0;
   const at = (offsetMin: number) => new Date(fromMs + offsetMin * MIN).toISOString();
   if (arrival !== null) {
-    entries.push({ ord: ord++, at: at(0), type: "message", message: { id: `${key}-arrival`, seq: 0, kind: arrival.kind, from_agent_id: arrival.from, to_agent_id: arrival.to, content: arrival.content, created_at: at(0) } });
+    entries.push({ ord: ord++, at: at(0), type: "message", message: { id: `${key}-arrival`, seq: 0, kind: arrival.kind, from_agent_id: arrival.from, to_agent_id: arrival.to, content: arrival.content, created_at: at(0), ...(arrival.kind === "reminder" ? { reminder_title: arrival.content.split(":")[0] } : {}) } });
   }
   calls.forEach((call, i) => {
     const inFlight = running && i === calls.length - 1;
