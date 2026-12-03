@@ -15,11 +15,11 @@ export type WorkBodyProps = {
  * thinking so far. Both the "Worked for" block in the thread and the status pill's expansion draw it.
  */
 export function WorkBody({ agentId, block, thought = null }: WorkBodyProps) {
-  const drawn = block.entries.some((entry) => entry.type !== "message");
+  const drawn = block.entries.length > 0;
   return (
     <div className="flex flex-col gap-3">
       {!drawn && thought === null ? <span className="px-1.5 text-[12.5px] text-ink-muted">{block.running ? "Starting…" : "Nothing recorded."}</span> : null}
-      {drawn ? <WorkEntryList entries={block.entries} agentId={agentId} /> : null}
+      {drawn ? <WorkEntryList entries={block.entries} agentId={agentId} thinking={block.running} /> : null}
       <LiveThinking thought={thought} />
     </div>
   );

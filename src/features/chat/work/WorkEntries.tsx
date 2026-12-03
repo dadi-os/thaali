@@ -19,6 +19,8 @@ const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap 
 
 /** Props of {@link WorkEntryList}. */
 export type WorkEntryListProps = {
+  /** Draw each turn's thinking as a collapsed row (the live pill). A finished block's thinking is at the thread's root instead. */
+  thinking?: boolean;
   /** The entries to draw, oldest first. */
   entries: WorkEntry[];
   /** The agent whose work it is; a truncated result is fetched under its id. */
@@ -27,23 +29,56 @@ export type WorkEntryListProps = {
 
 /**
  * The entries of an open work block, oldest to newest, on one left edge with no clock column: each model turn's thought, words
- * and tool calls as flat rows, and where its work stopped on an error. What reached the agent that is not a thread message (another agent's message, a reminder, Hath's
- * notice) is read but never drawn.
+ * and tool calls as flat rows, what reached the agent that is not a thread message (another agent's message, a reminder, Hath's notice) as a quiet
+ * labelled row, and where its work stopped on an error.
  */
-export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
+export function WorkEntryList({ entries, agentId, thinking = false }: WorkEntryListProps) {
   const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
   return (
     <div className="flex flex-col gap-1">
       <AnimatePresence initial={false}>
         {entries.map((entry) =>
-          entry.type === "message" ? null : (
-            <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
-              {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} /> : <FailureRow />}
-            </motion.div>
-          ),
+          <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
+            {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} thinking={thinking} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : <FailureRow />}
+          </motion.div>,
         )}
       </AnimatePresence>
     </div>
+  );
+}
+
+/** Who an arrival is from, in words: "statement-helper sent a message", "Reminder", "Hath's notice". */
+export function arrivalLabel(message: Extract<WorkEntry, { type: "message" }>["message"]): string {
+  if (message.kind === "reminder") {
+    return "Reminder";
+  }
+  if (message.kind === "notice") {
+    return "Hath's notice";
+  }
+  return message.from_agent_id === null ? "A message arrived" : `${message.from_agent_id} sent a message`;
+}
+
+/**
+ * Something that reached the agent while it worked: another agent's message, a reminder, Hath's notice. A quiet row that names
+ * the sender and says "sent a message", shut by default so a long draft never reads as the agent's own words or its reply to
+ * Ankur; its text opens on demand under a rule, in the quiet ink.
+ */
+function ArrivalRow({ message }: { message: Extract<WorkEntry, { type: "message" }>["message"] }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Expandable
+      look="row"
+      flush
+      icon="inbox"
+      open={open}
+      onToggle={() => setOpen(!open)}
+      title={<span className="text-[12px] text-ink-ghost">{arrivalLabel(message)}</span>}
+      trailing={<span className="text-[11.5px] text-ink-ghost">{`${message.content.length.toLocaleString()} characters`}</span>}
+    >
+      <span data-selectable className="block max-h-[240px] overflow-auto border-l-2 border-rule pl-2.5 text-[12px] leading-[17px] whitespace-pre-wrap text-ink-ghost [overflow-wrap:anywhere]">
+        {message.content}
+      </span>
+    </Expandable>
   );
 }
 
@@ -109,11 +144,11 @@ export function thoughtFor(startedAt: string | null, endedAt: string): string {
  * One model turn, in the order it happened, each part a flat row on the list's edge: its thinking as one collapsed row ("Thought
  * for 12s", opened to read it all), what it said, then a row per tool call (several when it called them at once).
  */
-function TurnBlock({ entry, agentId, startedAt }: { entry: Extract<WorkEntry, { type: "turn" }>; agentId: string; startedAt: string | null }) {
+function TurnBlock({ entry, agentId, startedAt, thinking }: { entry: Extract<WorkEntry, { type: "turn" }>; agentId: string; startedAt: string | null; thinking: boolean }) {
   const [thinkingOpen, setThinkingOpen] = useState(false);
   return (
     <div className="flex flex-col gap-0.5">
-      {entry.thinking === null ? null : (
+      {!thinking || entry.thinking === null ? null : (
         <Expandable look="row" flush icon="sparkles" open={thinkingOpen} onToggle={() => setThinkingOpen(!thinkingOpen)} title={<span className="text-[12.5px] font-medium text-ink-muted">{thoughtFor(startedAt, entry.at)}</span>}>
           <span data-selectable className="block border-l-2 border-rule pl-2.5 text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted [overflow-wrap:anywhere]">{entry.thinking}</span>
         </Expandable>

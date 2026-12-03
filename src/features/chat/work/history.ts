@@ -112,3 +112,8 @@ export function seedThought(held: HeldThought | null, inFlight: WorkInFlight | n
   }
   return { step: inFlight.step, text: inFlight.thinking, startedAt: inFlight.started_at, at: inFlight.started_at, seq: 0 };
 }
+
+/** Whether a block's earlier entries are on an older page not held yet: what it holds starts after its first entry (`ord` counts from 0). */
+export function isPartial(block: WorkBlock, hasOlder: boolean): boolean {
+  return hasOlder && block.entries.length > 0 && block.entries[0]!.ord > 0;
+}
