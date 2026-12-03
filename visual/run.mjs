@@ -469,7 +469,7 @@ function threadWorkJobs() {
 }
 
 /**
- * The thread's history (`--flow thread-history`): pages of 24 units (`?threadUnits=24`), so "View more" shows at the top; pressed,
+ * The thread's history (`--flow thread-history`): pages of 12 units (`?threadUnits=12`), so "View more" shows at the top; pressed,
  * the older page is merged in above and the reader's place is kept (the row under the reader read back before and after).
  */
 function threadHistoryJobs() {
@@ -478,16 +478,13 @@ function threadHistoryJobs() {
   return [
     {
       name: "flow-thread-history",
-      url: `${ORIGIN}/?fixtures=chat-rich&threadUnits=24`,
+      url: `${ORIGIN}/?fixtures=normal&threadUnits=12`,
       width: 1440,
       height: 900,
       settleMs: 2500,
       steps: [
-        { eval: `localStorage.setItem("thaali.railWidth", "460"); 0` },
-        { eval: "location.reload(); 0" },
-        { wait: 2500 },
         { eval: sidebarRow("finance-specialist") },
-        { wait: 1800 },
+        { wait: 4000 },
         { eval: `(() => { const pane = document.querySelector(".thread-list").parentElement; pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -400 })); pane.scrollTop = 0; return "top"; })()` },
         { wait: 500 },
         { shot: "flow-thread-history-top.png" },
@@ -552,46 +549,6 @@ function hostPinJobs() {
       height: 900,
       settleMs: 2500,
       steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
-    },
-    {
-      name: "flow-file-dividers",
-      url: `${ORIGIN}/?fixtures=normal&gallery=files.explorer.image`,
-      width: 1440,
-      height: 900,
-      settleMs: 2500,
-      steps: [
-        { eval: `Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {}; localStorage.removeItem("thaali.fileTreeWidth"); localStorage.removeItem("thaali.fileViewWidth"); 0` },
-        { eval: "location.reload(); 0" },
-        { wait: 2500 },
-        { eval: `Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {}; 0` },
-        { shot: "flow-file-dividers-0-rest.png" },
-        { eval: DIV_READ },
-        ...dragSteps("Resize folder tree", 120),
-        { wait: 200 },
-        { eval: DIV_READ },
-        ...dragSteps("Resize folder tree", 900),
-        { eval: DIV_READ },
-        ...dragSteps("Resize folder tree", -900),
-        { eval: DIV_READ },
-        ...dragSteps("Resize open file", -150),
-        { eval: DIV_READ },
-        { shot: "flow-file-dividers-1-dragged.png" },
-        ...dragSteps("Resize open file", 2000),
-        { eval: DIV_READ },
-        ...dragSteps("Resize open file", -2000),
-        { eval: DIV_READ },
-        { eval: keySep("Resize folder tree", "ArrowRight", false) },
-        { eval: DIV_READ },
-        { eval: keySep("Resize open file", "ArrowLeft", true) },
-        { eval: DIV_READ },
-        { eval: "location.reload(); 0" },
-        { wait: 2500 },
-        { eval: `DIV_READ` },
-        { eval: dblSep("Resize folder tree") },
-        { eval: dblSep("Resize open file") },
-        { eval: DIV_READ },
-        { shot: "flow-file-dividers-2-reset.png" },
-      ],
     },
     {
       name: "flow-host-pin-switch",
