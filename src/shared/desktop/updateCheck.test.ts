@@ -43,3 +43,20 @@ describe("runUpdateCheck", () => {
     expect(run.relaunch).toHaveBeenCalled();
   });
 });
+
+describe("the updater never runs on its own", () => {
+  it("reports a failed install and does not restart", async () => {
+    const run = deps({ version: "0.0.297", downloadAndInstall: async () => Promise.reject(new Error("download failed")) });
+    await expect(runUpdateCheck(run.api)).rejects.toThrow("download failed");
+    expect(run.relaunch).not.toHaveBeenCalled();
+    expect(run.toasts[run.toasts.length - 1]).toMatchObject({ tone: "error", body: "download failed" });
+  });
+
+  it("only the click-driven hook touches the updater plugin", () => {
+    const files = import.meta.glob("/src/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+    const users = Object.entries(files)
+      .filter(([path, source]) => !path.endsWith(".test.ts") && /plugin-updater/.test(source))
+      .map(([path]) => path);
+    expect(users).toEqual(["/src/shared/desktop/useDesktopUpdate.ts"]);
+  });
+});

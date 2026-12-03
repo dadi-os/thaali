@@ -350,3 +350,27 @@ jobs:
           print(out.read_text())
           PY
           gh release upload "$TAG" latest.json --repo "$REPO" --clobber
+
+  verify-update-feed:
+    needs: release-updater-manifest
+    if: github.ref == 'refs/heads/main' && needs.release-updater-manifest.result == 'success'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - name: Verify the published update feed
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: thaali-${{ github.sha }}
+          VERSION: 0.0.${{ github.run_number }}
+          UNPACK_DARWIN: "1"
+        run: npx vite-node scripts/verifyUpdateFeed.ts

@@ -151,6 +151,13 @@ docker build --target production -t thaali .
 | `ci.yml` → `publish` | `main` after `container` | `ghcr.io/dadi-os/thaali:latest` + sha tag |
 | `ci.yml` → `release-desktop` | `main` after `ci` | AppImage / DMG / NSIS (+ macOS `.app.tar.gz` for updater) → GitHub Release `thaali-<sha>`; SemVer `0.0.<run_number>`. Go modules for the Tailscale build are cached per OS, keyed on `net/build-tailscale.sh` (which pins `TS_VER`) |
 | `ci.yml` → `release-updater-manifest` | `main` after any successful `release-desktop` leg | `latest.json` for platforms that uploaded this run (omit missing OS; `.sig` files stay off the release) |
+| `ci.yml` → `verify-update-feed` | `main` after `release-updater-manifest` | Release gate on a macOS runner (`scripts/verifyUpdateFeed.ts`): the published `latest.json` has this run's version, newer than the previous release, a `darwin-aarch64` entry, every URL answers 200 with the release asset's size, every signature verifies against the pubkey in `tauri.conf.json`, and the macOS bundle unpacks to an app reporting that version. Fails the run if not |
+
+### Testing the update path
+
+- Unit (`npm test`): `src/shared/desktop/updateCheck.test.ts` (up to date, found, error shown, failed install does not restart, only `useDesktopUpdate` touches the updater plugin, so nothing checks or installs without a click) and `src/updateFeed.test.ts` (minisign verification, version compare, feed rules).
+- Release gate: `verify-update-feed` above, on every release.
+- Not covered: the real Tauri updater's `check()` and `downloadAndInstall` running inside an installed previous build, and the menu click itself. They need a signed previous build on a desktop session; the gate proves the feed and the artifacts the updater would consume.
 
 ## Logging / error codes
 

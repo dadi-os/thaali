@@ -469,30 +469,32 @@ function threadWorkJobs() {
 }
 
 /**
- * The thread's history (`--flow thread-history`): pages of 12 units (`?threadUnits=12`), so "View more" shows at the top; pressed,
- * the older page is merged in above and the reader's place is kept (the row under the reader read back before and after).
+ * The thread's history (`--flow thread-history`): pages of 24 units (`?threadUnits=24`), so "View more" shows at the top; pressed,
+ * the older page is merged in above and the reader's place is kept: the first row in view is marked and read back, and the flow prints PASS when it moved 2 px or less.
  */
 function threadHistoryJobs() {
-  const probe = `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const rows = [...document.querySelectorAll(".thread-list > *")]; const at = rows.find((r) => r.getBoundingClientRect().top > pane.getBoundingClientRect().top + 120); at?.setAttribute("data-probe", ""); return "units drawn " + rows.length + " | scrollTop " + Math.round(pane.scrollTop) + " | probe top " + Math.round(at?.getBoundingClientRect().top ?? -1) + " | more " + (document.body.textContent.includes("View more") ? "yes" : "no"); })()`;
-  const probeAgain = `(() => { const row = document.querySelector("[data-probe]"); const pane = document.querySelector(".thread-list")?.parentElement; return "units drawn " + document.querySelectorAll(".thread-list > *").length + " | scrollTop " + Math.round(pane.scrollTop) + " | probe top " + Math.round(row?.getBoundingClientRect().top ?? -1) + " | more " + (document.body.textContent.includes("View more") ? "yes" : "no"); })()`;
+  const OPEN_THREAD = `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("finance-specialist"))?.click(); 0`;
+  /** Marks the first row below the pane's top (past the View more control), then reports how far it sat from where it was after the page merged in. */
+  const mark = `(() => { const pane = document.querySelector(".thread-list").parentElement; const rows = [...document.querySelectorAll(".thread-list > *")].slice(1); const at = rows.find((r) => r.getBoundingClientRect().bottom > pane.getBoundingClientRect().top + 60); at.setAttribute("data-anchor", ""); window.__anchorTop = at.getBoundingClientRect().top; return "anchor row top " + Math.round(window.__anchorTop); })()`;
+  const verdict = `(() => { const row = document.querySelector("[data-anchor]"); const drift = Math.round(row.getBoundingClientRect().top - window.__anchorTop); return (Math.abs(drift) <= 2 ? "PASS" : "FAIL") + ": View more moved the reader's row by " + drift + "px | units drawn " + document.querySelectorAll(".thread-list > *").length; })()`;
   return [
     {
       name: "flow-thread-history",
-      url: `${ORIGIN}/?fixtures=normal&threadUnits=12`,
+      url: `${ORIGIN}/?fixtures=chat-rich&threadUnits=24`,
       width: 1440,
       height: 900,
-      settleMs: 2500,
+      settleMs: 9000,
       steps: [
-        { eval: sidebarRow("finance-specialist") },
-        { wait: 4000 },
+        { eval: OPEN_THREAD },
+        { wait: 2500 },
         { eval: `(() => { const pane = document.querySelector(".thread-list").parentElement; pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -400 })); pane.scrollTop = 0; return "top"; })()` },
         { wait: 500 },
         { shot: "flow-thread-history-top.png" },
-        { eval: probe },
+        { eval: mark },
         { eval: clickText("button", "View more") },
-        { wait: 1200 },
+        { wait: 2500 },
         { shot: "flow-thread-history-more.png" },
-        { eval: probeAgain },
+        { eval: verdict },
       ],
     },
   ];
@@ -689,7 +691,7 @@ function messageMenuJobs() {
  */
 function yaadFilterJobs() {
   const mark = `(() => { const c = document.querySelector("canvas"); c.dataset.mark = "first"; window.__start = window.__yaadGraph.nodes.map((n) => [n.id, n.x, n.y, n.z]); return window.__start.length + " nodes"; })()`;
-  const check = `(() => { const c = document.querySelector("canvas"); const now = new Map(window.__yaadGraph.nodes.map((n) => [n.id, [n.x, n.y, n.z]])); const moved = window.__start.filter(([id, x, y, z]) => { const p = now.get(id); return !p || Math.hypot(p[0] - x, p[1] - y, p[2] - z) > 0.01; }).length; return (c?.dataset.mark === "first" ? "same canvas" : "REMOUNTED") + " | moved " + moved + " | " + location.search; })()`;
+  const check = `(() => { const c = document.querySelector("canvas"); const now = new Map(window.__yaadGraph.nodes.map((n) => [n.id, [n.x, n.y, n.z]])); const moved = window.__start.filter(([id, x, y, z]) => { const p = now.get(id); return !p || Math.hypot(p.at(-2) - x, p[1] - y, p[2] - z) > 0.01; }).length; return (c?.dataset.mark === "first" ? "same canvas" : "REMOUNTED") + " | moved " + moved + " | " + location.search; })()`;
   const pick = (label) => [{ eval: 'document.querySelector(".menu-select").click(); 0' }, { wait: 300 }, { eval: clickText("[role=menuitem]", label) }, { wait: 700 }, { eval: check }];
   return [
     {
@@ -859,7 +861,7 @@ function flowJobs(scenario) {
       ...frames("takeover-browser-returned", [900]),
       { eval: expectText("Takeover") },
       { eval: `(() => { const note = window.__fixtures.resumeNotes().at(-1)?.note ?? ""; if (!note.startsWith("Ankur took over this browser")) console.error("flow expected a browser summary note, got " + note); })(); 0` },
-      { eval: '[...document.querySelectorAll("button[aria-label=Close]")][0]?.click(); 0' },
+      { eval: '[...document.querySelectorAll("button[aria-label=Close]")].at(-2)?.click(); 0' },
       { wait: 700 },
       { eval: '[...document.querySelectorAll("button")].find((b) => b.textContent.includes("b7710c"))?.scrollIntoView({ block: "center" }); 0' },
       { wait: 300 },
@@ -929,7 +931,7 @@ function flowJobs(scenario) {
       { eval: clickText("button", "Checking account") },
       ...frames("chaavi-open-item", [120, 500]),
       { checks: "item-open" },
-      { eval: '[...document.querySelectorAll("button[aria-label^=\'Reveal\']")][0]?.click(); 0' },
+      { eval: '[...document.querySelectorAll("button[aria-label^=\'Reveal\']")].at(-2)?.click(); 0' },
       ...frames("chaavi-reveal-refused", [400, 900]),
       { eval: clickText("button", "Favorites") },
       ...frames("chaavi-favorites", [300]),
@@ -951,11 +953,11 @@ function flowJobs(scenario) {
       { eval: typeInto("input[aria-label='Name']", "Savings") },
       { eval: clickText("button", "Create") },
       ...frames("chaavi-sheet-create-failed", [900]),
-      { eval: '[...document.querySelectorAll("button[aria-label=Close]")][0]?.click(); 0' },
+      { eval: '[...document.querySelectorAll("button[aria-label=Close]")].at(-2)?.click(); 0' },
       ...frames("chaavi-sheet-close", [100, 250, 600]),
     ]),
     job("chaavi-delete", "/chaavi", [
-      { eval: '[...document.querySelectorAll("button[aria-label=\'Delete item\']")][0]?.click(); 0' },
+      { eval: '[...document.querySelectorAll("button[aria-label=\'Delete item\']")].at(-2)?.click(); 0' },
       ...frames("chaavi-delete-open", [80, 320]),
       { checks: "delete-open" },
       { eval: clickText("button", "Cancel") },
@@ -1213,7 +1215,7 @@ function polishJobs() {
         { eval: sidebarRow("schedule-specialist") },
         { wait: 1200 },
         { shot: `polish-thread-replies${tag}.png` },
-        { eval: `[...document.querySelectorAll("[data-message-key] button[aria-label='Show the quoted message']")][0]?.click(); 0` },
+        { eval: `[...document.querySelectorAll("[data-message-key] button[aria-label='Show the quoted message']")].at(-2)?.click(); 0` },
         { wait: 500 },
         { shot: `polish-thread-jump${tag}.png` },
         { wait: 1200 },
@@ -1305,7 +1307,7 @@ function report(results) {
   const errors = new Map();
   for (const r of results) for (const e of r.errors.filter((message) => !/vite/i.test(message))) errors.set(e, [...(errors.get(e) ?? []), r.name]);
   lines.push("## Console errors and warnings", "");
-  for (const [message, captures] of errors) lines.push(`- ${message.slice(0, 220)} — ${captures.length} captures (${captures[0]})`);
+  for (const [message, captures] of errors) lines.push(`- ${message.slice(0, 220)} — ${captures.length} captures (${captures.at(-2)})`);
   return lines.join("\n");
 }
 
