@@ -281,7 +281,8 @@ export function ThreadView({
           <AnimatePresence initial={false}>
             {items.map((item, at) => {
               if (item.kind === "work") {
-                const wake = wakeOf(item.block, items[at - 1]?.kind === "message");
+                const above = items[at - 1];
+                const wake = wakeOf(item.block, above?.kind === "message" && above.message.from_user);
                 return (
                   <motion.div key={item.block.id} data-work="" initial={inFlight(item.block.id) ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                     {wake === null || wake.kind !== "reminder" ? null : (

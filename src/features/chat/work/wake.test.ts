@@ -15,7 +15,13 @@ describe("wakeOf", () => {
     expect(wakeLine(wakeOf(block(msg({ from_agent_id: "statement-helper" })), false)!)).toBe("Woken by statement-helper");
     expect(wakeLine(wakeOf(block(msg({ kind: "notice" })), false)!)).toBe("Woken by Hath");
   });
-  it("says nothing after a thread message, or when the first entries are unread", () => {
+  it("shows the reminder marker and the wake line when the message above is the agent's own, or when nothing is above", () => {
+    // afterUser is false: the thread message above (if any) is the agent's message to Ankur, or there is none.
+    expect(wakeOf(block(msg({ kind: "reminder", reminder_title: "Pay rent" })), false)?.kind).toBe("reminder");
+    expect(wakeLine(wakeOf(block(msg({ from_agent_id: "statement-helper" })), false)!)).toBe("Woken by statement-helper");
+  });
+  it("says nothing right under Ankur's own message, or when the first entries are unread", () => {
+    expect(wakeOf(block(msg({ kind: "reminder" })), true)).toBeNull();
     expect(wakeOf(block(msg({ from_agent_id: "x" })), true)).toBeNull();
     expect(wakeOf(block(msg({ from_agent_id: "x" }), 3), false)).toBeNull();
   });

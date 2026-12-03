@@ -5,11 +5,11 @@ export type Wake = { kind: "reminder"; title: string | null } | { kind: "agent";
 
 /**
  * Why the agent started working: a reminder firing, another agent's message, or Hath's notice, as the block's first entry. A block
- * that follows a thread message was woken by that message, and one whose first entries are on an older page is not known yet; both are null.
+ * directly under Ankur's own message was woken by it (`afterUser`), and one whose first entries are on an older page is not known yet; both are null.
  */
-export function wakeOf(block: WorkBlock, afterMessage: boolean): Wake | null {
+export function wakeOf(block: WorkBlock, afterUser: boolean): Wake | null {
   const first = block.entries[0];
-  if (afterMessage || first === undefined || first.ord !== 0 || first.type !== "message") {
+  if (afterUser || first === undefined || first.ord !== 0 || first.type !== "message") {
     return null;
   }
   const message: ThreadMessage = first.message;
