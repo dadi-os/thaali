@@ -222,20 +222,42 @@ body {
   color: var(--ink-muted);
 }
 
-/* A work block's button: compact, centred, a solid sage-washed fill on the small button radius, its parts in tabular figures. */
-.work-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
+/* A finished work block's pill: a squared, sage-washed pill centred in the thread, inset: opened it is this same element grown out to the sides and down, its header the pill and its entries under a hairline. */
+.work-inset {
   max-width: 100%;
-  height: 26px;
-  padding: 0 10px 0 10px;
+  overflow: hidden;
   border-radius: 10px;
   background: var(--work-btn);
+  transition: background-color 180ms var(--ease);
+}
+
+.work-inset[data-open] {
+  background: color-mix(in srgb, var(--sage) 9%, var(--bone));
+}
+
+.work-inset__body {
+  margin: 0 6px 0;
+  padding: 10px 6px 12px;
+  border-top: 1px solid var(--sage-line);
+  max-height: 70vh;
+  overflow-y: auto;
+  color: var(--ink-muted);
+}
+
+/* The pill's header: a button as wide as the pill, its label centred, 26 px tall. */
+.work-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 26px;
+  padding: 0 10px;
+  background: transparent;
   color: var(--ink-muted);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
+  white-space: nowrap;
 }
 
 .work-btn:hover {
@@ -245,17 +267,15 @@ body {
 
 .work-btn:active {
   background: var(--work-btn-press);
-  scale: 0.98;
 }
 
 .work-btn[aria-expanded="true"] {
-  background: var(--work-btn-hover);
   color: var(--ink);
 }
 
 .work-btn:focus-visible {
   outline: 2px solid var(--sage-line);
-  outline-offset: 2px;
+  outline-offset: -2px;
 }
 
 /* The work glyph: a small filled bolt in sage, as Khisso draws it. */
@@ -269,33 +289,24 @@ body {
   opacity: 0.8;
 }
 
-.work-row--failed .work-btn {
+.work-row--failed .work-inset {
   background: var(--work-btn-failed);
+}
+
+.work-row--failed .work-inset[data-open] {
+  background: color-mix(in srgb, var(--error) 7%, var(--bone));
+}
+
+.work-row--failed .work-btn {
   color: var(--error);
 }
 
-.work-row--failed .work-btn:hover,
-.work-row--failed .work-btn[aria-expanded="true"] {
+.work-row--failed .work-btn:hover {
   background: var(--work-btn-failed-hover);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .work-btn:active {
-    scale: 1;
-  }
-}
-
-/* A finished block's entries scroll on their own only past 70% of the window; a running one flows in the thread, which follows it. */
-.work-row__transcript {
-  max-height: 70vh;
-  overflow-y: auto;
-  padding: 2px 0;
-}
-
-.work-row--running .work-row__transcript {
-  max-height: none;
-  overflow: visible;
-  color: var(--ink);
+.work-row--failed .work-inset__body {
+  border-top-color: var(--error-line);
 }
 
 .thread-agent-text .chat-md {

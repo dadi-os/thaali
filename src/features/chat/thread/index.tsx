@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type RefObject, type UIEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject, type UIEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FADE } from "../../../shared/motion";
-import type { AgentRecord, ThreadPage } from "../../../types/hath";
+import type { AgentRecord } from "../../../types/hath";
 import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { trackIncoming } from "../incoming";
 import { ScrollEdge } from "../../../shared/ui/ScrollEdge";
@@ -11,11 +11,10 @@ import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
 import { WorkButton } from "../work/WorkButton";
-import { oldestCoveredSeq, threadItems, workBlocks } from "../work/thread";
+import { blocksOf, oldestSeq } from "../work/history";
+import { threadItems } from "../work/thread";
+import type { ThreadHistory } from "../work/useThread";
 import { distanceFromBottom, FOLLOW_PX, followBehavior, revealBy } from "./follow";
-
-/** Messages drawn when a thread opens, and added by each press on the button above them. */
-const PAGE = 40;
 
 export interface ThreadViewProps {
   scrollRef: RefObject<HTMLDivElement | null>;
@@ -41,18 +40,10 @@ export interface ThreadViewProps {
   ready: boolean;
   /** Fill the composer with an empty-state starter prompt. */
   onSuggest: (text: string) => void;
-  /** Search is open: every loaded message is drawn so it can be found, and stays drawn after search closes so nothing jumps. */
-  searching: boolean;
   /** True while the reader is at the bottom: the pane follows what grows there (a running block), and nothing moves otherwise. */
   stickRef: RefObject<boolean>;
-  /** The agent's thread as Hath groups it, newest page first: its work blocks are drawn after the messages they follow. */
-  work: {
-    pages: readonly ThreadPage[];
-    /** An older page exists. */
-    hasOlder: boolean;
-    /** Read the next older page; asked for when the messages drawn reach past the pages read. */
-    loadOlder: () => void;
-  };
+  /** The agent's thread as Hath serves it (`useThread`): the pages held, with each finished work block drawn after the message it follows, and "View more" at the top while an older page exists. */
+  work: ThreadHistory;
 }
 
 /** Room the scroll-edge effect takes beyond the floating elements, so text dissolves before it reaches them. */
@@ -91,10 +82,9 @@ const TOGGLE_HOLD_MS = 620;
 const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Open thread scroll pane: the agent's whole history as Hath groups it (docs/thread-api.md): its messages with Ankur, and after
- * each the "Worked for" button of what the agent did before the next one, the running block at the bottom. Older thread pages
- * are read as the messages drawn reach past them. The composer's activity pill shows what the agent is doing; the button
- * carries what it did.
+ * Open thread scroll pane: the agent's history as Hath serves it (docs/thread-api.md): its messages with Ankur, and after each
+ * the "Worked for" pill of what the agent did before the next one, inset and opening in place. Older history is read with
+ * "View more" at the top. The composer's status pill carries what the agent is doing now, until it stops.
  */
 export function ThreadView({
   scrollRef,
@@ -110,7 +100,6 @@ export function ThreadView({
   load,
   ready,
   onSuggest,
-  searching,
   work,
   stickRef,
 }: ThreadViewProps) {
@@ -184,25 +173,42 @@ export function ThreadView({
     el.scrollTop = el.scrollHeight;
   }, [scrollRef, ready]);
 
-  const [shown, setShown] = useState(PAGE);
-  useEffect(() => {
-    if (searching) {
-      setShown((count) => Math.max(count, messages.length));
+  // The messages drawn are those of the pages held (a read that lost track of older pages leaves their messages in the store, undrawn),
+  // and every finished block of those pages; the running block is the status pill's until it stops.
+  const { history, hasOlder, loadOlder } = work;
+  const oldest = oldestSeq(history);
+  const drawn = history === undefined ? messages : messages.filter((message) => message.seq < 0 || (oldest !== null && message.seq >= oldest));
+  const blocks = blocksOf(history);
+  for (const [id, block] of blocks) {
+    if (block.running) {
+      blocks.delete(id);
     }
-  }, [searching, messages.length]);
-  const hidden = searching ? 0 : Math.max(0, messages.length - shown);
-  const drawn = hidden > 0 ? messages.slice(hidden) : messages;
-  const covered = oldestCoveredSeq(work.pages);
-  const oldestDrawn = drawn.find((message) => message.seq > 0)?.seq ?? null;
-  const needsOlder = work.hasOlder && oldestDrawn !== null && covered !== null && oldestDrawn < covered;
-  const { loadOlder } = work;
-  useEffect(() => {
-    if (needsOlder) {
-      loadOlder();
+  }
+  const items = threadItems(drawn, blocks, history !== undefined && !hasOlder);
+  // "View more" keeps the reader's place: the height the older page adds above is taken off the scroll once it is drawn.
+  const anchorRef = useRef<{ height: number; top: number; first: string | undefined } | null>(null);
+  const firstKey = items[0]?.kind === "work" ? items[0].block.id : items[0] === undefined ? undefined : messageKey(items[0].message);
+  useLayoutEffect(() => {
+    const anchor = anchorRef.current;
+    const pane = scrollRef.current;
+    if (anchor === null || pane === null || firstKey === anchor.first) {
+      return;
     }
-  }, [needsOlder, loadOlder]);
-  const fromStart = hidden === 0 && !work.hasOlder && (oldestDrawn === null || covered === null || oldestDrawn <= covered);
-  const items = threadItems(drawn, workBlocks(work.pages), fromStart);
+    anchorRef.current = null;
+    pane.scrollTop = anchor.top + (pane.scrollHeight - anchor.height);
+  }, [firstKey, scrollRef]);
+  useEffect(() => {
+    if (work.olderError !== null) {
+      anchorRef.current = null;
+    }
+  }, [work.olderError]);
+  const viewMore = () => {
+    const pane = scrollRef.current;
+    if (pane !== null) {
+      anchorRef.current = { height: pane.scrollHeight, top: pane.scrollTop, first: firstKey };
+    }
+    void loadOlder();
+  };
   const isEmpty = messages.length === 0;
 
   return (
@@ -253,11 +259,16 @@ export function ThreadView({
             }
           }}
           className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
-          {!ready ? null : hidden > 0 ? (
-            <button type="button" className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={() => setShown((count) => count + PAGE)}>
-              {`Show ${Math.min(PAGE, hidden)} earlier ${Math.min(PAGE, hidden) === 1 ? "message" : "messages"}`}
-            </button>
-          ) : null}
+          {!ready || !hasOlder ? null : (
+            <div className="flex flex-col items-center gap-1 pb-2">
+              <button type="button" disabled={work.loadingOlder} className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={viewMore}>
+                {work.loadingOlder ? "Loading…" : "View more"}
+              </button>
+              {work.olderError === null ? null : (
+                <span role="alert" className="text-[12px] text-error">{`Couldn’t load earlier history. ${work.olderError.message}`}</span>
+              )}
+            </div>
+          )}
           <AnimatePresence initial={false}>
             {items.map((item, at) => {
               if (item.kind === "work") {

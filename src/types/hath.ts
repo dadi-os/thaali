@@ -64,17 +64,17 @@ export type PostRouterResponse = {
   messages: RoutedMessage[];
 };
 
-/** One router run in flight, from the moment Hath accepts a POST /router until it finishes or fails. */
-export type RouterRun = {
-  /** Ties the run to its `router_finished` or `router_failed`; runs can overlap. */
-  run_id: string;
-  /** ISO time the run was accepted. */
+/** One router request in flight, from the moment Hath accepts a POST /router until it finishes or fails. */
+export type RouterRequest = {
+  /** Ties the request to its `router_finished` or `router_failed`; requests can overlap. */
+  request_id: string;
+  /** ISO time the request was accepted. */
   at: string;
 };
 
-/** Response from Hath GET /router: the runs in flight, none when the router is idle. */
+/** Response from Hath GET /router: the requests in flight, none when the router is idle. */
 export type RouterState = {
-  running: RouterRun[];
+  running: RouterRequest[];
 };
 
 /** A helper task's lifecycle state in Nas; `paused` while its owner drives it, `stopped` once Ankur or Hath halted it. */
@@ -207,8 +207,8 @@ export type ReminderList = { reminders: Reminder[] };
 /** POST /agents/:id/stop: Ankur's hard stop. */
 export type StopResult = {
   agent_id: string;
-  /** True when a running loop was ended. */
-  ended_run: boolean;
+  /** True when the agent was working when it was stopped. */
+  was_working: boolean;
   /** The helper tasks halted. */
   stopped_tasks: string[];
   /** The helpers Hath could not halt; the only field the client shows. */
@@ -246,7 +246,8 @@ export type ThreadMessage = {
 };
 
 /**
- * Everything the agent did between two adjacent thread messages, grouped by Hath (docs/thread-api.md): one "Worked for" button.
+ * Everything the agent did between two adjacent thread messages, grouped by Hath (docs/thread-api.md): one "Worked for" block with its
+ * entries inline. The summary (`from_at` through `failed`) covers the whole block; `entries` are only those on the page it came on.
  */
 export type WorkBlock = {
   type: "work";
@@ -262,14 +263,18 @@ export type WorkBlock = {
   usage: WorkUsage;
   /** The agent is working in this block now; true on at most one. */
   running: boolean;
-  /** The block's latest stretch of work ended on an error. */
+  /** The block's newest entry is a failure. */
   failed: boolean;
+  /** The block's entries on this page, oldest first. */
+  entries: WorkEntry[];
+  /** The model call the agent has out, on the running block; null otherwise. */
+  in_flight: WorkInFlight | null;
 };
 
 /** One item of an agent's thread: a message between Ankur and the agent, or the work between two of them. */
 export type ThreadItem = { type: "message"; message: ThreadMessage } | WorkBlock;
 
-/** Response of GET /agents/:id/thread: a page of items, oldest first; `next_before` is the opaque cursor of the older page, null on the oldest. */
+/** Response of GET /agents/:id/thread: the newest `limit` units older than `before`, oldest first; `next_before` is the opaque cursor of the older page, null on the oldest. */
 export type ThreadPage = { items: ThreadItem[]; next_before: string | null };
 
 /** A tool call's result; `content` is cut to the server cap when `truncated`, and `chars` is the full length. */
@@ -285,8 +290,8 @@ export type WorkToolCall = {
 };
 
 /**
- * One entry of a work block, ordered by `ord` (from 0, oldest first): a model turn, or something that reached the agent and is
- * not a thread message (another agent's message, a reminder firing, Hath's notice), which the client reads but never draws.
+ * One entry of a work block, ordered by `ord` (from 0, oldest first): a model turn, something that reached the agent and is not a
+ * thread message (another agent's message, a reminder firing, Hath's notice), which the client reads but never draws, or a failure.
  */
 export type WorkEntry =
   | {
@@ -298,13 +303,11 @@ export type WorkEntry =
       text: string | null;
       calls: WorkToolCall[];
     }
-  | { ord: number; at: string; type: "message"; message: ThreadMessage };
+  | { ord: number; at: string; type: "message"; message: ThreadMessage }
+  | { ord: number; at: string; type: "failure" };
 
 /** The model call a running block has out: all of its summarized thinking so far. */
 export type WorkInFlight = { step: number; thinking: string; started_at: string };
-
-/** Response of GET /agents/:id/work/:work_id: the newest entries before `before`, oldest first; `next_before` is the `ord` of the page before, null at ord 0. */
-export type WorkPage = { entries: WorkEntry[]; next_before: number | null; in_flight: WorkInFlight | null };
 
 /** GET /health — process liveness. `started_at` is process identity, not a chat epoch. */
 export type HathHealth = {
@@ -329,9 +332,9 @@ export type HathEvent =
   /** The agent's work changed (a turn or tool result written, something reached it, work began or went idle): refetch its newest thread page and an open block. At most once a second while it works. */
   | { type: "work_changed"; agent_id: string; at: string }
   | { type: "thread_read"; agent_id: string; read_seq: number; unread: number; at: string }
-  | { type: "router_started"; run_id: string; at: string }
-  | { type: "router_finished"; run_id: string; at: string }
-  | { type: "router_failed"; run_id: string; message: string; at: string }
+  | { type: "router_started"; request_id: string; at: string }
+  | { type: "router_finished"; request_id: string; at: string }
+  | { type: "router_failed"; request_id: string; message: string; at: string }
   /** A reminder was set, changed, cancelled or fired; names none, so refetch the lists shown. */
   | { type: "schedules_changed"; at: string }
   /** The tasks an agent owns or steered changed; `sessions` on GET /agents is out of date. */

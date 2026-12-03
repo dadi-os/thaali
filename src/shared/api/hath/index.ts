@@ -16,7 +16,6 @@ import type {
   ThreadReadMark,
   ThreadSummary,
   ThreadPage,
-  WorkPage,
 } from "../../../types/hath";
 
 /**
@@ -140,7 +139,7 @@ export function createHathClient(transport: Transport, baseUrl: string) {
 
     /**
      * GET /agents/:id/thread — a page of the agent's thread: messages between Ankur and the agent, and the work blocks between
-     * them, oldest first; with no `before` the newest page, ending with the trailing block. `limit` counts thread messages.
+     * them, oldest first, each block with its entries inline; with no `before` the newest page, ending with the trailing block. `limit` counts units: a message or an entry each.
      */
     getThread(agentId: string, query?: { limit?: number; before?: string }): Promise<ThreadPage> {
       const params = new URLSearchParams();
@@ -154,23 +153,6 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       return transport.request({
         baseUrl,
         path: `/agents/${agentId}/thread${search === "" ? "" : `?${search}`}`,
-        method: "GET",
-      });
-    },
-
-    /** GET /agents/:id/work/:work_id — a work block's newest entries before the `before` ord, and the model call in flight while it runs. */
-    getWork(agentId: string, workId: string, query?: { limit?: number; before?: number }): Promise<WorkPage> {
-      const params = new URLSearchParams();
-      if (query?.limit !== undefined) {
-        params.set("limit", String(query.limit));
-      }
-      if (query?.before !== undefined) {
-        params.set("before", String(query.before));
-      }
-      const search = params.toString();
-      return transport.request({
-        baseUrl,
-        path: `/agents/${agentId}/work/${encodeURIComponent(workId)}${search === "" ? "" : `?${search}`}`,
         method: "GET",
       });
     },

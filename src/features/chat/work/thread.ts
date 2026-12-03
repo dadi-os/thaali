@@ -1,5 +1,5 @@
 import type { ChatMessage } from "../../../contexts/chat";
-import type { ThreadPage, WorkBlock } from "../../../types/hath";
+import type { WorkBlock } from "../../../types/hath";
 
 /** The id Hath gives the work before an agent's first thread message. */
 export const START_BLOCK = "work-start";
@@ -8,19 +8,6 @@ export const START_BLOCK = "work-start";
 export function blockSeq(id: string): number | null {
   const match = /^work-(\d+)$/.exec(id);
   return match === null ? null : Number(match[1]);
-}
-
-/** Every work block on the thread pages loaded, by id; a block on two pages (it grew between reads) keeps its newer copy. */
-export function workBlocks(pages: readonly ThreadPage[]): Map<string, WorkBlock> {
-  const blocks = new Map<string, WorkBlock>();
-  for (const page of [...pages].reverse()) {
-    for (const item of page.items) {
-      if (item.type === "work") {
-        blocks.set(item.id, item);
-      }
-    }
-  }
-  return blocks;
 }
 
 /** One item of the thread as drawn: a message, or the "Worked for" button of the work block after it. */
@@ -45,11 +32,4 @@ export function threadItems(messages: readonly ChatMessage[], blocks: ReadonlyMa
     }
   });
   return items;
-}
-
-/** The oldest thread message seq the loaded thread pages cover; null before any page or when they hold no message. */
-export function oldestCoveredSeq(pages: readonly ThreadPage[]): number | null {
-  const last = pages[pages.length - 1];
-  const first = last?.items.find((item) => item.type === "message");
-  return first === undefined || first.type !== "message" ? null : first.message.seq;
 }

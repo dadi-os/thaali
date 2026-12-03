@@ -17,13 +17,13 @@ import {
   upsertConversation,
 } from "../../contexts/chat";
 import {
-  clearRouterRuns,
-  endRouterRun,
+  clearRouterRequests,
+  endRouterRequest,
   hasLocalSend,
   queueLiveEvent,
   seedPresenceFromAgents,
-  seedRouterRuns,
-  startRouterRun,
+  seedRouterRequests,
+  startRouterRequest,
 } from "../../contexts/presence";
 import { pushToast } from "../../contexts/toasts";
 import { logLine } from "../lib/log";
@@ -39,22 +39,19 @@ const MAX_BACKOFF_MS = 30_000;
  */
 const TOAST_AFTER_MS = 15_000;
 
-/** React Query key of an agent's thread (`GET /agents/:id/thread`, every page loaded). */
+/** React Query key of an agent's thread: the pages of `GET /agents/:id/thread` loaded, merged (see `useThread`). */
 export const threadKey = (agentId: string) => ["agent-thread", agentId] as const;
 
 /** React Query key of an agent's newest thread item page with one message (`GET /agents/:id/thread?limit=1`): its popover's Last active, and how a failed block is noticed. */
 export const latestThreadKey = (agentId: string) => ["agent-thread-latest", agentId] as const;
 
-/** React Query key of one work block's entries (`GET /agents/:id/work/:work_id`, every page loaded). */
-export const workKey = (agentId: string, workId: string) => ["agent-work", agentId, workId] as const;
-
-/** React Query key of what an agent's model call in flight is thinking (Hath's `agent_thought`, seeded from `/work`'s `in_flight`): set, never fetched. */
+/** React Query key of what an agent's model call in flight is thinking (Hath's `agent_thought`, seeded from the running block's `in_flight`): set, never fetched. */
 export const thoughtKey = (agentId: string) => ["agent-thought", agentId] as const;
 
 /** React Query key for GET /agents. */
 export const AGENTS_QUERY_KEY = ["agents"] as const;
 
-/** The newest thread page with one message, as {@link latestThreadKey} holds it. */
+/** The newest thread page with one unit, as {@link latestThreadKey} holds it: the work block summary covers all of its work, so it tells when the agent last worked. */
 export function latestThreadQuery(agentId: string) {
   return queryOptions({ queryKey: latestThreadKey(agentId), queryFn: () => hath.getThread(agentId, { limit: 1 }) });
 }
@@ -66,7 +63,7 @@ function runningBlock(page: ThreadPage | undefined): WorkBlock | null {
 
 /**
  * Keeps an agent's work live from Hath's events (docs/thread-api.md). `agent_thought` updates the held thought of the model call
- * in flight. `work_changed` reads the thread and the open blocks again, and the newest page with one message: when the block
+ * in flight. `work_changed` reads the thread again, and the newest page with one unit: when the block
  * that was running there has ended failed, it toasts. Only observed queries refetch.
  */
 export function workLive(queryClient: QueryClient): { handle: (event: HathEvent) => void } {
@@ -81,7 +78,6 @@ export function workLive(queryClient: QueryClient): { handle: (event: HathEvent)
       }
       const agentId = event.agent_id;
       void queryClient.invalidateQueries({ queryKey: threadKey(agentId) });
-      void queryClient.invalidateQueries({ queryKey: ["agent-work", agentId] });
       void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
       // Work is when an agent sets or uses up its reminders: read them again besides `schedules_changed`.
       void queryClient.invalidateQueries({ queryKey: ["agent-reminders", agentId] });
@@ -202,7 +198,7 @@ export async function hydrateHistory(): Promise<void> {
  * Subscribe to Hath SSE. The stream opens before the refetch so no event falls in the gap between them. Reconnects with backoff on drop, reopens (and so refetches) whenever the window becomes visible, and refetches
  * GET /agents plus GET /threads on reconnect (the stream has no replay), and refetches
  * agent schedules and the agent list (whose `sessions` move without any other event) when Hath says they changed,
- * and an agent's thread and open work on `work_changed` (see {@link workLive}), with the thinking of its model call in flight
+ * and an agent's thread on `work_changed` (see {@link workLive}), with the thinking of its model call in flight
  * kept from `agent_thought`.
  * An agent → user message is counted unread (unless its chat is open in a visible window) and
  * toasted (unless its chat is open), a `thread_read` from any device takes Hath's count, and,
@@ -293,12 +289,12 @@ export function useEvents(): void {
       }
 
       if (data.type === "router_started") {
-        startRouterRun(data.run_id);
+        startRouterRequest(data.request_id);
         return;
       }
 
       if (data.type === "router_finished" || data.type === "router_failed") {
-        endRouterRun(data.run_id);
+        endRouterRequest(data.request_id);
         if (data.type === "router_failed" && !hasLocalSend()) {
           pushToast({
             key: "router_failed",
@@ -381,7 +377,7 @@ export function useEvents(): void {
 
       try {
         await refetchAgents(queryClient);
-        seedRouterRuns((await hath.getRouter()).running.map((run) => run.run_id));
+        seedRouterRequests((await hath.getRouter()).running.map((request) => request.request_id));
         if (gen !== generation) {
           return;
         }
@@ -436,7 +432,7 @@ export function useEvents(): void {
         generation += 1;
         clearTimer();
         teardownStream();
-        clearRouterRuns();
+        clearRouterRequests();
       }
     };
 

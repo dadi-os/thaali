@@ -771,3 +771,24 @@
     animation: none;
   }
 }
+
+/* The status pill's face is a button once it can open: it fills the pill, so its hover wash follows the pill's rounded edge. */
+.activity-chip__face {
+  width: 100%;
+  color: inherit;
+  cursor: pointer;
+}
+
+.activity-chip__face:hover {
+  background: color-mix(in srgb, var(--sage) 10%, transparent);
+}
+
+.activity-chip__face:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--sage));
+  outline-offset: -2px;
+}
+
+/* Open, the pill is a panel over the thread: the solid glass, so the messages behind it do not run through what it says. */
+.activity-chip--open {
+  background: var(--glass-solid);
+}

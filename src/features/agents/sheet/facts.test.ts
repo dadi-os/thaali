@@ -20,6 +20,8 @@ const work = (id: string, toMin: number | null, running = false): WorkBlock => (
   usage: { calls: 3, input_tokens: 12, output_tokens: 900, cache_write: 1200, cache_read: 40_000 },
   running,
   failed: false,
+  entries: [],
+  in_flight: null,
 });
 const message = (seq: number, atMin: number, fromAgent: boolean): ThreadItem => ({
   type: "message",
