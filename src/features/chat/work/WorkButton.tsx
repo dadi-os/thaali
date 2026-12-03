@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { WorkBlock, WorkUsage } from "../../../types/hath";
 import { formatSpan } from "../../../shared/lib/ux/time";
@@ -9,6 +10,8 @@ import { Icon } from "../../../shared/ui/Icon";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { ProcessingMark } from "../ActivityChip";
 import { WorkTranscript } from "./WorkTranscript";
+import { workKey } from "../../../shared/hooks/useEvents";
+import { prefetchWork } from "./useWork";
 import { compactTokens, spanWords, workTokens } from "./words";
 
 /** How the block's transcript opens and closes: its height eases over 220 ms while it fades, at once under reduced motion. */
@@ -73,14 +76,31 @@ export type WorkButtonProps = {
 export function WorkButton({ agentId, block }: WorkButtonProps) {
   const reduced = useReducedMotion() ?? false;
   const running = block.running;
+  const queryClient = useQueryClient();
   const [chosen, setChosen] = useState<boolean | null>(null);
+  const [reading, setReading] = useState(false);
   const open = chosen ?? running;
+  const warm = () => void prefetchWork(queryClient, agentId, block.id);
+  /** Opening waits for the block's first read (started on hover and focus, so usually done), so it opens on its entries; closing is at once. */
+  const toggle = async () => {
+    if (reading) {
+      return;
+    }
+    if (open || queryClient.getQueryData(workKey(agentId, block.id)) !== undefined) {
+      setChosen(!open);
+      return;
+    }
+    setReading(true);
+    await prefetchWork(queryClient, agentId, block.id);
+    setReading(false);
+    setChosen(true);
+  };
   const failed = block.failed && !running;
   const calls = block.tool_calls;
   const tokens = workTokens(block.usage);
   const what = running ? "Working" : failed ? `Failed after ${spanWords(block.active_ms)}` : `Worked for ${spanWords(block.active_ms)}`;
   const button = (
-    <button type="button" className="work-btn ui-trans" aria-expanded={open} onClick={() => setChosen(!open)}>
+    <button type="button" className="work-btn ui-trans" aria-expanded={open} aria-busy={reading} onPointerEnter={warm} onFocus={warm} onClick={() => void toggle()}>
       {running ? (
         <ProcessingMark />
       ) : failed ? (

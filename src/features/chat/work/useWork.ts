@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, type QueryClient } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
 import { thoughtKey, threadKey, workKey } from "../../../shared/hooks/useEvents";
 import type { HeldThought } from "../../../shared/lib/thought";
@@ -24,15 +24,24 @@ export function useThread(agentId: string, enabled: boolean) {
   });
 }
 
-/** One work block's entries (`GET /agents/:id/work/:work_id`), its newest page first and earlier ones on demand; read while open. */
-export function useWork(agentId: string, workId: string, enabled: boolean) {
-  return useInfiniteQuery({
+/** The options of one work block's entries (`GET /agents/:id/work/:work_id`), its newest page first and earlier ones on demand. */
+function workOptions(agentId: string, workId: string) {
+  return {
     queryKey: workKey(agentId, workId),
-    queryFn: ({ pageParam }): Promise<WorkPage> => hath.getWork(agentId, workId, { limit: WORK_PAGE, before: pageParam ?? undefined }),
+    queryFn: ({ pageParam }: { pageParam: number | null }): Promise<WorkPage> => hath.getWork(agentId, workId, { limit: WORK_PAGE, before: pageParam ?? undefined }),
     initialPageParam: null as number | null,
-    getNextPageParam: (page) => page.next_before,
-    enabled,
-  });
+    getNextPageParam: (page: WorkPage) => page.next_before,
+  };
+}
+
+/** One work block's entries, read while open. */
+export function useWork(agentId: string, workId: string, enabled: boolean) {
+  return useInfiniteQuery({ ...workOptions(agentId, workId), enabled });
+}
+
+/** Read a block's newest entries ahead of opening it (hover, focus, or the open itself), so it opens on its content and never on a skeleton. Resolves when read or failed; a block already held resolves at once. */
+export function prefetchWork(queryClient: QueryClient, agentId: string, workId: string): Promise<void> {
+  return queryClient.prefetchInfiniteQuery({ ...workOptions(agentId, workId), staleTime: 30_000 });
 }
 
 /** What the agent's model call in flight is thinking, from `agent_thought` and `/work`'s `in_flight` (see `useEvents`); null when nothing is held. */

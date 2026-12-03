@@ -115,8 +115,19 @@ describe("WorkButton", () => {
     draw({ ...running, id: "work-chosen" });
     act(() => toggle().click());
     act(() => toggle().click());
+    await settle();
     draw({ ...running, id: "work-chosen", running: false, to_at: new Date().toISOString() });
     expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("opens a block that is not held yet only once its entries are read, so it never shows a skeleton", async () => {
+    const block = done();
+    draw(block);
+    act(() => toggle().click());
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    await settle();
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector("[aria-label='Loading work']")).toBeNull();
   });
 
   it("streams the call in flight's thinking, and on work_changed reads the block again and takes its in_flight", async () => {
