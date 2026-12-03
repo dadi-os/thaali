@@ -1,6 +1,7 @@
 import type { ConnectionState } from "../shared/api/transport";
 import { transport, usingMesh } from "../shared/api";
 import { logLine } from "../shared/lib/log";
+import { pushToast } from "./toasts";
 
 type Listener = (state: ConnectionState) => void;
 
@@ -48,21 +49,26 @@ export function subscribeConnection(listener: Listener): () => void {
 }
 
 /**
- * Where this device stands with dadi, whatever carries it: `connected`, `connecting` (an attempt is running),
- * `failed` (the last attempt ran out of time; nothing is persisted, the next launch tries again) or `off` (powered off on
- * purpose; remembered across launches). This one store is what the shell, onboarding and the tray read, so another way of
- * reaching dadi (a system VPN) only has to drive it through {@link publishLink} and a {@link LinkDriver}.
+ * Where this device stands with dadi, whatever carries it. A launch starts `checking` (a quick look at whether the tunnel is
+ * already up, not an attempt) and goes to `connected`, or to `disconnected` (stopped: the power button and Forget show);
+ * pressing power runs a `connecting` attempt that ends `connected` or `failed` (a toast says so, then it reads like
+ * `disconnected`); `off` is a power-off on purpose, remembered across launches. This one store is what the shell, onboarding and
+ * the tray read, so another way of reaching dadi (a system VPN) only has to drive it through {@link publishLink} and a {@link LinkDriver}.
  */
-export type LinkState = "connected" | "connecting" | "failed" | "off";
+export type LinkState = "checking" | "connected" | "disconnected" | "connecting" | "failed" | "off";
 
 /** What a way of reaching dadi provides. The mesh transport is the only one today. */
 export type LinkDriver = {
+  /** Whether the tunnel is up right now: a quick status read, never an attempt. */
+  check: () => Promise<boolean>;
   /** Brings the link up; rejects while it cannot. `refresh` re-establishes a path that still claims to be up. */
   join: (refresh: boolean) => Promise<void>;
   /** Takes the link down. */
   leave: () => Promise<void>;
 };
 
+/** How long the launch's status check may take before the tunnel counts as down. */
+export const CHECK_MS = 3_000;
 /** How long one attempt to join runs, retrying inside it, before the link reads `failed`. */
 export const ATTEMPT_MS = 20_000;
 /** First wait between tries inside an attempt, doubled up to {@link RETRY_MAX_MS}. */
@@ -73,16 +79,18 @@ const OFF_KEY = "thaali.powerOff";
 
 type MeshJoin = {
   needsProvisioningKey?: () => boolean;
+  tunnelUp?: () => Promise<boolean>;
   connect: (override?: undefined, refresh?: boolean) => Promise<void>;
 };
 
 const meshDriver: LinkDriver = {
+  check: async () => (await (transport as MeshJoin).tunnelUp?.()) ?? false,
   join: (refresh) => (transport as MeshJoin).connect(undefined, refresh),
   leave: () => transport.disconnect(),
 };
 let driver: LinkDriver = meshDriver;
 
-let link: LinkState = "connecting";
+let link: LinkState = "checking";
 const linkListeners = new Set<() => void>();
 let attemptId = 0;
 let wakeAttempt: (() => void) | null = null;
@@ -172,7 +180,41 @@ export async function bootstrapMesh(): Promise<void> {
     publishLink("off");
     return;
   }
-  void startAttempt(false);
+  void checkLink();
+}
+
+/**
+ * The launch's check: is the tunnel already up? If so join at once (nothing to wait for) and read `connected`; if not, stop
+ * on `disconnected` with the power button, without trying. A check that does not answer in {@link CHECK_MS} counts as down.
+ */
+async function checkLink(): Promise<void> {
+  attemptId += 1;
+  const mine = attemptId;
+  publishLink("checking");
+  let up = false;
+  try {
+    up = await Promise.race([driver.check(), new Promise<boolean>((resolve) => setTimeout(() => resolve(false), CHECK_MS))]);
+  } catch (err) {
+    logLine("warn", `checking the tunnel failed: ${err instanceof Error ? err.message : String(err)}`, "mesh_check_failed");
+  }
+  if (attemptId !== mine) {
+    return;
+  }
+  if (!up) {
+    publishLink("disconnected");
+    return;
+  }
+  try {
+    await driver.join(false);
+    if (attemptId === mine && link !== "off") {
+      publishLink("connected");
+    }
+  } catch (err) {
+    logLine("warn", `joining an up tunnel failed: ${err instanceof Error ? err.message : String(err)}`, "mesh_join_failed");
+    if (attemptId === mine) {
+      publishLink("disconnected");
+    }
+  }
 }
 
 /**
@@ -190,6 +232,7 @@ async function startAttempt(refresh: boolean): Promise<void> {
       attemptId += 1;
       logLine("warn", "joining dadi did not finish in time", "mesh_attempt_failed");
       publishLink("failed");
+      pushToast({ key: "link_failed", tone: "error", title: "Unable to establish connection" });
     }
   }, ATTEMPT_MS);
   let wait = RETRY_MS;

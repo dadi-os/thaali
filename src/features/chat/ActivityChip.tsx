@@ -42,7 +42,6 @@ export function ActivityChip({ state, agentId, block }: ActivityChipProps) {
             label={label}
             grow="up"
             follow
-            maxOpen={560}
             tooltip={working && block !== null ? <UsageBreakdown usage={block.usage} toolCalls={block.tool_calls} /> : undefined}
             body={working && block !== null ? <WorkBody agentId={agentId} block={block} thought={thought} /> : undefined}
             bodyLabel="What the agent is doing now"

@@ -402,6 +402,8 @@ function threadWorkJobs() {
   let seq = 0;
   const thought = (thinking) => emit({ type: "agent_thought", agent_id: "finance-specialist", step: 99, thinking, text: thinking.slice(-280), seq: ++seq });
   const read = `[...document.querySelectorAll(".work-pill__head")].map((b) => b.textContent.trim()).join(" / ") + " | pill: " + (document.querySelector(".work-pill__head--button")?.getAttribute("aria-expanded") ?? "none") + " | live: " + (document.querySelector("[aria-label='Thinking now']")?.textContent.slice(0, 80) ?? "none")`;
+  const PERF_START = `(() => { window.__d = []; window.__late = []; window.__reads = 0; if (!window.__patched) { window.__patched = true; const g = Element.prototype.getBoundingClientRect; Element.prototype.getBoundingClientRect = function () { window.__reads++; return g.call(this); }; } window.__on = true; let k = performance.now(); const iv = setInterval(() => { const n = performance.now(); window.__late.push(n - k - 4); k = n; if (!window.__on) clearInterval(iv); }, 4); let l = performance.now(); const t = () => { const n = performance.now(); window.__d.push(n - l); l = n; if (window.__on) requestAnimationFrame(t); }; requestAnimationFrame(t); return 1; })()`;
+  const PERF_END = (label) => `(() => { window.__on = false; const d = window.__d.slice(2); const s = [...d].sort((a, b) => a - b); return "${label} " + JSON.stringify({ frames: d.length, mean: +(d.reduce((a, b) => a + b, 0) / d.length).toFixed(1), p95: +s[Math.floor(s.length * 0.95)].toFixed(1), max: +s.at(-1).toFixed(1), over33: d.filter((x) => x > 36).length, stallMax: +Math.max(...window.__late).toFixed(1), stalls20: window.__late.filter((x) => x > 20).length, rectReads: window.__reads }); })()`;
   const toRow = (index) => `(() => { const rows = [...document.querySelectorAll(".work-row")]; const el = rows.at(${index}); if (el) { const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; } return rows.length + " rows"; })()`;
   const open = (index) => `[...document.querySelectorAll(".work-row")].at(${index})?.querySelector(".work-pill__head")?.click(); 0`;
   const size = (index) => `(() => { const row = [...document.querySelectorAll(".work-row")].at(${index}); const inset = row?.querySelector(".work-pill"); if (!inset) return "none"; const a = inset.getBoundingClientRect(); const c = row.getBoundingClientRect(); return "inset " + Math.round(a.width) + "x" + Math.round(a.height) + " in column " + Math.round(c.width) + " left gap " + Math.round(a.left - c.left) + " right gap " + Math.round(c.right - a.right); })()`;
@@ -425,6 +427,14 @@ function threadWorkJobs() {
       { wait: 700 },
       { shot: "flow-thread-work-land-4-settled.png" },
       { eval: `window.__frames.filter((f) => f.ms < 700).map((f) => f.ms + "ms st" + f.st + "/" + f.sh + " " + f.pills.map((p) => p.kind + " cx" + p.cx + " b" + p.bottom + " w" + p.w + " o" + p.o).join(" | ")).join("\\n")` },
+    ]),
+    job("perf", [
+      { eval: toRow(-2) }, { wait: 800 },
+      { eval: PERF_START }, { eval: open(-2) }, { wait: 800 }, { eval: open(-2) }, { wait: 800 }, { eval: open(-2) }, { wait: 800 }, { eval: open(-2) }, { wait: 800 },
+      { eval: PERF_END("open-close") },
+      { eval: PERF_START },
+      { eval: `(() => { const pane = document.querySelector(".work-row").closest(".scroll"); let n = 0; const t = () => { pane.scrollTop += n++ % 2 ? -90 : 140; if (n < 60) requestAnimationFrame(t); }; t(); return 1; })()` }, { wait: 1500 },
+      { eval: PERF_END("scroll") },
     ]),
     job("reminder-marker", [
       { eval: toRow(0) }, { wait: 800 },
@@ -1120,9 +1130,9 @@ function flowJobs(scenario) {
     ...(scenario === "normal"
       ? [
           ...["macos", "windows"].flatMap((os) =>
-            ["connecting", "failed", "off", "connected"].map((link) =>
+            ["checking", "connecting", "disconnected", "failed", "off", "connected"].map((link) =>
               job(`onboarding-${link}-${os}`, `/?gallery=onboarding.frame&fixtures=connecting&link=${link}&os=${os}`, [
-                { wait: 1200 },
+                { wait: 2400 },
                 { shot: `flow-onboarding-${link}-${os}.png` },
                 {
                   eval: `(() => {
@@ -1132,7 +1142,7 @@ function flowJobs(scenario) {
                     const side = power ? (power.getBoundingClientRect().left > window.innerWidth / 2 ? "right" : "left") : "none";
                     const seen = { connect: !!has("Connect to dadi"), reconnect: !!has("Reconnect to dadi"), forget, power: side };
                     const want = ${JSON.stringify(link)} === "connected" ? { connect: false, reconnect: false, forget: false, power: ${JSON.stringify(os)} === "macos" ? "right" : "left" }
-                      : ${JSON.stringify(link)} === "connecting" ? { connect: false, reconnect: true, forget: false, power: "none" }
+                      : ["connecting", "checking"].includes(${JSON.stringify(link)}) ? { connect: false, reconnect: true, forget: false, power: "none" }
                       : { connect: true, reconnect: true, forget: true, power: "none" };
                     return (JSON.stringify(seen) === JSON.stringify(want) ? "PASS " : "FAIL ") + JSON.stringify(seen);
                   })()`,

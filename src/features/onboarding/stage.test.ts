@@ -21,8 +21,10 @@ describe("onboardingStage", () => {
     expect(onboardingStage({ ...first, setupView: "scan", joining: true })).toBe("connecting");
   });
 
-  it("breathes while an attempt runs, and offers the power button once it failed or was powered off", () => {
+  it("breathes while it checks or an attempt runs, and offers the power button once it is stopped", () => {
+    expect(onboardingStage({ ...base, link: "checking" })).toBe("connecting");
     expect(onboardingStage(base)).toBe("connecting");
+    expect(onboardingStage({ ...base, link: "disconnected" })).toBe("idle");
     expect(onboardingStage({ ...base, link: "failed" })).toBe("idle");
     expect(onboardingStage({ ...base, link: "off" })).toBe("idle");
   });

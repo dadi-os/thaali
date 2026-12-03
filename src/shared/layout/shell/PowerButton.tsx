@@ -1,7 +1,7 @@
 import { powerOff } from "../../../contexts/connection";
-import { IconButton } from "../../ui/Button";
+import { PowerOrb } from "../../ui/PowerOrb";
 
-/** The title bar's power button while connected: powers dadi off (remembered across launches); the mark screen's power button brings it back. */
+/** The title bar's power button while connected: a lit orb that powers dadi off (remembered across launches); the mark screen's orb brings it back. */
 export function PowerButton() {
-  return <IconButton icon="power" label="Power off dadi" size={28} iconSize={15} className="rounded-full" onClick={() => void powerOff()} />;
+  return <PowerOrb label="Power off dadi" on size={22} onClick={() => void powerOff()} />;
 }

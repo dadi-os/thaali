@@ -27,9 +27,10 @@ import { powerOn, requestReconnect } from "../../contexts/connection";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { FieldBloom } from "../../shared/layout/FieldBloom";
 import { Wordmark } from "../../shared/layout/Wordmark";
-import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
+import { Button, ButtonGroup } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
+import { PowerOrb } from "../../shared/ui/PowerOrb";
 import { EASE, RISE, SLOWER_S } from "../../shared/motion";
 import { dispatchDesktopShell } from "../../contexts/desktopShell";
 import { QrScanner } from "./QrScanner";
@@ -177,7 +178,7 @@ export function Onboarding({ boot }: OnboardingProps) {
     [joinWithCode],
   );
 
-  const { rootRef, slotRef, placement, onScroll } = useWordmarkSlots(stage);
+  const { rootRef, slotRef, placement, onScroll } = useWordmarkSlots(stage === "idle" ? "connecting" : stage);
 
   return (
     <motion.div
@@ -186,7 +187,7 @@ export function Onboarding({ boot }: OnboardingProps) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: SLOWER_S, ease: EASE } }}
-      transition={{ duration: SLOWER_S, ease: EASE }}
+      transition={{ duration: SLOWER_S, ease: EASE, delay: reduce ? 0 : 0.25 }}
       onScrollCapture={onScroll}
       role="dialog"
       aria-modal="true"
@@ -195,21 +196,33 @@ export function Onboarding({ boot }: OnboardingProps) {
       <FieldBloom />
 
       <AnimatePresence initial={false}>
-        {stage === "starting" || stage === "intro" || stage === "connecting" ? (
+        {stage === "starting" || stage === "intro" ? (
           <Stage key={stage} windowCentred={stage !== "intro"}>
-            <Slot size={SLOT_SIZE[stage]} slotRef={slotRef(stage)} onActivate={stage === "connecting" ? requestReconnect : undefined} />
+            <Slot size={SLOT_SIZE[stage]} slotRef={slotRef(stage)} />
           </Stage>
         ) : null}
 
-        {stage === "idle" ? (
-          <Stage key="idle" windowCentred>
-            <Slot size={SLOT_SIZE.idle} slotRef={slotRef("idle")} onActivate={requestReconnect} />
-            <ButtonGroup justify="center" wrap>
-              <IconButton icon="power" label="Connect to dadi" size={48} iconSize={20} className="rounded-full" autoFocus onClick={powerOn} />
-              <Button tone="quiet" size="md" onClick={onForget}>
-                Forget this device
-              </Button>
-            </ButtonGroup>
+        {stage === "connecting" || stage === "idle" ? (
+          <Stage key="link" windowCentred>
+            <Slot size={SLOT_SIZE.connecting} slotRef={slotRef("connecting")} onActivate={requestReconnect} />
+            {/* The mark's breath settles to rest first; then power and Forget come in. Pressing power sends them away and the mark breathes again. */}
+            <AnimatePresence initial={false}>
+              {stage === "idle" ? (
+                <motion.div
+                  key="actions"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0, transition: { duration: reduce ? 0 : 0.4, ease: EASE, delay: reduce ? 0 : 0.9 } }}
+                  exit={{ opacity: 0, y: -4, transition: { duration: reduce ? 0 : 0.2, ease: EASE } }}
+                >
+                  <ButtonGroup justify="center" wrap>
+                    <PowerOrb label="Connect to dadi" on={false} size={56} autoFocus onClick={powerOn} />
+                    <Button tone="quiet" size="md" onClick={onForget}>
+                      Forget this device
+                    </Button>
+                  </ButtonGroup>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
           </Stage>
         ) : null}
 
@@ -262,7 +275,7 @@ export function Onboarding({ boot }: OnboardingProps) {
       >
         <div className="-translate-x-1/2 -translate-y-1/2">
           <motion.div initial={false} animate={{ scale: placement?.scale ?? 1 }} transition={placement?.instant || reduce ? { duration: 0 } : GLIDE}>
-            <Wordmark size={MARK_SIZE} resolve breathe className="text-sage-deep" />
+            <Wordmark size={MARK_SIZE} resolve breathe={stage === "starting" || stage === "connecting"} className="text-sage-deep" />
           </motion.div>
         </div>
       </motion.div>

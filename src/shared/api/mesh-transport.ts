@@ -67,6 +67,15 @@ export class MeshTransport implements Transport {
     };
   }
 
+  /** Whether the system tunnel is up now: one status read, no attempt to start it. */
+  async tunnelUp(): Promise<boolean> {
+    try {
+      return (await invoke<number>("mesh_status")) !== 0;
+    } catch {
+      return false;
+    }
+  }
+
   connectionState(): ConnectionState {
     return this.state;
   }

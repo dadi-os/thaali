@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
-import { AnimatePresence, motion } from "motion/react";
-import { RISE } from "../../motion";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { EASE, RISE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
 import { TakeoverModal } from "../../../features/agents/takeover";
 import { FileModalHost } from "../../components/Files";
@@ -66,6 +66,7 @@ export function AppShell() {
 
   useShortcut("mod+k", requestDock);
 
+  const reduce = useReducedMotion() ?? false;
   const showOnboarding = usingMesh && (boot.status !== "ready" || needsProvisioning || link !== "connected");
 
   return (
@@ -76,6 +77,13 @@ export function AppShell() {
       <TitleBar wordmark={!showOnboarding} notice={<OfflinePill />} power={usingMesh && !showOnboarding ? <PowerButton /> : null} onHome={() => navigate("/")} />
 
       <div className="relative flex min-h-0 flex-1">
+        {/* Powering off (or any way to the mark screen): the whole app blurs out, then the mark comes in. Reduced motion cross-fades. */}
+        <motion.div
+          className="flex min-h-0 min-w-0 flex-1"
+          initial={false}
+          animate={showOnboarding ? { opacity: 0, filter: reduce ? "blur(0px)" : "blur(14px)" } : { opacity: 1, filter: "blur(0px)", transitionEnd: { filter: "none" } }}
+          transition={reduce ? { duration: 0.2 } : { duration: 0.45, ease: EASE }}
+        >
         <ChatSidebar />
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
@@ -85,6 +93,7 @@ export function AppShell() {
             </motion.div>
           </ErrorBoundary>
         </div>
+        </motion.div>
 
         <AnimatePresence>
           {showOnboarding ? (

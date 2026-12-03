@@ -238,6 +238,42 @@ body {
 
 .work-pill[data-open] {
   background: var(--glass-solid);
+  border-radius: 18px;
+}
+
+/* A block lands in the thread: it fades and rises into place, one compositor-only animation. */
+.work-pill--land {
+  animation: work-pill-land 240ms var(--ease) both;
+}
+@keyframes work-pill-land {
+  from { opacity: 0; transform: translateY(6px); }
+}
+
+/* The body unfolds with one transition: grid rows from 0 to 1, no measuring. */
+.work-pill__fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  visibility: hidden;
+  transition: grid-template-rows 220ms var(--ease), visibility 0s 220ms;
+}
+.work-pill__fold[data-expanded] {
+  grid-template-rows: 1fr;
+  visibility: visible;
+  transition: grid-template-rows 220ms var(--ease), visibility 0s;
+}
+
+/* A new entry fades in; opacity only. */
+.work-entry {
+  animation: work-entry-in 200ms var(--ease) both;
+}
+@keyframes work-entry-in {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .work-entry { animation: none; }
+  .work-pill--land { animation: none; }
+  .work-pill__fold, .work-pill__fold[data-expanded] { transition: none; }
 }
 
 .work-pill--waiting {
@@ -617,4 +653,83 @@ button.chat-link {
   margin-right: 0.3em;
   border-radius: 3px;
   vertical-align: -0.12em;
+}
+
+/* The power orb (see shared/ui/PowerOrb.md): a green sphere, lit when on, dim when off, that pushes in when pressed. */
+.power-orb {
+  --orb-hi: #9fd49a;
+  --orb-mid: #4f9d58;
+  --orb-lo: #2f7a3e;
+  --orb-glyph: #fff;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  color: var(--orb-glyph);
+  background: radial-gradient(circle at 50% 22%, var(--orb-hi) 0%, var(--orb-mid) 48%, var(--orb-lo) 100%);
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 0.55),
+    inset 0 -3px 5px rgb(20 70 30 / 0.35),
+    0 1px 1px rgb(20 50 28 / 0.3),
+    0 4px 10px rgb(47 122 62 / 0.35),
+    0 0 14px rgb(111 190 110 / 0.45);
+  transition: transform 160ms var(--ease), box-shadow 160ms var(--ease), background 260ms var(--ease), filter 260ms var(--ease);
+}
+.power-orb svg {
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.9));
+  transition: opacity 260ms var(--ease), filter 260ms var(--ease);
+}
+.power-orb:not([data-on]) {
+  --orb-hi: #c9d0c6;
+  --orb-mid: #a3ac9f;
+  --orb-lo: #8a9386;
+  filter: saturate(0.35);
+  box-shadow:
+    inset 0 1.5px 1px rgb(255 255 255 / 0.45),
+    inset 0 -3px 5px rgb(40 50 38 / 0.25),
+    0 1px 1px rgb(40 50 38 / 0.2),
+    0 3px 7px rgb(44 48 42 / 0.15);
+}
+.power-orb:not([data-on]) svg {
+  opacity: 0.7;
+  filter: none;
+}
+.power-orb:active {
+  transform: translateY(1px) scale(0.94);
+  box-shadow:
+    inset 0 3px 6px rgb(15 50 25 / 0.5),
+    inset 0 -1px 1px rgb(255 255 255 / 0.25),
+    0 0 1px rgb(20 50 28 / 0.3);
+  transition-duration: 70ms;
+}
+.power-orb:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--sage));
+  outline-offset: 3px;
+}
+@media (prefers-color-scheme: dark) {
+  .power-orb {
+    --orb-hi: #b4e8ae;
+    --orb-mid: #5fb668;
+    --orb-lo: #3a8c48;
+    --orb-glyph: #0f2414;
+  }
+  .power-orb svg {
+    filter: drop-shadow(0 0 3px rgb(190 255 190 / 0.8));
+  }
+  .power-orb:not([data-on]) {
+    --orb-hi: #4a5047;
+    --orb-mid: #3c4239;
+    --orb-lo: #2f342d;
+    --orb-glyph: #c8d0c4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .power-orb,
+  .power-orb svg {
+    transition: none;
+  }
 }

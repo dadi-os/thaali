@@ -1,9 +1,9 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
 import type { WorkEntry, WorkToolCall } from "../../../types/hath";
-import { EASE, REVEAL, SLOW_S } from "../../../shared/motion";
+import { REVEAL } from "../../../shared/motion";
 import type { HeldThought } from "../../../shared/lib/thought";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
@@ -34,13 +34,13 @@ export type WorkEntryListProps = {
 export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
   return (
     <div className="flex flex-col gap-1">
-      <AnimatePresence initial={false}>
-        {entries.filter((entry) => !(entry.ord === 0 && entry.type === "message" && entry.message.kind === "reminder")).map((entry) =>
-          <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
+      {entries
+        .filter((entry) => !(entry.ord === 0 && entry.type === "message" && entry.message.kind === "reminder"))
+        .map((entry) => (
+          <div key={entry.ord} className="work-entry">
             {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : <FailureRow />}
-          </motion.div>,
-        )}
-      </AnimatePresence>
+          </div>
+        ))}
     </div>
   );
 }
@@ -86,36 +86,25 @@ function FailureRow() {
 /**
  * The Thinking of a running block's model call in flight: all of it so far (see `shared/lib/thought`), growing in place under a pulsing
  * dot, in the thread's own flow so the thread follows its newest line (see `thread/follow.ts`). It is not a live region: a
- * screen reader reads it when asked, not at every word. When the step is written as a turn it closes (its height easing away,
- * at once under reduced motion) and the turn's thought and its tool calls take its place. Nothing when
+ * screen reader reads it when asked, not at every word. When the step is written as a turn it goes and the turn's thought and its tool calls take its place. Nothing when
  * there is none.
  */
 export function LiveThinking({ thought }: { thought: HeldThought | null }) {
-  const reduced = useReducedMotion() ?? false;
+  if (thought === null) {
+    return null;
+  }
   return (
-    <AnimatePresence initial={false}>
-      {thought === null ? null : (
-        <motion.div
-          key={`live-thinking-${thought.step}`}
-          aria-label="Thinking now"
-          initial={{ opacity: 0, height: 0 }}
-          animate={{ opacity: 1, height: "auto" }}
-          exit={{ opacity: 0, height: 0 }}
-          transition={reduced ? { duration: 0 } : { duration: 0.2, ease: EASE }}
-          className="overflow-hidden"
-        >
-          <div className="flex flex-col gap-1 border-l-2 border-sage-line px-1.5 pl-2.5">
-            <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
-              <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
-              Thinking
-            </span>
-            <span data-selectable className="block text-[13.5px] leading-[20px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
-              {tidy(thought.text)}
-            </span>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <div key={`live-thinking-${thought.step}`} aria-label="Thinking now" className="work-entry">
+      <div className="flex flex-col gap-1 border-l-2 border-sage-line px-1.5 pl-2.5">
+        <span className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-ink">
+          <span className="dot dot-pulse size-1.5 rounded-full bg-sage" />
+          Thinking
+        </span>
+        <span data-selectable className="block text-[13.5px] leading-[20px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
+          {tidy(thought.text)}
+        </span>
+      </div>
+    </div>
   );
 }
 

@@ -16,7 +16,7 @@ export type OnboardingStage =
   | "scan"
   /** Joining, with a new setup code or the saved one: the wordmark breathes. */
   | "connecting"
-  /** Off, or the last attempt ran out of time: the mark with a power button and Forget this device. */
+  /** Stopped (the tunnel is down, the last attempt ran out of time, or it was powered off): the mark at rest with a power button and Forget this device. */
   | "idle";
 
 /** What decides the stage. */
@@ -43,5 +43,5 @@ export function onboardingStage(input: OnboardingInputs): OnboardingStage {
   if (input.needsProvisioning) {
     return input.joining ? "connecting" : input.setupView;
   }
-  return input.link === "failed" || input.link === "off" ? "idle" : "connecting";
+  return input.link === "checking" || input.link === "connecting" ? "connecting" : "idle";
 }

@@ -7,10 +7,10 @@ import { PowerButton } from "../../shared/layout/shell/PowerButton";
 import { TitleBar } from "../../shared/layout/shell/TitleBar";
 import { CASES } from "./cases";
 
-/** `?link=connecting|failed|off|connected` puts the shared link store in a state; `?os=macos|windows|linux` picks the platform's title bar. */
+/** `?link=checking|connecting|disconnected|failed|off|connected` puts the shared link store in a state; `?os=macos|windows|linux` picks the platform's title bar. */
 function askedLink(): LinkState {
   const asked = new URLSearchParams(window.location.search).get("link");
-  return asked === "failed" || asked === "off" || asked === "connected" ? asked : "connecting";
+  return asked === "failed" || asked === "off" || asked === "connected" || asked === "checking" || asked === "disconnected" ? asked : "connecting";
 }
 
 /** Onboarding over the title bar as AppShell stacks them, in the link state the URL asks for (connected shows the title bar's power button over the app instead), with the Forget this device confirmation AppShell hosts. */

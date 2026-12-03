@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+const pushToast = vi.fn();
+
 /** A fresh connection module over a mesh transport that fails `failures` joins before it connects (Infinity: never). */
-async function setup(failures: number, savedOff = false) {
+async function setup(failures: number, savedOff = false, tunnelUp = true) {
   vi.resetModules();
   localStorage.clear();
   if (savedOff) {
@@ -19,6 +21,7 @@ async function setup(failures: number, savedOff = false) {
   };
   const mesh = {
     needs: false,
+    tunnelUp: vi.fn(async () => tunnelUp),
     connect: vi.fn(async () => {
       if (remaining > 0) {
         remaining -= 1;
@@ -37,35 +40,82 @@ async function setup(failures: number, savedOff = false) {
   };
   vi.doMock("../shared/api", () => ({ transport: mesh, usingMesh: true }));
   vi.doMock("../shared/lib/log", () => ({ logLine: () => undefined }));
+  vi.doMock("./toasts", () => ({ pushToast }));
   const connection = await import("./connection");
   return { mesh, connection, emit };
 }
 
 describe("the link to dadi", () => {
-  beforeEach(() => vi.useFakeTimers());
+  beforeEach(() => {
+    vi.useFakeTimers();
+    pushToast.mockClear();
+  });
   afterEach(() => {
     vi.useRealTimers();
     vi.doUnmock("../shared/api");
   });
 
-  it("tries to join at launch with nobody pressing anything, and reads connected", async () => {
+  it("starts checking, and an up tunnel goes straight to connected without an attempt", async () => {
     const { mesh, connection } = await setup(0);
+    expect(connection.getLinkState()).toBe("checking");
     await connection.bootstrapMesh();
     await vi.advanceTimersByTimeAsync(0);
+    expect(mesh.tunnelUp).toHaveBeenCalled();
     expect(mesh.connect).toHaveBeenCalledWith(undefined, false);
     expect(connection.getLinkState()).toBe("connected");
   });
 
-  it("retries inside one attempt, then reads failed after 20 s without persisting anything", async () => {
-    const { mesh, connection } = await setup(Infinity);
+  it("a down tunnel stops on disconnected without trying to connect", async () => {
+    const { mesh, connection } = await setup(0, false, false);
     await connection.bootstrapMesh();
     await vi.advanceTimersByTimeAsync(0);
+    expect(connection.getLinkState()).toBe("disconnected");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(mesh.connect).not.toHaveBeenCalled();
+    expect(connection.getLinkState()).toBe("disconnected");
+  });
+
+  it("a check that never answers counts as down after 3 s", async () => {
+    const { mesh, connection } = await setup(0);
+    mesh.tunnelUp.mockImplementation(() => new Promise<boolean>(() => undefined));
+    await connection.bootstrapMesh();
+    await vi.advanceTimersByTimeAsync(connection.CHECK_MS - 100);
+    expect(connection.getLinkState()).toBe("checking");
+    await vi.advanceTimersByTimeAsync(200);
+    expect(connection.getLinkState()).toBe("disconnected");
+  });
+
+  it("an up tunnel that will not join falls back to disconnected", async () => {
+    const { connection } = await setup(Infinity);
+    await connection.bootstrapMesh();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connection.getLinkState()).toBe("disconnected");
+  });
+
+  it("pressing power from disconnected connects, with a connecting state between", async () => {
+    const { mesh, connection } = await setup(0, false, false);
+    await connection.bootstrapMesh();
+    await vi.advanceTimersByTimeAsync(0);
+    const seen: string[] = [];
+    connection.subscribeLink(() => seen.push(connection.getLinkState()));
+    connection.powerOn();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(seen).toEqual(["connecting", "connected"]);
+    expect(mesh.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries inside one attempt, then reads failed after 20 s, with a toast and nothing persisted", async () => {
+    const { mesh, connection } = await setup(Infinity, false, false);
+    await connection.bootstrapMesh();
+    await vi.advanceTimersByTimeAsync(0);
+    connection.powerOn();
     expect(connection.getLinkState()).toBe("connecting");
     await vi.advanceTimersByTimeAsync(connection.ATTEMPT_MS - 1_000);
     expect(connection.getLinkState()).toBe("connecting");
     expect(mesh.connect.mock.calls.length).toBeGreaterThan(2);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(connection.getLinkState()).toBe("failed");
+    expect(pushToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Unable to establish connection" }));
     const tries = mesh.connect.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(mesh.connect).toHaveBeenCalledTimes(tries);
@@ -73,8 +123,10 @@ describe("the link to dadi", () => {
   });
 
   it("the power button starts a fresh attempt from failed", async () => {
-    const { mesh, connection } = await setup(Infinity);
+    const { mesh, connection } = await setup(Infinity, false, false);
     await connection.bootstrapMesh();
+    await vi.advanceTimersByTimeAsync(0);
+    connection.powerOn();
     await vi.advanceTimersByTimeAsync(connection.ATTEMPT_MS + 1_000);
     expect(connection.getLinkState()).toBe("failed");
     const before = mesh.connect.mock.calls.length;
