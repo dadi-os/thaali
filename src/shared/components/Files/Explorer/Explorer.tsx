@@ -18,9 +18,23 @@ import { FolderTree } from "./FolderTree";
 import { arrange, DEFAULT_SORT, isFolder, nextSort, type Sort, type SortKey } from "./listing";
 import { MovePicker } from "./MovePicker";
 import { useFolder, useRefreshFiles } from "./useFolder";
+import { Splitter, useSplit, type SplitBounds } from "../../../ui/Splitter";
 
 /** The explorer is narrower than this, in px, before the filter takes its own row and the folder tree hides behind a toggle. */
 const NARROW_PX = 900;
+
+/** The room beside the folder tree, in px, from which an open file sits to the right of the list instead of under it. */
+const SIDE_BY_SIDE_PX = 760;
+
+/** Where the widths chosen for the folder tree and for the open file are saved on this device. */
+const TREE_WIDTH_KEY = "thaali.fileTreeWidth";
+const FILE_WIDTH_KEY = "thaali.fileViewWidth";
+
+/** The folder tree's width: 256 px, held between 180 px and 420 px, and never so wide that the list keeps less than 420 px. */
+const treeBounds = (container: number): SplitBounds => ({ min: 180, max: Math.max(180, Math.min(420, container - 420)), fallback: 256 });
+
+/** The open file's width beside the list: half the room, held between 300 px and what leaves the list 320 px. */
+const fileBounds = (container: number): SplitBounds => ({ min: 300, max: Math.max(300, container - 320), fallback: Math.round(container / 2) });
 
 /** Props of {@link Explorer}. */
 export type ExplorerProps = {
@@ -74,6 +88,10 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
   const [frame, size] = useSize<HTMLDivElement>();
   const narrow = size.width > 0 && size.width < NARROW_PX;
   const [treeOpen, setTreeOpen] = useState(false);
+  const tree = useSplit({ storageKey: TREE_WIDTH_KEY, container: size.width, bounds: treeBounds });
+  const beside = narrow ? size.width : size.width - tree.width;
+  const sideBySide = children !== undefined && beside >= SIDE_BY_SIDE_PX;
+  const file = useSplit({ storageKey: FILE_WIDTH_KEY, container: beside, bounds: fileBounds, side: "end" });
 
   const fail = (err: unknown) => setError(failureFacts(err).message);
 
@@ -183,9 +201,12 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
   return (
     <div ref={frame} className="relative flex min-h-0 flex-1">
       {narrow && !treeOpen ? null : (
-        <nav aria-label="Folder tree" className={`scroll ${narrow ? "w-56" : "w-64"} flex-none overflow-auto border-r border-rule p-2`}>
-        <FolderTree current={folder} onOpenFolder={go} onError={fail} />
-      </nav>
+        <div className="relative flex min-h-0 flex-none" style={{ width: narrow ? 224 : tree.width }}>
+          <nav aria-label="Folder tree" className="scroll min-w-0 flex-1 overflow-auto border-r border-rule p-2">
+            <FolderTree current={folder} onOpenFolder={go} onError={fail} />
+          </nav>
+          {narrow ? null : <Splitter split={tree} label="Resize folder tree" />}
+        </div>
       )}
       <section className="flex min-w-0 flex-1 flex-col">
         <div className="flex h-12 flex-none items-center gap-2 border-b border-rule px-3">
@@ -211,7 +232,8 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
           </p>
         )}
         {state.kind === "ready" && state.stale !== null ? <StaleBanner text="Showing this folder as it was" onRetry={() => void query.refetch()} /> : null}
-        <div className={`flex min-h-0 flex-col ${children === undefined ? "flex-1" : "flex-[2]"}`}>
+        <div className={`flex min-h-0 flex-1 ${sideBySide ? "" : "flex-col"}`}>
+        <div className={`flex min-h-0 flex-col ${sideBySide ? "min-w-0 flex-1" : children === undefined ? "flex-1" : "flex-[2]"}`}>
           {state.kind === "loading" ? (
             <div aria-label="Loading folder" className="flex flex-col gap-2 px-4 py-3">
               {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -259,7 +281,15 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
             </FileList>
           )}
         </div>
-        {children === undefined ? null : <div className="flex min-h-0 flex-[3] flex-col border-t border-rule">{children}</div>}
+        {children === undefined ? null : sideBySide ? (
+          <div className="relative flex min-h-0 flex-none flex-col border-l border-rule" style={{ width: file.width }}>
+            {children}
+            <Splitter split={file} label="Resize open file" />
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-[3] flex-col border-t border-rule">{children}</div>
+        )}
+        </div>
       </section>
       <AnchoredMenu actions={fileActions(selection, deps)} anchor={menu} onClose={() => setMenu(null)} />
       <MovePicker

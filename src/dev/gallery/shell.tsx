@@ -4,7 +4,8 @@ import { PageHeader } from "../../shared/layout/shell/PageHeader";
 import { ConversationList } from "../../features/chat/list";
 import { ConversationRow as RailRow } from "../../shared/components/Thread/ConversationRow";
 import { Dock } from "../../features/chat/Dock";
-import { ResizeHandle, type RailWidth } from "../../features/chat/ResizeHandle";
+import { RAIL_KEY_STEP_PX, RAIL_KEY_STEP_SHIFT_PX, RAIL_MAX_PX, RAIL_MIN_PX } from "../../features/chat/constants";
+import { Splitter, type SplitState } from "../../shared/ui/Splitter";
 import { TitleBar } from "../../shared/layout/shell/TitleBar";
 import { Button } from "../../shared/ui/Button";
 import { OfflineNotice } from "../../shared/states/OfflineNotice";
@@ -64,8 +65,8 @@ type RailCase = {
 };
 
 /** A handle that only shows its width and whether it is being dragged. */
-function handleOf(width: number, dragging: boolean): RailWidth {
-  return { width, dragging, choose: noop, setDragging: noop, reset: noop };
+function handleOf(width: number, dragging: boolean): SplitState {
+  return { width, min: RAIL_MIN_PX, max: RAIL_MAX_PX, side: "start", step: RAIL_KEY_STEP_PX, stepShift: RAIL_KEY_STEP_SHIFT_PX, dragging, choose: noop, setDragging: noop, reset: noop };
 }
 
 /** The conversation rail as a case: search, list, dock and handle, 840 px tall. */
@@ -106,7 +107,7 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
           onSend={noop}
           textareaRef={ref}
         />
-        <ResizeHandle rail={handleOf(width, handle.dragging)} />
+        <Splitter split={handleOf(width, handle.dragging)} label="Resize conversation list" />
       </aside>
     </MemoryRouter>
   );

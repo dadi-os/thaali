@@ -354,6 +354,42 @@
     box-shadow: 0 0 0 3px rgba(92, 107, 82, 0.14);
   }
 
+  /* A pane at the right: its handle on its left edge, the line, grip and grab area mirrored. */
+  .rz[data-side="end"] {
+    right: auto;
+    left: 0;
+  }
+
+  .rz[data-side="end"]::before {
+    left: -8px;
+    right: -4px;
+  }
+
+  .rz[data-side="end"] .rz-l {
+    right: auto;
+    left: 0;
+    transform-origin: left center;
+  }
+
+  .rz[data-side="end"] .rz-g {
+    right: auto;
+    left: 4px;
+  }
+
+  /* While a split is dragged nothing on the page selects, and the pointer keeps the resize cursor wherever it travels. */
+  .resizing,
+  .resizing * {
+    user-select: none !important;
+    cursor: col-resize !important;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rz-l,
+    .rz-g {
+      transition: none;
+    }
+  }
+
   .rail-row {
     display: flex;
     flex-direction: column;

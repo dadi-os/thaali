@@ -462,6 +462,17 @@ function agentMenuJobs() {
  * then with the preview taken out of the page and put back; the first message's place and the scroll offset are read each
  * time and must not change, since the preview is an overlay and not part of the thread.
  */
+const DIV_JSON_SRC = `(() => { const sep = (l) => document.querySelector("[role=separator][aria-label='" + l + "']"); const t = sep("Resize folder tree"), f = sep("Resize open file"); const w = (s) => s ? s.parentElement.getBoundingClientRect().width : -1; return JSON.stringify({ tree: Math.round(w(t)), treeNow: t?.getAttribute("aria-valuenow"), treeRange: t && t.getAttribute("aria-valuemin") + "-" + t.getAttribute("aria-valuemax"), file: Math.round(w(f)), fileNow: f?.getAttribute("aria-valuenow"), fileRange: f && f.getAttribute("aria-valuemin") + "-" + f.getAttribute("aria-valuemax"), saved: [localStorage.getItem("thaali.fileTreeWidth"), localStorage.getItem("thaali.fileViewWidth")], selecting: document.documentElement.classList.contains("resizing") }); })()`;
+const DIV_READ = DIV_JSON_SRC;
+const DIV_RAIL = `(() => { const s = document.querySelector("[role=separator][aria-label='Resize conversation list']"); return JSON.stringify({ width: Math.round(s.parentElement.getBoundingClientRect().width), now: s.getAttribute("aria-valuenow"), range: s.getAttribute("aria-valuemin") + "-" + s.getAttribute("aria-valuemax"), saved: localStorage.getItem("thaali.railWidth") }); })()`;
+const STUB = `Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {}; 0`;
+/** Drags the separator labelled `label` by `dx` px with synthetic pointer events (capture is stubbed in the page). */
+const sepEvent = (label, type, dx) => `(() => { const el = document.querySelector("[role=separator][aria-label='${label}']"); const r = el.getBoundingClientRect(); const x = window.__sepX ??= r.left + r.width / 2; el.dispatchEvent(new PointerEvent("${type}", { bubbles: true, pointerId: 1, clientX: x + ${dx}, clientY: r.top + r.height / 2, button: 0 })); if ("${type}" === "pointerup") delete window.__sepX; return "${type} ${label} ${dx}: resizing=" + document.documentElement.classList.contains("resizing"); })()`;
+/** A drag of the separator labelled `label` by `dx` px as steps (the page re-renders between events, as with a real pointer; capture is stubbed in the page). */
+const dragSteps = (label, dx) => [{ eval: sepEvent(label, "pointerdown", 0) }, { wait: 60 }, { eval: sepEvent(label, "pointermove", dx / 2) }, { wait: 60 }, { eval: sepEvent(label, "pointermove", dx) }, { wait: 60 }, { eval: sepEvent(label, "pointerup", dx) }, { wait: 60 }];
+const keySep = (label, key, shift) => `(() => { const el = document.querySelector("[role=separator][aria-label='${label}']"); el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", shiftKey: ${shift}, bubbles: true })); return "key ${key}"; })()`;
+const dblSep = (label) => `(() => { document.querySelector("[role=separator][aria-label='${label}']").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return "dblclick ${label}"; })()`;
+
 function hostPinJobs() {
   const measure = `(() => { const m = document.querySelector(".thread-list > :not([data-work])"); const pane = document.querySelector(".thread-list").parentElement; return "first message y " + Math.round(m.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " pins " + document.querySelectorAll(".host-pin").length; })()`;
   const pin = (shown) => `document.querySelectorAll(".host-pin").forEach((p) => { p.parentElement.style.display = ${shown ? '""' : '"none"'}; }); 0`;
@@ -473,6 +484,46 @@ function hostPinJobs() {
       height: 900,
       settleMs: 2500,
       steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
+    },
+    {
+      name: "flow-file-dividers",
+      url: `${ORIGIN}/?fixtures=normal&gallery=files.explorer.image`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: `Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {}; localStorage.removeItem("thaali.fileTreeWidth"); localStorage.removeItem("thaali.fileViewWidth"); 0` },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: `Element.prototype.setPointerCapture = () => {}; Element.prototype.releasePointerCapture = () => {}; 0` },
+        { shot: "flow-file-dividers-0-rest.png" },
+        { eval: DIV_READ },
+        ...dragSteps("Resize folder tree", 120),
+        { wait: 200 },
+        { eval: DIV_READ },
+        ...dragSteps("Resize folder tree", 900),
+        { eval: DIV_READ },
+        ...dragSteps("Resize folder tree", -900),
+        { eval: DIV_READ },
+        ...dragSteps("Resize open file", -150),
+        { eval: DIV_READ },
+        { shot: "flow-file-dividers-1-dragged.png" },
+        ...dragSteps("Resize open file", 2000),
+        { eval: DIV_READ },
+        ...dragSteps("Resize open file", -2000),
+        { eval: DIV_READ },
+        { eval: keySep("Resize folder tree", "ArrowRight", false) },
+        { eval: DIV_READ },
+        { eval: keySep("Resize open file", "ArrowLeft", true) },
+        { eval: DIV_READ },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: `DIV_READ` },
+        { eval: dblSep("Resize folder tree") },
+        { eval: dblSep("Resize open file") },
+        { eval: DIV_READ },
+        { shot: "flow-file-dividers-2-reset.png" },
+      ],
     },
     {
       name: "flow-host-pin-switch",
@@ -493,6 +544,70 @@ function hostPinJobs() {
         { eval: sidebarRow("coding-manager") },
         { wait: 1500 },
         { eval: `window.__pins.filter((_, i) => i % 6 === 0).join(" ")` },
+      ],
+    },
+    {
+      name: "flow-file-dividers",
+      url: `${ORIGIN}/?fixtures=normal&gallery=files.explorer.image`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: `localStorage.removeItem("thaali.fileTreeWidth"); localStorage.removeItem("thaali.fileViewWidth"); 0` },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: STUB },
+        { shot: "flow-file-dividers-0-rest.png" },
+        { eval: DIV_READ },
+        ...dragSteps("Resize folder tree", 120),
+        { eval: DIV_READ },
+        ...dragSteps("Resize folder tree", 900),
+        { eval: DIV_READ },
+        ...dragSteps("Resize folder tree", -900),
+        { eval: DIV_READ },
+        ...dragSteps("Resize open file", -150),
+        { eval: DIV_READ },
+        { shot: "flow-file-dividers-1-dragged.png" },
+        ...dragSteps("Resize open file", 2000),
+        { eval: DIV_READ },
+        ...dragSteps("Resize open file", -2000),
+        { eval: DIV_READ },
+        { eval: keySep("Resize folder tree", "ArrowRight", false) },
+        { eval: DIV_READ },
+        { eval: keySep("Resize open file", "ArrowLeft", true) },
+        { eval: DIV_READ },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: STUB },
+        { eval: DIV_READ },
+        { eval: dblSep("Resize folder tree") },
+        { eval: dblSep("Resize open file") },
+        { eval: DIV_READ },
+        { shot: "flow-file-dividers-2-reset.png" },
+      ],
+    },
+    {
+      name: "flow-rail-resize",
+      url: `${ORIGIN}/?fixtures=normal`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: `localStorage.removeItem("thaali.railWidth"); 0` },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: STUB },
+        { eval: DIV_RAIL },
+        ...dragSteps("Resize conversation list", 140),
+        { eval: DIV_RAIL },
+        ...dragSteps("Resize conversation list", 900),
+        { eval: DIV_RAIL },
+        ...dragSteps("Resize conversation list", -900),
+        { eval: DIV_RAIL },
+        { eval: keySep("Resize conversation list", "ArrowRight", true) },
+        { eval: DIV_RAIL },
+        { eval: dblSep("Resize conversation list") },
+        { eval: DIV_RAIL },
       ],
     },
   ];

@@ -80,7 +80,8 @@ import { Dock } from "./Dock";
 import { distanceFromBottom, FOLLOW_PX, followsAfterScroll, READER_SCROLL_MS } from "./thread/follow";
 import { ConversationList, WIDE_ROW_PX } from "./list";
 import { newestShows, ThreadFloat } from "./ThreadFloat";
-import { ResizeHandle, useRailWidth } from "./ResizeHandle";
+import { useRailWidth } from "./railWidth";
+import { Splitter } from "../../shared/ui/Splitter";
 import { ThreadView } from "./thread";
 import { StateView } from "../../shared/states/ModuleState";
 import { ThreadSearchBar } from "./thread/SearchBar";
@@ -880,7 +881,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       )}
       </AnimatePresence>
       <AgentPopover agentId={details === null ? null : details.id} anchor={details === null ? null : details.anchor} onSelect={(id) => setDetails((current) => (current === null ? null : { id, anchor: current.anchor }))} onClose={() => setDetails(null)} />
-      <ResizeHandle rail={rail} />
+      <Splitter split={rail} label="Resize conversation list" />
       <FileModal path={pickerPath} onPick={insertPicked} onClose={() => setPickerPath(null)} />
       <CameraModal open={cameraOpen} onUse={(photo) => onPickFiles([photo])} onClose={() => setCameraOpen(false)} />
 

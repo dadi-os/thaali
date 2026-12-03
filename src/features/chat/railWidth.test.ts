@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { railWidthFor } from "./ResizeHandle";
+import { railWidthFor } from "./railWidth";
 
 describe("rail width", () => {
   it("takes the default share of a window, up to 300 px", () => {
