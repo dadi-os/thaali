@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { threadPage } from "../../../dev/fixtures/work";
 import type { ThreadItem, ThreadMessage, ThreadPage, WorkBlock, WorkEntry } from "../../../types/hath";
-import { blocksOf, inFlightOf, mergeNewest, mergeOlder, oldestSeq, seedThought } from "./history";
+import { blocksOf, inFlightOf, isPartial, mergeNewest, mergeOlder, oldestSeq, seedThought } from "./history";
 
 const T = (minutes: number) => new Date(Date.parse("2026-12-01T10:00:00Z") + minutes * 60_000).toISOString();
 const turn = (ord: number): WorkEntry => ({ ord, at: T(ord), type: "turn", usage: { input_tokens: 1, output_tokens: 1, cache_write: 0, cache_read: 0 }, thinking: null, text: `t${ord}`, calls: [] });
@@ -107,5 +108,39 @@ describe("the call in flight", () => {
     const ahead = { step: 2, text: "abcdef", startedAt: T(0), at: T(0), seq: 9 };
     expect(seedThought(ahead, inFlight)).toBe(ahead);
     expect(seedThought(ahead, null)).toBeNull();
+  });
+});
+
+describe("a long block across pages", () => {
+  const long = () => {
+    const pages: ThreadPage[] = [];
+    let before: string | null = null;
+    do {
+      const page = threadPage("normal", "finance-specialist", 100, before);
+      pages.push(page);
+      before = page.next_before;
+    } while (before !== null);
+    return pages;
+  };
+
+  it("is whole once its pages are merged, with no entry missing and none twice", () => {
+    vi.stubGlobal("location", { search: "?longBlock=250" });
+    try {
+      const pages = long();
+      expect(pages.length).toBeGreaterThan(2);
+      let held = mergeNewest(null, pages[0]!);
+      const id = [...blocksOf(held).values()].find((block) => block.entries.length >= 90)?.id;
+      expect(id).toBeDefined();
+      expect(isPartial(blocksOf(held).get(id!)!, held.next_before !== null)).toBe(true);
+      for (const page of pages.slice(1)) {
+        held = mergeOlder(held, page);
+      }
+      const block = blocksOf(held).get(id!)!;
+      expect(isPartial(block, held.next_before !== null)).toBe(false);
+      expect(block.entries.map((entry) => entry.ord)).toEqual(block.entries.map((_, index) => index));
+      expect(block.entries.filter((entry) => entry.type === "turn")).toHaveLength(250);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

@@ -37,6 +37,8 @@ export type WorkPillProps = {
   bodyLabel?: string;
   /** Which way it grows: `down` in the thread, below its header; `up` above the composer, over the thread, with its header staying where it was. */
   grow: "down" | "up";
+  /** Told when the pill opens or shuts. */
+  onOpenChange?: (open: boolean) => void;
   /** The open body keeps its newest line in view unless the reader scrolled up. */
   follow?: boolean;
   /** The widest it opens, in px (the column's width less its margins when absent). */
@@ -55,11 +57,15 @@ export type WorkPillProps = {
  * When a pill `lands` for a block whose live pill `leaves`, it starts where that one was and travels to its slot as the face
  * changes over. All geometry and motion is in WorkPill.md; Khisso's port copies it.
  */
-export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, follow = false, maxOpen, flight }: WorkPillProps) {
+export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, follow = false, maxOpen, flight, onOpenChange }: WorkPillProps) {
   const reduced = useReducedMotion() ?? false;
   const up = grow === "up";
   const [open, setOpen] = useState(false);
   const shown = open && body !== undefined;
+  const change = (next: boolean) => {
+    setOpen(next);
+    onOpenChange?.(next);
+  };
   const bodyId = useId();
   const slot = useRef<HTMLDivElement>(null);
   const wrap = useRef<HTMLDivElement>(null);
@@ -195,7 +201,7 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
         {face}
       </span>
     ) : (
-      <button type="button" className="work-pill__head work-pill__head--button ui-trans" aria-expanded={shown} aria-controls={shown ? bodyId : undefined} onClick={() => setOpen(!open)}>
+      <button type="button" className="work-pill__head work-pill__head--button ui-trans" aria-expanded={shown} aria-controls={shown ? bodyId : undefined} onClick={() => change(!open)}>
         {face}
       </button>
     );
@@ -207,7 +213,7 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
       className={up ? "relative flex" : "flex w-full justify-center"}
       onKeyDown={(event) => {
         if (event.key === "Escape" && shown) {
-          setOpen(false);
+          change(false);
           event.stopPropagation();
         }
       }}

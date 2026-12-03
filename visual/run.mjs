@@ -426,6 +426,14 @@ function threadWorkJobs() {
       { shot: "flow-thread-work-land-4-settled.png" },
       { eval: `JSON.stringify(window.__frames.filter((f, i) => i % 2 === 0 && f.ms < 600).map((f) => f.ms + "ms " + f.pills.map((p) => p.kind + "@" + p.x + "," + p.top + " " + p.w + "x" + p.h + (p.t ? " " + p.t : "")).join(" | ")))` },
     ]),
+    job("arrival", [
+      { eval: toRow(-1) }, { wait: 600 },
+      { shot: "flow-thread-work-arrival-shut.png" },
+      { eval: open(-1) }, { wait: 900 },
+      { shot: "flow-thread-work-arrival-open.png" },
+      { eval: `[...document.querySelectorAll(".thought-row a, .thought-row button")].at(0)?.click(); [...document.querySelectorAll(".work-row")].at(-1)?.querySelectorAll("button[aria-expanded]").forEach((b) => b.textContent.includes("sent a message") && b.click()); 0` }, { wait: 900 },
+      { shot: "flow-thread-work-arrival-read.png" },
+    ]),
     job("live", [
       { shot: "flow-thread-work-running.png" },
       { eval: read },

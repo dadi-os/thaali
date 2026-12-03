@@ -32,13 +32,24 @@ function threadMessage(message: DurableMessage): ThreadMessage {
   return { id: message.id, seq: message.seq, kind: message.kind ?? "message", from_agent_id: message.from_agent_id, to_agent_id: message.to_agent_id, content: message.content, created_at: message.created_at };
 }
 
+/** What reached the agent that is no thread message: who sent it, to whom, its kind and words. */
+type Arrival = { kind: ThreadMessage["kind"]; from: string | null; to: string | null; content: string };
+
+/** A helper agent's long draft that lands in the receiver's block; the agent then writes its own shorter version to Ankur. */
+const HELPER_DRAFT: Arrival = {
+  kind: "message",
+  from: "statement-helper",
+  to: "finance-specialist",
+  content: "Draft reply for Ankur:\n\nBoth pending charges on the October statement are expected.\n\n1. Spotify, $12.40: the monthly plan, renewing on the 3rd. It was charged on the 6th because the 3rd fell on a weekend and the bank posted it the next business day.\n2. Gym, $38.00: the monthly membership, charged on the 6th. It appears once on the statement; the second line is the pending authorization for the same charge and drops off when it posts.\n\nNothing here needs disputing. If you want, I can set a reminder before the 3rd so the renewal does not surprise you, and I can check the receipts folder for the Spotify invoice so the budget file has the exact amount.\n\nSources: statements/2026-10.csv, budget.md, receipts/spotify-oct.pdf.",
+};
+
 /** A block's entries: `calls` turns (a thought on the first, words where the call has them), an arrival that is not a thread message, the last call in flight while it runs. */
-function entriesOf(agentId: string, key: string, fromMs: number, calls: typeof WORK_CALLS, running: boolean, arrival: string | null): WorkEntry[] {
+function entriesOf(key: string, fromMs: number, calls: typeof WORK_CALLS, running: boolean, arrival: Arrival | null): WorkEntry[] {
   const entries: WorkEntry[] = [];
   let ord = 0;
   const at = (offsetMin: number) => new Date(fromMs + offsetMin * MIN).toISOString();
   if (arrival !== null) {
-    entries.push({ ord: ord++, at: at(0), type: "message", message: { id: `${key}-arrival`, seq: 0, kind: "reminder", from_agent_id: agentId, to_agent_id: agentId, content: arrival, created_at: at(0) } });
+    entries.push({ ord: ord++, at: at(0), type: "message", message: { id: `${key}-arrival`, seq: 0, kind: arrival.kind, from_agent_id: arrival.from, to_agent_id: arrival.to, content: arrival.content, created_at: at(0) } });
   }
   calls.forEach((call, i) => {
     const inFlight = running && i === calls.length - 1;
@@ -59,14 +70,20 @@ function entriesOf(agentId: string, key: string, fromMs: number, calls: typeof W
  * A fixture agent's thread: a block of work after each of Ankur's messages; the one after the newest message runs while the agent
  * works; the work after the agent's second message (a reminder woke it) failed; work before the first message is `work-start`.
  */
+/** `?longBlock=<n>`: the block that carries the helper's draft runs n turns, a stretch of work long enough to span thread pages. */
+function longBlockTurns(): number {
+  return Number(new URLSearchParams(globalThis.location?.search ?? "").get("longBlock") ?? 0);
+}
+
 function threadOf(scenario: Scenario, agentId: string, stopped = false): FixtureThread {
   const list = messages(scenario, agentId)
     .filter((message) => message.kind === undefined || message.kind === "message")
     .map(threadMessage);
   const working = !stopped && agents(scenario).find((agent) => agent.id === agentId)?.presence.state === "working";
   const blocks = new Map<string, FixtureBlock>();
-  const add = (id: string, fromMs: number, toMs: number | null, calls: typeof WORK_CALLS, failed: boolean, arrival: string | null) => {
-    const entries = entriesOf(agentId, id, fromMs, calls, toMs === null, arrival);
+  const reminder = (content: string): Arrival => ({ kind: "reminder", from: agentId, to: agentId, content });
+  const add = (id: string, fromMs: number, toMs: number | null, calls: typeof WORK_CALLS, failed: boolean, arrival: Arrival | null) => {
+    const entries = entriesOf(id, fromMs, calls, toMs === null, arrival);
     if (failed) {
       entries.push({ ord: entries.length, at: new Date(fromMs + 2 * MIN).toISOString(), type: "failure" });
     }
@@ -90,7 +107,7 @@ function threadOf(scenario: Scenario, agentId: string, stopped = false): Fixture
     return { messages: list, blocks };
   }
   const first = Date.parse(list[0]!.created_at);
-  add("work-start", first - 90 * MIN, first - 80 * MIN, WORK_CALLS.slice(0, 2), false, "Morning money check: balances and anything pending.");
+  add("work-start", first - 90 * MIN, first - 80 * MIN, WORK_CALLS.slice(0, 2), false, reminder("Morning money check: balances and anything pending."));
   list.forEach((message, index) => {
     const next = list[index + 1];
     const from = Date.parse(message.created_at) + 0.2 * MIN;
@@ -104,9 +121,9 @@ function threadOf(scenario: Scenario, agentId: string, stopped = false): Fixture
       return;
     }
     if (message.from_agent_id === null) {
-      add(`work-${message.seq}`, from, to, newest ? WORK_CALLS : WORK_CALLS.slice(0, 3), false, null);
+      add(`work-${message.seq}`, from, to, newest ? WORK_CALLS : longBlockTurns() > 0 ? Array.from({ length: longBlockTurns() }, (_, i) => WORK_CALLS[i % WORK_CALLS.length]!) : WORK_CALLS.slice(0, 3), false, newest ? null : HELPER_DRAFT);
     } else if (index === 1) {
-      add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), true, "Statement retry: try the October statement again.");
+      add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), true, reminder("Statement retry: try the October statement again."));
     }
   });
   return { messages: list, blocks };
