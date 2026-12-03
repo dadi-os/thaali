@@ -19,7 +19,7 @@ export function WorkBody({ agentId, block, thought = null }: WorkBodyProps) {
   return (
     <div className="flex flex-col gap-3">
       {!drawn && thought === null ? <span className="px-1.5 text-[12.5px] text-ink-muted">{block.running ? "Starting…" : "Nothing recorded."}</span> : null}
-      {drawn ? <WorkEntryList entries={block.entries} agentId={agentId} thinking={block.running} /> : null}
+      {drawn ? <WorkEntryList entries={block.entries} agentId={agentId} /> : null}
       <LiveThinking thought={thought} />
     </div>
   );

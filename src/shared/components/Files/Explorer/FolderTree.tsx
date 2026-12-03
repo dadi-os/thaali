@@ -58,10 +58,16 @@ function Children({ path, ...rest }: BranchProps) {
   );
 }
 
-/** One folder as the shared `folder` Expandable: the chevron opens and closes it, its name shows it in the list. */
+/**
+ * One folder as the shared `folder` Expandable: the chevron opens and closes it, its name shows it in the list. A folder is a
+ * branch until its listing says it holds no folders: then it is a leaf (no chevron, no indented gap under it) and lines up with
+ * its siblings; the listing is the one the file list and the open children read, so it costs nothing extra.
+ */
 function Branch(props: BranchProps) {
   const { path, name, current, open, onToggle, onOpenFolder } = props;
   const isOpen = open.includes(path);
+  const listing = useQuery({ queryKey: listKey(path), queryFn: () => nas.listFiles(path), staleTime: FRESH_MS, enabled: isOpen });
+  const leaf = listing.data !== undefined && !listing.data.entries.some((entry) => entry.kind === "folder");
   return (
     <Expandable
       look="folder"
@@ -77,7 +83,7 @@ function Branch(props: BranchProps) {
       }}
       rowProps={{ "data-tree-path": path }}
     >
-      <Children {...props} />
+      {leaf ? undefined : <Children {...props} />}
     </Expandable>
   );
 }

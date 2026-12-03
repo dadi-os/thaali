@@ -11,7 +11,6 @@ import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
 import { inFlight } from "../work/flight";
-import { ThinkingRows } from "../work/Thinking";
 import { WorkButton } from "../work/WorkButton";
 import { blocksOf, isPartial, oldestSeq } from "../work/history";
 import { threadItems } from "../work/thread";
@@ -283,7 +282,6 @@ export function ThreadView({
               if (item.kind === "work") {
                 return (
                   <motion.div key={item.block.id} data-work="" initial={inFlight(item.block.id) ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                    <ThinkingRows entries={item.block.entries} />
                     <WorkButton agentId={agent.id} block={item.block} earlier={{ partial: isPartial(item.block, hasOlder), loading: work.loadingOlder, failed: work.olderError !== null, load: loadEarlier }} />
                   </motion.div>
                 );

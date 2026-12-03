@@ -13,11 +13,11 @@ One object, two places: the live pill above the composer (`working`, `waiting`) 
 - Press, Enter or Space opens; Escape or press again closes. Header is a button with `aria-expanded`, body a `region`.
 - The capsule's width eases from its own width to `min(column, 560)` (live pill) or the column (block), radius 999 to 18, over 280 ms (`EASE`); the body's height eases 260 ms and fades in 180 ms after 80 ms.
 - Direction: a block grows out to the sides and down. The live pill sits over the thread above the composer, so it grows up with its header fixed in place (a spacer keeps the row's size).
-- Body: flat rows under (over) a hairline, max height min(60% of the window, 480). The live body follows its newest line unless the reader scrolled up.
+- Body: flat rows under (over) a hairline, thoughts inline in order between the tool calls (each turn's thought, then its words, then its calls), the one thought style (never at the thread's root or above a pill; every thought belongs to a block, live ones in the live pill's body): italic, sage rule, three lines then "Read more", trailing blank lines trimmed; never folded into a "Thought for ..." group; max height min(60% of the window, 480). The live body follows its newest line unless the reader scrolled up.
 - Reduced motion: every transition is instant.
 
 ## Leaving the composer, landing in the thread
-- While the live pill carries a block it reports its rectangle. When the block closes and the thread draws it, the block's pill starts at that rectangle (same centre, same bottom edge, same width) and travels to its slot over 420 ms (`EASE`), width easing to its own. The live pill is removed in the same frame the block mounts: never two pills.
+- While the live pill carries a block it reports its rectangle. When the block closes and the thread draws it, the block's pill starts at that rectangle (same centre, same bottom edge, same width) and travels to its slot over 420 ms (`EASE`), width easing to its own. The offset from the slot is re-read every frame (progress eases 1 to 0 against the slot's current place), so the thread's own scrolling to the bottom during the flight never leaves the pill off its slot or makes it jump; a flight is stopped if the pill unmounts. The live pill is removed in the same frame the block mounts: never two pills.
 - The face crosses over: the old face (`working` and dots) fades out in the first 160 ms, the new one (`Worked for ...`) fades in from 100 ms.
 - The thread draws the block in place (no fade of its own) while the flight is pending; the scroll follows the bottom as it always does.
 - If the slot is off screen (the reader scrolled up), the block fades and rises 6 pt into place over 280 ms; nothing scrolls.

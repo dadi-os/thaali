@@ -133,10 +133,21 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
       void animate(el, { opacity: [0, 1], y: [6, 0] }, { duration: GROW.duration, ease: EASE }).then(done);
       return;
     }
-    const dx = start.left + start.width / 2 - (end.left + end.width / 2);
-    const dy = start.bottom - end.bottom;
-    el.style.transform = `translate(${dx}px, ${dy}px)`;
-    void animate(el, { x: [dx, 0], y: [dy, 0] }, { duration: FLIGHT_S, ease: EASE }).then(done);
+    // The offset from the slot is read every frame, not once: the thread keeps scrolling to its bottom while the pill travels, and a
+    // fixed offset would end off the slot, then jump. The slot (outside the transform) is where the pill belongs now.
+    const home = slot.current ?? el;
+    const place = (progress: number) => {
+      const at = home.getBoundingClientRect();
+      const dx = start.left + start.width / 2 - (at.left + at.width / 2);
+      const dy = start.bottom - at.bottom;
+      el.style.transform = `translate(${dx * (1 - progress)}px, ${dy * (1 - progress)}px)`;
+    };
+    place(0);
+    const flight = animate(0, 1, { duration: FLIGHT_S, ease: EASE, onUpdate: place, onComplete: () => { el.style.transform = ""; done(); } });
+    return () => {
+      flight.stop();
+      el.style.transform = "";
+    };
   }, [reduced]);
 
   useEffect(() => {

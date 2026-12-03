@@ -12,6 +12,7 @@ import { ProcessingMark } from "./ProcessingMark";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
 import { Arrive } from "./Arrive";
+import { ThoughtRow, tidy } from "./Thinking";
 import { Rich } from "./Rich";
 import { callTarget, inputFields, prettyJson, rawContent } from "./words";
 
@@ -19,8 +20,6 @@ const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap 
 
 /** Props of {@link WorkEntryList}. */
 export type WorkEntryListProps = {
-  /** Draw each turn's thinking as a collapsed row (the live pill). A finished block's thinking is at the thread's root instead. */
-  thinking?: boolean;
   /** The entries to draw, oldest first. */
   entries: WorkEntry[];
   /** The agent whose work it is; a truncated result is fetched under its id. */
@@ -29,17 +28,16 @@ export type WorkEntryListProps = {
 
 /**
  * The entries of an open work block, oldest to newest, on one left edge with no clock column: each model turn's thought, words
- * and tool calls as flat rows, what reached the agent that is not a thread message (another agent's message, a reminder, Hath's notice) as a quiet
+ * and tool calls as flat rows (thoughts inline, in order), what reached the agent that is not a thread message (another agent's message, a reminder, Hath's notice) as a quiet
  * labelled row, and where its work stopped on an error.
  */
-export function WorkEntryList({ entries, agentId, thinking = false }: WorkEntryListProps) {
-  const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
+export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
   return (
     <div className="flex flex-col gap-1">
       <AnimatePresence initial={false}>
         {entries.map((entry) =>
           <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
-            {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} thinking={thinking} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : <FailureRow />}
+            {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : <FailureRow />}
           </motion.div>,
         )}
       </AnimatePresence>
@@ -96,7 +94,7 @@ function FailureRow() {
  * The Thinking of a running block's model call in flight: all of it so far (see `shared/lib/thought`), growing in place under a pulsing
  * dot, in the thread's own flow so the thread follows its newest line (see `thread/follow.ts`). It is not a live region: a
  * screen reader reads it when asked, not at every word. When the step is written as a turn it closes (its height easing away,
- * at once under reduced motion) and the turn's collapsed "Thought for …" row and its tool calls take its place. Nothing when
+ * at once under reduced motion) and the turn's thought and its tool calls take its place. Nothing when
  * there is none.
  */
 export function LiveThinking({ thought }: { thought: HeldThought | null }) {
@@ -119,7 +117,7 @@ export function LiveThinking({ thought }: { thought: HeldThought | null }) {
               Thinking
             </span>
             <span data-selectable className="block text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]">
-              {thought.text}
+              {tidy(thought.text)}
             </span>
           </div>
         </motion.div>
@@ -128,31 +126,15 @@ export function LiveThinking({ thought }: { thought: HeldThought | null }) {
   );
 }
 
-/** How long a turn thought, from the entry before it (when its step began) to the turn (when it was written): "Thought for 12s". */
-export function thoughtFor(startedAt: string | null, endedAt: string): string {
-  if (startedAt === null) {
-    return "Thought";
-  }
-  const seconds = Math.round((Date.parse(endedAt) - Date.parse(startedAt)) / 1000);
-  if (!Number.isFinite(seconds) || seconds < 1) {
-    return "Thought";
-  }
-  return seconds < 60 ? `Thought for ${seconds}s` : `Thought for ${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-}
-
 /**
- * One model turn, in the order it happened, each part a flat row on the list's edge: its thinking as one collapsed row ("Thought
- * for 12s", opened to read it all), what it said, then a row per tool call (several when it called them at once).
+ * One model turn, in the order it happened, each part a flat row on the list's edge: its thinking as a thought (the thread's own
+ * thinking treatment, with "Read more" when long), what it said, then a row per tool call (several when it called them at once).
+ * Thoughts sit between the calls around them, never folded into a group.
  */
-function TurnBlock({ entry, agentId, startedAt, thinking }: { entry: Extract<WorkEntry, { type: "turn" }>; agentId: string; startedAt: string | null; thinking: boolean }) {
-  const [thinkingOpen, setThinkingOpen] = useState(false);
+function TurnBlock({ entry, agentId }: { entry: Extract<WorkEntry, { type: "turn" }>; agentId: string }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      {!thinking || entry.thinking === null ? null : (
-        <Expandable look="row" flush icon="sparkles" open={thinkingOpen} onToggle={() => setThinkingOpen(!thinkingOpen)} title={<span className="text-[12.5px] font-medium text-ink-muted">{thoughtFor(startedAt, entry.at)}</span>}>
-          <span data-selectable className="block border-l-2 border-rule pl-2.5 text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted [overflow-wrap:anywhere]">{entry.thinking}</span>
-        </Expandable>
-      )}
+    <div className="flex flex-col gap-1">
+      {entry.thinking === null || tidy(entry.thinking) === "" ? null : <ThoughtRow text={entry.thinking} />}
       {entry.text === null ? null : (
         <div className="px-1.5 py-1">
           <Rich source={entry.text} size={13} lineHeight={19} />

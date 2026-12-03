@@ -398,7 +398,7 @@ function newestJobs() {
  * under scripted `agent_thought`, closed). `--flow thread-history` has "View more". Widths and words are read back.
  */
 function threadWorkJobs() {
-  const SAMPLER = `(() => { window.__frames = []; const t0 = performance.now(); const tick = () => { const pills = [...document.querySelectorAll(".work-pill")].map((p) => { const r = p.getBoundingClientRect(); const w = p.closest("[style*=transform], [style*=opacity]"); return { kind: p.className.match(/work-pill--(\\w+)/)?.[1], x: Math.round(r.left), top: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), t: p.parentElement.style.transform.slice(0, 40) }; }); window.__frames.push({ ms: Math.round(performance.now() - t0), pills }); if (performance.now() - t0 < 900) requestAnimationFrame(tick); }; tick(); return "sampling"; })()`;
+  const SAMPLER = `(() => { window.__frames = []; const t0 = performance.now(); const pane = document.querySelector(".thread-list")?.parentElement; const tick = () => { const pills = [...document.querySelectorAll(".work-pill")].map((p) => { const r = p.getBoundingClientRect(); let o = 1; for (let n = p; n && n !== document.body; n = n.parentElement) o *= Number(getComputedStyle(n).opacity); return { kind: p.className.match(/work-pill--(\\w+)/)?.[1], cx: Math.round(r.left + r.width / 2), bottom: Math.round(r.bottom), w: Math.round(r.width), o: Math.round(o * 100) / 100 }; }); window.__frames.push({ ms: Math.round(performance.now() - t0), st: Math.round(pane?.scrollTop ?? -1), sh: pane?.scrollHeight ?? -1, pills }); if (performance.now() - t0 < 900) requestAnimationFrame(tick); }; tick(); return "sampling"; })()`;
   let seq = 0;
   const thought = (thinking) => emit({ type: "agent_thought", agent_id: "finance-specialist", step: 99, thinking, text: thinking.slice(-280), seq: ++seq });
   const read = `[...document.querySelectorAll(".work-pill__head")].map((b) => b.textContent.trim()).join(" / ") + " | pill: " + (document.querySelector(".work-pill__head--button")?.getAttribute("aria-expanded") ?? "none") + " | live: " + (document.querySelector("[aria-label='Thinking now']")?.textContent.slice(0, 80) ?? "none")`;
@@ -424,7 +424,7 @@ function threadWorkJobs() {
       { shot: "flow-thread-work-land-3.png" },
       { wait: 700 },
       { shot: "flow-thread-work-land-4-settled.png" },
-      { eval: `JSON.stringify(window.__frames.filter((f, i) => i % 2 === 0 && f.ms < 600).map((f) => f.ms + "ms " + f.pills.map((p) => p.kind + "@" + p.x + "," + p.top + " " + p.w + "x" + p.h + (p.t ? " " + p.t : "")).join(" | ")))` },
+      { eval: `window.__frames.filter((f) => f.ms < 700).map((f) => f.ms + "ms st" + f.st + "/" + f.sh + " " + f.pills.map((p) => p.kind + " cx" + p.cx + " b" + p.bottom + " w" + p.w + " o" + p.o).join(" | ")).join("\\n")` },
     ]),
     job("arrival", [
       { eval: toRow(-1) }, { wait: 600 },

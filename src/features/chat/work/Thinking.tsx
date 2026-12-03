@@ -1,13 +1,17 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
-import type { WorkEntry } from "../../../types/hath";
 import { TextLink } from "../../../shared/ui/Button";
 
 /** The lines a thought shows before "Read more". */
 const CLAMP_LINES = 3;
 const LINE_PX = 18;
 
-/** One thought at the thread's root: a quiet italic passage on a sage rule, cut to three lines with "Read more" that opens it where it stands. */
+/** A thought's text without the blank lines models leave around it, which would draw as an empty line under it. */
+export function tidy(text: string): string {
+  return text.trim();
+}
+
+/** One thought, inside a work block's open body: a quiet italic passage on a sage rule, cut to three lines with "Read more" that opens it where it stands. */
 export function ThoughtRow({ text }: { text: string }) {
   const reduced = useReducedMotion() ?? false;
   const [open, setOpen] = useState(false);
@@ -34,28 +38,13 @@ export function ThoughtRow({ text }: { text: string }) {
         className="block overflow-hidden text-[12.5px] leading-[18px] whitespace-pre-wrap text-ink-muted italic [overflow-wrap:anywhere]"
         style={{ maxHeight: open || !cuts ? Math.max(natural, clamped) : clamped, transition: reduced ? "none" : "max-height 260ms var(--ease)" }}
       >
-        {text}
+        {tidy(text)}
       </span>
       {cuts ? (
         <TextLink className="text-[12px]" aria-expanded={open} onClick={() => setOpen(!open)}>
           {open ? "Show less" : "Read more"}
         </TextLink>
       ) : null}
-    </div>
-  );
-}
-
-/** What a finished block's agent thought, at the thread's root in time order: each turn's thinking, above the block's pill that covers the calls and arrivals. */
-export function ThinkingRows({ entries }: { entries: WorkEntry[] }) {
-  const thoughts = entries.flatMap((entry) => (entry.type === "turn" && entry.thinking !== null ? [{ ord: entry.ord, text: entry.thinking }] : []));
-  if (thoughts.length === 0) {
-    return null;
-  }
-  return (
-    <div className="flex flex-col gap-2 pb-2" aria-label="What the agent thought">
-      {thoughts.map((thought) => (
-        <ThoughtRow key={thought.ord} text={thought.text} />
-      ))}
     </div>
   );
 }
