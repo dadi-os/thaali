@@ -474,6 +474,27 @@ function hostPinJobs() {
       settleMs: 2500,
       steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
     },
+    {
+      name: "flow-host-pin-switch",
+      url: `${ORIGIN}/?fixtures=normal`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: `localStorage.setItem("thaali.railWidth", "460"); 0` },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: sidebarRow("finance-specialist") },
+        { wait: 2500 },
+        { eval: `"pins before: " + document.querySelectorAll(".host-pin").length` },
+        { eval: `(() => { window.__pins = []; const t0 = performance.now(); const tick = () => { window.__pins.push(Math.round(performance.now() - t0) + "ms:" + document.querySelectorAll(".host-pin").length); if (performance.now() - t0 < 1500) requestAnimationFrame(tick); }; tick(); return "sampling"; })()` },
+        { eval: `document.querySelector("[aria-label='Back to conversations']").click(); 0` },
+        { wait: 400 },
+        { eval: sidebarRow("coding-manager") },
+        { wait: 1500 },
+        { eval: `window.__pins.filter((_, i) => i % 6 === 0).join(" ")` },
+      ],
+    },
   ];
 }
 

@@ -4,6 +4,8 @@ import { RISE } from "../../shared/motion";
 import type { PinnedTask } from "../agents/sessions";
 
 export type HostPinProps = {
+  /** The open agent: a different agent starts a fresh pin, so the old one is gone in that frame instead of leaving. */
+  agentId: string | null;
   /** The agent's newest live browser task, or null when it has none. */
   browser: PinnedTask | null;
   /** The agent's newest live terminal task, or null when it has none. */
@@ -18,13 +20,13 @@ export type HostPinProps = {
  * It is an overlay, not part of the thread: appearing, leaving or changing size moves nothing in the messages, which pass under
  * it; only its cards take the pointer.
  */
-export function HostPin({ browser, terminal, top }: HostPinProps) {
+export function HostPin({ agentId, browser, terminal, top }: HostPinProps) {
   const pinned = [
     browser === null ? null : { ...browser, kind: "browser" as const },
     terminal === null ? null : { ...terminal, kind: "terminal" as const },
   ].filter((entry) => entry !== null);
   return (
-    <div className="pointer-events-none absolute inset-x-0 z-20 flex flex-col gap-2 px-3 pt-3" style={{ top }}>
+    <div key={agentId} className="pointer-events-none absolute inset-x-0 z-20 flex flex-col gap-2 px-3 pt-3" style={{ top }}>
       <AnimatePresence initial={false}>
         {pinned.map((entry) => (
           <motion.div key={entry.task} {...RISE} className="host-pin pointer-events-auto">

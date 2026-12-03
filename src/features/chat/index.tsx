@@ -704,8 +704,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       ? pickLiveTasks(openAgentRecord.sessions, tasksQuery.data, pinnedTasksRef.current)
       : { browser: null, terminal: null };
   pinnedTasksRef.current = new Set([picked.browser?.task, picked.terminal?.task].filter((task) => task !== undefined));
-  const liveBrowser = useLingering(picked.browser, PIN_LINGER_MS);
-  const liveTerminal = useLingering(picked.terminal, PIN_LINGER_MS);
+  const liveBrowser = useLingering(picked.browser, PIN_LINGER_MS, openAgentId);
+  const liveTerminal = useLingering(picked.terminal, PIN_LINGER_MS, openAgentId);
 
   const icons = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, agent.icon]));
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
@@ -772,7 +772,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             }
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <HostPin browser={liveBrowser} terminal={liveTerminal} top={THREAD_HEADER_PX} />
+            <HostPin agentId={openAgentId} browser={liveBrowser} terminal={liveTerminal} top={THREAD_HEADER_PX} />
             <div className="relative min-h-0 flex-1">
               <AnimatePresence initial={false}>
                 {openAgentView?.kind === "error" ? (

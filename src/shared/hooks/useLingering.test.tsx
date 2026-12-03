@@ -23,9 +23,25 @@ afterEach(() => {
 });
 
 /** Prints what the hook returns for `value`. */
-function Probe({ value }: { value: string | null }) {
-  return <span>{useLingering(value, 1000) ?? "none"}</span>;
+function Probe({ value, scope = null }: { value: string | null; scope?: string | null }) {
+  return <span>{useLingering(value, 1000, scope) ?? "none"}</span>;
 }
+
+describe("useLingering across scopes", () => {
+  it("drops the old scope's value in the same render the scope changes", () => {
+    act(() => root.render(<Probe value="pin" scope="helper-a" />));
+    act(() => root.render(<Probe value={null} scope="helper-b" />));
+    expect(host.textContent).toBe("none");
+  });
+
+  it("still lingers within the new scope", () => {
+    act(() => root.render(<Probe value="pin-b" scope="helper-b" />));
+    act(() => root.render(<Probe value={null} scope="helper-b" />));
+    expect(host.textContent).toBe("pin-b");
+    act(() => vi.advanceTimersByTime(1000));
+    expect(host.textContent).toBe("none");
+  });
+});
 
 describe("useLingering", () => {
   it("keeps the last value through a short blink off and drops it after the delay", () => {
