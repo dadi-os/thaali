@@ -13,37 +13,22 @@ export type UpdateDeps = {
 };
 
 /**
- * One update check. A menu check (`manual`) always answers: up to date, or installing and restarting into the new version. A
- * background check says nothing when there is nothing to do; when it finds an update it installs it and offers a Restart, never
- * restarting by itself. A failed check is a toast with the updater's own words, never a silent no-op.
+ * One update check, only when Ankur asks for it from the menu or tray (nothing in the app checks, downloads or installs on its
+ * own: a release is installed when he clicks). It always answers: up to date, or installing and restarting into the new version.
+ * A failed check is a toast with the updater's own words, never a silent no-op.
  */
-export async function runUpdateCheck(manual: boolean, deps: UpdateDeps): Promise<{ version: string | null }> {
+export async function runUpdateCheck(deps: UpdateDeps): Promise<{ version: string | null }> {
   try {
     const update = await deps.check();
     if (update === null) {
       deps.log("info", "no desktop update available", "desktop_update_none");
-      if (manual) {
-        deps.toast({ key: "desktop_update", tone: "ok", title: "Dadi is up to date" });
-      }
+      deps.toast({ key: "desktop_update", tone: "ok", title: "Dadi is up to date" });
       return { version: null };
     }
     deps.log("info", `desktop update ${update.version} found; installing`, "desktop_update_install");
-    if (manual) {
-      deps.toast({ key: "desktop_update", tone: "info", title: `Updating to ${update.version}`, body: "Dadi restarts when it is installed." });
-    }
+    deps.toast({ key: "desktop_update", tone: "info", title: `Updating to ${update.version}`, body: "Dadi restarts when it is installed." });
     await update.downloadAndInstall();
-    if (manual) {
-      await deps.relaunch();
-    } else {
-      deps.toast({
-        key: "desktop_update",
-        tone: "ok",
-        title: `Dadi ${update.version} is installed`,
-        body: "Restart to use it.",
-        action: { label: "Restart", run: () => void deps.relaunch() },
-        persistent: true,
-      });
-    }
+    await deps.relaunch();
     return { version: update.version };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);

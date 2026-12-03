@@ -1,12 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { isTauriRuntime } from "./runtime";
 import { logLine } from "../lib/log";
 import { pushToast } from "../../contexts/toasts";
 import { runUpdateCheck, type FoundUpdate } from "./updateCheck";
-
-/** The first background check, after launch settles, and how often it repeats. */
-const FIRST_CHECK_MS = 15_000;
-const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /** Desktop platforms that support Tauri's updater plugin. */
 const DESKTOP_OS = new Set(["linux", "windows", "macos"]);
@@ -44,7 +40,7 @@ async function isDesktopUpdaterHost(): Promise<boolean> {
 
 /**
  * Desktop updater for the tray / app menu "Check for Updates…" action.
- * Also checks on its own after launch and every six hours; a check that finds an update installs it and offers a Restart.
+ * Checks only when asked (Dadi > Check for Updates…, or the tray): a release is never downloaded or installed without a click.
  */
 export function useDesktopUpdate(): DesktopUpdateState {
   const [pending, setPending] = useState<PendingUpdate | null>(null);
@@ -52,17 +48,17 @@ export function useDesktopUpdate(): DesktopUpdateState {
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
 
-  const run = useCallback(async (manual: boolean) => {
+  const run = useCallback(async () => {
     if (busy.current || !(await isDesktopUpdaterHost())) {
       return;
     }
     busy.current = true;
-    setInstalling(manual);
+    setInstalling(true);
     setError(null);
     try {
       const { check } = await import("@tauri-apps/plugin-updater");
       const { relaunch } = await import("@tauri-apps/plugin-process");
-      const { version } = await runUpdateCheck(manual, {
+      const { version } = await runUpdateCheck({
         check: async (): Promise<FoundUpdate | null> => {
           const update = await check();
           if (update === null) {
@@ -108,17 +104,7 @@ export function useDesktopUpdate(): DesktopUpdateState {
     }
   }, [pending]);
 
-  const check = useCallback(() => run(true), [run]);
-
-  // Checks on its own: a little after launch, then every few hours, so a release reaches this Mac without anyone asking.
-  useEffect(() => {
-    const first = window.setTimeout(() => void run(false).catch(() => undefined), FIRST_CHECK_MS);
-    const every = window.setInterval(() => void run(false).catch(() => undefined), CHECK_EVERY_MS);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(every);
-    };
-  }, [run]);
+  const check = run;
 
   return {
     available: pending != null,
