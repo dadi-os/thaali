@@ -8,7 +8,7 @@ import type { HeldThought } from "../../../shared/lib/thought";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import { Icon } from "../../../shared/ui/Icon";
-import { ProcessingMark } from "../ActivityChip";
+import { ProcessingMark } from "./ProcessingMark";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
 import { Arrive } from "./Arrive";

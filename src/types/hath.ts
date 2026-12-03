@@ -64,17 +64,9 @@ export type PostRouterResponse = {
   messages: RoutedMessage[];
 };
 
-/** One router request in flight, from the moment Hath accepts a POST /router until it finishes or fails. */
-export type RouterRequest = {
-  /** Ties the request to its `router_finished` or `router_failed`; requests can overlap. */
-  request_id: string;
-  /** ISO time the request was accepted. */
-  at: string;
-};
-
-/** Response from Hath GET /router: the requests in flight, none when the router is idle. */
+/** Response from Hath GET /router: whether the router is routing an utterance now. */
 export type RouterState = {
-  running: RouterRequest[];
+  routing: boolean;
 };
 
 /** A helper task's lifecycle state in Nas; `paused` while its owner drives it, `stopped` once Ankur or Hath halted it. */
@@ -206,9 +198,6 @@ export type ReminderList = { reminders: Reminder[] };
 
 /** POST /agents/:id/stop: Ankur's hard stop. */
 export type StopResult = {
-  agent_id: string;
-  /** True when the agent was working when it was stopped. */
-  was_working: boolean;
   /** The helper tasks halted. */
   stopped_tasks: string[];
   /** The helpers Hath could not halt; the only field the client shows. */
@@ -332,9 +321,9 @@ export type HathEvent =
   /** The agent's work changed (a turn or tool result written, something reached it, work began or went idle): refetch its newest thread page and an open block. At most once a second while it works. */
   | { type: "work_changed"; agent_id: string; at: string }
   | { type: "thread_read"; agent_id: string; read_seq: number; unread: number; at: string }
-  | { type: "router_started"; request_id: string; at: string }
-  | { type: "router_finished"; request_id: string; at: string }
-  | { type: "router_failed"; request_id: string; message: string; at: string }
+  | { type: "router_started"; at: string }
+  | { type: "router_finished"; at: string }
+  | { type: "router_failed"; message: string; at: string }
   /** A reminder was set, changed, cancelled or fired; names none, so refetch the lists shown. */
   | { type: "schedules_changed"; at: string }
   /** The tasks an agent owns or steered changed; `sessions` on GET /agents is out of date. */

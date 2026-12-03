@@ -59,11 +59,11 @@ function entriesOf(agentId: string, key: string, fromMs: number, calls: typeof W
  * A fixture agent's thread: a block of work after each of Ankur's messages; the one after the newest message runs while the agent
  * works; the work after the agent's second message (a reminder woke it) failed; work before the first message is `work-start`.
  */
-function threadOf(scenario: Scenario, agentId: string): FixtureThread {
+function threadOf(scenario: Scenario, agentId: string, stopped = false): FixtureThread {
   const list = messages(scenario, agentId)
     .filter((message) => message.kind === undefined || message.kind === "message")
     .map(threadMessage);
-  const working = agents(scenario).find((agent) => agent.id === agentId)?.presence.state === "working";
+  const working = !stopped && agents(scenario).find((agent) => agent.id === agentId)?.presence.state === "working";
   const blocks = new Map<string, FixtureBlock>();
   const add = (id: string, fromMs: number, toMs: number | null, calls: typeof WORK_CALLS, failed: boolean, arrival: string | null) => {
     const entries = entriesOf(agentId, id, fromMs, calls, toMs === null, arrival);
@@ -120,8 +120,8 @@ type Unit = { kind: "message"; message: ThreadMessage } | { kind: "entry"; block
  * first; a work item for every block the page holds an entry of, with only those entries and the summary of the whole block, so a
  * long block spans pages under one id; a running block with no entry yet rides the newest page.
  */
-export function threadPage(scenario: Scenario, agentId: string, limit: number, before: string | null): ThreadPage {
-  const { messages: list, blocks } = threadOf(scenario, agentId);
+export function threadPage(scenario: Scenario, agentId: string, limit: number, before: string | null, stopped = false): ThreadPage {
+  const { messages: list, blocks } = threadOf(scenario, agentId, stopped);
   const units: Unit[] = [];
   const addBlock = (id: string) => {
     for (const entry of blocks.get(id)?.entries ?? []) {

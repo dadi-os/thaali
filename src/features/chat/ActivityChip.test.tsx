@@ -45,7 +45,7 @@ const draw = (state: "working" | "waiting", block: WorkBlock | null) =>
       </QueryClientProvider>,
     ),
   );
-const pill = () => host.querySelector<HTMLButtonElement>(".activity-chip__face");
+const pill = () => host.querySelector<HTMLButtonElement>(".work-pill__head--button");
 
 describe("the status pill", () => {
   it("stays a plain pill while waiting or with no block to open onto", () => {

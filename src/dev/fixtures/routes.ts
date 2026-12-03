@@ -95,7 +95,7 @@ export class Fixtures {
     if (route === "POST /devices/presence") {
       return { ...(body as { node_name: string; platform: string; app_version: string }), at: ago(0) };
     }
-    if (route === "GET /router") return { running: [] };
+    if (route === "GET /router") return { routing: false };
     if (route === "POST /router") return { messages: [] };
     if (route === "POST /messages") {
       const sent = body as { to_agent_id: string; content: string };
@@ -115,7 +115,7 @@ export class Fixtures {
       if (route.startsWith("GET") && sub === undefined) return this.stoppedAgent(hath.agentDetail(s, id!));
       if (route.startsWith("GET") && sub === "/messages") return { messages: hath.messages(s, id!) };
       if (route.startsWith("GET") && sub === "/thread") {
-        return work.threadPage(s, id!, Math.min(Number(url.searchParams.get("limit") ?? DEFAULT_THREAD_LIMIT), threadUnitsCap()), url.searchParams.get("before"));
+        return work.threadPage(s, id!, Math.min(Number(url.searchParams.get("limit") ?? DEFAULT_THREAD_LIMIT), threadUnitsCap()), url.searchParams.get("before"), this.stopped.has(id!));
       }
       if (route.startsWith("GET") && sub === "/reminders") return structuredClone(this.remindersOf(id!));
       if (route.startsWith("POST") && sub === "/stop") return this.stop(id!);
@@ -164,10 +164,15 @@ export class Fixtures {
     return { ...agent, running: { working: false, waiting_on: [] }, presence: { ...agent.presence, state: "idle", activity: null, waiting_on: [], since: null } };
   }
 
+  /** Ends an agent's work as Ankur's stop does, for a flow that watches the pill land. */
+  endWork(agentId: string): void {
+    this.stop(agentId);
+  }
+
   private stop(agentId: string): StopResult {
     this.stopped.add(agentId);
     const failed = agentId === "networking-specialist" ? [{ task: "task/browser/9c41e2", error: "the browser did not answer" }] : [];
-    return { agent_id: agentId, was_working: true, stopped_tasks: [], halt_failed: failed };
+    return { stopped_tasks: [], halt_failed: failed };
   }
 
   private nas(route: string, url: URL, body: unknown, form: FormData | undefined, responseType: FixtureRequest["responseType"]): unknown {

@@ -10,7 +10,7 @@ import { FADE, SPRING_REFLOW } from "../../shared/motion";
 import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { AgentName } from "../../shared/ui/AgentName";
 import { CalmLine } from "../../shared/ui/CalmLine";
-import { ProcessingMark } from "./ActivityChip";
+import { ProcessingMark } from "./work/ProcessingMark";
 import { NOW_CARD, NOW_GAP_PX, nowCardWidth, nowColumns, nowLine, nowWords } from "./now";
 
 /** Props of {@link NowSection}. */
@@ -165,7 +165,7 @@ function NowTile({ width, conversation, presence, unread, icon, selected, tabbab
           <AgentAvatar icon={icon} size={NOW_CARD.orb} />
           <AnimatePresence initial={false}>
             {working ? (
-              <motion.span key="mark" {...FADE} className="now-mark activity-chip">
+              <motion.span key="mark" {...FADE} className="now-mark work-pill work-pill--working">
                 <ProcessingMark />
               </motion.span>
             ) : null}
