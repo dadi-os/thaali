@@ -15,15 +15,15 @@ function task(id: string, closes: string | null, over: Partial<Task> = {}): Task
 }
 
 const busy = Array.from({ length: 12 }, (_, i) => plan(`p${i}`, t(8 + i, 0), t(8 + i, 50)));
-const ids = (layout: WidgetLayout) => layout.rows.map((row) => (row.kind === "plan" ? row.plan.id : `free:${row.minutes}`));
+const ids = (layout: WidgetLayout) => layout.rows.map((row) => row.plan.id);
 
 /** The px the drawn layout takes, as the component draws it. */
 function height(layout: WidgetLayout): number {
   const live = layout.lead.kind === "now" || (layout.lead.kind === "free" && layout.lead.since !== null);
   let px = (live ? (layout.compact ? H.leadCompact : H.lead) : H.leadQuiet) + (layout.allDay.length > 0 ? H.allDay : 0);
   if (layout.earlier !== null) px += H.row + H.section;
-  const plans = layout.rows.filter((row) => row.kind === "plan").length;
-  px += plans * H.row + (plans > 0 ? H.section : 0) + (layout.rows.length - plans) * H.free;
+  const plans = layout.rows.length;
+  px += plans * H.row + (plans > 0 ? H.section : 0);
   if (layout.dueShown) px += H.section + H.dueHead + Math.max(1, layout.dueTasks.length) * H.dueRow;
   return px;
 }
@@ -90,10 +90,10 @@ describe("fitting the tile", () => {
     expect(layout.earlier?.id).toBe("p3");
   });
 
-  it("names the free stretch between listed plans and between the lead and the first", () => {
+  it("lists only plans: free gaps between them stay on the Planner page", () => {
     const plans = [plan("a", t(9), t(10)), plan("b", t(11), t(12)), plan("c", t(12, 10), t(13))];
     const layout = fitWidget({ timed: plans, allDay: [] }, null, at(9, 30), 600);
-    expect(ids(layout)).toEqual(["free:60", "b", "c"]);
+    expect(ids(layout)).toEqual(["b", "c"]);
   });
 
   it("draws the lead without its wash when the tile is too short for it and what is due", () => {

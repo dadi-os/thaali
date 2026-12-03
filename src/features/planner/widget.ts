@@ -1,6 +1,7 @@
 /**
  * Planner widget logic: what leads the tile (the plan on now, the free stretch before the next one, a finished day or a day
- * with nothing in it), which plans and free stretches follow it, what is due, and how much of that the tile's height holds.
+ * with nothing in it), which plans follow it, what is due, and how much of that the tile's height holds. Free gaps between
+ * plans live on the Planner page, not here.
  * Nothing the tile leaves out sits behind a control: the Planner page is where the rest of the day lives.
  */
 import type { Plan, Task } from "../../types/planner";
@@ -17,18 +18,14 @@ export const H = {
   leadQuiet: 66,
   /** The all-day line above the lead. */
   allDay: 26,
-  /** One plan row, and the free line between two plans. */
+  /** One plan row. */
   row: 34,
-  free: 24,
   /** The gap between the lead, the plan rows and the due block. */
   section: 12,
   /** The due block's label row and one task row. */
   dueHead: 24,
   dueRow: 32,
 } as const;
-
-/** The least gap between two plans the widget names as free time, in minutes. */
-export const FREE_MIN = 30;
 
 /** The most plans the widget lists after the lead: now and the next few, never the whole day. */
 export const MAX_ROWS = 5;
@@ -50,8 +47,8 @@ export type Lead =
   /** No timed plan today. */
   | { kind: "nothing" };
 
-/** One line under the lead: a plan, or the free stretch before the plan after it. */
-export type WidgetRow = { kind: "plan"; plan: Plan; past: boolean } | { kind: "free"; minutes: number; before: string };
+/** One line under the lead: a plan. */
+export type WidgetRow = { plan: Plan; past: boolean };
 
 /** What is due: the tasks past due, the tasks that close today still open, and how many of today's are done. */
 export type Due = { pastDue: Task[]; today: Task[]; doneToday: number; totalToday: number };
@@ -108,26 +105,15 @@ export function dueOf(tasks: Task[], today: Date): Due {
   return { pastDue: groups.pastDue, today: todayOpen, doneToday, totalToday: todayOpen.length + doneToday };
 }
 
-/** The plans after the lead: the ones still to come (and others on now), with the free stretches between them. */
+/** The plans after the lead: the ones still to come, and others on now. */
 function upcoming(timed: Plan[], lead: Lead, now: Date): WidgetRow[] {
-  const at = now.getTime();
   const skip = lead.kind === "now" ? lead.plan.id : lead.kind === "free" ? lead.next.id : null;
-  const rest = timed.filter((plan) => plan.id !== skip && endOf(plan) > at);
-  const rows: WidgetRow[] = [];
-  let reach = lead.kind === "now" ? endOf(lead.plan) : lead.kind === "free" ? endOf(lead.next) : at;
-  for (const plan of rest) {
-    const gap = Math.round((startOf(plan) - reach) / 60_000);
-    if (plan.rsvp !== "no" && gap >= FREE_MIN && startOf(plan) > at) rows.push({ kind: "free", minutes: gap, before: plan.id });
-    rows.push({ kind: "plan", plan, past: false });
-    if (plan.rsvp !== "no") reach = Math.max(reach, endOf(plan));
-  }
-  return rows;
+  return timed.filter((plan) => plan.id !== skip && endOf(plan) > now.getTime()).map((plan) => ({ plan, past: false }));
 }
 
 /**
  * What the tile draws in `capacity` px (`due` is "failed" when the day's tasks did not load: the due block says so in one line). The lead always; then the due block's past-due line and the first task due today,
- * so anything due is never left out; then the next plans in time order, up to {@link MAX_ROWS}; then the free stretches
- * between the listed plans; then the plan that just ended, receding above the lead; then more due tasks, up to {@link MAX_DUE}. A finished day lists its
+ * so anything due is never left out; then the next plans in time order, up to {@link MAX_ROWS}; then the plan that just ended, receding above the lead; then more due tasks, up to {@link MAX_DUE}. A finished day lists its
  * last plans, receding, under "Done for today". Each part is added only while it fits, so the tile never scrolls.
  */
 export function fitWidget(day: WidgetDay, due: Due | "failed" | null, now: Date, capacity: number): WidgetLayout {
@@ -160,10 +146,9 @@ export function fitWidget(day: WidgetDay, due: Due | "failed" | null, now: Date,
   const planRows: WidgetRow[] = [];
   const pool =
     lead.kind === "done"
-      ? day.timed.slice(-MAX_ROWS).map((plan): WidgetRow => ({ kind: "plan", plan, past: true }))
+      ? day.timed.slice(-MAX_ROWS).map((plan): WidgetRow => ({ plan, past: true }))
       : upcoming(day.timed, lead, now);
-  const candidates = pool.filter((row) => row.kind === "plan");
-  for (const row of lead.kind === "done" ? [...candidates].reverse() : candidates) {
+  for (const row of lead.kind === "done" ? [...pool].reverse() : pool) {
     const px = (planRows.length === 0 ? H.section : 0) + H.row;
     if (planRows.length >= MAX_ROWS || !fits(px)) break;
     planRows.push(row);
@@ -171,14 +156,6 @@ export function fitWidget(day: WidgetDay, due: Due | "failed" | null, now: Date,
   }
   if (lead.kind === "done") planRows.reverse();
 
-  const shownIds = new Set(planRows.flatMap((row) => (row.kind === "plan" ? [row.plan.id] : [])));
-  const frees = new Map<string, WidgetRow>();
-  for (const row of pool) {
-    if (row.kind === "free" && shownIds.has(row.before) && fits(H.free)) {
-      frees.set(row.before, row);
-      take(H.free);
-    }
-  }
   let earlier: Plan | null = null;
   if (lead.kind === "now" || lead.kind === "free") {
     const ended = day.timed.filter((plan) => endOf(plan) <= now.getTime());
@@ -195,12 +172,7 @@ export function fitWidget(day: WidgetDay, due: Due | "failed" | null, now: Date,
     take(H.dueRow);
   }
 
-  const rows = planRows.flatMap((row) => {
-    const free = row.kind === "plan" ? frees.get(row.plan.id) : undefined;
-    return free === undefined ? [row] : [free, row];
-  });
-
-  return { allDay: day.allDay, earlier, lead, compact, rows, dueTasks, dueShown };
+  return { allDay: day.allDay, earlier, lead, compact, rows: planRows, dueTasks, dueShown };
 }
 
 /** One line recapping a finished day: "4 plans · 2 attended"; declined plans do not count. */

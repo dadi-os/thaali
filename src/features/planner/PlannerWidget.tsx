@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { isMeshOnline, planner } from "../../shared/api";
@@ -29,8 +29,6 @@ import { dayRecap, dueOf, fitWidget, H, widgetDay, type Due, type Lead, type Wid
 const TICK_MS = 60_000;
 /** Width of the time column: "10:20 AM" in 13 px tabular figures. */
 const TIME_COL = 64;
-/** The caps label of the lead and the due block. */
-const LABEL: CSSProperties = { fontSize: 11, fontWeight: 600, letterSpacing: 2.5, lineHeight: "14px", textTransform: "uppercase" };
 /** A row arriving, leaving or moving up as the day advances: a slow glide, never a jump. */
 const GLIDE = { ...FADE, layout: "position" as const, transition: { ...FADE.transition, layout: { duration: SLOWER_S, ease: EASE } } };
 
@@ -104,7 +102,7 @@ function LeadBlock({ lead, now, plans, wide, compact }: LeadProps) {
     label = "Now";
     title = (
       <>
-        <Truncate text={plan.title} className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]" />
+        <Truncate text={plan.title} className="text-[17px] leading-[26px] font-semibold tracking-[-0.015em]" />
         <VideoMark plan={plan} />
       </>
     );
@@ -115,22 +113,22 @@ function LeadBlock({ lead, now, plans, wide, compact }: LeadProps) {
     const { next, since } = lead;
     const left = Date.parse(next.start_at) - now.getTime();
     label = since === null ? "Up next" : "Free";
-    title = <Truncate text={since === null ? next.title : `Until ${formatClock(next.start_at)}`} className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]" />;
+    title = <Truncate text={since === null ? next.title : `Until ${formatClock(next.start_at)}`} className="text-[17px] leading-[26px] font-semibold tracking-[-0.015em]" />;
     right = since === null ? `in ${coarse(left)}` : duration(left);
     detail = since === null ? rangeOf(next, now) : `then ${next.title}`;
     progress = since === null ? null : <Progress key={`${since}-${next.id}`} from={since} to={Date.parse(next.start_at)} now={now} />;
   } else if (lead.kind === "done") {
     label = "Today";
-    title = <span className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]">Done for today</span>;
+    title = <span className="text-[17px] leading-[26px] font-semibold tracking-[-0.015em]">Done for today</span>;
     detail = dayRecap(plans);
   } else {
     label = "Today";
-    title = <span className="text-[19px] leading-[26px] font-semibold tracking-[-0.01em]">Nothing planned</span>;
+    title = <span className="text-[17px] leading-[26px] font-semibold tracking-[-0.015em]">Nothing planned</span>;
     detail = "A free day";
   }
   return (
     <div {...(subject === null ? {} : { ...context, tabIndex: 0, "data-plan": subject.id })} className={`planner-lead ui-trans flex flex-none flex-col ${progress === null || compact ? "" : "planner-lead--live"}`} style={{ height: progress === null ? H.leadQuiet : compact ? H.leadCompact : H.lead }}>
-      <span className="flex items-center gap-2 text-sage-text" style={LABEL}>
+      <span className="ui-label flex items-center gap-2">
         {lead.kind === "now" || lead.kind === "free" ? <LiveDot on={lead.kind === "now"} /> : null}
         {label}
       </span>
@@ -183,7 +181,7 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
 
 /**
  * One line of the due block on the plans' grid: when it closes (or Past due) where a plan's start goes, then its title. Several
- * past-due tasks share one line naming the oldest close. Right-click ticks the task or messages its agent.
+ * past-due tasks share one line naming the oldest close; Right-click ticks the task or messages its agent.
  */
 function DueLine({ task, pastDue, now }: { task: Task; pastDue: number; now: Date }) {
   const tick = useTaskTick();
@@ -228,23 +226,16 @@ function Body({ layout, due, plans, now, geometry }: BodyProps) {
         <motion.div key={`lead-${layout.lead.kind}-${layout.lead.kind === "now" ? layout.lead.plan.id : layout.lead.kind === "free" ? layout.lead.next.id : ""}`} {...GLIDE}>
           <LeadBlock lead={layout.lead} now={now} plans={plans} wide={wide} compact={layout.compact} />
         </motion.div>
-        {layout.rows.map((row, i) =>
-          row.kind === "free" ? (
-            <motion.div key={`free-${row.before}`} {...GLIDE} className="flex flex-none items-center gap-3 px-3 text-[12.5px] text-ink-ghost" style={{ height: H.free }}>
-              <span className="flex-none" style={{ width: TIME_COL }} />
-              <span className="planner-free">{`Free · ${duration(row.minutes * 60_000)}`}</span>
-            </motion.div>
-          ) : (
-            <motion.div key={row.plan.id} {...GLIDE} style={i === 0 ? { marginTop: H.section } : undefined}>
-              <PlanLine plan={row.plan} now={now} nextId={nextId} wide={wide} />
-            </motion.div>
-          ),
-        )}
+        {layout.rows.map((row, i) => (
+          <motion.div key={row.plan.id} {...GLIDE} style={i === 0 ? { marginTop: H.section } : undefined}>
+            <PlanLine plan={row.plan} now={now} nextId={nextId} wide={wide} />
+          </motion.div>
+        ))}
       </AnimatePresence>
       {layout.dueShown ? (
         <div className="mt-auto flex flex-none flex-col" style={{ paddingTop: H.section }}>
           <div className="flex items-center justify-between gap-3 px-3" style={{ height: H.dueHead }}>
-            <span className={known !== null && known.pastDue.length > 0 ? "text-[var(--late-ink)]" : "text-sage-text"} style={LABEL}>
+            <span className="ui-label" style={known !== null && known.pastDue.length > 0 ? { color: "var(--late-ink)" } : undefined}>
               Due
             </span>
             {known !== null && known.totalToday > 0 ? <span className="text-[13px] text-ink-muted tabular-nums">{`${known.doneToday} of ${known.totalToday} done today`}</span> : null}
@@ -275,7 +266,7 @@ function Body({ layout, due, plans, now, geometry }: BodyProps) {
 /**
  * Home's Planner widget. It answers at a glance what is happening now, what is next and whether anything is due, with
  * nothing behind a control: a lead (the plan on now with the time left and a line that fills as it runs, or the free
- * stretch before the next plan), the next few plans with the free time between them, the plan that just ended receding
+ * stretch before the next plan), the next few plans, the plan that just ended receding
  * above, and what is due at the foot. How much of each it shows is fitted to the tile's height (see `fitWidget`); the
  * Planner page holds the rest. Right-click a plan for its actions, a due task to tick it. The tile opens the Day view.
  */
