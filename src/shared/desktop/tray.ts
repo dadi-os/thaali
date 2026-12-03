@@ -61,6 +61,7 @@ export function workingAgents(agents: TrayAgent[]): TrayAgent[] {
 /** Items we mutate after install. Held so updates do not depend on Menu.get. */
 type LiveItems = {
   provision: MenuItem;
+  mesh: MenuItem;
   update: MenuItem;
   agentsStatus: MenuItem;
   agentsMenu: Submenu;
@@ -213,6 +214,11 @@ async function ensureTray(menu: Menu): Promise<void> {
 async function patchLive(live: LiveItems, snapshot: TraySnapshot): Promise<void> {
   await setEnabledIf(live.provision, snapshot.meshConnected);
   await setTextIf(
+    live.mesh,
+    snapshot.meshConnected ? "Disconnect from dadi" : "Disconnected from dadi",
+  );
+  await setEnabledIf(live.mesh, snapshot.meshConnected);
+  await setTextIf(
     live.update,
     snapshot.updateInstalling ? "Checking for updates…" : "Check for Updates…",
   );
@@ -320,6 +326,7 @@ async function buildMenu(
         live.provision,
         live.update,
         { item: "Separator" as const },
+        live.mesh,
         live.forget,
         { item: "Separator" as const },
         live.agentsMenu,
@@ -342,6 +349,7 @@ async function createLiveItems(snapshot: TraySnapshot): Promise<{
   show: MenuItem;
   provision: MenuItem;
   update: MenuItem;
+  mesh: MenuItem;
   forget: MenuItem;
   quit: MenuItem;
   agentsMenu: Submenu;
@@ -354,6 +362,14 @@ async function createLiveItems(snapshot: TraySnapshot): Promise<{
     action: () => {
       void focusMainWindow();
       dispatchDesktopShell({ type: "provision" });
+    },
+  });
+  const mesh = await MenuItem.new({
+    id: "dadi-mesh",
+    text: snapshot.meshConnected ? "Disconnect from dadi" : "Disconnected from dadi",
+    enabled: snapshot.meshConnected,
+    action: () => {
+      dispatchDesktopShell({ type: "leave_mesh" });
     },
   });
   const forget = await MenuItem.new({
@@ -393,7 +409,7 @@ async function createLiveItems(snapshot: TraySnapshot): Promise<{
   const dadi = await Submenu.new({
     id: "menu-dadi",
     text: "Dadi",
-    items: [show, provision, update, { item: "Separator" }, forget, quit],
+    items: [show, provision, update, { item: "Separator" }, mesh, forget, quit],
   });
 
   const openAgents = await MenuItem.new({
@@ -432,10 +448,11 @@ async function createLiveItems(snapshot: TraySnapshot): Promise<{
     show,
     provision,
     update,
+    mesh,
     forget,
     quit,
     agentsMenu,
-    items: { provision, update, agentsStatus, agentsMenu, agentRows },
+    items: { provision, mesh, update, agentsStatus, agentsMenu, agentRows },
   };
 }
 

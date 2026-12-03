@@ -10,6 +10,7 @@ import { OfflinePill } from "./OfflinePill";
 import { Onboarding, type BootState } from "../../../features/onboarding";
 import { ProvisionOverlay } from "../../../features/onboarding/ProvisionOverlay";
 import { FieldBloom } from "../FieldBloom";
+import { PowerButton } from "./PowerButton";
 import { TitleBar } from "./TitleBar";
 import { useShortcut } from "../../interaction/shortcuts";
 import { ContextMenuHost } from "../../overlay/ContextMenuHost";
@@ -38,7 +39,7 @@ function settleBoot(run: Promise<void>, set: (boot: BootState) => void): void {
  * the rail and the outlet under the title bar.
  */
 export function AppShell() {
-  const { state } = useConnection();
+  const { link } = useConnection();
   const location = useLocation();
   const navigate = useNavigate();
   const [provisionOpen, setProvisionOpen] = useState(false);
@@ -65,16 +66,14 @@ export function AppShell() {
 
   useShortcut("mod+k", requestDock);
 
-  const showOnboarding =
-    usingMesh &&
-    (boot.status !== "ready" || needsProvisioning || state === "disconnected" || state === "connecting");
+  const showOnboarding = usingMesh && (boot.status !== "ready" || needsProvisioning || link !== "connected");
 
   return (
     <div className="relative isolate flex h-full flex-col overflow-hidden">
       <div aria-hidden className="absolute inset-0 -z-10">
         <FieldBloom />
       </div>
-      <TitleBar wordmark={!showOnboarding} notice={<OfflinePill />} onHome={() => navigate("/")} />
+      <TitleBar wordmark={!showOnboarding} notice={<OfflinePill />} power={usingMesh && !showOnboarding ? <PowerButton /> : null} onHome={() => navigate("/")} />
 
       <div className="relative flex min-h-0 flex-1">
         <ChatSidebar />

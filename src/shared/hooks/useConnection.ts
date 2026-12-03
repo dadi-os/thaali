@@ -4,11 +4,16 @@ import {
   connectTransport,
   disconnectTransport,
   getConnectionState,
+  getLinkState,
   subscribeConnection,
+  subscribeLink,
+  type LinkState,
 } from "../../contexts/connection";
 
 export function useConnection(): {
   state: ConnectionState;
+  /** Connected, connecting, failed or off: the one shared state of the link to dadi. */
+  link: LinkState;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
 } {
@@ -18,8 +23,11 @@ export function useConnection(): {
     getConnectionState,
   );
 
+  const link = useSyncExternalStore(subscribeLink, getLinkState, getLinkState);
+
   return {
     state,
+    link,
     connect: connectTransport,
     disconnect: disconnectTransport,
   };

@@ -1,18 +1,25 @@
 import { useEffect, useState } from "react";
+import { publishLink, type LinkState } from "../../contexts/connection";
 import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import { Onboarding } from "../../features/onboarding";
 import { ForgetDeviceDialog } from "../../features/onboarding/ForgetDevice";
-import { useConnection } from "../../shared/hooks/useConnection";
+import { PowerButton } from "../../shared/layout/shell/PowerButton";
 import { TitleBar } from "../../shared/layout/shell/TitleBar";
 import { CASES } from "./cases";
 
-/** Onboarding over the title bar as AppShell stacks them, in the state the fixture scenario puts the transport in (`connecting` joins and never settles; any state that is not connected shows the same breathing mark, since a provisioned device joins by itself), with the Forget this device confirmation AppShell hosts. */
+/** `?link=connecting|failed|off|connected` puts the shared link store in a state; `?os=macos|windows|linux` picks the platform's title bar. */
+function askedLink(): LinkState {
+  const asked = new URLSearchParams(window.location.search).get("link");
+  return asked === "failed" || asked === "off" || asked === "connected" ? asked : "connecting";
+}
+
+/** Onboarding over the title bar as AppShell stacks them, in the link state the URL asks for (connected shows the title bar's power button over the app instead), with the Forget this device confirmation AppShell hosts. */
 function OnboardingFrame() {
-  const { connect } = useConnection();
+  const link = askedLink();
   const [forgetOpen, setForgetOpen] = useState(false);
   useEffect(() => {
-    void connect();
-  }, [connect]);
+    publishLink(link);
+  }, [link]);
   useEffect(
     () =>
       subscribeDesktopShell((action) => {
@@ -22,12 +29,11 @@ function OnboardingFrame() {
       }),
     [],
   );
+  const connected = link === "connected";
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--field-bloom)" }}>
-      <TitleBar wordmark={false} notice={null} onHome={() => undefined} />
-      <div className="relative flex min-h-0 flex-1">
-        <Onboarding boot={{ status: "ready" }} />
-      </div>
+      <TitleBar wordmark={connected} notice={null} power={connected ? <PowerButton /> : null} onHome={() => undefined} />
+      <div className="relative flex min-h-0 flex-1">{connected ? null : <Onboarding boot={{ status: "ready" }} />}</div>
       <ForgetDeviceDialog open={forgetOpen} onClose={() => setForgetOpen(false)} />
     </div>
   );

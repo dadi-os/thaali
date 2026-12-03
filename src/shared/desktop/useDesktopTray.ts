@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { isMeshOnline } from "../api";
+import { powerOff } from "../../contexts/connection";
 import { useConnection } from "../hooks/useConnection";
 import { useDesktopUpdate } from "./useDesktopUpdate";
 import { agentsQueryOptions } from "../hooks/useEvents";
@@ -60,6 +61,9 @@ export function useDesktopTray(opts: {
   const checkUpdate = useEffectEvent(() => {
     void update.check();
   });
+  const leaveMesh = useEffectEvent(() => {
+    void powerOff();
+  });
 
   const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: online });
 
@@ -79,6 +83,9 @@ export function useDesktopTray(opts: {
         case "install_update":
           void update.install();
           break;
+        case "leave_mesh":
+          leaveMesh();
+          break;
         case "forget_device":
           onForget();
           break;
@@ -97,7 +104,7 @@ export function useDesktopTray(opts: {
         }
       }
     });
-  }, [navigate, onProvision, onForget, checkUpdate, update]);
+  }, [navigate, onProvision, onForget, checkUpdate, leaveMesh, update]);
 
   useEffect(() => {
     const list = trayListState(agentsQuery);

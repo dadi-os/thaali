@@ -16,12 +16,18 @@ function ensureSubscribed(): void {
   subscribed = true;
   state = transport.connectionState();
   transport.onConnectionChange((next) => {
+    const before = state;
     state = next;
     for (const listener of listeners) {
       listener(state);
     }
-    if (next === "disconnected" && bootstrapped && !joining && !needsProvisioningNow()) {
-      void keepJoining();
+    if (!usingMesh) {
+      return;
+    }
+    if (next === "connected" && link !== "off") {
+      publishLink("connected");
+    } else if (next === "disconnected" && (before === "connected" || before === "reconnecting") && link === "connected" && !needsProvisioningNow()) {
+      void startAttempt(false);
     }
   });
 }
@@ -41,28 +47,102 @@ export function subscribeConnection(listener: Listener): () => void {
   };
 }
 
-/** First wait between attempts to join dadi, doubled up to {@link CONNECT_RETRY_MAX_MS}. */
-const CONNECT_RETRY_MS = 1_000;
-const CONNECT_RETRY_MAX_MS = 15_000;
+/**
+ * Where this device stands with dadi, whatever carries it: `connected`, `connecting` (an attempt is running),
+ * `failed` (the last attempt ran out of time; nothing is persisted, the next launch tries again) or `off` (powered off on
+ * purpose; remembered across launches). This one store is what the shell, onboarding and the tray read, so another way of
+ * reaching dadi (a system VPN) only has to drive it through {@link publishLink} and a {@link LinkDriver}.
+ */
+export type LinkState = "connected" | "connecting" | "failed" | "off";
 
-/** Mesh transport surface the connection loop reads and drives. */
+/** What a way of reaching dadi provides. The mesh transport is the only one today. */
+export type LinkDriver = {
+  /** Brings the link up; rejects while it cannot. `refresh` re-establishes a path that still claims to be up. */
+  join: (refresh: boolean) => Promise<void>;
+  /** Takes the link down. */
+  leave: () => Promise<void>;
+};
+
+/** How long one attempt to join runs, retrying inside it, before the link reads `failed`. */
+export const ATTEMPT_MS = 20_000;
+/** First wait between tries inside an attempt, doubled up to {@link RETRY_MAX_MS}. */
+const RETRY_MS = 1_000;
+const RETRY_MAX_MS = 5_000;
+/** Where an explicit power-off is remembered. */
+const OFF_KEY = "thaali.powerOff";
+
 type MeshJoin = {
   needsProvisioningKey?: () => boolean;
   connect: (override?: undefined, refresh?: boolean) => Promise<void>;
 };
 
-let joining = false;
-let wakeJoin: (() => void) | null = null;
-let refreshNext = false;
+const meshDriver: LinkDriver = {
+  join: (refresh) => (transport as MeshJoin).connect(undefined, refresh),
+  leave: () => transport.disconnect(),
+};
+let driver: LinkDriver = meshDriver;
+
+let link: LinkState = "connecting";
+const linkListeners = new Set<() => void>();
+let attemptId = 0;
+let wakeAttempt: (() => void) | null = null;
+
+/** The current link state. */
+export function getLinkState(): LinkState {
+  return link;
+}
+
+/** Listens for link changes; returns the unsubscribe function. */
+export function subscribeLink(listener: () => void): () => void {
+  linkListeners.add(listener);
+  return () => {
+    linkListeners.delete(listener);
+  };
+}
+
+/** Sets the link state. The mesh code below and any other driver report through this; the gallery uses it to show each state. */
+export function publishLink(next: LinkState): void {
+  if (link === next) {
+    return;
+  }
+  link = next;
+  for (const listener of linkListeners) {
+    listener();
+  }
+}
+
+/** Replaces the driver, for another way of reaching dadi. */
+export function setLinkDriver(next: LinkDriver): void {
+  driver = next;
+}
 
 function needsProvisioningNow(): boolean {
   return (transport as MeshJoin).needsProvisioningKey?.() ?? false;
 }
 
+function savedOff(): boolean {
+  try {
+    return localStorage.getItem(OFF_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function saveOff(off: boolean): void {
+  try {
+    if (off) {
+      localStorage.setItem(OFF_KEY, "1");
+    } else {
+      localStorage.removeItem(OFF_KEY);
+    }
+  } catch (err) {
+    logLine("warn", `could not remember power state: ${err instanceof Error ? err.message : String(err)}`, "power_state_unsaved");
+  }
+}
+
 /**
- * On launch: read this device's saved setup code (retrying while the file cannot be read), then keep joining dadi
- * until it answers. Nothing here waits on the user: a provisioned device connects by itself, and an unprovisioned
- * one shows onboarding's setup card.
+ * On launch: read this device's saved setup code (retrying while the file cannot be read), then either stay off (it was
+ * powered off on purpose) or try to join dadi. Nothing waits on the user; an unprovisioned device shows onboarding's setup card.
  */
 export async function bootstrapMesh(): Promise<void> {
   ensureSubscribed();
@@ -74,7 +154,7 @@ export async function bootstrapMesh(): Promise<void> {
     await connectTransport();
     return;
   }
-  let wait = CONNECT_RETRY_MS;
+  let wait = RETRY_MS;
   for (;;) {
     try {
       await prepareMesh();
@@ -82,64 +162,94 @@ export async function bootstrapMesh(): Promise<void> {
     } catch (err) {
       logLine("error", `reading the saved setup code failed (retry in ${wait}ms): ${err instanceof Error ? err.message : String(err)}`, "mesh_prepare_failed");
       await new Promise((resolve) => setTimeout(resolve, wait));
-      wait = Math.min(wait * 2, CONNECT_RETRY_MAX_MS);
+      wait = Math.min(wait * 2, RETRY_MAX_MS);
     }
   }
-  void keepJoining();
-}
-
-/**
- * Joins dadi and, while that does not work, tries again with logged, bounded backoff until it does; it never gives up
- * and never surfaces the attempt as an error. It stops when the device is connected or has no setup code (forgotten).
- * One loop runs at a time.
- */
-async function keepJoining(): Promise<void> {
-  if (joining || !usingMesh) {
+  if (needsProvisioningNow()) {
     return;
   }
-  joining = true;
-  let wait = CONNECT_RETRY_MS;
-  try {
-    while (!needsProvisioningNow()) {
-      const refresh = refreshNext;
-      refreshNext = false;
-      try {
-        await (transport as MeshJoin).connect(undefined, refresh);
-        return;
-      } catch (err) {
-        logLine("warn", `joining dadi failed (retry in ${wait}ms): ${err instanceof Error ? err.message : String(err)}`, "mesh_join_retry");
-      }
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, wait);
-        wakeJoin = () => {
-          clearTimeout(timer);
-          resolve();
-        };
-      });
-      wakeJoin = null;
-      wait = Math.min(wait * 2, CONNECT_RETRY_MAX_MS);
-    }
-  } finally {
-    joining = false;
-    wakeJoin = null;
+  if (savedOff()) {
+    publishLink("off");
+    return;
   }
+  void startAttempt(false);
 }
 
 /**
- * A fresh request to join dadi, from the dadi mark: the attempt in progress is cut short and tried again at once, and a
- * path that tailscaled still reports as running is taken down and brought back up (the Mac's tunnel can go stale after
- * the box restarts).
+ * One attempt to join dadi: tries (with a short, growing wait between tries) for {@link ATTEMPT_MS}, then reads `failed`.
+ * A join that lands later still connects. Starting a new attempt cancels the one in progress.
  */
-export function requestReconnect(): void {
+async function startAttempt(refresh: boolean): Promise<void> {
+  attemptId += 1;
+  const mine = attemptId;
+  wakeAttempt?.();
+  publishLink("connecting");
+  const deadline = Date.now() + ATTEMPT_MS;
+  setTimeout(() => {
+    if (attemptId === mine && link === "connecting") {
+      attemptId += 1;
+      logLine("warn", "joining dadi did not finish in time", "mesh_attempt_failed");
+      publishLink("failed");
+    }
+  }, ATTEMPT_MS);
+  let wait = RETRY_MS;
+  let first = true;
+  while (attemptId === mine && !needsProvisioningNow()) {
+    try {
+      await driver.join(refresh && first);
+      if (link !== "off") {
+        publishLink("connected");
+      }
+      return;
+    } catch (err) {
+      logLine("warn", `joining dadi failed (retry in ${wait}ms): ${err instanceof Error ? err.message : String(err)}`, "mesh_join_retry");
+    }
+    first = false;
+    if (attemptId !== mine || Date.now() + wait >= deadline) {
+      return;
+    }
+    await new Promise<void>((resolve) => {
+      const pause = setTimeout(resolve, wait);
+      wakeAttempt = () => {
+        clearTimeout(pause);
+        resolve();
+      };
+    });
+    wakeAttempt = null;
+    wait = Math.min(wait * 2, RETRY_MAX_MS);
+  }
+}
+
+/** The power button: clears a remembered power-off and tries to join dadi. */
+export function powerOn(): void {
   if (!usingMesh || needsProvisioningNow()) {
     return;
   }
-  refreshNext = true;
-  if (wakeJoin !== null) {
-    wakeJoin();
+  saveOff(false);
+  void startAttempt(false);
+}
+
+/** The power button when connected, and the tray's Disconnect: leaves dadi and stays off across launches until powered on. */
+export async function powerOff(): Promise<void> {
+  ensureSubscribed();
+  saveOff(true);
+  attemptId += 1;
+  wakeAttempt?.();
+  publishLink("off");
+  await driver.leave();
+}
+
+/**
+ * A fresh request to join dadi, from the dadi mark: whatever attempt is running is cut short, a remembered power-off is
+ * cleared, and a path that tailscaled still reports as running is taken down and up again (the Mac's tunnel can go stale
+ * after the box restarts).
+ */
+export function requestReconnect(): void {
+  if (!usingMesh || needsProvisioningNow() || link === "connected") {
     return;
   }
-  void keepJoining();
+  saveOff(false);
+  void startAttempt(true);
 }
 
 /**
@@ -187,4 +297,6 @@ export async function forgetDevice(): Promise<void> {
     throw new Error("Forget this device is only available in the desktop app.");
   }
   await mesh.forget();
+  saveOff(false);
+  publishLink("connecting");
 }

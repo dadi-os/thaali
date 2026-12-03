@@ -1,3 +1,5 @@
+import type { LinkState } from "../../contexts/connection";
+
 /** The title bar's height: onboarding sits under it, so a mark centred on the window sits half of this above the area's centre. */
 export const TITLE_BAR_PX = 40;
 
@@ -12,8 +14,10 @@ export type OnboardingStage =
   | "intro"
   | "paste"
   | "scan"
-  /** Joining, with a new setup code or the saved one, for as long as it takes: the wordmark breathes. */
-  | "connecting";
+  /** Joining, with a new setup code or the saved one: the wordmark breathes. */
+  | "connecting"
+  /** Off, or the last attempt ran out of time: the mark with a power button and Forget this device. */
+  | "idle";
 
 /** What decides the stage. */
 export type OnboardingInputs = {
@@ -23,11 +27,14 @@ export type OnboardingInputs = {
   setupView: "intro" | "paste" | "scan";
   /** A join with a new setup code is in flight. */
   joining: boolean;
+  /** The saved code's link to dadi. */
+  link: LinkState;
 };
 
 /**
  * onboardingStage picks the screen: launch first, then first run (where a failed join goes back to the paste card, since only a
- * new code helps), then the saved code's join, which the app makes by itself and which has no failure screen.
+ * new code helps), then the saved code's link: breathing while an attempt runs, the power button once it has failed or was
+ * powered off. There is no error card.
  */
 export function onboardingStage(input: OnboardingInputs): OnboardingStage {
   if (input.boot.status === "pending") {
@@ -36,5 +43,5 @@ export function onboardingStage(input: OnboardingInputs): OnboardingStage {
   if (input.needsProvisioning) {
     return input.joining ? "connecting" : input.setupView;
   }
-  return "connecting";
+  return input.link === "failed" || input.link === "off" ? "idle" : "connecting";
 }

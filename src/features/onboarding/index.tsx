@@ -1,9 +1,9 @@
 /**
  * First run and the way back to dadi, as on the phone: the field with દાદી resolving on it,
  * then the setup-code field to paste (or scan) into; and the wordmark breathing while this
- * computer joins. A provisioned computer joins by itself, for as long as it takes, with no
- * button to press and no error screen; Forget this device fades in after a while, and the
- * wordmark itself (a plain, unlabelled-by-sight button) asks for a fresh attempt. Every stage
+ * computer joins. A provisioned computer tries to join by itself; when that fails, or it was
+ * powered off, the mark stays with a power button and Forget this device (no error card), and
+ * the wordmark itself (a plain, unlabelled-by-sight button) asks for a fresh attempt. Every stage
  * is flat, built from the shared parts, and enters and leaves the same way.
  *
  * One wordmark lives through every stage. It is laid out once at its largest size and each
@@ -23,18 +23,18 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { decodeProvisioningBundle, saveCredentials, type Credentials } from "../../shared/api/credentials";
 import { transport } from "../../shared/api";
 import { isTauriRuntime } from "../../shared/desktop/runtime";
-import { requestReconnect } from "../../contexts/connection";
+import { powerOn, requestReconnect } from "../../contexts/connection";
+import { useConnection } from "../../shared/hooks/useConnection";
 import { FieldBloom } from "../../shared/layout/FieldBloom";
 import { Wordmark } from "../../shared/layout/Wordmark";
-import { Button } from "../../shared/ui/Button";
+import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
-import { EASE, FADE, RISE, SLOWER_S } from "../../shared/motion";
+import { EASE, RISE, SLOWER_S } from "../../shared/motion";
 import { dispatchDesktopShell } from "../../contexts/desktopShell";
 import { QrScanner } from "./QrScanner";
 import { useNeedsProvisioning } from "./useNeedsProvisioning";
 import { onboardingStage, TITLE_BAR_PX, type BootState, type OnboardingStage } from "./stage";
-import { FORGET_AFTER_MS, useElapsed } from "./useElapsed";
 
 export type { BootState } from "./stage";
 
@@ -48,6 +48,7 @@ const SLOT_SIZE: Record<OnboardingStage, number> = {
   paste: 72,
   scan: 44,
   connecting: 96,
+  idle: 96,
 };
 
 /** How long the wordmark resolves alone before the paste card comes in. */
@@ -89,8 +90,8 @@ export function Onboarding({ boot }: OnboardingProps) {
   const [setupError, setSetupError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
 
-  const stage = onboardingStage({ boot, needsProvisioning, setupView, joining });
-  const stillConnecting = useElapsed(stage === "connecting" || stage === "starting", FORGET_AFTER_MS);
+  const { link } = useConnection();
+  const stage = onboardingStage({ boot, needsProvisioning, setupView, joining, link });
 
   useEffect(() => {
     if (needsProvisioning) {
@@ -189,27 +190,26 @@ export function Onboarding({ boot }: OnboardingProps) {
       onScrollCapture={onScroll}
       role="dialog"
       aria-modal="true"
-      aria-label="Connect to dadi"
+      aria-label="Dadi connection"
     >
       <FieldBloom />
 
       <AnimatePresence initial={false}>
         {stage === "starting" || stage === "intro" || stage === "connecting" ? (
           <Stage key={stage} windowCentred={stage !== "intro"}>
-            <Slot
-              size={SLOT_SIZE[stage]}
-              slotRef={slotRef(stage)}
-              onActivate={stage === "connecting" ? requestReconnect : undefined}
-            />
-            <AnimatePresence>
-              {stillConnecting && stage !== "intro" ? (
-                <motion.div key="forget" className="absolute bottom-6 left-1/2 -translate-x-1/2" {...FADE}>
-                  <Button tone="quiet" size="md" onClick={onForget}>
-                    Forget this device
-                  </Button>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
+            <Slot size={SLOT_SIZE[stage]} slotRef={slotRef(stage)} onActivate={stage === "connecting" ? requestReconnect : undefined} />
+          </Stage>
+        ) : null}
+
+        {stage === "idle" ? (
+          <Stage key="idle" windowCentred>
+            <Slot size={SLOT_SIZE.idle} slotRef={slotRef("idle")} onActivate={requestReconnect} />
+            <ButtonGroup justify="center" wrap>
+              <IconButton icon="power" label="Connect to dadi" size={48} iconSize={20} className="rounded-full" autoFocus onClick={powerOn} />
+              <Button tone="quiet" size="md" onClick={onForget}>
+                Forget this device
+              </Button>
+            </ButtonGroup>
           </Stage>
         ) : null}
 

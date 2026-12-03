@@ -18,8 +18,14 @@ export async function prepareTarget(): Promise<void> {
   tauriPlatform = platform();
 }
 
-/** Desktop host OS for window chrome. Null outside Tauri (browser). */
+/** Desktop host OS for window chrome. Null outside Tauri (browser). On the dev server `?os=macos|windows|linux` stands in, so each platform's layout can be looked at. */
 export function detectDesktopOs(): DesktopOs | null {
+  if (import.meta.env.DEV && typeof window !== "undefined") {
+    const asked = new URLSearchParams(window.location.search).get("os");
+    if (asked === "macos" || asked === "windows" || asked === "linux") {
+      return asked;
+    }
+  }
   if (!isTauriRuntime()) {
     return null;
   }

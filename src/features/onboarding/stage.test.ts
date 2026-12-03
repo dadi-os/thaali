@@ -6,6 +6,7 @@ const base: OnboardingInputs = {
   needsProvisioning: false,
   setupView: "intro",
   joining: false,
+  link: "connecting",
 };
 
 describe("onboardingStage", () => {
@@ -20,7 +21,9 @@ describe("onboardingStage", () => {
     expect(onboardingStage({ ...first, setupView: "scan", joining: true })).toBe("connecting");
   });
 
-  it("is always connecting when provisioned: no connect button and no failure screen", () => {
+  it("breathes while an attempt runs, and offers the power button once it failed or was powered off", () => {
     expect(onboardingStage(base)).toBe("connecting");
+    expect(onboardingStage({ ...base, link: "failed" })).toBe("idle");
+    expect(onboardingStage({ ...base, link: "off" })).toBe("idle");
   });
 });

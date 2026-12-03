@@ -1115,29 +1115,27 @@ function flowJobs(scenario) {
     ]),
     ...(scenario === "normal"
       ? [
-          job("onboarding-connecting", "/?gallery=onboarding.frame&fixtures=connecting", [
-            { wait: 1000 },
-            { shot: "flow-onboarding-connecting-1s.png" },
-            { eval: expectText("Forget this device", true) },
-            { eval: expectText("Try again", true) },
-            { eval: `document.querySelectorAll("[aria-label='Reconnect to dadi']").length === 1 ? "reconnect button present, nothing visible says so" : "FAIL: no reconnect button"` },
-            { wait: 19000 },
-            { shot: "flow-onboarding-connecting-22s.png" },
-            { eval: expectText("Forget this device", true) },
-            { wait: 4000 },
-            { shot: "flow-onboarding-connecting-27s.png" },
-            { eval: expectText("Forget this device") },
-            { eval: clickText("button", "Forget this device") },
-            { wait: 1200 },
-            { shot: "flow-onboarding-connecting-forget-confirm.png" },
-            { eval: expectText("Forget this device?") },
-          ], 500),
-          job("onboarding-offline", "/?gallery=onboarding.frame&fixtures=offline", [
-            { wait: 900 },
-            { shot: "flow-onboarding-offline.png" },
-            { eval: expectText("Connect", true) },
-            { eval: expectText("Can't reach dadi", true) },
-          ]),
+          ...["macos", "windows"].flatMap((os) =>
+            ["connecting", "failed", "off", "connected"].map((link) =>
+              job(`onboarding-${link}-${os}`, `/?gallery=onboarding.frame&fixtures=connecting&link=${link}&os=${os}`, [
+                { wait: 1200 },
+                { shot: `flow-onboarding-${link}-${os}.png` },
+                {
+                  eval: `(() => {
+                    const has = (label) => document.querySelector("[aria-label='" + label + "']");
+                    const forget = document.body.innerText.includes("Forget this device");
+                    const power = has("Power off dadi");
+                    const side = power ? (power.getBoundingClientRect().left > window.innerWidth / 2 ? "right" : "left") : "none";
+                    const seen = { connect: !!has("Connect to dadi"), reconnect: !!has("Reconnect to dadi"), forget, power: side };
+                    const want = ${JSON.stringify(link)} === "connected" ? { connect: false, reconnect: false, forget: false, power: ${JSON.stringify(os)} === "macos" ? "right" : "left" }
+                      : ${JSON.stringify(link)} === "connecting" ? { connect: false, reconnect: true, forget: false, power: "none" }
+                      : { connect: true, reconnect: true, forget: true, power: "none" };
+                    return (JSON.stringify(seen) === JSON.stringify(want) ? "PASS " : "FAIL ") + JSON.stringify(seen);
+                  })()`,
+                },
+              ], 1000),
+            ),
+          ),
         ]
       : []),
     ...(scenario === "normal"
