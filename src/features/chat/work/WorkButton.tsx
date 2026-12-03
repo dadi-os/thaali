@@ -33,8 +33,8 @@ function Elapsed({ activeMs }: { activeMs: number }) {
   return <span aria-hidden>{formatSpan(read.activeMs + Math.max(0, now - read.at))}</span>;
 }
 
-/** The block's usage in full, for the tooltip on its button: the total, then each part, then how many model calls. */
-function UsageBreakdown({ usage }: { usage: WorkUsage }) {
+/** The block's usage in full, for the tooltip on its button: the total, then each part, then plainly how many model calls and how many tool calls. */
+function UsageBreakdown({ usage, toolCalls }: { usage: WorkUsage; toolCalls: number }) {
   const line = (label: string, count: number) => (
     <span className="flex justify-between gap-4">
       <span>{label}</span>
@@ -48,7 +48,10 @@ function UsageBreakdown({ usage }: { usage: WorkUsage }) {
       {line("Written to cache", usage.cache_write)}
       {line("Read fresh", usage.input_tokens)}
       {line("Written", usage.output_tokens)}
-      {line(countNoun(usage.calls, "Model call", "Model calls"), usage.calls)}
+      <span className="mt-1 flex flex-col gap-0.5 border-t border-rule pt-1">
+        <span>{`${usage.calls.toLocaleString()} model ${countNoun(usage.calls, "call")}`}</span>
+        <span>{`${toolCalls.toLocaleString()} tool ${countNoun(toolCalls, "call")}`}</span>
+      </span>
     </span>
   );
 }
@@ -104,7 +107,7 @@ export function WorkButton({ agentId, block }: WorkButtonProps) {
   );
   return (
     <div className={`work-row ${failed ? "work-row--failed" : ""} ${running ? "work-row--running" : ""}`} data-work-id={block.id}>
-      <div className="flex justify-center">{tokens > 0 ? <Tooltip content={<UsageBreakdown usage={block.usage} />}>{button}</Tooltip> : button}</div>
+      <div className="flex justify-center">{tokens > 0 ? <Tooltip content={<UsageBreakdown usage={block.usage} toolCalls={calls} />}>{button}</Tooltip> : button}</div>
       <AnimatePresence initial={false}>
         {open ? (
           <motion.div key="content" {...OPEN} transition={reduced ? { duration: 0 } : OPEN.transition} className="overflow-hidden">
