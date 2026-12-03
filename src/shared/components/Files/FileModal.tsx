@@ -7,6 +7,7 @@ import { useRetained } from "../../hooks/useRetained";
 import { Icon } from "../../ui/Icon";
 import { Button } from "../../ui/Button";
 import { Skeleton } from "../../ui/Skeleton";
+import { MODAL_FILES } from "../../overlay/Modal";
 import { PreviewModal } from "../../overlay/PreviewModal";
 import { failureProps } from "../../lib/ux/moduleState";
 import { StateView } from "../../states/ModuleState";
@@ -53,6 +54,7 @@ function OpenBox({ path, onPick, scoped, open, onClose }: OpenBoxProps) {
       open={open}
       onClose={onClose}
       scoped={scoped}
+      panelClassName={MODAL_FILES}
       label="Files"
       mark={<Icon name="folder" size={16} />}
       title={<span className="text-[15px] leading-5 font-semibold text-ink">Files</span>}

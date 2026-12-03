@@ -10,6 +10,9 @@ export const MODAL_LARGE = "h-[min(780px,calc(100%-96px))] w-[min(1120px,calc(10
 /** The helper's live view: most of the window (up to 1400 by 1000 px), keeping at least 32 px at the sides and 48 px above and below, clear of the title bar. */
 export const MODAL_HELPER = "h-[min(1000px,88vh,calc(100%-96px))] w-[min(1400px,92vw,calc(100%-64px))]";
 
+/** The file explorer: nearly the whole window (up to 1800 by 1200 px), 32 px from the sides and 48 px above and below, clear of the title bar, so a folder tree, a listing and a preview each have room. */
+export const MODAL_FILES = "h-[min(1200px,calc(100%-96px))] w-[min(1800px,calc(100%-64px))]";
+
 /** Props of {@link Modal}. */
 export type ModalProps = {
   /** Whether the modal is showing. Closing plays the exit animation. */
