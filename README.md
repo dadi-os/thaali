@@ -155,7 +155,7 @@ docker build --target production -t thaali .
 
 ### Testing the update path
 
-- Unit (`npm test`): `src/shared/desktop/updateCheck.test.ts` (up to date, found, error shown, failed install does not restart, only `useDesktopUpdate` touches the updater plugin, so nothing checks or installs without a click) and `src/updateFeed.test.ts` (minisign verification, version compare, feed rules).
+- Unit (`npm test`): `src/shared/desktop/updateCheck.test.ts` (up to date, found, error shown, failed install does not restart, only `useDesktopUpdate` touches the updater plugin, so nothing checks or installs without a click) and `src/shared/desktop/updateFeed.test.ts` (minisign verification, version compare, feed rules).
 - Release gate: `verify-update-feed` above, on every release.
 - Not covered: the real Tauri updater's `check()` and `downloadAndInstall` running inside an installed previous build, and the menu click itself. They need a signed previous build on a desktop session; the gate proves the feed and the artifacts the updater would consume.
 

@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { feedProblems, verifyMinisign, type Feed } from "./updateFeed";
+import { feedProblems, verifyMinisign, type Feed } from "../src/shared/desktop/updateFeed";
 
 type Asset = { name: string; size: number };
 const env = (name: string): string => {

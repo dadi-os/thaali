@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { feedProblems, isNewer, verifyMinisign } from "../scripts/updateFeed";
+import { feedProblems, isNewer, verifyMinisign } from "./updateFeed";
 
 const keyId = Buffer.from("0123456789abcdef", "hex");
 
