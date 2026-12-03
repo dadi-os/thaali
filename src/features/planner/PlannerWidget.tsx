@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { isMeshOnline, planner } from "../../shared/api";
 import { StateView } from "../../shared/states/ModuleState";
@@ -181,14 +182,17 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
 
 /**
  * One line of the due block on the plans' grid: when it closes (or Past due) where a plan's start goes, then its title. Several
- * past-due tasks share one line naming the oldest close; Right-click ticks the task or messages its agent.
+ * past-due tasks share one line naming the oldest close; right-click offers Show in Planner, where each task has its own actions.
+ * A single task is ticked or messaged from right-click.
  */
 function DueLine({ task, pastDue, now }: { task: Task; pastDue: number; now: Date }) {
   const tick = useTaskTick();
   const actionsFor = useTaskActions(tick);
-  const context = useContextActions(() => actionsFor(task));
+  const navigate = useNavigate();
   const late = task.past_due || (task.closes_at !== null && Date.parse(task.closes_at) < startOfDay(now).getTime());
-  const title = late && pastDue > 1 ? `${pastDue} tasks, the oldest due ${dayWord(new Date(task.closes_at!), now)}` : task.title;
+  const batch = late && pastDue > 1;
+  const context = useContextActions(() => (batch ? [{ id: "open-planner", label: "Show in Planner", detail: "Tick or message each past-due task there", icon: "list", run: () => navigate("/planner?view=day") }] : actionsFor(task)));
+  const title = batch ? `${pastDue} tasks, the oldest due ${dayWord(new Date(task.closes_at!), now)}` : task.title;
   return (
     <div tabIndex={0} {...context} className="planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3" style={{ height: H.dueRow }}>
       <span className={`flex-none text-[13px] tabular-nums ${late ? "font-medium text-[var(--late-ink)]" : "text-ink-muted"}`} style={{ width: TIME_COL }}>
