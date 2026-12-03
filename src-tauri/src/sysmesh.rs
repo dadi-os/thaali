@@ -45,11 +45,17 @@ struct Bins {
 }
 
 /// Bring up system Tailscale against Headscale. Returns the local MagicDNS HTTP proxy port.
+///
+/// `refresh` is for a path that went stale while `tailscaled` still says Running (for example after
+/// the box rebooted): the node is taken down first, so the join below runs again on its saved login
+/// instead of being skipped. `tailscale down` and `up` go through the daemon's socket and need no
+/// administrator password.
 pub fn start(
     app: &AppHandle,
     control_url: &str,
     auth_key: &str,
     hostname: &str,
+    refresh: bool,
 ) -> Result<u16, String> {
     let state_dir = sysmesh_dir(app)?;
     let socket = local_api_path(&state_dir);
@@ -57,6 +63,11 @@ pub fn start(
 
     logutil::emit("info", format!("sysmesh start hostname={hostname} login-server={control_url}"));
     ensure_daemon(&bins, &state_dir, &socket)?;
+    if refresh && backend_running(&bins, &socket) {
+        logutil::emit("info", "sysmesh refresh: taking the node down to re-establish its path");
+        tailscale_down(&bins, &socket);
+        thread::sleep(Duration::from_millis(500));
+    }
     if backend_running(&bins, &socket) {
         logutil::emit("info", "sysmesh already Running; skipping tailscale up");
         #[cfg(windows)]
@@ -90,19 +101,20 @@ pub fn stop(app: &AppHandle) -> Result<(), String> {
     let state_dir = sysmesh_dir(app)?;
     let socket = local_api_path(&state_dir);
     if let Ok(bins) = resolve_bins(app) {
-        let mut args = socket_cli_args(&socket);
-        args.push("down".into());
-        let mut cmd = Command::new(&bins.tailscale);
-        hide_console(&mut cmd);
-        let _ = cmd
-            .args(&args)
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .status();
+        tailscale_down(&bins, &socket);
     }
     crate::meshproxy::stop();
     logutil::emit("info", "sysmesh down (daemon kept for rejoin)");
     Ok(())
+}
+
+/// `tailscale down` through thaali's own socket; its failure is ignored (a node already down has nothing to take down).
+fn tailscale_down(bins: &Bins, socket: &Path) {
+    let mut args = socket_cli_args(socket);
+    args.push("down".into());
+    let mut cmd = Command::new(&bins.tailscale);
+    hide_console(&mut cmd);
+    let _ = cmd.args(&args).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// Forget this device's dadi identity so it is ready for a fresh setup code:

@@ -49,7 +49,7 @@ export function useDesktopTray(opts: {
   onForget: () => void;
 }): void {
   const navigate = useNavigate();
-  const { state, disconnect } = useConnection();
+  const { state } = useConnection();
   const update = useDesktopUpdate();
   const online = isMeshOnline(state);
   const [presences, setPresences] = useState<PresenceMap>(() => getPresence());
@@ -59,9 +59,6 @@ export function useDesktopTray(opts: {
   const onForget = useEffectEvent(opts.onForget);
   const checkUpdate = useEffectEvent(() => {
     void update.check();
-  });
-  const leaveMesh = useEffectEvent(() => {
-    void disconnect();
   });
 
   const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: online });
@@ -82,9 +79,6 @@ export function useDesktopTray(opts: {
         case "install_update":
           void update.install();
           break;
-        case "leave_mesh":
-          leaveMesh();
-          break;
         case "forget_device":
           onForget();
           break;
@@ -103,7 +97,7 @@ export function useDesktopTray(opts: {
         }
       }
     });
-  }, [navigate, onProvision, onForget, checkUpdate, leaveMesh, update]);
+  }, [navigate, onProvision, onForget, checkUpdate, update]);
 
   useEffect(() => {
     const list = trayListState(agentsQuery);

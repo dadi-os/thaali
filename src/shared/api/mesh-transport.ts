@@ -99,7 +99,7 @@ export class MeshTransport implements Transport {
    * Onboarding stays up until `mesh_start` succeeds so a failed join does
    * not remount the scan/paste overlay.
    */
-  async connect(override?: Credentials): Promise<void> {
+  async connect(override?: Credentials, refresh = false): Promise<void> {
     const credentials = override ?? (await loadCredentials());
     if (!credentials) {
       this.active = false;
@@ -114,7 +114,7 @@ export class MeshTransport implements Transport {
     this.setState("connecting");
 
     try {
-      this.port = await this.startNode(credentials);
+      this.port = await this.startNode(credentials, refresh);
       this.setProvisioningNeeded(false);
       this.recoverBackoff = RECOVER_INITIAL_MS;
       this.failStreak = 0;
@@ -317,8 +317,10 @@ export class MeshTransport implements Transport {
     return `http://127.0.0.1:${this.port}/@${host}${path}`;
   }
 
-  private async startNode(credentials: Credentials): Promise<number> {
+  /** `refresh` re-establishes a path tailscaled still reports as running (a stale tunnel after the box restarted). */
+  private async startNode(credentials: Credentials, refresh = false): Promise<number> {
     return invoke<number>("mesh_start", {
+      refresh,
       controlUrl: credentials.control_url,
       authKey: credentials.auth_key,
       nodeName: credentials.node_name,
@@ -465,7 +467,7 @@ export class MeshTransport implements Transport {
             );
             return;
           }
-          this.port = await this.startNode(credentials);
+          this.port = await this.startNode(credentials, true);
           if (!this.active) {
             return;
           }

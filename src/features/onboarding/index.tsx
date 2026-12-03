@@ -1,9 +1,10 @@
 /**
  * First run and the way back to dadi, as on the phone: the field with દાદી resolving on it,
- * then the setup-code field to paste (or scan) into; the wordmark breathing while this
- * computer joins; one tap to join when provisioned and off; and the Can't reach dadi state
- * with the real error, Try again and Forget this device. Every stage is flat, built from the
- * shared parts, and enters and leaves the same way.
+ * then the setup-code field to paste (or scan) into; and the wordmark breathing while this
+ * computer joins. A provisioned computer joins by itself, for as long as it takes, with no
+ * button to press and no error screen; Forget this device fades in after a while, and the
+ * wordmark itself (a plain, unlabelled-by-sight button) asks for a fresh attempt. Every stage
+ * is flat, built from the shared parts, and enters and leaves the same way.
  *
  * One wordmark lives through every stage. It is laid out once at its largest size and each
  * stage holds an invisible slot of the size it should show there; the mark glides to the
@@ -22,18 +23,17 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { decodeProvisioningBundle, saveCredentials, type Credentials } from "../../shared/api/credentials";
 import { transport } from "../../shared/api";
 import { isTauriRuntime } from "../../shared/desktop/runtime";
-import { useConnection } from "../../shared/hooks/useConnection";
+import { requestReconnect } from "../../contexts/connection";
 import { FieldBloom } from "../../shared/layout/FieldBloom";
 import { Wordmark } from "../../shared/layout/Wordmark";
-import { StateView } from "../../shared/states/ModuleState";
-import { Button, ButtonGroup } from "../../shared/ui/Button";
+import { Button } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
 import { EASE, FADE, RISE, SLOWER_S } from "../../shared/motion";
 import { dispatchDesktopShell } from "../../contexts/desktopShell";
 import { QrScanner } from "./QrScanner";
 import { useNeedsProvisioning } from "./useNeedsProvisioning";
-import { failureMessage, onboardingStage, TITLE_BAR_PX, type BootState, type OnboardingStage } from "./stage";
+import { onboardingStage, TITLE_BAR_PX, type BootState, type OnboardingStage } from "./stage";
 import { FORGET_AFTER_MS, useElapsed } from "./useElapsed";
 
 export type { BootState } from "./stage";
@@ -48,8 +48,6 @@ const SLOT_SIZE: Record<OnboardingStage, number> = {
   paste: 72,
   scan: 44,
   connecting: 96,
-  ready: 96,
-  failed: 56,
 };
 
 /** How long the wordmark resolves alone before the paste card comes in. */
@@ -64,8 +62,6 @@ type Placement = { x: number; y: number; scale: number };
 export interface OnboardingProps {
   /** Launch's read of the saved setup code. */
   boot: BootState;
-  /** Read the saved setup code again after it failed. */
-  onRetryBoot: () => void;
 }
 
 /** Mesh join surface used with a new setup code. */
@@ -85,33 +81,20 @@ function messageOf(err: unknown): string {
 }
 
 /** Full-window onboarding over the shell (desktop only), on the field bloom. */
-export function Onboarding({ boot, onRetryBoot }: OnboardingProps) {
+export function Onboarding({ boot }: OnboardingProps) {
   const needsProvisioning = useNeedsProvisioning();
-  const { state, connect } = useConnection();
   const reduce = useReducedMotion() ?? false;
   const [setupView, setSetupView] = useState<"intro" | "paste" | "scan">("intro");
   const [code, setCode] = useState("");
   const [setupError, setSetupError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
-  const [connecting, setConnecting] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
 
-  const stage = onboardingStage({
-    boot,
-    needsProvisioning,
-    connection: state,
-    setupView,
-    joining,
-    connecting,
-    failure,
-  });
-  const failed = failureMessage({ boot, failure });
-  const stillConnecting = useElapsed(stage === "connecting", FORGET_AFTER_MS);
+  const stage = onboardingStage({ boot, needsProvisioning, setupView, joining });
+  const stillConnecting = useElapsed(stage === "connecting" || stage === "starting", FORGET_AFTER_MS);
 
   useEffect(() => {
     if (needsProvisioning) {
       setSetupView("intro");
-      setFailure(null);
     }
   }, [needsProvisioning]);
 
@@ -182,26 +165,6 @@ export function Onboarding({ boot, onRetryBoot }: OnboardingProps) {
     return () => window.removeEventListener("paste", onPaste);
   }, [acceptingCode, joinWithCode]);
 
-  const onConnect = async () => {
-    setFailure(null);
-    setConnecting(true);
-    try {
-      await connect();
-    } catch (err) {
-      setFailure(messageOf(err));
-    } finally {
-      setConnecting(false);
-    }
-  };
-
-  const onTryAgain = () => {
-    if (boot.status === "failed") {
-      onRetryBoot();
-      return;
-    }
-    void onConnect();
-  };
-
   const onForget = () => {
     dispatchDesktopShell({ type: "forget_device" });
   };
@@ -231,17 +194,15 @@ export function Onboarding({ boot, onRetryBoot }: OnboardingProps) {
       <FieldBloom />
 
       <AnimatePresence initial={false}>
-        {stage === "starting" || stage === "intro" ? (
-          <Stage key={stage}>
-            <Slot size={SLOT_SIZE[stage]} slotRef={slotRef(stage)} />
-          </Stage>
-        ) : null}
-
-        {stage === "connecting" ? (
-          <Stage key="connecting" windowCentred>
-            <Slot size={SLOT_SIZE.connecting} slotRef={slotRef("connecting")} />
+        {stage === "starting" || stage === "intro" || stage === "connecting" ? (
+          <Stage key={stage} windowCentred={stage !== "intro"}>
+            <Slot
+              size={SLOT_SIZE[stage]}
+              slotRef={slotRef(stage)}
+              onActivate={stage === "connecting" ? requestReconnect : undefined}
+            />
             <AnimatePresence>
-              {stillConnecting ? (
+              {stillConnecting && stage !== "intro" ? (
                 <motion.div key="forget" className="absolute bottom-6 left-1/2 -translate-x-1/2" {...FADE}>
                   <Button tone="quiet" size="md" onClick={onForget}>
                     Forget this device
@@ -249,38 +210,6 @@ export function Onboarding({ boot, onRetryBoot }: OnboardingProps) {
                 </motion.div>
               ) : null}
             </AnimatePresence>
-          </Stage>
-        ) : null}
-
-        {stage === "ready" ? (
-          <Stage key="ready">
-            <Slot size={SLOT_SIZE.ready} slotRef={slotRef("ready")} />
-            <Heading title="Connect to dadi" text="Joins this computer to dadi, so this app, your browser and Terminal can all reach it." />
-            <Button tone="fill" size="xl" pill icon="power" autoFocus className="min-w-36" onClick={() => void onConnect()}>
-              Connect
-            </Button>
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2">
-              <Button tone="quiet" size="md" onClick={onForget}>
-                Forget this device
-              </Button>
-            </div>
-          </Stage>
-        ) : null}
-
-        {stage === "failed" ? (
-          <Stage key="failed">
-            <Slot size={SLOT_SIZE.failed} slotRef={slotRef("failed")} />
-            <div data-selectable className="flex w-full flex-col">
-              <StateView kind="error" title="Can't reach dadi" detail={failed ?? undefined} />
-            </div>
-            <ButtonGroup justify="center" wrap>
-              <Button tone="danger" size="xl" pill onClick={onForget}>
-                Forget this device
-              </Button>
-              <Button tone="fill" size="xl" pill icon="retry" autoFocus onClick={onTryAgain}>
-                Try again
-              </Button>
-            </ButtonGroup>
           </Stage>
         ) : null}
 
@@ -380,15 +309,25 @@ function Heading({ title, text }: HeadingProps) {
 type SlotProps = {
   /** The size the wordmark shows at here. */
   size: number;
+  /** Makes the mark under the wordmark a button (no visible change) that asks for a fresh connection attempt. */
+  onActivate?: () => void;
   slotRef: (el: HTMLSpanElement) => () => void;
 };
 
-/** An invisible દાદી of the size the wordmark shows at in a stage, marking where it goes. */
-function Slot({ size, slotRef }: SlotProps) {
-  return (
+/** An invisible દાદી of the size the wordmark shows at in a stage, marking where it goes; with `onActivate` it is also a plain button under the mark. */
+function Slot({ size, onActivate, slotRef }: SlotProps) {
+  const mark = (
     <span ref={slotRef} aria-hidden className="invisible inline-block shrink-0 font-gujarati leading-none font-medium whitespace-nowrap" style={{ fontSize: size }}>
       દાદી
     </span>
+  );
+  if (onActivate === undefined) {
+    return mark;
+  }
+  return (
+    <button type="button" aria-label="Reconnect to dadi" onClick={onActivate} className="cursor-default rounded-2xl p-2 focus-visible:outline-2 focus-visible:outline-sage-deep/50">
+      {mark}
+    </button>
   );
 }
 

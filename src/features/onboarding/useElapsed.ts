@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
-/** How long onboarding keeps connecting, with nothing else on screen, before Forget this device fades in. */
-export const FORGET_AFTER_MS = 8_000;
+/** How long onboarding keeps connecting, with nothing else on screen, before Forget this device fades in: long enough that a normal join never shows it. */
+export const FORGET_AFTER_MS = 25_000;
 
 /**
  * Whether `active` has been true for `ms` without a break. It turns false the moment `active` does,

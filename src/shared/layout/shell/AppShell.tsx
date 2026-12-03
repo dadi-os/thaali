@@ -15,7 +15,7 @@ import { useShortcut } from "../../interaction/shortcuts";
 import { ContextMenuHost } from "../../overlay/ContextMenuHost";
 import { TooltipHost } from "../../overlay/Tooltip";
 import { Toaster } from "./Toaster";
-import { bootstrapMesh, prepareMesh } from "../../../contexts/connection";
+import { bootstrapMesh } from "../../../contexts/connection";
 import { useConnection } from "../../hooks/useConnection";
 import { useActivityToasts } from "../../../features/chat/useActivityToasts";
 import { useDesktopTray } from "../../desktop/useDesktopTray";
@@ -26,18 +26,10 @@ import { useNeedsProvisioning } from "../../../features/onboarding/useNeedsProvi
 import { requestDock } from "../../../contexts/dock";
 import { usingMesh } from "../../api";
 import { ErrorBoundary } from "../../states/ErrorBoundary";
-import { logLine } from "../../lib/log";
 
-/** Settles launch's read of the saved setup code into a boot state. */
+/** Settles launch's read of the saved setup code into a boot state. Reading is retried by `bootstrapMesh`, so it only ever settles ready. */
 function settleBoot(run: Promise<void>, set: (boot: BootState) => void): void {
-  run.then(
-    () => set({ status: "ready" }),
-    (err: unknown) => {
-      const error = err instanceof Error ? err.message : String(err);
-      logLine("error", `mesh bootstrap failed: ${error}`, "mesh_bootstrap_failed");
-      set({ status: "failed", error });
-    },
-  );
+  void run.then(() => set({ status: "ready" }));
 }
 
 /**
@@ -73,12 +65,6 @@ export function AppShell() {
 
   useShortcut("mod+k", requestDock);
 
-  useEffect(() => {
-    if (needsProvisioning) {
-      setBoot((current) => (current.status === "failed" ? { status: "ready" } : current));
-    }
-  }, [needsProvisioning]);
-
   const showOnboarding =
     usingMesh &&
     (boot.status !== "ready" || needsProvisioning || state === "disconnected" || state === "connecting");
@@ -103,14 +89,7 @@ export function AppShell() {
 
         <AnimatePresence>
           {showOnboarding ? (
-            <Onboarding
-              key="onboarding"
-              boot={boot}
-              onRetryBoot={() => {
-                setBoot({ status: "pending" });
-                settleBoot(prepareMesh(), setBoot);
-              }}
-            />
+            <Onboarding key="onboarding" boot={boot} />
           ) : null}
         </AnimatePresence>
       </div>

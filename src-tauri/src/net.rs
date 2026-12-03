@@ -44,7 +44,9 @@ fn credentials_path(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// Connect to dadi: the system `tailscaled` TUN plus the local MagicDNS proxy.
 /// Joins dadi through the system tailscaled and starts the local mesh proxy; returns its port.
-/// Idempotent: a running proxy's port is returned as is.
+/// Idempotent: a running proxy's port is returned as is, unless `refresh` asks to re-establish
+/// the path (the peer data path went stale while tailscaled still reports Running): then the
+/// device is taken down and brought up again on its saved login.
 #[tauri::command]
 pub async fn mesh_start(
     app: AppHandle,
@@ -52,8 +54,10 @@ pub async fn mesh_start(
     control_url: String,
     auth_key: String,
     node_name: String,
+    refresh: Option<bool>,
 ) -> Result<u16, String> {
-    {
+    let refresh = refresh.unwrap_or(false);
+    if !refresh {
         let guard = state.port.lock().map_err(|e| e.to_string())?;
         if let Some(port) = *guard {
             return Ok(port);
@@ -68,7 +72,7 @@ pub async fn mesh_start(
     let app2 = app.clone();
     let hostname = trimmed_name.to_string();
     let port = tauri::async_runtime::spawn_blocking(move || {
-        crate::sysmesh::start(&app2, &control_url, &auth_key, &hostname)
+        crate::sysmesh::start(&app2, &control_url, &auth_key, &hostname, refresh)
     })
     .await
     .map_err(|e| format!("mesh_start join: {e}"))??;
