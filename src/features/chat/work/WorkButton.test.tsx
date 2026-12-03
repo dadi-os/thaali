@@ -68,7 +68,7 @@ describe("WorkButton", () => {
   it("says a failed block failed, in the error tone", () => {
     draw(done({ failed: true, active_ms: 30_000 }));
     expect(host.textContent).toMatch(/^Failed after 30s/);
-    expect(host.querySelector(".work-row--failed")).not.toBeNull();
+    expect(host.querySelector(".work-pill--failed")).not.toBeNull();
   });
 
   it("opens at once, in place, onto the entries that came with it: nothing is read, no skeleton, no dropdown", () => {
@@ -79,7 +79,7 @@ describe("WorkButton", () => {
     expect(host.querySelector("[role=region]")?.textContent).toContain("list_files");
     expect(host.querySelector("[aria-label='Loading work']")).toBeNull();
     expect(api.getThread).not.toHaveBeenCalled();
-    expect(host.querySelector(".work-inset")?.contains(host.querySelector("[role=region]"))).toBe(true);
+    expect(host.querySelector(".work-pill")?.contains(host.querySelector("[role=region]"))).toBe(true);
   });
 
   it("closes again with Escape from inside it, and never draws what reached the agent outside the thread", () => {

@@ -26,6 +26,8 @@ declare global {
       emit: (host: Host, path: string, data: unknown) => void;
       close: (host: Host, path: string) => void;
       resumeNotes: () => Array<{ task: string; note: string | undefined }>;
+      /** Ends the agent's work: it reads idle and its running block closes on the next read. */
+      endWork: (agentId: string) => void;
     };
   }
 }
@@ -61,6 +63,7 @@ export class FixtureTransport implements Transport {
     this.fixtures = new Fixtures(scenario);
     window.__fixtures = {
       resumeNotes: () => this.fixtures.resumeNotes,
+      endWork: (agentId) => this.fixtures.endWork(agentId),
       emit: (host, path, data) => {
         for (const stream of this.streams) {
           if (stream.host === host && stream.path === path) {

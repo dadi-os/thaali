@@ -102,7 +102,7 @@ describe("Stop from the list", () => {
 
   it("asks first, then says Stopping and then Stopped in a toast, never in a popover", async () => {
     resetToasts();
-    stopAgent.mockResolvedValue({ agent_id: "worker", was_working: true, stopped_tasks: [], halt_failed: [] });
+    stopAgent.mockResolvedValue({ stopped_tasks: [], halt_failed: [] });
     render(working);
     await stopWorker();
     expect(stopAgent).toHaveBeenCalledWith("worker");
@@ -112,7 +112,7 @@ describe("Stop from the list", () => {
 
   it("says which helpers could not be halted, as an error that stays until dismissed", async () => {
     resetToasts();
-    stopAgent.mockResolvedValue({ agent_id: "worker", was_working: true, stopped_tasks: [], halt_failed: [{ task: "task/browser/9c41e2", error: "no answer" }] });
+    stopAgent.mockResolvedValue({ stopped_tasks: [], halt_failed: [{ task: "task/browser/9c41e2", error: "no answer" }] });
     render(working);
     await stopWorker();
     const shown = getToasts().filter((toast) => !toast.leaving);

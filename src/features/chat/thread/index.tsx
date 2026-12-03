@@ -10,6 +10,7 @@ import { parseReply, quotes } from "../../../shared/components/Thread/replyQuote
 import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
+import { inFlight } from "../work/flight";
 import { WorkButton } from "../work/WorkButton";
 import { blocksOf, oldestSeq } from "../work/history";
 import { threadItems } from "../work/thread";
@@ -273,7 +274,7 @@ export function ThreadView({
             {items.map((item, at) => {
               if (item.kind === "work") {
                 return (
-                  <motion.div key={item.block.id} data-work="" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
+                  <motion.div key={item.block.id} data-work="" initial={inFlight(item.block.id) ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                     <WorkButton agentId={agent.id} block={item.block} />
                   </motion.div>
                 );

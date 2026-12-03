@@ -2,48 +2,35 @@ import { describe, expect, it } from "vitest";
 import type { AgentPresence, AgentRecord } from "../types/hath";
 import {
   applyLiveEvents,
-  clearRouterRequests,
-  endRouterRequest,
   flushLiveEvents,
   getPresence,
   hasLocalSend,
   isRouting,
   queueLiveEvent,
   seedPresenceFromAgents,
-  seedRouterRequests,
   setLocalSend,
-  startRouterRequest,
+  setRouting,
   subscribePresence,
   type LiveEvent,
 } from "./presence";
 
-describe("router requests", () => {
-  it("stays routing until every overlapping request has ended", () => {
-    clearRouterRequests();
-    startRouterRequest("a");
-    startRouterRequest("b");
-    endRouterRequest("a");
+describe("routing", () => {
+  it("routes from router_started until the next router event", () => {
+    setRouting(false);
+    setRouting(true);
     expect(isRouting()).toBe(true);
-    endRouterRequest("b");
+    setRouting(false);
     expect(isRouting()).toBe(false);
   });
 
-  it("ignores the end of a request it never heard start", () => {
-    clearRouterRequests();
-    endRouterRequest("unknown");
-    expect(isRouting()).toBe(false);
-  });
-
-  it("takes Hath's list as the runs in flight when a device connects mid-run", () => {
-    clearRouterRequests();
-    seedRouterRequests(["a", "b"]);
+  it("takes Hath's answer when a device connects mid-utterance", () => {
+    setRouting(true);
     expect(isRouting()).toBe(true);
-    seedRouterRequests([]);
-    expect(isRouting()).toBe(false);
+    setRouting(false);
   });
 
   it("counts this device's own send as routing until it answers", () => {
-    clearRouterRequests();
+    setRouting(false);
     setLocalSend(true);
     expect(isRouting()).toBe(true);
     expect(hasLocalSend()).toBe(true);
@@ -52,9 +39,9 @@ describe("router requests", () => {
     expect(hasLocalSend()).toBe(false);
   });
 
-  it("forgets every request when the mesh goes away", () => {
-    startRouterRequest("a");
-    clearRouterRequests();
+  it("stops routing when the mesh goes away", () => {
+    setRouting(true);
+    setRouting(false);
     expect(isRouting()).toBe(false);
   });
 });

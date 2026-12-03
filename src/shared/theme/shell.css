@@ -434,7 +434,7 @@
     transition: width var(--slow) var(--ease), height var(--slow) var(--ease), border-radius var(--slow) var(--ease);
   }
 
-  /* The lane mark on the orb's shoulder, in the thread pill's glass. */
+  /* The lane mark on the orb's shoulder, in the status pill wash. */
   .now-mark {
     position: absolute;
     right: -14px;

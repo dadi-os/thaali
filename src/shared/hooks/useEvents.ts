@@ -17,13 +17,10 @@ import {
   upsertConversation,
 } from "../../contexts/chat";
 import {
-  clearRouterRequests,
-  endRouterRequest,
   hasLocalSend,
   queueLiveEvent,
   seedPresenceFromAgents,
-  seedRouterRequests,
-  startRouterRequest,
+  setRouting,
 } from "../../contexts/presence";
 import { pushToast } from "../../contexts/toasts";
 import { logLine } from "../lib/log";
@@ -289,12 +286,12 @@ export function useEvents(): void {
       }
 
       if (data.type === "router_started") {
-        startRouterRequest(data.request_id);
+        setRouting(true);
         return;
       }
 
       if (data.type === "router_finished" || data.type === "router_failed") {
-        endRouterRequest(data.request_id);
+        setRouting(false);
         if (data.type === "router_failed" && !hasLocalSend()) {
           pushToast({
             key: "router_failed",
@@ -377,7 +374,7 @@ export function useEvents(): void {
 
       try {
         await refetchAgents(queryClient);
-        seedRouterRequests((await hath.getRouter()).running.map((request) => request.request_id));
+        setRouting((await hath.getRouter()).routing);
         if (gen !== generation) {
           return;
         }
@@ -432,7 +429,7 @@ export function useEvents(): void {
         generation += 1;
         clearTimer();
         teardownStream();
-        clearRouterRequests();
+        setRouting(false);
       }
     };
 

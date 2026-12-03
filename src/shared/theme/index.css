@@ -223,90 +223,109 @@ body {
 }
 
 /* A finished work block's pill: a squared, sage-washed pill centred in the thread, inset: opened it is this same element grown out to the sides and down, its header the pill and its entries under a hairline. */
-.work-inset {
+/* The status pill: the live pill above the composer and every "Worked for" block are this one object (see WorkPill.md). A soft glass capsule; open, a panel with a rounder corner and solid glass. */
+.work-pill {
   max-width: 100%;
   overflow: hidden;
-  border-radius: 10px;
-  background: var(--work-btn);
-  transition: background-color 180ms var(--ease);
-}
-
-.work-inset[data-open] {
-  background: color-mix(in srgb, var(--sage) 9%, var(--bone));
-}
-
-.work-inset__body {
-  margin: 0 6px 0;
-  padding: 10px 6px 12px;
-  border-top: 1px solid var(--sage-line);
-  max-height: 70vh;
-  overflow-y: auto;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--sage-line) 60%, transparent);
+  box-shadow: 0 1px 2px rgb(92 107 82 / 0.08), 0 6px 18px rgb(44 48 42 / 0.08);
   color: var(--ink-muted);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
-/* The pill's header: a button as wide as the pill, its label centred, 26 px tall. */
-.work-btn {
+.work-pill[data-open] {
+  background: var(--glass-solid);
+}
+
+.work-pill--waiting {
+  border-color: color-mix(in srgb, var(--ink-ghost) 28%, transparent);
+  box-shadow: 0 1px 2px rgb(44 48 42 / 0.05);
+}
+
+.work-pill--failed {
+  border-color: var(--error-line);
+  color: var(--error);
+}
+
+/* Its header: the face centred, 32 px tall with the status pill's 14 px sides (10 px before the flowing dots); a button once there is something to open. */
+.work-pill__head {
   display: flex;
   align-items: center;
   justify-content: center;
   width: 100%;
-  height: 26px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 14px;
   background: transparent;
-  color: var(--ink-muted);
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
+  color: inherit;
+  line-height: 1.2;
   white-space: nowrap;
 }
 
-.work-btn:hover {
-  background: var(--work-btn-hover);
-  color: var(--ink);
+.work-pill--working .work-pill__head {
+  padding-left: 10px;
+  color: var(--sage-text);
 }
 
-.work-btn:active {
-  background: var(--work-btn-press);
+.work-pill--working .work-pill__word,
+.work-pill--waiting .work-pill__word {
+  letter-spacing: 0.03em;
+  text-transform: lowercase;
 }
 
-.work-btn[aria-expanded="true"] {
-  color: var(--ink);
+.work-pill__head--button {
+  cursor: pointer;
 }
 
-.work-btn:focus-visible {
-  outline: 2px solid var(--sage-line);
+.work-pill__head--button:hover {
+  background: color-mix(in srgb, var(--sage) 10%, transparent);
+}
+
+.work-pill--failed .work-pill__head--button:hover {
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+}
+
+.work-pill__head--button:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--sage));
   outline-offset: -2px;
 }
 
-/* The work glyph: a small filled bolt in sage, as Khisso draws it. */
-.work-btn__bolt {
+/* What it opens onto: flat rows under (or, above the composer, over) a hairline. */
+.work-pill__body {
+  margin: 0 8px;
+  padding: 10px 6px 12px;
+  max-height: min(60vh, 480px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  color: var(--ink-muted);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.work-pill[data-grow="down"] .work-pill__body {
+  border-top: 1px solid var(--sage-line);
+}
+
+.work-pill[data-grow="up"] .work-pill__body {
+  border-bottom: 1px solid var(--sage-line);
+}
+
+.work-pill--failed .work-pill__body {
+  border-color: var(--error-line);
+}
+
+/* The work glyph: a small filled bolt in sage. */
+.work-pill__bolt {
   display: inline-flex;
   color: var(--sage-text);
 }
 
-.work-btn__quiet {
+.work-pill__quiet {
   color: var(--ink-muted);
-  opacity: 0.8;
-}
-
-.work-row--failed .work-inset {
-  background: var(--work-btn-failed);
-}
-
-.work-row--failed .work-inset[data-open] {
-  background: color-mix(in srgb, var(--error) 7%, var(--bone));
-}
-
-.work-row--failed .work-btn {
-  color: var(--error);
-}
-
-.work-row--failed .work-btn:hover {
-  background: var(--work-btn-failed-hover);
-}
-
-.work-row--failed .work-inset__body {
-  border-top-color: var(--error-line);
+  font-weight: 400;
+  opacity: 0.85;
 }
 
 .thread-agent-text .chat-md {
