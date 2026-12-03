@@ -1,4 +1,4 @@
-import type { DurableMessage, LogRecord, ThreadItem, ThreadMessage, ThreadPage, WorkBlock, WorkEntry, WorkPage, WorkToolCall } from "../../types/hath";
+import type { DurableMessage, LogRecord, ThreadItem, ThreadMessage, ThreadPage, WorkBlock, WorkEntry, WorkToolCall } from "../../types/hath";
 import type { Scenario } from "../scenario";
 import { agents, messages } from "./hath";
 import { ago, MIN } from "./time";
@@ -22,7 +22,7 @@ const WORK_CALLS: ReadonlyArray<{ name: string; input: Record<string, unknown>; 
 /** What a running block's model call in flight is thinking. */
 const IN_FLIGHT = "The gym charge is the only one without a receipt. I should look for the gym's invoice in the mail before telling Ankur anything.";
 
-/** One block as the fixtures hold it: its thread item and every entry `GET /agents/:id/work/:work_id` pages through. */
+/** One block as the fixtures hold it: its summary, and every entry `GET /agents/:id/thread` pages through. */
 type FixtureBlock = { block: WorkBlock; entries: WorkEntry[] };
 
 /** A fixture agent's thread: its messages oldest first, and its blocks by the id of the message they follow. */
@@ -67,6 +67,9 @@ function threadOf(scenario: Scenario, agentId: string): FixtureThread {
   const blocks = new Map<string, FixtureBlock>();
   const add = (id: string, fromMs: number, toMs: number | null, calls: typeof WORK_CALLS, failed: boolean, arrival: string | null) => {
     const entries = entriesOf(agentId, id, fromMs, calls, toMs === null, arrival);
+    if (failed) {
+      entries.push({ ord: entries.length, at: new Date(fromMs + 2 * MIN).toISOString(), type: "failure" });
+    }
     const turns = entries.filter((entry): entry is Extract<WorkEntry, { type: "turn" }> => entry.type === "turn");
     const block: WorkBlock = {
       type: "work",
@@ -78,6 +81,8 @@ function threadOf(scenario: Scenario, agentId: string): FixtureThread {
       usage: { calls: turns.length, input_tokens: 52, output_tokens: 320 * turns.length, cache_write: 18_000, cache_read: 40_000 * turns.length },
       running: toMs === null,
       failed,
+      entries: [],
+      in_flight: toMs === null ? { step: turns.length + 1, thinking: IN_FLIGHT, started_at: ago(0.3 * MIN) } : null,
     };
     blocks.set(id, { block, entries });
   };
@@ -107,50 +112,46 @@ function threadOf(scenario: Scenario, agentId: string): FixtureThread {
   return { messages: list, blocks };
 }
 
-/** Hath `GET /agents/:id/thread`: the newest `limit` thread messages before the cursor, oldest first, each with the block before it, and the trailing block on the newest page. */
+/** One unit of a thread: a message, or one entry of a block. */
+type Unit = { kind: "message"; message: ThreadMessage } | { kind: "entry"; block: string; entry: WorkEntry };
+
+/**
+ * Hath `GET /agents/:id/thread` (docs/thread-api.md): the newest `limit` units (a message or an entry each) before the cursor, oldest
+ * first; a work item for every block the page holds an entry of, with only those entries and the summary of the whole block, so a
+ * long block spans pages under one id; a running block with no entry yet rides the newest page.
+ */
 export function threadPage(scenario: Scenario, agentId: string, limit: number, before: string | null): ThreadPage {
   const { messages: list, blocks } = threadOf(scenario, agentId);
-  if (list.length === 0) {
-    const start = blocks.get("work-start");
-    return { items: start === undefined ? [] : [start.block], next_before: null };
+  const units: Unit[] = [];
+  const addBlock = (id: string) => {
+    for (const entry of blocks.get(id)?.entries ?? []) {
+      units.push({ kind: "entry", block: id, entry });
+    }
+  };
+  addBlock("work-start");
+  for (const message of list) {
+    units.push({ kind: "message", message });
+    addBlock(`work-${message.seq}`);
   }
-  const end = before === null ? list.length : Number(before.replace(/^c/, ""));
-  if (!Number.isInteger(end) || end < 0 || end > list.length) {
+  const end = before === null ? units.length : Number(before.replace(/^c/, ""));
+  if (!Number.isInteger(end) || end < 0 || end > units.length) {
     throw new Error("fixtures: invalid_cursor");
   }
   const start = Math.max(0, end - limit);
   const items: ThreadItem[] = [];
-  for (let index = start; index < end; index++) {
-    const previous = index === 0 ? "work-start" : `work-${list[index - 1]!.seq}`;
-    const block = blocks.get(previous);
-    if (block !== undefined) {
-      items.push(block.block);
+  for (const unit of units.slice(start, end)) {
+    if (unit.kind === "message") {
+      items.push({ type: "message", message: unit.message });
+      continue;
     }
-    items.push({ type: "message", message: list[index]! });
-  }
-  if (before === null) {
-    const trailing = blocks.get(`work-${list[list.length - 1]!.seq}`);
-    if (trailing !== undefined) {
-      items.push(trailing.block);
+    const last = items[items.length - 1];
+    if (last?.type === "work" && last.id === unit.block) {
+      last.entries.push(unit.entry);
+    } else {
+      items.push({ ...blocks.get(unit.block)!.block, entries: [unit.entry] });
     }
   }
   return { items, next_before: start === 0 ? null : `c${start}` };
-}
-
-/** Hath `GET /agents/:id/work/:work_id`: the newest `limit` entries before `before`; throws like Hath's `work_not_found`. */
-export function workPage(scenario: Scenario, agentId: string, workId: string, limit: number, before: number | null): WorkPage {
-  const found = threadOf(scenario, agentId).blocks.get(workId);
-  if (found === undefined) {
-    throw new Error(`fixtures: work_not_found ${workId}`);
-  }
-  const end = before === null ? found.entries.length : found.entries.findIndex((entry) => entry.ord === before);
-  const start = Math.max(0, end - limit);
-  const turns = found.entries.filter((entry) => entry.type === "turn").length;
-  return {
-    entries: found.entries.slice(start, end),
-    next_before: start === 0 ? null : found.entries[start]!.ord,
-    in_flight: found.block.running ? { step: turns + 1, thinking: IN_FLIGHT, started_at: ago(0.3 * MIN) } : null,
-  };
 }
 
 /** Hath `GET /agents/:id/logs/:log_id`: the raw `tool_result` row of a call; throws like Hath's `log_not_found`. */

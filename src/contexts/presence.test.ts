@@ -2,48 +2,48 @@ import { describe, expect, it } from "vitest";
 import type { AgentPresence, AgentRecord } from "../types/hath";
 import {
   applyLiveEvents,
-  clearRouterRuns,
-  endRouterRun,
+  clearRouterRequests,
+  endRouterRequest,
   flushLiveEvents,
   getPresence,
   hasLocalSend,
   isRouting,
   queueLiveEvent,
   seedPresenceFromAgents,
-  seedRouterRuns,
+  seedRouterRequests,
   setLocalSend,
-  startRouterRun,
+  startRouterRequest,
   subscribePresence,
   type LiveEvent,
 } from "./presence";
 
-describe("router runs", () => {
-  it("stays routing until every overlapping run has ended", () => {
-    clearRouterRuns();
-    startRouterRun("a");
-    startRouterRun("b");
-    endRouterRun("a");
+describe("router requests", () => {
+  it("stays routing until every overlapping request has ended", () => {
+    clearRouterRequests();
+    startRouterRequest("a");
+    startRouterRequest("b");
+    endRouterRequest("a");
     expect(isRouting()).toBe(true);
-    endRouterRun("b");
+    endRouterRequest("b");
     expect(isRouting()).toBe(false);
   });
 
-  it("ignores the end of a run it never heard start", () => {
-    clearRouterRuns();
-    endRouterRun("unknown");
+  it("ignores the end of a request it never heard start", () => {
+    clearRouterRequests();
+    endRouterRequest("unknown");
     expect(isRouting()).toBe(false);
   });
 
   it("takes Hath's list as the runs in flight when a device connects mid-run", () => {
-    clearRouterRuns();
-    seedRouterRuns(["a", "b"]);
+    clearRouterRequests();
+    seedRouterRequests(["a", "b"]);
     expect(isRouting()).toBe(true);
-    seedRouterRuns([]);
+    seedRouterRequests([]);
     expect(isRouting()).toBe(false);
   });
 
   it("counts this device's own send as routing until it answers", () => {
-    clearRouterRuns();
+    clearRouterRequests();
     setLocalSend(true);
     expect(isRouting()).toBe(true);
     expect(hasLocalSend()).toBe(true);
@@ -52,9 +52,9 @@ describe("router runs", () => {
     expect(hasLocalSend()).toBe(false);
   });
 
-  it("forgets every run when the mesh goes away", () => {
-    startRouterRun("a");
-    clearRouterRuns();
+  it("forgets every request when the mesh goes away", () => {
+    startRouterRequest("a");
+    clearRouterRequests();
     expect(isRouting()).toBe(false);
   });
 });

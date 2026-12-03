@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -13,9 +12,9 @@ import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-q
 import { AnimatePresence, motion } from "motion/react";
 import { FADE, SLOW_S, sheetMotion } from "../../shared/motion";
 import { hath, nas } from "../../shared/api";
-import type { AgentRecord } from "../../types/hath";
+import type { AgentRecord, WorkBlock } from "../../types/hath";
 import { AgentPopover } from "../agents/AgentPopover";
-import { useThread } from "./work/useWork";
+import { useThread } from "./work/useThread";
 import { HostPin } from "./HostPin";
 import { pickLiveTasks, tasksRefetchInterval } from "../agents/sessions";
 import { useConnection } from "../../shared/hooks/useConnection";
@@ -70,7 +69,6 @@ import { CameraModal } from "../../shared/components/Thread/CameraModal";
 import { THREAD_HEADER_PX, ThreadHeader } from "../../shared/components/Thread/ThreadHeader";
 import {
   COMPOSER_GAP,
-  HISTORY_LOG_LIMIT,
   TEXTAREA_MAX_PX,
   LIST_REFRESH_MS,
   THREAD_REFRESH_MS,
@@ -337,53 +335,20 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     };
   }, []);
 
+  const thread = useThread(openAgentId ?? "", connected && openAgentId !== null);
+  const refetchThreadRef = useRef(thread.refetch);
+  refetchThreadRef.current = thread.refetch;
+  const hydratedAgentRef = useRef<string | null>(null);
+
   /**
-   * Load the open thread, then keep it fresh. SSE has no replay, so a dropped
-   * stream or tunnel flap would otherwise hide replies until the thread is
-   * reopened. Refreshes run on a slow interval, when the agent's run
-   * goes idle, and when the window regains focus or becomes visible.
+   * Keep the open thread fresh. SSE has no replay, so a dropped stream or tunnel flap would otherwise hide replies until the
+   * thread is reopened: the newest page is read again on a slow interval and when the window regains focus or becomes visible.
    */
   useEffect(() => {
     if (!connected || !openAgentId) {
       return;
     }
-    let cancelled = false;
-    let inFlight = false;
-    let first = true;
-    const load = () => {
-      if (inFlight || cancelled) {
-        return;
-      }
-      inFlight = true;
-      const live = !first;
-      void hath
-        .listMessages(openAgentId, { limit: HISTORY_LOG_LIMIT })
-        .then(({ messages }) => {
-          if (cancelled) {
-            return;
-          }
-          first = false;
-          hydrateThreadMessages(openAgentId, messages, { live });
-          setThreadLoad({ agentId: openAgentId, error: null });
-        })
-        .catch((err: unknown) => {
-          if (cancelled) {
-            return;
-          }
-          const message = err instanceof Error ? err.message : String(err);
-          if (live) {
-            logLine("warn", message, "thread_refresh_failed");
-            return;
-          }
-          logLine("error", message, "thread_history_failed");
-          setHistoryState("error", message);
-          setThreadLoad({ agentId: openAgentId, error: message });
-        })
-        .finally(() => {
-          inFlight = false;
-        });
-    };
-    load();
+    const load = () => refetchThreadRef.current();
     refreshThreadRef.current = load;
     const loadWhenVisible = () => {
       if (document.visibilityState === "visible") {
@@ -394,7 +359,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     window.addEventListener("focus", load);
     document.addEventListener("visibilitychange", loadWhenVisible);
     return () => {
-      cancelled = true;
       clearInterval(timer);
       window.removeEventListener("focus", load);
       document.removeEventListener("visibilitychange", loadWhenVisible);
@@ -403,6 +367,26 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       }
     };
   }, [connected, openAgentId, chat.historyStatus]);
+
+  /** The thread's messages come from the pages held (`useThread`), merged into the chat store beside the sends not yet confirmed; rows not seen before after the first read enter like live ones. */
+  const { history, error: threadError } = thread;
+  useEffect(() => {
+    if (!openAgentId) {
+      return;
+    }
+    if (history === undefined) {
+      if (threadError !== null) {
+        logLine("error", threadError.message, "thread_history_failed");
+        setHistoryState("error", threadError.message);
+        setThreadLoad({ agentId: openAgentId, error: threadError.message });
+      }
+      return;
+    }
+    const messages = history.items.flatMap((item) => (item.type === "message" ? [item.message] : []));
+    hydrateThreadMessages(openAgentId, messages, { live: hydratedAgentRef.current === openAgentId });
+    hydratedAgentRef.current = openAgentId;
+    setThreadLoad({ agentId: openAgentId, error: null });
+  }, [history, threadError, openAgentId]);
 
   /**
    * Keep the conversation list's previews current. The list only loads on connect and
@@ -690,13 +674,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const composerPad = composerHeight + COMPOSER_GAP;
 
 
-  const thread = useThread(openAgentId ?? "", connected && openAgentId !== null);
-  const { hasNextPage: hasOlderWork, isFetchingNextPage: fetchingOlderWork, fetchNextPage: fetchOlderWork } = thread;
-  const loadOlderWork = useCallback(() => {
-    if (hasOlderWork && !fetchingOlderWork) {
-      void fetchOlderWork();
-    }
-  }, [hasOlderWork, fetchingOlderWork, fetchOlderWork]);
+  const runningBlock = history?.items.find((item): item is WorkBlock => item.type === "work" && item.running) ?? null;
   const openAgentView = resolveOpenAgent(openAgentId, agentsQuery);
   const openAgentRecord = openAgentView?.kind === "ready" ? openAgentView.agent : undefined;
   const picked =
@@ -791,9 +769,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                   onDismissKeyboard={dismissKeyboard}
                   composerPad={composerPad}
                   headerPad={THREAD_HEADER_PX}
-                  searching={searching}
                   messages={threadMessages}
-                  work={{ pages: thread.data?.pages ?? [], hasOlder: hasOlderWork, loadOlder: loadOlderWork }}
+                  work={thread}
                   stickRef={stickToBottomRef}
                   onRetry={(msg) => {
                     void sendThread(openAgentId, msg.content, msg.seq);
@@ -825,7 +802,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 working={busy}
                 quote={quoted === null ? null : { author: quoted.from_user ? "You" : openAgentRecord?.name ?? "", text: quoteText(quoted.content) }}
                 onDropQuote={() => dropQuote(openAgentId ?? "")}
-                above={<ThreadFloat state={openPresence?.state} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
+                above={<ThreadFloat state={openPresence?.state} agentId={openAgentId ?? ""} block={runningBlock} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}

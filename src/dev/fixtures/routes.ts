@@ -20,11 +20,14 @@ import { ago } from "./time";
 /** Entries Nas returns from `GET /logs` when the request names no limit. */
 const DEFAULT_LOG_LIMIT = 200;
 
-/** Thread messages Hath pages `GET /agents/:id/thread` by when the request names no limit. */
-const DEFAULT_THREAD_LIMIT = 30;
+/** Units (a message or an entry each) Hath pages `GET /agents/:id/thread` by when the request names no limit. */
+const DEFAULT_THREAD_LIMIT = 100;
 
-/** Entries Hath pages `GET /agents/:id/work/:work_id` by when the request names no limit. */
-const DEFAULT_WORK_LIMIT = 100;
+/** The most units a thread page holds in the fixtures: `?threadUnits=<n>` on the dev URL makes pages small, so "View more" can be looked at without a box. */
+function threadUnitsCap(): number {
+  const asked = Number(new URLSearchParams(window.location.search).get("threadUnits"));
+  return Number.isInteger(asked) && asked > 0 ? asked : 500;
+}
 
 /** A service host in the mesh, as the fixture routes name it. */
 export type Host = "hath" | "nas" | "yaad" | "ghar" | "chaavi";
@@ -99,11 +102,6 @@ export class Fixtures {
       const response: PostMessageResponse = { to_agent_id: sent.to_agent_id, content: sent.content, seq: 2000, created_at: ago(0) };
       return response;
     }
-    const block = /^GET \/agents\/([^/]+)\/work\/([^/]+)$/.exec(route);
-    if (block) {
-      const before = url.searchParams.get("before");
-      return work.workPage(s, block[1]!, decodeURIComponent(block[2]!), Number(url.searchParams.get("limit") ?? DEFAULT_WORK_LIMIT), before === null ? null : Number(before));
-    }
     const log = /^GET \/agents\/([^/]+)\/logs\/([^/]+)$/.exec(route);
     if (log) return work.logRow(s, log[1]!, log[2]!);
     const halt = /^POST \/agents\/([^/]+)\/sessions\/([^/]+)\/halt$/.exec(route);
@@ -117,7 +115,7 @@ export class Fixtures {
       if (route.startsWith("GET") && sub === undefined) return this.stoppedAgent(hath.agentDetail(s, id!));
       if (route.startsWith("GET") && sub === "/messages") return { messages: hath.messages(s, id!) };
       if (route.startsWith("GET") && sub === "/thread") {
-        return work.threadPage(s, id!, Number(url.searchParams.get("limit") ?? DEFAULT_THREAD_LIMIT), url.searchParams.get("before"));
+        return work.threadPage(s, id!, Math.min(Number(url.searchParams.get("limit") ?? DEFAULT_THREAD_LIMIT), threadUnitsCap()), url.searchParams.get("before"));
       }
       if (route.startsWith("GET") && sub === "/reminders") return structuredClone(this.remindersOf(id!));
       if (route.startsWith("POST") && sub === "/stop") return this.stop(id!);
@@ -169,7 +167,7 @@ export class Fixtures {
   private stop(agentId: string): StopResult {
     this.stopped.add(agentId);
     const failed = agentId === "networking-specialist" ? [{ task: "task/browser/9c41e2", error: "the browser did not answer" }] : [];
-    return { agent_id: agentId, ended_run: true, stopped_tasks: [], halt_failed: failed };
+    return { agent_id: agentId, was_working: true, stopped_tasks: [], halt_failed: failed };
   }
 
   private nas(route: string, url: URL, body: unknown, form: FormData | undefined, responseType: FixtureRequest["responseType"]): unknown {

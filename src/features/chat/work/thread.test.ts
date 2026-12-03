@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatMessage } from "../../../contexts/chat";
-import type { ThreadMessage, ThreadPage, WorkBlock } from "../../../types/hath";
-import { blockSeq, oldestCoveredSeq, START_BLOCK, threadItems, workBlocks } from "./thread";
+import type { WorkBlock } from "../../../types/hath";
+import { blockSeq, START_BLOCK, threadItems } from "./thread";
 
 const T = (minutes: number) => new Date(Date.parse("2026-12-01T10:00:00Z") + minutes * 60_000).toISOString();
 
@@ -15,11 +15,11 @@ const block = (id: string, over: Partial<WorkBlock> = {}): WorkBlock => ({
   usage: { calls: 1, input_tokens: 0, output_tokens: 0, cache_write: 0, cache_read: 0 },
   running: false,
   failed: false,
+  entries: [],
+  in_flight: null,
   ...over,
 });
 const chat = (seq: number, fromUser: boolean): ChatMessage => ({ seq, from_user: fromUser, content: `m${seq}`, at: T(seq) });
-const record = (seq: number): ThreadMessage => ({ id: `m${seq}`, seq, kind: "message", from_agent_id: null, to_agent_id: "a", content: `m${seq}`, created_at: T(seq) });
-const page = (items: ThreadPage["items"], next: string | null = null): ThreadPage => ({ items, next_before: next });
 
 describe("work block placement", () => {
   it("reads the message a block follows from its id", () => {
@@ -41,11 +41,5 @@ describe("work block placement", () => {
   it("draws no block for a message not drawn, and none after a message still sending", () => {
     const blocks = new Map([["work-9", block("work-9")]]);
     expect(threadItems([chat(1, true), { ...chat(-1, true), pending: true }], blocks, false).map((item) => item.kind)).toEqual(["message", "message"]);
-  });
-
-  it("collects the blocks of every page, the newer copy of one on two pages winning", () => {
-    const pages = [page([{ type: "message", message: record(5) }, block("work-5", { tool_calls: 9 })], "c1"), page([{ type: "message", message: record(4) }, block("work-5", { tool_calls: 3 })])];
-    expect(workBlocks(pages).get("work-5")?.tool_calls).toBe(9);
-    expect(oldestCoveredSeq(pages)).toBe(4);
   });
 });

@@ -6,8 +6,8 @@ export type PresenceMap = Record<string, AgentPresence>;
 type Listener = (presences: PresenceMap) => void;
 
 let presences: PresenceMap = {};
-/** Router runs Hath reported in flight, by run id. */
-let routerRuns = new Set<string>();
+/** Router requests Hath reported in flight, by request id. */
+let routerRequests = new Set<string>();
 /** This device's own POST /router calls in flight. */
 let localSends = 0;
 const listeners = new Set<Listener>();
@@ -94,7 +94,7 @@ export function queueLiveEvent(event: LiveEvent): void {
 
 /** True while the router has a run in flight anywhere, or this device's own POST /router has not answered. */
 export function isRouting(): boolean {
-  return routerRuns.size > 0 || localSends > 0;
+  return routerRequests.size > 0 || localSends > 0;
 }
 
 /** True while this device's own POST /router has not answered; its rejection toasts there, so the event for the same failure stays quiet. */
@@ -102,28 +102,28 @@ export function hasLocalSend(): boolean {
   return localSends > 0;
 }
 
-/** Replaces the known runs with Hath's list: on connect, since a device that joins mid-run gets no event for the run. */
-export function seedRouterRuns(runIds: string[]): void {
-  routerRuns = new Set(runIds);
+/** Replaces the known requests with Hath's list: on connect, since a device that joins mid-request gets no event for it. */
+export function seedRouterRequests(requestIds: string[]): void {
+  routerRequests = new Set(requestIds);
   presences = { ...presences };
   emit();
 }
 
-/** Records a `router_started` run. */
-export function startRouterRun(runId: string): void {
-  routerRuns = new Set(routerRuns).add(runId);
+/** Records a `router_started` request. */
+export function startRouterRequest(requestId: string): void {
+  routerRequests = new Set(routerRequests).add(requestId);
   presences = { ...presences };
   emit();
 }
 
-/** Records the end of a run, finished or failed; a run it never heard start is ignored. */
-export function endRouterRun(runId: string): void {
-  if (!routerRuns.has(runId)) {
+/** Records the end of a request, finished or failed; one it never heard start is ignored. */
+export function endRouterRequest(requestId: string): void {
+  if (!routerRequests.has(requestId)) {
     return;
   }
-  const next = new Set(routerRuns);
-  next.delete(runId);
-  routerRuns = next;
+  const next = new Set(routerRequests);
+  next.delete(requestId);
+  routerRequests = next;
   presences = { ...presences };
   emit();
 }
@@ -136,11 +136,11 @@ export function setLocalSend(inFlight: boolean): void {
 }
 
 /** Forgets every run: the mesh went away, so none of them can be known to still be running. */
-export function clearRouterRuns(): void {
-  if (routerRuns.size === 0) {
+export function clearRouterRequests(): void {
+  if (routerRequests.size === 0) {
     return;
   }
-  routerRuns = new Set();
+  routerRequests = new Set();
   presences = { ...presences };
   emit();
 }

@@ -42,7 +42,7 @@ function render(draft: string, routing: boolean, onSend: () => void): void {
   act(() => root.render(<Dock {...props} />));
 }
 
-describe("Dock while the router runs", () => {
+describe("Dock while the router works", () => {
   it("holds the send, keeps the draft in the field and says Dadi is busy", () => {
     const onSend = vi.fn();
     render("book the flight", true, onSend);

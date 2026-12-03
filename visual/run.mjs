@@ -391,45 +391,87 @@ function newestJobs() {
 }
 
 /**
- * The thread's "Worked for" buttons (`--flow thread-work`): finance-specialist's thread from Hath's `/thread`, one centred button
- * after each message the agent worked after: a finished block shut, hovered with its token tooltip and opened flat; a failed
- * one in the error tone, opened (what reached the agent outside the thread, a reminder, never drawn); the running block open and
- * live at the bottom under scripted `agent_thought` and `work_changed`; a thought and tool calls opened (long input and result,
- * an error); a block opened near the fold (revealed) and mid-thread (keeps its place). The buttons' words and the live block are
- * read back.
+ * The thread's work (`--flow thread-work`): finance-specialist's thread from Hath's `/thread`, each finished block an inset "Worked
+ * for" pill centred after the message it follows (shut, hovered with its model-call and tool-call tooltip, opened in place: the
+ * same pill grown out to the sides and down, never a dropdown; a failed one in the error tone; narrow windows; a thought and tool
+ * calls opened), and the running block carried by the status pill above the composer (hovered, opened onto the live thinking
+ * under scripted `agent_thought`, closed). `--flow thread-history` has "View more". Widths and words are read back.
  */
 function threadWorkJobs() {
   let seq = 0;
   const thought = (thinking) => emit({ type: "agent_thought", agent_id: "finance-specialist", step: 99, thinking, text: thinking.slice(-280), seq: ++seq });
-  const read = `[...document.querySelectorAll(".work-btn")].map((b) => b.textContent.trim()).join(" / ") + " | live: " + (document.querySelector("[aria-label='Thinking now']")?.textContent.slice(0, 80) ?? "none")`;
+  const read = `[...document.querySelectorAll(".work-btn")].map((b) => b.textContent.trim()).join(" / ") + " | pill: " + (document.querySelector(".activity-chip__face")?.getAttribute("aria-expanded") ?? "none") + " | live: " + (document.querySelector("[aria-label='Thinking now']")?.textContent.slice(0, 80) ?? "none")`;
   const toRow = (index) => `(() => { const rows = [...document.querySelectorAll(".work-row")]; const el = rows.at(${index}); if (el) { const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; } return rows.length + " rows"; })()`;
-  const open = (index) => `[...document.querySelectorAll(".work-row")].at(${index})?.querySelector("button")?.click(); 0`;
-  const job = (tag, steps) => ({ name: `flow-thread-work-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 1800 }, ...steps] });
+  const open = (index) => `[...document.querySelectorAll(".work-row")].at(${index})?.querySelector(".work-btn")?.click(); 0`;
+  const size = (index) => `(() => { const row = [...document.querySelectorAll(".work-row")].at(${index}); const inset = row?.querySelector(".work-inset"); if (!inset) return "none"; const a = inset.getBoundingClientRect(); const c = row.getBoundingClientRect(); return "inset " + Math.round(a.width) + "x" + Math.round(a.height) + " in column " + Math.round(c.width) + " left gap " + Math.round(a.left - c.left) + " right gap " + Math.round(c.right - a.right); })()`;
+  const pillSize = `(() => { const p = document.querySelector(".activity-chip"); if (!p) return "no pill"; const r = p.getBoundingClientRect(); return "pill " + Math.round(r.width) + "x" + Math.round(r.height) + " at " + Math.round(r.left) + "," + Math.round(r.top) + " of " + innerWidth + "x" + innerHeight; })()`;
+  const job = (tag, steps, width = 1440) => ({ name: `flow-thread-work-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width, height: 900, settleMs: 2500, steps: [{ eval: `localStorage.setItem("thaali.railWidth", "${width < 1000 ? 300 : 460}"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 1800 }, ...steps] });
+  const inPill = (text) => `(() => { const region = document.querySelector("[aria-label='What the agent is doing now']"); const b = [...region.querySelectorAll("button[aria-expanded]")].find((x) => x.textContent.includes(${JSON.stringify(text)})); b?.click(); return b ? "opened " + ${JSON.stringify(text)} : "no row"; })()`;
   return [
     job("live", [
       { shot: "flow-thread-work-running.png" },
       { eval: read },
+      { eval: pillSize },
+      { eval: `document.querySelector(".activity-chip__face")?.setAttribute("data-probe", ""); 0` },
+      { hover: "[data-probe]" },
+      { wait: 900 },
+      { shot: "flow-thread-work-pill-hover.png" },
+      { eval: `document.querySelector(".activity-chip__face")?.click(); 0` },
+      { wait: 700 },
+      { shot: "flow-thread-work-pill-open.png" },
+      { eval: pillSize },
       { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly.") },
       { wait: 700 },
-      { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. I should search the mail for the gym's invoice before I tell Ankur anything.") },
+      { eval: thought("Checking the October statement against the budget lines one by one. The Spotify charge of 12.40 matches last month exactly, and the gym is billed monthly on the first, so both pending charges are expected. I should search the mail for the gym's invoice before telling Ankur anything.") },
       { wait: 900 },
       { shot: "flow-thread-work-thinking.png" },
       { eval: read },
-      { eval: emit({ type: "work_changed", agent_id: "finance-specialist" }) },
-      { wait: 1200 },
-      { shot: "flow-thread-work-ended.png" },
-      { eval: read },
+      { eval: `document.querySelector(".activity-chip__face")?.click(); 0` },
+      { wait: 700 },
+      { shot: "flow-thread-work-pill-shut.png" },
+      { eval: pillSize },
     ]),
-    job("failed", [{ eval: toRow(-3) }, { wait: 400 }, { shot: "flow-thread-work-failed.png" }, { eval: open(-3) }, { wait: 1400 }, { eval: toRow(-3) }, { wait: 400 }, { shot: "flow-thread-work-failed-open.png" }, { eval: read }]),
-    job("reveal", [{ wait: 1500 }, { eval: `(() => { const row = [...document.querySelectorAll(".work-row")].at(-2); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); pane.scrollTop += row.getBoundingClientRect().bottom - (box.bottom - 200); row.setAttribute("data-probe", ""); return "placed"; })()` }, { wait: 400 }, { eval: `(() => { const row = document.querySelector("[data-probe]"); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); const r = row.getBoundingClientRect(); return "row " + Math.round(r.top) + "-" + Math.round(r.bottom) + " pane " + Math.round(box.top) + "-" + Math.round(box.bottom); })()` }, { eval: `document.querySelector("[data-probe] .work-btn").click(); 0` }, { wait: 1600 }, { shot: "flow-thread-work-reveal.png" }, { eval: `(() => { const row = document.querySelector("[data-probe]"); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); const r = row.getBoundingClientRect(); return "row " + Math.round(r.top) + "-" + Math.round(r.bottom) + " pane " + Math.round(box.top) + "-" + Math.round(box.bottom); })()` }]),
-    job("anchor", [{ wait: 1500 }, { eval: toRow(-4) }, { wait: 500 }, { eval: `(() => { const rows = [...document.querySelectorAll(".work-row")].filter((r) => { const b = r.getBoundingClientRect(); return b.top > 80 && b.bottom < innerHeight - 140; }); const row = rows.at(-1); row?.setAttribute("data-probe", ""); return rows.length + " visible"; })()` }, { eval: `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const row = document.querySelector("[data-probe]"); return row ? "row top " + Math.round(row.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " of " + (pane.scrollHeight - pane.clientHeight) : "no row"; })()` }, { eval: `document.querySelector("[data-probe] button")?.click(); 0` }, { wait: 1200 }, { eval: `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const row = document.querySelector("[data-probe]"); return row ? "row top " + Math.round(row.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " of " + (pane.scrollHeight - pane.clientHeight) : "no row"; })()` }, { shot: "flow-thread-work-anchor.png" }, { eval: `document.querySelector("[data-probe] button")?.click(); 0` }, { wait: 1200 }, { eval: `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const row = document.querySelector("[data-probe]"); return row ? "row top " + Math.round(row.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " of " + (pane.scrollHeight - pane.clientHeight) : "no row"; })()` }]),
+    job("pill-call", [{ eval: `document.querySelector(".activity-chip__face")?.click(); 0` }, { wait: 800 }, { eval: inPill("read_file") }, { wait: 900 }, { shot: "flow-thread-work-pill-call.png" }, { eval: inPill("search_files") }, { wait: 900 }, { shot: "flow-thread-work-pill-call-error.png" }, { eval: pillSize }]),
+    job("shut", [{ eval: toRow(-2) }, { wait: 500 }, { shot: "flow-thread-work-collapsed.png" }, { eval: read }, { eval: size(-2) }]),
     job("hover", [{ eval: toRow(-2) }, { wait: 500 }, { eval: `[...document.querySelectorAll(".work-btn")].at(-2)?.setAttribute("data-probe", ""); 0` }, { hover: "[data-probe]" }, { wait: 900 }, { shot: "flow-thread-work-hover.png" }]),
-    job("collapsed", [{ eval: toRow(-2) }, { wait: 500 }, { shot: "flow-thread-work-collapsed.png" }, { eval: read }]),
-    job("expanded", [{ eval: toRow(-2) }, { eval: open(-2) }, { wait: 1200 }, { eval: toRow(-2) }, { wait: 400 }, { shot: "flow-thread-work-expanded.png" }, { eval: read }]),
-    job("thought", [{ eval: toRow(-1) }, { wait: 800 }, { eval: `(() => { const b = [...[...document.querySelectorAll(".work-row")].at(-1).querySelectorAll(".work-row__transcript button[aria-expanded]")].find((x) => x.closest("[data-disclosure], .xrow, div")?.textContent.includes('Thought')); b?.click(); const el = b; if (el) { const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; } return b ? "opened" : "none"; })()` }, { wait: 900 }, { shot: "flow-thread-work-thought.png" }]),
-    job("call", [{ eval: toRow(-1) }, { wait: 800 }, { eval: `(() => { const b = [...[...document.querySelectorAll(".work-row")].at(-1).querySelectorAll(".work-row__transcript button[aria-expanded]")].find((x) => x.closest("[data-disclosure], .xrow, div")?.textContent.includes('recall')); b?.click(); const el = b; if (el) { const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; } return b ? "opened" : "none"; })()` }, { wait: 900 }, { shot: "flow-thread-work-call.png" }, { eval: `(() => { const b = [...[...document.querySelectorAll(".work-row")].at(-1).querySelectorAll(".work-row__transcript button[aria-expanded]")].find((x) => x.closest("[data-disclosure], .xrow, div")?.textContent.includes('2026-10.csv')); b?.click(); const el = b; if (el) { const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; } return b ? "opened" : "none"; })()` }, { wait: 900 }, { shot: "flow-thread-work-call-long.png" }]),
-    job("call-error", [{ eval: toRow(-1) }, { wait: 800 }, { eval: `(() => { const b = [...[...document.querySelectorAll(".work-row")].at(-1).querySelectorAll(".work-row__transcript button[aria-expanded]")].find((x) => x.closest("[data-disclosure], .xrow, div")?.textContent.includes('search_files')); b?.click(); const el = b; if (el) { const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; } return b ? "opened" : "none"; })()` }, { wait: 900 }, { shot: "flow-thread-work-call-error.png" }]),
-    job("long", [{ eval: toRow(-1) }, { wait: 800 }, { eval: `(() => { const t = [...document.querySelectorAll(".work-row__transcript")].at(-1); if (!t) return "none"; const el = t; const pane = el.closest(".scroll"); pane.scrollTop += el.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientHeight / 3; t.scrollTop = 9999; return t.scrollHeight + " in " + t.clientHeight; })()` }, { wait: 500 }, { shot: "flow-thread-work-long.png" }]),
+    job("open", [{ eval: toRow(-2) }, { eval: size(-2) }, { eval: open(-2) }, { wait: 1200 }, { eval: toRow(-2) }, { wait: 400 }, { shot: "flow-thread-work-expanded.png" }, { eval: size(-2) }, { eval: read }]),
+    job("open-narrow", [{ eval: toRow(-2) }, { eval: open(-2) }, { wait: 1200 }, { eval: toRow(-2) }, { wait: 400 }, { shot: "flow-thread-work-expanded-900.png" }, { eval: size(-2) }], 900),
+    job("failed", [{ eval: toRow(-3) }, { wait: 400 }, { shot: "flow-thread-work-failed.png" }, { eval: open(-3) }, { wait: 1400 }, { eval: toRow(-3) }, { wait: 400 }, { shot: "flow-thread-work-failed-open.png" }, { eval: size(-3) }, { eval: read }]),
+    job("reveal", [{ wait: 1500 }, { eval: `(() => { const row = [...document.querySelectorAll(".work-row")].at(-1); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); pane.scrollTop += row.getBoundingClientRect().bottom - (box.bottom - 200); row.setAttribute("data-probe", ""); return "placed"; })()` }, { wait: 400 }, { eval: `document.querySelector("[data-probe] .work-btn").click(); 0` }, { wait: 1600 }, { shot: "flow-thread-work-reveal.png" }, { eval: `(() => { const row = document.querySelector("[data-probe]"); const pane = row.closest(".scroll"); const box = pane.getBoundingClientRect(); const r = row.getBoundingClientRect(); return "row " + Math.round(r.top) + "-" + Math.round(r.bottom) + " pane " + Math.round(box.top) + "-" + Math.round(box.bottom); })()` }]),
+    job("long", [{ eval: toRow(-2) }, { eval: open(-2) }, { wait: 1000 }, { eval: `(() => { const b = [...document.querySelectorAll(".work-row")].at(-2).querySelector(".work-inset__body")?.querySelectorAll("button[aria-expanded]"); const read = [...(b ?? [])].find((x) => x.textContent.includes("read_file")); read?.click(); return read ? "opened" : "no call"; })()` }, { wait: 900 }, { shot: "flow-thread-work-call-long.png" }]),
+  ];
+}
+
+/**
+ * The thread's history (`--flow thread-history`): pages of 24 units (`?threadUnits=24`), so "View more" shows at the top; pressed,
+ * the older page is merged in above and the reader's place is kept (the row under the reader read back before and after).
+ */
+function threadHistoryJobs() {
+  const probe = `(() => { const pane = document.querySelector(".thread-list")?.parentElement; const rows = [...document.querySelectorAll(".thread-list > *")]; const at = rows.find((r) => r.getBoundingClientRect().top > pane.getBoundingClientRect().top + 120); at?.setAttribute("data-probe", ""); return "units drawn " + rows.length + " | scrollTop " + Math.round(pane.scrollTop) + " | probe top " + Math.round(at?.getBoundingClientRect().top ?? -1) + " | more " + (document.body.textContent.includes("View more") ? "yes" : "no"); })()`;
+  const probeAgain = `(() => { const row = document.querySelector("[data-probe]"); const pane = document.querySelector(".thread-list")?.parentElement; return "units drawn " + document.querySelectorAll(".thread-list > *").length + " | scrollTop " + Math.round(pane.scrollTop) + " | probe top " + Math.round(row?.getBoundingClientRect().top ?? -1) + " | more " + (document.body.textContent.includes("View more") ? "yes" : "no"); })()`;
+  return [
+    {
+      name: "flow-thread-history",
+      url: `${ORIGIN}/?fixtures=chat-rich&threadUnits=24`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: `localStorage.setItem("thaali.railWidth", "460"); 0` },
+        { eval: "location.reload(); 0" },
+        { wait: 2500 },
+        { eval: sidebarRow("finance-specialist") },
+        { wait: 1800 },
+        { eval: `(() => { const pane = document.querySelector(".thread-list").parentElement; pane.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -400 })); pane.scrollTop = 0; return "top"; })()` },
+        { wait: 500 },
+        { shot: "flow-thread-history-top.png" },
+        { eval: probe },
+        { eval: clickText("button", "View more") },
+        { wait: 1200 },
+        { shot: "flow-thread-history-more.png" },
+        { eval: probeAgain },
+      ],
+    },
   ];
 }
 
@@ -1103,7 +1145,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

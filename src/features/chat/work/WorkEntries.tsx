@@ -27,21 +27,32 @@ export type WorkEntryListProps = {
 
 /**
  * The entries of an open work block, oldest to newest, on one left edge with no clock column: each model turn's thought, words
- * and tool calls as flat rows. What reached the agent that is not a thread message (another agent's message, a reminder, Hath's
+ * and tool calls as flat rows, and where its work stopped on an error. What reached the agent that is not a thread message (another agent's message, a reminder, Hath's
  * notice) is read but never drawn.
  */
 export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
-  const turns = entries.filter((entry): entry is Extract<WorkEntry, { type: "turn" }> => entry.type === "turn");
   const before = new Map(entries.map((entry, index) => [entry.ord, index === 0 ? null : entries[index - 1]!.at]));
   return (
     <div className="flex flex-col gap-1">
       <AnimatePresence initial={false}>
-        {turns.map((entry) => (
-          <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
-            <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} />
-          </motion.div>
-        ))}
+        {entries.map((entry) =>
+          entry.type === "message" ? null : (
+            <motion.div key={entry.ord} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
+              {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} startedAt={before.get(entry.ord) ?? null} /> : <FailureRow />}
+            </motion.div>
+          ),
+        )}
       </AnimatePresence>
+    </div>
+  );
+}
+
+/** Where the agent's work stopped on an error: Hath's failure entry, in the error tone. */
+function FailureRow() {
+  return (
+    <div role="alert" className="flex items-center gap-1.5 px-1.5 py-1 text-[12.5px] font-medium text-error">
+      <Icon name="alert" size={13} />
+      Work stopped on an error
     </div>
   );
 }
