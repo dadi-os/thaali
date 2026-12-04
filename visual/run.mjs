@@ -1142,7 +1142,9 @@ function flowJobs(scenario) {
                     const glyph = power?.querySelector("svg path")?.getAttribute("d") === "M12 3v9M6.4 7.2a8 8 0 1011.2 0" && Number(power.querySelector("svg").getAttribute("width")) >= 13;
                     const side = power ? (power.getBoundingClientRect().left > window.innerWidth / 2 ? "right" : "left") : "none";
                     const pb = has("Connect to dadi")?.getBoundingClientRect(); const fb = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Forget this device"))?.getBoundingClientRect();
-                    const layout = pb && fb ? (Math.abs(pb.left + pb.width / 2 - window.innerWidth / 2) < 4 && pb.width >= 100 && fb.top > window.innerHeight * 0.8 ? "layout-ok" : "layout-bad " + Math.round(pb.left + pb.width / 2) + "," + Math.round(pb.width) + "," + Math.round(fb.top)) : "";
+                    const mk = document.querySelector("[aria-hidden].invisible.font-gujarati")?.getBoundingClientRect();
+                    const groupMid = pb && mk ? (Math.min(mk.top, pb.top) + pb.bottom) / 2 : 0;
+                    const layout = pb && fb ? (Math.abs(pb.left + pb.width / 2 - window.innerWidth / 2) < 4 && pb.width >= 100 && fb.top > window.innerHeight * 0.8 && Math.abs(groupMid - window.innerHeight / 2) < 6 ? "layout-ok mid" + Math.round(groupMid - window.innerHeight / 2) : "layout-bad " + Math.round(pb.left + pb.width / 2) + "," + Math.round(pb.width) + "," + Math.round(fb.top) + " mid" + Math.round(groupMid - window.innerHeight / 2)) : "";
                     const seen = { connect: !!has("Connect to dadi"), reconnect: !!has("Reconnect to dadi"), forget, power: side };
                     const want = ${JSON.stringify(link)} === "connected" ? { connect: false, reconnect: false, forget: false, power: ${JSON.stringify(os)} === "macos" ? "right" : "left" }
                       : ["connecting", "checking"].includes(${JSON.stringify(link)}) ? { connect: false, reconnect: true, forget: false, power: "none" }

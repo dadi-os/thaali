@@ -7,8 +7,9 @@ One control for the top-rail power button and the Connect button on the mark scr
 - Glass as the app's own: veil `--glass-veil`, backdrop blur `--glass-blur` (24) with saturation 1.6, a 1 pt rim `--glass-border`, a light specular edge (inset 1 pt white at 70%) and a soft top-down sheen (white 55% fading out by 55%), a faint drop shadow `0 1 2` and `0 4 12`.
 
 ## On the mark screen (stopped states)
-- The mark (દાદી, 96 pt, at rest) sits at the window's centre and the 112 pt power button directly under it, 24 pt gap, both centred. Forget this device is a quiet text button at the bottom edge of the screen, centred, 24 pt up; it is not near the power button.
-- They come in after the mark's breath has settled: the button rises 8 pt and fades over 0.4 s after 0.9 s, Forget fades in after 1.1 s; they leave over 0.2 s when power is pressed.
+- The mark (દાદી, 96 pt) and the 112 pt power button are one group, 24 pt apart, centred together on the window (the combined block's middle on the window's middle, within a few pt), not the mark centred with the button hanging below. Forget this device is a quiet text button at the bottom edge, centred, 24 pt up.
+- During the launch check the mark is alone at the centre and breathes. When the check finds the tunnel down, the button's room opens (136 pt), the group re-centres, and the mark glides up on its one spring (the mark's glide, 0.9 s, smooth, no bounce) while the button fades in 8 pt below its place (0.4 s after 0.35 s). Forget fades in after 0.7 s.
+- Pressing power reverses it: the button fades out (0.12 s), the room closes and the mark glides back to the centre and breathes again. Reduced motion: all of it is instant.
 
 ## On and off
 - **On** (connected): the glass is tinted green (`#3fa35a` mixed 34% into the veil, rim mixed 68%), glyph deep green `#14502a` and crisp with a soft green glow (4 pt), green-tinted shadow. Name "Power off dadi".
