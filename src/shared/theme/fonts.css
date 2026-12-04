@@ -27,6 +27,7 @@
   font-style: normal;
   font-weight: 400;
   font-display: block;
+  unicode-range: U+0951-0952, U+0964-0965, U+0A80-0AFF, U+200C-200D, U+25CC;
   src: url("../assets/fonts/noto-sans-gujarati-gujarati-400-normal.woff2")
     format("woff2");
 }
@@ -36,6 +37,7 @@
   font-style: normal;
   font-weight: 500;
   font-display: block;
+  unicode-range: U+0951-0952, U+0964-0965, U+0A80-0AFF, U+200C-200D, U+25CC;
   src: url("../assets/fonts/noto-sans-gujarati-gujarati-500-normal.woff2")
     format("woff2");
 }
@@ -45,6 +47,7 @@
   font-style: normal;
   font-weight: 600;
   font-display: block;
+  unicode-range: U+0951-0952, U+0964-0965, U+0A80-0AFF, U+200C-200D, U+25CC;
   src: url("../assets/fonts/noto-sans-gujarati-gujarati-600-normal.woff2")
     format("woff2");
 }

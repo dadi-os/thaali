@@ -4,10 +4,11 @@ import { MotionConfig } from "motion/react";
 import { initApi } from "./shared/api";
 import { prepareTarget } from "./shared/desktop/os";
 import { installInteraction } from "./shared/interaction";
+import { loadMarkFont } from "./shared/lib/fonts";
 import "./shared/theme/index.css";
 
 async function boot(): Promise<void> {
-  await Promise.all([initApi(), prepareTarget()]);
+  await Promise.all([initApi(), prepareTarget(), loadMarkFont()]);
   installInteraction();
   if (import.meta.env.DEV && (window as Window & { __still?: boolean }).__still === true) {
     const { MotionGlobalConfig } = await import("motion/react");

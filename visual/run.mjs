@@ -1129,6 +1129,22 @@ function flowJobs(scenario) {
     ]),
     ...(scenario === "normal"
       ? [
+          ...["macos", "windows"].map((os) =>
+            job(`onboarding-markfont-${os}`, `/?gallery=onboarding.frame&fixtures=connecting&link=disconnected&os=${os}`, [
+              { wait: 2400 },
+              { shot: `flow-onboarding-markfont-${os}-bundled.png` },
+              {
+                // Probe first, with the real stack: the family in use and whether the bundled face loads.
+                eval: `(() => { const slot = document.querySelector("[aria-hidden].invisible.font-gujarati"); window.__mf = { family: getComputedStyle(slot).fontFamily, bundled: slot.getBoundingClientRect().width, load: "pending" }; document.fonts.load('500 20px "Noto Sans Gujarati"', "દાદી").then((r) => { window.__mf.load = r.length + " face(s) " + r.map((f) => f.status).join(","); }, (e) => { window.__mf.load = "error " + e; }); return "probing"; })()`,
+              },
+              { wait: 800 },
+              { eval: `(() => { window.__mf.faces = [...document.fonts].map((f) => f.family.replace(/"/g, "") + f.weight + ":" + f.status).join(","); const style = document.createElement("style"); style.textContent = ".font-gujarati, .titlebar-mark, .dglyph { font-family: sans-serif !important; }"; document.head.append(style); return "forced the system fallback"; })()` },
+              { wait: 400 },
+              { eval: `(() => { const slot = document.querySelector("[aria-hidden].invisible.font-gujarati"); const w = slot.getBoundingClientRect().width; const ok = window.__mf.load.includes("loaded") && !window.__mf.faces.includes("error"); return (ok ? "INFO loaded: " : "INFO not loaded in this harness webview (Inter too): ") + "family " + window.__mf.family + "; load " + window.__mf.load + "; faces " + window.__mf.faces + "; width bundled " + window.__mf.bundled.toFixed(1) + " vs system fallback " + w.toFixed(1); })()` },
+              { wait: 500 },
+              { shot: `flow-onboarding-markfont-${os}-forced-fallback.png` },
+            ], 1000),
+          ),
           ...["macos", "windows"].flatMap((os) =>
             ["checking", "connecting", "disconnected", "failed", "off", "connected"].map((link) =>
               job(`onboarding-${link}-${os}`, `/?gallery=onboarding.frame&fixtures=connecting&link=${link}&os=${os}`, [
