@@ -1129,6 +1129,23 @@ function flowJobs(scenario) {
     ]),
     ...(scenario === "normal"
       ? [
+          job("onboarding-power-states", `/?gallery=onboarding.frame&fixtures=connecting&link=disconnected&os=macos`, [
+            { wait: 2400 },
+            { shot: "flow-onboarding-power-rest.png" },
+            { eval: `(() => { document.querySelector(".power-glass").setAttribute("data-hover", ""); return "hover"; })()` },
+            { wait: 400 },
+            { shot: "flow-onboarding-power-hover.png" },
+            { eval: `(() => { document.querySelector(".power-glass").setAttribute("data-press", ""); return "press"; })()` },
+            { wait: 200 },
+            { shot: "flow-onboarding-power-press.png" },
+          ]),
+          job("onboarding-power-rail", `/?gallery=onboarding.frame&fixtures=connecting&link=connected&os=macos`, [
+            { wait: 1500 },
+            { shot: "flow-onboarding-power-rail-rest.png" },
+            { eval: `(() => { document.querySelector(".power-glass").setAttribute("data-hover", ""); return "hover"; })()` },
+            { wait: 400 },
+            { shot: "flow-onboarding-power-rail-hover.png" },
+          ]),
           ...["macos", "windows"].map((os) =>
             job(`onboarding-markfont-${os}`, `/?gallery=onboarding.frame&fixtures=connecting&link=disconnected&os=${os}`, [
               { wait: 2400 },
