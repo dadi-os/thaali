@@ -1,10 +1,11 @@
 import type { ReactNode } from "react";
-import { Button, ButtonGroup, IconButton, Pill } from "../../shared/ui/Button";
+import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import { Truncate } from "../../shared/ui/Truncate";
 import { formatClock, formatRelative } from "../../shared/lib/ux/time";
 import type { GharCommand, GharDevice } from "../../types/ghar";
 import { Switch } from "../../shared/ui/Switch";
+import { TagChecklist } from "./checklist";
 import { Slider, useDraft } from "./controls";
 import {
   activePreset,
@@ -12,6 +13,7 @@ import {
   coverCommand,
   has,
   hueCommand,
+  isReachable,
   isSwitchable,
   kelvinLabel,
   levelCommand,
@@ -71,11 +73,12 @@ function Control({ name, reading, children }: ControlProps) {
 /**
  * The inspector for one device: its name (click to rename), where it is and whether it answers, a power card, the controls its
  * capabilities offer (brightness, colour temperature, hue and saturation, presets, a cover's position and buttons, a thermostat's
- * setpoint), its tag editor, what it can do, and Identify. Every control sends one command on release.
+ * setpoint), its tags as a checklist, what it can do, and Identify. Every control sends one command on release.
  */
 export function Inspector({ device, tags, width, renaming, onRenaming, disabled, onClose, onSend, onRename, onTags, onIdentify }: InspectorProps) {
   const { state } = device;
-  const dis = disabled || !device.online;
+  const reachable = isReachable(device);
+  const dis = disabled || !reachable;
   const on = state.on?.value === true;
   const tagged = device.tags.map((tag) => tag.name);
   const modes = colorModes(device);
@@ -85,7 +88,7 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
   const [warmth, setWarmth] = useDraft(warmthPercent(num(device, "color_temp") ?? 0));
   const [hue, setHue] = useDraft(((num(device, "hue") ?? 0) / 254) * 100);
   const [saturation, setSaturation] = useDraft(((num(device, "saturation") ?? 0) / 254) * 100);
-  const [lift, setLift] = useDraft(num(device, "lift_percent_open") ?? 0);
+  const [lift, setLift] = useDraft(num(device, "open_percent") ?? 0);
   const changedAt = state.on?.changed_at;
   const kelvin = kelvinLabel(warmthMireds(warmth / 100));
   const hueDegrees = Math.round((hue / 100) * 360);
@@ -127,9 +130,9 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
             </button>
           )}
           <Truncate text={device.product_name ?? device.kind} selectable style={{ fontSize: 13, color: "var(--ink-muted)" }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: device.online ? "var(--sage-text)" : "var(--error)", marginTop: 2 }}>
-            <span style={{ width: 7, height: 7, borderRadius: "50%", background: device.online ? "var(--sage)" : "var(--error)", flex: "none" }} />
-            {device.online ? (device.bridge_name ? `Online · via ${device.bridge_name}` : "Online") : "Offline"}
+          <div style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 13, color: reachable ? "var(--sage-text)" : "var(--error)", marginTop: 2 }}>
+            <span style={{ width: 7, height: 7, borderRadius: "50%", background: reachable ? "var(--sage)" : "var(--error)", flex: "none" }} />
+            {reachable ? (device.bridge_name ? `Reachable · via ${device.bridge_name}` : "Reachable") : "Unreachable"}
             {device.last_seen_at ? <span style={{ color: "var(--ink-muted)" }}>{`· seen ${formatRelative(device.last_seen_at)}`}</span> : null}
           </div>
         </div>
@@ -190,9 +193,11 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
         ) : null}
         {device.kind === "cover" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 12, flex: "none" }}>
-            <Control name="Position" reading={`${Math.round(lift)}% open`}>
-              <Slider value={lift} color="var(--sage)" thickness={8} name="Position" text={`${Math.round(lift)}% open`} disabled={dis} onDrag={setLift} onCommit={(f) => onSend(liftCommand(Math.round(f * 100)))} />
-            </Control>
+            {state.open_percent ? (
+              <Control name="Position" reading={`${Math.round(lift)}% open`}>
+                <Slider value={lift} color="var(--sage)" thickness={8} name="Position" text={`${Math.round(lift)}% open`} disabled={dis} onDrag={setLift} onCommit={(f) => onSend(liftCommand(Math.round(f * 100)))} />
+              </Control>
+            ) : null}
             <ButtonGroup>
               {(["open", "stop", "close"] as const).map((name) => (
                 <Button key={name} tone="sage" size="lg" equal disabled={dis} onClick={() => onSend(coverCommand(name))}>
@@ -206,11 +211,11 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
           <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: "none" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span className="ui-label">Temperature</span>
-              <span style={{ marginLeft: "auto", fontSize: 22, fontWeight: 500 }}>{`${num(device, "local_temperature")}°`}</span>
+              <span style={{ marginLeft: "auto", fontSize: 20, fontWeight: 500 }}>{`${num(device, "temperature") ?? "—"}°`}</span>
             </div>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <span className="ui-label">Heat to</span>
-              <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{`${heat}°`}</span>
+              <span style={{ marginLeft: "auto", fontSize: 14, fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>{`${heat ?? "—"}°`}</span>
               <ButtonGroup>
                 <Button tone="sage" size="sm" aria-label="Lower heat setpoint" disabled={dis || heat === null} style={{ minWidth: 32, padding: 0 }} onClick={() => heat !== null && onSend(setpointCommand(heat - SETPOINT_STEP))}>
                   −
@@ -222,42 +227,15 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
             </div>
           </div>
         ) : null}
-        {device.kind === "occupancy" ? (
+        {device.kind === "occupancy" && state.occupancy ? (
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px", borderRadius: 14, background: "var(--sage-fill)", flex: "none" }}>
-            <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600 }}>{state.occupied?.value === true ? "Occupied" : "Not occupied"}</span>
-            <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>{`since ${state.occupied ? formatClock(state.occupied.changed_at) : "—"}`}</span>
+            <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600 }}>{state.occupancy.value === true ? "Occupied" : "Not occupied"}</span>
+            <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>{`since ${formatClock(state.occupancy.changed_at)}`}</span>
           </div>
         ) : null}
         <div style={{ display: "flex", flexDirection: "column", gap: 8, flex: "none" }}>
           <span className="ui-label">Tags</span>
-          <div role="group" aria-label="Tags" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-            {tags.length === 0 ? <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>No tags yet</span> : null}
-            {tags.map((name) => (
-              <Pill key={name} active={tagged.includes(name)} disabled={disabled} onClick={() => onTags(tagged.includes(name) ? tagged.filter((tag) => tag !== name) : [...tagged, name])}>
-                {name}
-              </Pill>
-            ))}
-          </div>
-          <div style={{ display: "flex", alignItems: "center", height: 32, padding: "0 10px", borderRadius: 10, border: "1px dashed var(--sage-line)" }}>
-            <input
-              className="cinp"
-              placeholder="New tag"
-              aria-label="New tag"
-              autoComplete="off"
-              spellCheck={false}
-              disabled={disabled}
-              style={{ fontSize: 14, color: "var(--ink)" }}
-              onKeyDown={(event) => {
-                const name = event.currentTarget.value.trim();
-                if (event.key === "Enter" && name.length > 0) {
-                  event.currentTarget.value = "";
-                  if (!tagged.includes(name)) {
-                    onTags([...tagged, name]);
-                  }
-                }
-              }}
-            />
-          </div>
+          <TagChecklist known={tags} chosen={tagged} disabled={disabled} onChange={onTags} />
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, flex: "none" }}>
           <span className="ui-label">Capabilities</span>

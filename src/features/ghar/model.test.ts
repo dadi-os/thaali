@@ -1,26 +1,28 @@
 import { describe, expect, it } from "vitest";
-import type { GharDevice } from "../../types/ghar";
+import type { GharDevice, GharEvent } from "../../types/ghar";
 import {
   activePreset,
   allOff,
   applyCommand,
   coverCommand,
-  devicesFor,
-  evening,
-  eveningCommands,
-  EVENING,
+  glowColor,
+  groupLine,
+  houseGroups,
+  houseLine,
   liftCommand,
-  sectionLevel,
+  pebbleLine,
+  recentChanges,
   sectionLevelCommands,
-  sectionMeta,
   sectionSwitch,
   setpointCommand,
   stateLine,
+  summarize,
   tagGroups,
   tagLights,
   untaggedDevices,
   warmthMireds,
   warmthPercent,
+  whereOn,
 } from "./model";
 
 const AT = "2026-10-22T20:00:00.000Z";
@@ -97,13 +99,6 @@ describe("grouping by tag", () => {
     expect(tagGroups([desk, kettle])).toEqual([]);
   });
 
-  it("filters to every device or one tag", () => {
-    const devices = [desk, left, right, lamp, kettle];
-    expect(devicesFor({ kind: "all" }, devices)).toEqual(devices);
-    expect(devicesFor({ kind: "tag", name: "Nightstands" }, devices).map((device) => device.id)).toEqual(["d2", "d3", "d8"]);
-    expect(devicesFor({ kind: "tag", name: "gone" }, devices)).toEqual([]);
-  });
-
   it("orders the Home tile's cards: a tag with a light on first, the rest by name, a light on every card of its tags, none for a light with no tag", () => {
     const cards = tagLights([desk, left, right, lamp]);
     expect(cards.map((card) => [card.name, card.on, card.lights.length])).toEqual([
@@ -116,46 +111,135 @@ describe("grouping by tag", () => {
   });
 });
 
-describe("what a section and a device say", () => {
-  it("counts lit lights, and a section with no light counts its devices", () => {
-    expect(sectionMeta([desk, left, right])).toBe("2 of 3 on");
-    expect(sectionMeta([kettle])).toBe("1 device");
-    expect(sectionMeta([])).toBe("0 devices");
+const unreachable = (device: GharDevice): GharDevice => ({ ...device, state: { ...device.state, reachable: { value: false, changed_at: AT } } });
+
+describe("what a group and a device say", () => {
+  it("reads a set of devices as one thing: lit lights, mixed power, mean brightness of the lit, the unreachable", () => {
+    expect(summarize([desk, left, right, kettle])).toEqual({ devices: 4, lights: 3, on: 2, power: "mixed", dimmable: true, level: 70, unreachable: 0 });
+    expect(summarize([left])).toMatchObject({ on: 0, power: "off", level: 0 });
+    expect(summarize([desk, right])).toMatchObject({ power: "on" });
+    expect(summarize([kettle])).toMatchObject({ lights: 0, power: null, dimmable: false });
   });
 
-  it("averages the lit lights' brightness and reads 0 when none is lit", () => {
-    expect(sectionLevel([desk, right, left])).toBe(70);
-    expect(sectionLevel([left])).toBe(0);
+  it("says the partial state in words, and counts devices where there is no light", () => {
+    expect(groupLine(summarize([desk, left, right]))).toBe("2 of 3 on");
+    expect(groupLine(summarize([desk, right]))).toBe("All 2 on");
+    expect(groupLine(summarize([desk]))).toBe("On");
+    expect(groupLine(summarize([left]))).toBe("Off");
+    expect(groupLine(summarize([kettle]))).toBe("1 device");
   });
 
-  it("does not count an offline light as on", () => {
-    expect(sectionMeta([light("d9", "Hall", { on: true, online: false })])).toBe("0 of 1 on");
+  it("does not count a light Ghar cannot reach as on, whether it is not online or its bridge lost it", () => {
+    const offline = light("d9", "Hall", { on: true, online: false });
+    const lost = unreachable(light("d10", "Porch", { on: true }));
+    expect(summarize([offline, lost, desk])).toMatchObject({ lights: 3, on: 1, power: "mixed", unreachable: 2 });
+    expect(sectionSwitch([lost]).length).toBe(0);
   });
 
-  it("says brightness when on, Off, Offline, or what the kind reports", () => {
+  it("says brightness when on, Off, Unreachable, or what the kind reports under Ghar's own state keys", () => {
     expect(stateLine(desk)).toBe("On · 80%");
     expect(stateLine(left)).toBe("Off");
-    expect(stateLine({ ...desk, online: false })).toBe("Offline");
+    expect(stateLine({ ...desk, online: false })).toBe("Unreachable");
+    expect(stateLine(unreachable(desk))).toBe("Unreachable");
     expect(stateLine(kettle)).toBe("On");
-    const blind = { ...kettle, kind: "cover" as const, state: { lift_percent_open: { value: 60, changed_at: AT } } };
+    const blind = { ...kettle, kind: "cover" as const, state: { open_percent: { value: 60, changed_at: AT } } };
     expect(stateLine(blind)).toBe("60% open");
+    const heat = { ...kettle, kind: "thermostat" as const, state: { temperature: { value: 21.5, changed_at: AT }, heat_setpoint: { value: 21, changed_at: AT } } };
+    expect(stateLine(heat)).toBe("21.5° · heat to 21°");
+    const hall = { ...kettle, kind: "occupancy" as const, state: { occupancy: { value: true, changed_at: AT } } };
+    expect(stateLine(hall)).toBe("Occupied");
+    expect(stateLine({ ...hall, state: {} })).toBe("Reachable");
   });
 });
 
-describe("Evening and the tag controls", () => {
-  it("sets a warm white before the evening brightness, which turns the light on", () => {
-    expect(eveningCommands(left)).toEqual([
-      { capability: "color", command: "temperature", params: { mireds: EVENING.mireds } },
-      { capability: "level", command: "move_to", params: { level: EVENING.level } },
+describe("a device's pebble", () => {
+  it("glows in a light's own hue or its white by colour temperature, warm white when it reports neither, and sage for anything else", () => {
+    expect(glowColor(light("g1", "Hue", { on: true, hue: [127, 254] }))).toBe("hsl(180 100% 58%)");
+    expect(glowColor(light("g2", "Warm", { on: true, white: 370 }))).toBe("rgb(255 226 188)");
+    expect(glowColor(light("g3", "Candle", { on: true, white: 500 }))).toBe("rgb(255 180 107)");
+    expect(glowColor(light("g4", "Between", { on: true, white: 262 }))).toBe("rgb(250 237 222)");
+    expect(glowColor({ ...light("g5", "Plain", { on: true }), state: { on: { value: true, changed_at: AT } } })).toBe("rgb(255 226 188)");
+    expect(glowColor(kettle)).toBe("var(--sage)");
+  });
+
+  it("says only the brightness under a lit dimmable light, and the state otherwise", () => {
+    expect(pebbleLine(desk)).toBe("80%");
+    expect(pebbleLine(left)).toBe("Off");
+    expect(pebbleLine(kettle)).toBe("On");
+    expect(pebbleLine(unreachable(desk))).toBe("Unreachable");
+  });
+});
+
+describe("the house by tag", () => {
+  const sofa = light("h1", "Sofa", { on: true, tags: ["all lights", "living"] });
+  const shelf = light("h2", "Shelf", { tags: ["all lights", "living"] });
+  const counter = light("h3", "Counter", { on: true, tags: ["all lights", "kitchen"] });
+  const bed = light("h4", "Bed", { tags: ["all lights", "bedroom"] });
+  const porch = light("h5", "Porch");
+
+  it("lists the tag with the most devices first, then by name, and the untagged last only when there are any", () => {
+    expect(houseGroups([sofa, shelf, counter, bed, porch]).map((group) => [group.name, group.devices.length, group.tag === null])).toEqual([
+      ["all lights", 4, false],
+      ["living", 2, false],
+      ["bedroom", 1, false],
+      ["kitchen", 1, false],
+      ["Untagged", 1, true],
+    ]);
+    expect(houseGroups([sofa]).map((group) => group.name)).toEqual(["all lights", "living"]);
+  });
+
+  it("names the narrowest tags that hold every lit light, not the tag that holds them all", () => {
+    expect(whereOn([sofa, shelf, counter, bed])).toEqual(["kitchen", "living"]);
+    const hall = light("h6", "Hall", { on: true, tags: ["all lights"] });
+    expect(whereOn([sofa, counter, hall])).toEqual(["kitchen", "living", "all lights"]);
+  });
+
+  it("does not say where when a lit light has no tag", () => {
+    expect(whereOn([sofa, { ...porch, state: { ...porch.state, on: { value: true, changed_at: AT } } }])).toBeNull();
+  });
+
+  it("sums the house up in one line", () => {
+    expect(houseLine([sofa, shelf, counter, bed])).toBe("2 lights on: kitchen and living");
+    expect(houseLine([shelf, bed])).toBe("All lights are off");
+    expect(houseLine([sofa, unreachable(bed)])).toBe("1 light on: living · 1 unreachable");
+    expect(houseLine([kettle])).toBe("1 device");
+    const many = ["a", "b", "c", "d"].map((tag, index) => light(`m${index}`, tag, { on: true, tags: [tag] }));
+    expect(houseLine(many)).toBe("4 lights on");
+  });
+});
+
+describe("recent changes", () => {
+  const event = (id: string, device: string, key: string, value: unknown, secondsAgo: number, cause: GharEvent["cause"] = "user", ref: string | null = null): GharEvent => ({
+    id,
+    device_id: device,
+    attribute_key: key,
+    old_value: null,
+    new_value: value,
+    cause,
+    cause_ref: ref,
+    created_at: new Date(Date.parse(AT) - secondsAgo * 1000).toISOString(),
+  });
+
+  it("merges one action's events into a line and says who caused each", () => {
+    const lines = recentChanges(
+      [event("9", "d1", "on", false, 60, "agent", "home-specialist"), event("8", "d2", "on", false, 61, "agent", "home-specialist"), event("7", "d3", "on", false, 62, "agent", "home-specialist"), event("6", "d1", "brightness", 40, 600), event("5", "d3", "on", true, 900, "external")],
+      [desk, left, right],
+      6,
+    );
+    expect(lines.map((line) => [line.text, line.cause])).toEqual([
+      ["Desk Lamp and 2 more turned off", "home-specialist"],
+      ["Desk Lamp set to 40%", "you"],
+      ["Right Nightstand turned on", "at the device"],
     ]);
   });
 
-  it("skips the white on a light that cannot show one, and leaves offline lights alone", () => {
-    const dimOnly = light("d5", "Hall", { modes: [] });
-    expect(eveningCommands(dimOnly)).toEqual([{ capability: "level", command: "move_to", params: { level: EVENING.level } }]);
-    expect(evening([light("d6", "Out", { online: false })])).toEqual([]);
+  it("keeps the same change apart when it is another cause or much later, drops devices the house no longer has, and stops at the limit", () => {
+    const lines = recentChanges([event("4", "d1", "on", true, 10), event("3", "d2", "on", true, 11, "external"), event("2", "gone", "on", true, 12), event("1", "d3", "on", true, 400)], [desk, left, right], 2);
+    expect(lines.map((line) => line.text)).toEqual(["Desk Lamp turned on", "Left Nightstand turned on"]);
   });
+});
 
+describe("the tag controls", () => {
   it("switches a tag off when any light is on, else every light on", () => {
     expect(sectionSwitch([desk, left]).map((c) => [c.id, c.command.command])).toEqual([["d1", "off"]]);
     expect(sectionSwitch([left, light("d7", "Other")]).map((c) => c.command.command)).toEqual(["on", "on"]);
@@ -178,9 +262,9 @@ describe("accepted commands", () => {
   });
 
   it("holds a cover's position and a thermostat's setpoint", () => {
-    const blind = { ...kettle, kind: "cover" as const, capabilities: [{ capability: "cover" as const, config: {} }], state: { lift_percent_open: { value: 60, changed_at: AT } } };
-    expect(applyCommand(blind, liftCommand(25)).state.lift_percent_open?.value).toBe(25);
-    expect(applyCommand(blind, coverCommand("close")).state.lift_percent_open?.value).toBe(0);
+    const blind = { ...kettle, kind: "cover" as const, capabilities: [{ capability: "cover" as const, config: {} }], state: { open_percent: { value: 60, changed_at: AT } } };
+    expect(applyCommand(blind, liftCommand(25)).state.open_percent?.value).toBe(25);
+    expect(applyCommand(blind, coverCommand("close")).state.open_percent?.value).toBe(0);
     const heat = { ...kettle, kind: "thermostat" as const, state: { heat_setpoint: { value: 21, changed_at: AT } } };
     expect(applyCommand(heat, setpointCommand(21.5)).state.heat_setpoint?.value).toBe(21.5);
   });

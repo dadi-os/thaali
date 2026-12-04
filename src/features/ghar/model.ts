@@ -3,13 +3,10 @@
  * about itself, the commands the controls send, and the state Ghar holds once it accepts a command.
  */
 
-import type { GharCapabilityName, GharCommand, GharDevice, GharTag } from "../../types/ghar";
+import type { GharCapabilityName, GharCommand, GharDevice, GharEvent, GharTag } from "../../types/ghar";
 
 /** The warm colour a light glows when it reports no colour of its own. */
 const WARM = "#f0a868";
-
-/** Evening: every light on at this brightness and this warm white (2700 K). */
-export const EVENING = { level: 40, mireds: 370 } as const;
 
 /** The coolest and warmest whites a light's colour temperature slider spans, in mireds. */
 const COOL_MIREDS = 150;
@@ -20,9 +17,6 @@ export const SETPOINT_STEP = 0.5;
 
 /** One command for one device. */
 export type DeviceCommand = { id: string; command: GharCommand };
-
-/** What the tag chips filter the page to: every device, the devices under one tag, or the devices with no tag. */
-export type Filter = { kind: "all" } | { kind: "tag"; name: string };
 
 /** A tag with the devices that carry it. A device with several tags is in several groups. */
 export type TagGroup = { tag: GharTag; devices: GharDevice[] };
@@ -58,14 +52,19 @@ export function isSwitchable(device: GharDevice): boolean {
   return typeof device.state.on?.value === "boolean";
 }
 
-/** True when the device is reachable and Ghar last heard it on. */
-export function isOn(device: GharDevice): boolean {
-  return device.online && device.state.on?.value === true;
+/** True unless Ghar reports the device gone: it is not online, or its bridge says it cannot reach it. */
+export function isReachable(device: GharDevice): boolean {
+  return device.online && device.state.reachable?.value !== false;
 }
 
-/** True for a light the quick actions and tag controls can reach. */
+/** True when the device is reachable and Ghar last heard it on. */
+export function isOn(device: GharDevice): boolean {
+  return isReachable(device) && device.state.on?.value === true;
+}
+
+/** True for a light the house and tag controls can reach. */
 export function isReachableLight(device: GharDevice): boolean {
-  return device.online && isLight(device) && has(device, "on_off");
+  return isReachable(device) && isLight(device) && has(device, "on_off");
 }
 
 /** The colour of a light's dot and slider: grey when off, its hue when it shows one, warm white otherwise. */
@@ -79,28 +78,67 @@ export function lightColor(device: GharDevice): string {
   return WARM;
 }
 
-/** What a device is doing now, in a few words: "On · 62%", "Off", "60% open", "Offline". */
+/** The whites a light's glow is drawn from, by mireds: the swatches of the Candle, Warm white and Daylight presets. */
+const WHITES = [
+  { mireds: 454, rgb: [255, 180, 107] },
+  { mireds: 370, rgb: [255, 226, 188] },
+  { mireds: 154, rgb: [244, 247, 255] },
+] as const;
+
+/** The colour of a white at `mireds`, between the preset whites on either side of it. */
+function whiteColor(mireds: number): string {
+  const warmer = [...WHITES].reverse().find((white) => white.mireds >= mireds) ?? WHITES[0];
+  const cooler = WHITES.find((white) => white.mireds <= mireds) ?? WHITES[WHITES.length - 1]!;
+  const span = warmer.mireds - cooler.mireds;
+  const t = span === 0 ? 0 : (warmer.mireds - mireds) / span;
+  const [r, g, b] = warmer.rgb.map((channel, index) => Math.round(channel + (cooler.rgb[index]! - channel) * t));
+  return `rgb(${r} ${g} ${b})`;
+}
+
+/**
+ * The light a device gives, for its pebble: a light's own hue, or its white by colour temperature (warm white when it reports
+ * neither); sage for anything else that is on. Khisso's `GharLayout.color` is the same rule.
+ */
+export function glowColor(device: GharDevice): string {
+  if (!isLight(device)) {
+    return "var(--sage)";
+  }
+  if (device.state.color_mode?.value === "hue_sat" && num(device, "hue") !== null) {
+    return lightColor({ ...device, state: { ...device.state, on: { value: true, changed_at: "" } } });
+  }
+  return whiteColor(whiteMireds(device) ?? 370);
+}
+
+/** The one short line under a device's pebble: "62%" for a lit dimmable light, else what {@link stateLine} says. */
+export function pebbleLine(device: GharDevice): string {
+  return isOn(device) && has(device, "level") ? `${num(device, "brightness") ?? 100}%` : stateLine(device);
+}
+
+/** What a device is doing now, in a few words: "On · 62%", "Off", "60% open", "Unreachable". */
 export function stateLine(device: GharDevice): string {
   const { state } = device;
-  if (!device.online) {
-    return "Offline";
+  if (!isReachable(device)) {
+    return "Unreachable";
   }
   if (isSwitchable(device)) {
     if (state.on?.value !== true) {
       return "Off";
     }
-    return isLight(device) || state.brightness ? `On · ${num(device, "brightness") ?? 100}%` : "On";
+    return num(device, "brightness") !== null ? `On · ${num(device, "brightness")}%` : "On";
   }
   if (device.kind === "cover") {
-    return `${num(device, "lift_percent_open") ?? 0}% open`;
+    const open = num(device, "open_percent");
+    return open === null ? "Reachable" : `${open}% open`;
   }
   if (device.kind === "thermostat") {
-    return `${num(device, "local_temperature")}° · heat to ${num(device, "heat_setpoint")}°`;
+    const reading = num(device, "temperature");
+    const heat = num(device, "heat_setpoint");
+    return [reading === null ? null : `${reading}°`, heat === null ? null : `heat to ${heat}°`].filter((part) => part !== null).join(" · ") || "Reachable";
   }
-  if (device.kind === "occupancy") {
-    return state.occupied?.value === true ? "Occupied" : "Not occupied";
+  if (device.kind === "occupancy" && typeof state.occupancy?.value === "boolean") {
+    return state.occupancy.value ? "Occupied" : "Not occupied";
   }
-  return "Online";
+  return "Reachable";
 }
 
 /** "2800 K" for a white at `mireds`. */
@@ -177,11 +215,6 @@ export function untaggedDevices(devices: GharDevice[]): GharDevice[] {
   return devices.filter((device) => device.tags.length === 0);
 }
 
-/** The devices a filter shows, as Ghar lists them. */
-export function devicesFor(filter: Filter, devices: GharDevice[]): GharDevice[] {
-  return filter.kind === "tag" ? devices.filter((device) => device.tags.some((tag) => tag.name === filter.name)) : devices;
-}
-
 /** One card of the Home tile: the lights under a tag and how many are on. */
 export type TagLights = { key: string; name: string; lights: GharDevice[]; on: number };
 
@@ -198,16 +231,184 @@ export function countLights(devices: GharDevice[]): { lights: number; on: number
   return { lights: lights.length, on: lights.filter(isOn).length };
 }
 
-/** A tag's, or a view's, line next to its name: "1 of 2 on", or its device count when it holds no light. */
-export function sectionMeta(devices: GharDevice[]): string {
+/** How a set of lights stands: every one on, some on, or none on. */
+export type Power = "on" | "mixed" | "off";
+
+/** A set of devices read as one thing: what the page says about a tag without opening it. */
+export type GroupSummary = {
+  /** How many devices the set holds. */
+  devices: number;
+  /** Its lights, and how many of them are reachable and on. */
+  lights: number;
+  on: number;
+  /** How its lights stand; null when it holds no light, so it has no switch. */
+  power: Power | null;
+  /** Whether a brightness can be sent: it holds a reachable dimmable light. */
+  dimmable: boolean;
+  /** The mean brightness 0 to 100 of its lit dimmable lights, or 0 when none is lit. */
+  level: number;
+  /** How many of its devices Ghar cannot reach. */
+  unreachable: number;
+};
+
+/** Reads a set of devices as one thing. */
+export function summarize(devices: GharDevice[]): GroupSummary {
   const { lights, on } = countLights(devices);
-  return lights > 0 ? `${on} of ${lights} on` : `${devices.length} ${devices.length === 1 ? "device" : "devices"}`;
+  const levels = devices.filter((device) => isLight(device) && isOn(device) && has(device, "level")).map((device) => num(device, "brightness") ?? 100);
+  return {
+    devices: devices.length,
+    lights,
+    on,
+    power: lights === 0 ? null : on === 0 ? "off" : on === lights ? "on" : "mixed",
+    dimmable: devices.some((device) => isReachableLight(device) && has(device, "level")),
+    level: levels.length > 0 ? Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length) : 0,
+    unreachable: devices.filter((device) => !isReachable(device)).length,
+  };
 }
 
-/** The mean brightness 0 to 100 of the lit dimmable lights in a set, or 0 when none is lit. */
-export function sectionLevel(devices: GharDevice[]): number {
-  const levels = devices.filter((device) => isLight(device) && isOn(device) && has(device, "level")).map((device) => num(device, "brightness") ?? 100);
-  return levels.length > 0 ? Math.round(levels.reduce((sum, level) => sum + level, 0) / levels.length) : 0;
+/** A set's partial state in words: "Off", "3 of 5 on", "All 5 on", "On" for a lone light, or its device count when it holds no light. */
+export function groupLine(summary: GroupSummary): string {
+  if (summary.power === null) {
+    return `${summary.devices} ${summary.devices === 1 ? "device" : "devices"}`;
+  }
+  if (summary.power === "off") {
+    return "Off";
+  }
+  if (summary.power === "on") {
+    return summary.lights === 1 ? "On" : `All ${summary.lights} on`;
+  }
+  return `${summary.on} of ${summary.lights} on`;
+}
+
+/** One row of the page: a tag with its devices, or the devices that carry no tag (`tag` null). */
+export type HouseGroup = { key: string; tag: GharTag | null; name: string; devices: GharDevice[] };
+
+/** The name the group of devices with no tag goes by. */
+export const UNTAGGED = "Untagged";
+
+/**
+ * The house as the page lists it: every tag with its devices, the tag with the most devices first and then by name (an order that
+ * does not move while lights switch, and puts a tag that holds others above them), and last the devices with no tag, when there are any.
+ */
+export function houseGroups(devices: GharDevice[]): HouseGroup[] {
+  const tagged = tagGroups(devices)
+    .map((group): HouseGroup => ({ key: `tag:${group.tag.id}`, tag: group.tag, name: group.tag.name, devices: group.devices }))
+    .sort((a, b) => b.devices.length - a.devices.length || byName(a.name, b.name));
+  const bare = untaggedDevices(devices);
+  return bare.length === 0 ? tagged : [...tagged, { key: "untagged", tag: null, name: UNTAGGED, devices: bare }];
+}
+
+/**
+ * Where the lit lights are, as the narrowest tags that together hold every one of them: tags are walked smallest first and a tag is
+ * named only when it holds a lit light no named tag already covers, so "all lights" is not named when the rooms explain it.
+ * @returns the tag names, or null when a lit light carries no tag (the tags would not say where everything lit is)
+ */
+export function whereOn(devices: GharDevice[]): string[] | null {
+  const lit = devices.filter((device) => isLight(device) && isOn(device));
+  if (lit.some((device) => device.tags.length === 0)) {
+    return null;
+  }
+  const covered = new Set<string>();
+  const places: string[] = [];
+  const narrowestFirst = tagGroups(devices).sort((a, b) => a.devices.length - b.devices.length || byName(a.tag.name, b.tag.name));
+  for (const group of narrowestFirst) {
+    const fresh = group.devices.filter((device) => isLight(device) && isOn(device) && !covered.has(device.id));
+    if (fresh.length > 0) {
+      places.push(group.tag.name);
+      for (const device of group.devices) {
+        covered.add(device.id);
+      }
+    }
+  }
+  return places;
+}
+
+/** The most places the summary names before it only counts. */
+const PLACES_NAMED = 3;
+
+/** "a", "a and b", "a, b and c". */
+function listed(names: string[]): string {
+  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** The house in one line: "3 lights on: kitchen lights and living room lights · 1 unreachable". */
+export function houseLine(devices: GharDevice[]): string {
+  const { lights, on, unreachable } = summarize(devices);
+  const places = on > 0 ? whereOn(devices) : null;
+  const where = places !== null && places.length > 0 && places.length <= PLACES_NAMED ? `: ${listed(places)}` : "";
+  const state = lights === 0 ? `${devices.length} ${devices.length === 1 ? "device" : "devices"}` : on === 0 ? "All lights are off" : `${on} ${on === 1 ? "light" : "lights"} on${where}`;
+  return unreachable > 0 ? `${state} · ${unreachable} unreachable` : state;
+}
+
+/** One line of the Recent list: what changed on which devices, who caused it and when. */
+export type RecentChange = { id: string; text: string; cause: string; at: string };
+
+/** Events this close together with the same change and cause are one line, in ms: a tag switched is one entry, not one per light. */
+const SAME_ACTION_MS = 10_000;
+
+/** What an event did, in words after the device's name. */
+function changeWords(event: GharEvent): string {
+  const value = event.new_value;
+  switch (event.attribute_key) {
+    case "on":
+      return value === true ? "turned on" : "turned off";
+    case "brightness":
+      return `set to ${String(value)}%`;
+    case "color_temp":
+      return typeof value === "number" && value > 0 ? `set to ${kelvinLabel(value)}` : "changed white";
+    case "hue":
+    case "saturation":
+    case "color_mode":
+      return "changed colour";
+    case "reachable":
+      return value === false ? "became unreachable" : "is reachable again";
+    case "open_percent":
+      return `moved to ${String(value)}% open`;
+    default:
+      return `${event.attribute_key.replace(/_/g, " ")} ${typeof value === "object" ? "changed" : String(value)}`;
+  }
+}
+
+/** Who caused an event: the user through an app, an agent (by its id when Ghar has it), or someone at the device itself. */
+function causeWords(event: GharEvent): string {
+  return event.cause === "user" ? "you" : event.cause === "agent" ? (event.cause_ref ?? "an agent") : "at the device";
+}
+
+/**
+ * Ghar's newest events as the Recent list: events of devices the house still has, newest first, with neighbours that made the same
+ * change for the same cause within ten seconds merged into one line ("Desk Lamp and 2 more turned off").
+ * @param events newest first, as `GET /events?order=desc` answers
+ * @param limit the most lines to return
+ */
+export function recentChanges(events: GharEvent[], devices: GharDevice[], limit: number): RecentChange[] {
+  const names = new Map(devices.map((device) => [device.id, device.name]));
+  const runs: Array<{ first: GharEvent; ids: string[] }> = [];
+  for (const event of events) {
+    if (!names.has(event.device_id)) {
+      continue;
+    }
+    const run = runs[runs.length - 1];
+    const same =
+      run !== undefined &&
+      run.first.attribute_key === event.attribute_key &&
+      Object.is(run.first.new_value, event.new_value) &&
+      run.first.cause === event.cause &&
+      run.first.cause_ref === event.cause_ref &&
+      Math.abs(Date.parse(run.first.created_at) - Date.parse(event.created_at)) <= SAME_ACTION_MS;
+    if (same) {
+      if (!run.ids.includes(event.device_id)) {
+        run.ids.push(event.device_id);
+      }
+    } else {
+      runs.push({ first: event, ids: [event.device_id] });
+    }
+  }
+  return runs.slice(0, limit).map(({ first, ids }) => ({
+    id: first.id,
+    text: `${names.get(ids[0]!)}${ids.length > 1 ? ` and ${ids.length - 1} more` : ""} ${changeWords(first)}`,
+    cause: causeWords(first),
+    at: first.created_at,
+  }));
 }
 
 export function switchCommand(on: boolean): GharCommand {
@@ -258,24 +459,6 @@ export function sectionLevelCommands(devices: GharDevice[], level: number): Devi
   return devices.filter((device) => isReachableLight(device) && has(device, "level")).map((device) => ({ id: device.id, command: levelCommand(level) }));
 }
 
-/**
- * Evening for one light: warm white first where it can show a white (Ghar applies colour while
- * a light is off), then the evening brightness, which turns it on; a light that does not dim
- * is just switched on.
- */
-export function eveningCommands(device: GharDevice): GharCommand[] {
-  if (!isReachableLight(device)) {
-    return [];
-  }
-  const warm = colorModes(device).includes("color_temp") ? [temperatureCommand(EVENING.mireds)] : [];
-  return [...warm, has(device, "level") ? levelCommand(EVENING.level) : switchCommand(true)];
-}
-
-/** Evening for the whole house. */
-export function evening(devices: GharDevice[]): DeviceCommand[] {
-  return devices.flatMap((device) => eveningCommands(device).map((command) => ({ id: device.id, command })));
-}
-
 /** The device as Ghar holds it once it has accepted `command`, so the page does not wait on the refetch. */
 export function applyCommand(device: GharDevice, command: GharCommand): GharDevice {
   const at = new Date().toISOString();
@@ -300,13 +483,13 @@ export function applyCommand(device: GharDevice, command: GharCommand): GharDevi
     return set({ hue: params.hue, saturation: params.saturation, color_mode: "hue_sat" });
   }
   if (command.capability === "cover" && command.command === "go_to_lift") {
-    return set({ lift_percent_open: params.percent_open });
+    return set({ open_percent: params.percent_open });
   }
   if (command.capability === "cover" && command.command === "open") {
-    return set({ lift_percent_open: 100 });
+    return set({ open_percent: 100 });
   }
   if (command.capability === "cover" && command.command === "close") {
-    return set({ lift_percent_open: 0 });
+    return set({ open_percent: 0 });
   }
   if (command.capability === "thermostat" && command.command === "set_setpoint" && params.heat_c !== undefined) {
     return set({ heat_setpoint: params.heat_c });

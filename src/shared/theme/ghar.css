@@ -1,105 +1,247 @@
 /*
- * Ghar: a tile is the only card. Headers, chips, bars and switches sit straight on the page;
- * a lit tile takes its light's own color and brightness (custom properties set from the
- * device), an off tile is quiet with a hairline.
+ * Ghar: the house as a list of tags, its devices as glass pebbles (Khisso's LightPebble and GlassPebble, drawn for the desktop).
+ * A tag is one glass card whose head row reads the whole tag (name, partial state, its lights as small pebbles, brightness,
+ * switch); opened, its devices are a grid of full pebbles with their names. Colour is a light's own: a pebble's tint, ink and
+ * ring carry it and nothing else does.
  */
-:root {
-  --ghar-raised: var(--paper);
-  --ghar-quiet: var(--glass-solid);
-  --ghar-track: color-mix(in srgb, var(--sage-deep) 13%, var(--bone));
-  --ghar-disc: color-mix(in srgb, var(--sage-deep) 7%, var(--bone));
-  --ghar-switch-off: color-mix(in srgb, var(--sage-deep) 30%, var(--bone));
-  /* A switch knob overshoots a touch as it lands. */
-  --ghar-snap: cubic-bezier(0.34, 1.45, 0.64, 1);
+
+/* The list measures itself, so a head row folds its slider under its name in a narrow column whatever the window is. */
+.ghar-list {
+  container-type: inline-size;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ghar-raised: var(--bone-raised);
-    --ghar-switch-off: color-mix(in srgb, var(--sage-deep) 22%, var(--bone));
+.ghar-card {
+  flex: none;
+}
+
+/* A tag's head row: name and partial state, its lights, brightness, a menu, a switch. */
+.ghar-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 200px 32px 44px;
+  align-items: center;
+  column-gap: 12px;
+  min-height: 60px;
+  padding: 0 14px 0 8px;
+}
+
+.ghar-row__lead {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ghar-row__lights {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ghar-row__level {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ghar-row__more {
+  grid-column: 4;
+}
+
+.ghar-row__switch {
+  grid-column: 5;
+  display: flex;
+}
+
+@container (max-width: 860px) {
+  .ghar-row {
+    grid-template-columns: minmax(0, 1fr) auto 32px 44px;
+  }
+
+  .ghar-row__level {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    padding: 0 0 10px 36px;
+  }
+
+  .ghar-row__more {
+    grid-column: 3;
+  }
+
+  .ghar-row__switch {
+    grid-column: 4;
   }
 }
 
-/* Quick actions: All off, Evening, Add a device, and the tag options. */
-.ghar-action {
-  display: inline-flex;
-  height: 38px;
+@container (max-width: 520px) {
+  .ghar-row__lights {
+    display: none;
+  }
+}
+
+/* A tag's devices, one level down: as many pebble cells as the width holds, each a pebble over its name and one short line. */
+.ghar-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 20px 8px;
+  padding: 18px 14px 20px;
+  border-top: 1px solid var(--rule);
+}
+
+.ghar-cell {
+  display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 0 16px;
-  border: 1px solid var(--sage-line);
-  border-radius: 999px;
-  background: var(--ghar-raised);
-  color: var(--ink);
-  font-size: 14px;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ghar-cell[data-unreachable] {
+  opacity: 0.6;
+}
+
+.ghar-cell__name {
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 6px 10px;
+  border-radius: 16px;
+  font-size: 13px;
   font-weight: 600;
-  white-space: nowrap;
-  transition:
-    border-color var(--slow) var(--ease),
-    opacity var(--slow) var(--ease);
+  line-height: 20px;
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
-.ghar-action:hover:not(:disabled) {
-  border-color: var(--sage);
-}
-
-.ghar-action:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.ghar-action--primary {
-  border-color: transparent;
+.ghar-cell__name[aria-current="true"] {
   background: var(--sage-deep);
   color: var(--bone);
 }
 
-.ghar-action--primary:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--sage);
+.ghar-cell__line {
+  margin-top: -6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
-.ghar-action--small {
-  height: 32px;
-  padding: 0 13px;
-  font-size: 13px;
-}
-
-/* Chips: All, each tag, Untagged. */
-.ghar-chip {
-  display: inline-flex;
-  height: 34px;
-  flex-shrink: 0;
+/*
+ * The pebble: a round glass control holding its device's glyph. Off it is bare glass with a quiet glyph; on it is tinted in the
+ * device's light (--light), more the brighter it is (--strength, 0 to 1), with the glyph in a deeper ink of the same light and a
+ * ring that is its brightness. A device Ghar cannot reach has a dashed ring. It is in the control family of the power button:
+ * one surface, a thin rim, no shadow or sheen, the shared hover lift and press.
+ */
+.ghar-pebble {
+  position: relative;
+  display: flex;
+  flex: none;
   align-items: center;
-  padding: 0 14px;
+  justify-content: center;
+  border-radius: 50%;
   border: 1px solid var(--glass-border);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--sage-deep);
-  font-size: 13px;
-  font-weight: 500;
+  background: var(--glass-veil);
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  color: var(--ink-muted);
   transition:
+    background-color var(--slow) var(--ease),
     border-color var(--slow) var(--ease),
-    color var(--slow) var(--ease);
+    color var(--slow) var(--ease),
+    scale var(--fast) var(--ease),
+    outline-color var(--fast) var(--ease);
+  outline: 2px solid transparent;
+  outline-offset: 6px;
 }
 
-.ghar-chip:hover {
-  border-color: var(--sage);
+.ghar-pebble[data-state="on"] {
+  border-color: color-mix(in srgb, var(--light) 45%, var(--glass-border));
+  background: color-mix(in srgb, var(--light) calc(var(--strength) * 100%), var(--glass-veil));
+  color: color-mix(in srgb, var(--light) 50%, var(--ink));
 }
 
-.ghar-chip--on {
-  border-color: transparent;
-  color: var(--bone);
-  font-weight: 600;
+/* The pebble that adds devices to a tag: sage, its rim dashed, as Khisso's add pebble is. */
+.ghar-pebble--add {
+  border: 2px dashed var(--sage-line);
+  color: var(--sage-deep);
 }
 
-.ghar-chip--new {
-  border: 1.5px dashed var(--sage-line);
-  font-weight: 600;
+.ghar-pebble:hover:not(:disabled) {
+  scale: 1.03;
+  border-color: var(--sage-line);
 }
 
-.ghar-chip--new::placeholder {
-  color: var(--ink-ghost);
+.ghar-pebble[data-state="on"]:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--light) 70%, var(--ink-muted));
+}
+
+.ghar-pebble:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.ghar-pebble:focus-visible {
+  outline-color: var(--sage-line);
+}
+
+.ghar-pebble:disabled {
+  cursor: default;
+}
+
+/* The ring sits just outside the glass: a faint full circle and, over it, the arc of the brightness, or dashes for an unreachable device. */
+.ghar-pebble__ring {
+  position: absolute;
+  inset: -5px;
+  width: calc(100% + 10px);
+  height: calc(100% + 10px);
+  rotate: -90deg;
+  pointer-events: none;
+  fill: none;
+  stroke-linecap: round;
+  stroke: color-mix(in srgb, var(--light, var(--ink-muted)) 80%, var(--ink));
+}
+
+.ghar-pebble__ring circle {
+  transition: stroke-dashoffset var(--slower) var(--ease), opacity var(--slow) var(--ease);
+}
+
+.ghar-pebble__ring [data-part="track"] {
+  opacity: 0.16;
+}
+
+.ghar-pebble[data-state="unreachable"] .ghar-pebble__ring {
+  stroke: var(--ink-muted);
+  opacity: 0.7;
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .ghar-pebble {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--glass-solid);
+  }
+
+  .ghar-pebble[data-state="on"] {
+    background: color-mix(in srgb, var(--light) calc(var(--strength) * 100%), var(--glass-solid));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ghar-pebble,
+  .ghar-pebble__ring circle {
+    transition: none;
+  }
+
+  .ghar-pebble:hover:not(:disabled),
+  .ghar-pebble:active:not(:disabled) {
+    scale: 1;
+  }
 }
 
 /* A tag's card on the home tile: the whole card is the group's switch, so it all answers a hover; the lights inside are their own controls. */
@@ -126,461 +268,3 @@
   border-color: rgba(240, 168, 104, 0.75);
   background: rgba(240, 168, 104, 0.2);
 }
-
-/* A light as a chip: a dot of its color, filled and outlined in it while it is on. */
-.ghar-light-chip {
-  display: inline-flex;
-  height: 40px;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 8px;
-  padding: 0 14px 0 8px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ink-muted);
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  transition:
-    background-color var(--slow) var(--ease),
-    border-color var(--slow) var(--ease),
-    color var(--slow) var(--ease);
-}
-
-.ghar-light-chip--on {
-  border-color: color-mix(in srgb, var(--chip-color) 90%, transparent);
-  background: color-mix(in srgb, var(--chip-color) 30%, transparent);
-  color: var(--ink);
-}
-
-.ghar-light-chip:disabled {
-  cursor: default;
-}
-
-.ghar-light-chip__dot {
-  width: 24px;
-  height: 24px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--ghar-track);
-  transition: background-color var(--slow) var(--ease);
-}
-
-.ghar-light-chip--on .ghar-light-chip__dot {
-  background: var(--chip-color);
-}
-
-/* The home tile's chips, as on the canvas: a rounded square with a small swatch. */
-.ghar-light-chip--tile {
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font-weight: 500;
-}
-
-.ghar-light-chip--tile .ghar-light-chip__dot {
-  width: 10px;
-  height: 10px;
-}
-
-/* Switch: a 54 × 32 track, sage when on. */
-.ghar-switch {
-  display: flex;
-  width: 54px;
-  height: 32px;
-  flex-shrink: 0;
-  padding: 3px;
-  border: none;
-  border-radius: 16px;
-  background: var(--ghar-switch-off);
-  transition: background-color var(--slow) var(--ease);
-}
-
-.ghar-switch--on {
-  background: var(--sage-deep);
-}
-
-.ghar-switch:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-.ghar-switch__knob {
-  width: 26px;
-  height: 26px;
-  border-radius: 12px;
-  background: var(--paper);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-  transition:
-    transform var(--slow) var(--ghar-snap),
-    background-color var(--slow) var(--ease);
-}
-
-.ghar-switch--on .ghar-switch__knob {
-  background: var(--bone);
-  transform: translateX(22px);
-}
-
-/* Brightness bar: fills with the lights' color to their brightness. */
-.ghar-bar {
-  position: relative;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--ghar-track);
-  cursor: ew-resize;
-  touch-action: none;
-  outline: none;
-}
-
-.ghar-bar:focus-visible,
-.ghar-pill:focus-visible,
-.ghar-track:focus-visible {
-  box-shadow: 0 0 0 2px var(--sage);
-}
-
-.ghar-bar--disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.ghar-bar__fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  background: color-mix(in srgb, var(--bar-color) 60%, transparent);
-  transition:
-    width var(--fast) var(--ease),
-    background-color var(--slow) var(--ease);
-}
-
-.ghar-bar__label {
-  position: absolute;
-  inset: 0 auto 0 16px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--ink);
-  font-weight: 600;
-  pointer-events: none;
-  white-space: nowrap;
-}
-
-/* The inspector's brightness pill: a tall capsule that fills from the bottom. */
-.ghar-pill {
-  position: relative;
-  width: 92px;
-  height: 240px;
-  overflow: hidden;
-  border-radius: 30px;
-  background: var(--ghar-track);
-  cursor: ns-resize;
-  touch-action: none;
-  outline: none;
-}
-
-.ghar-pill__fill {
-  position: absolute;
-  inset: auto 0 0 0;
-  background: var(--sage-line);
-  transition:
-    height var(--fast) var(--ease),
-    background-color var(--slow) var(--ease);
-}
-
-.ghar-pill--on .ghar-pill__fill {
-  background: var(--bar-color);
-}
-
-.ghar-pill__value {
-  position: absolute;
-  inset: auto 0 22px 0;
-  text-align: center;
-  color: var(--ink-muted);
-  font-size: 21px;
-  font-weight: 700;
-  pointer-events: none;
-}
-
-.ghar-pill--on .ghar-pill__value {
-  color: color-mix(in srgb, var(--bar-color) 25%, black);
-}
-
-/* Gradient slider: a tall capsule drawn with the gradient, a white bar for the light. */
-.ghar-track {
-  position: relative;
-  width: 92px;
-  height: 240px;
-  overflow: hidden;
-  border-radius: 30px;
-  cursor: ns-resize;
-  touch-action: none;
-  outline: none;
-}
-
-.ghar-track__bar {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--paper);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-  pointer-events: none;
-  transition:
-    bottom var(--fast) var(--ease),
-    opacity var(--slow) var(--ease);
-}
-
-.ghar-track__reading {
-  position: absolute;
-  inset: auto 0 22px 0;
-  color: rgba(40, 30, 20, 0.78);
-  font-size: 14px;
-  font-weight: 700;
-  text-align: center;
-  pointer-events: none;
-}
-
-.ghar-track__reading--top {
-  inset: 22px 0 auto 0;
-}
-
-/* Presets: one-tap colors. */
-.ghar-preset {
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--rule);
-  border-radius: 999px;
-  outline: 1.5px solid transparent;
-  outline-offset: 3px;
-  transition: outline-color var(--slow) var(--ease);
-}
-
-.ghar-preset--on {
-  outline-color: var(--sage-deep);
-}
-
-.ghar-preset:disabled {
-  cursor: default;
-  opacity: 0.5;
-}
-
-/* Tile: the page's only card. */
-.ghar-tile {
-  position: relative;
-  display: flex;
-  height: 150px;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 16px;
-  border: 1px solid var(--rule);
-  border-radius: 28px;
-  background: var(--ghar-quiet);
-  transition:
-    background-color var(--slow) var(--ease),
-    border-color var(--slow) var(--ease),
-    box-shadow var(--slow) var(--ease),
-    opacity var(--slow) var(--ease);
-}
-
-.ghar-tile--on {
-  border-color: var(--tile-border);
-  background: var(--tile-fill);
-}
-
-.ghar-tile--selected {
-  outline: 1.5px solid var(--sage-deep);
-  outline-offset: 3px;
-}
-
-.ghar-tile--offline {
-  opacity: 0.6;
-}
-
-.ghar-tile__disc {
-  display: flex;
-  width: 44px;
-  height: 44px;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  border-radius: 22px;
-  background: var(--ghar-disc);
-  color: var(--ink-faint);
-  transition:
-    background-color var(--slow) var(--ease),
-    color var(--slow) var(--ease);
-}
-
-.ghar-tile--on .ghar-tile__disc {
-  background: var(--tile-disc);
-  color: var(--tile-disc-ink);
-}
-
-.ghar-tile__status {
-  color: var(--ink-muted);
-}
-
-.ghar-tile--on .ghar-tile__status {
-  color: var(--tile-status);
-}
-
-.ghar-add-tile {
-  display: flex;
-  height: 150px;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border: 1.5px dashed var(--sage-line);
-  border-radius: 28px;
-  background: transparent;
-  color: var(--sage-deep);
-  font-size: 14px;
-  font-weight: 600;
-  transition: border-color var(--slow) var(--ease);
-}
-
-.ghar-add-tile:hover {
-  border-color: var(--sage);
-}
-
-/* The inspector: the page's one panel. */
-.ghar-inspector {
-  display: flex;
-  width: 344px;
-  max-height: 100%;
-  flex-shrink: 0;
-  flex-direction: column;
-  align-self: flex-start;
-  overflow-y: auto;
-  padding: 26px 28px 22px;
-  border: 1px solid var(--glass-border);
-  border-radius: 22px;
-  background: var(--glass-sheet);
-  box-shadow:
-    0 1px 2px rgba(92, 107, 82, 0.05),
-    0 10px 30px rgba(44, 48, 42, 0.05);
-}
-
-.ghar-inline-input {
-  width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  border-bottom: 1px dashed var(--sage-line);
-  background: transparent;
-  color: var(--ink);
-  outline: none;
-}
-
-.ghar-inline-input:focus {
-  border-bottom-color: var(--sage);
-}
-
-.ghar-inline-input::placeholder {
-  color: var(--ink-ghost);
-  font-weight: 400;
-}
-
-.ghar-pick {
-  display: flex;
-  min-height: 32px;
-  align-items: center;
-  gap: 10px;
-  color: var(--ink);
-  font-size: 14px;
-  cursor: pointer;
-}
-
-.ghar-pick input {
-  accent-color: var(--sage-deep);
-}
-
-/* Pairing: rings that reach out while Ghar looks, and close in while it pairs. */
-.ghar-seek {
-  position: relative;
-  display: grid;
-  height: 168px;
-  place-items: center;
-}
-
-.ghar-seek i {
-  position: absolute;
-  width: 22px;
-  height: 22px;
-  border: 1px solid var(--sage);
-  border-radius: 999px;
-  opacity: 0;
-  animation: ghar-seek 2.4s var(--ease) infinite;
-}
-
-.ghar-seek i:nth-child(2) {
-  animation-delay: 0.8s;
-}
-
-.ghar-seek i:nth-child(3) {
-  animation-delay: 1.6s;
-}
-
-.ghar-seek b {
-  width: 12px;
-  height: 12px;
-  border-radius: 999px;
-  background: var(--sage-deep);
-}
-
-.ghar-seek--pairing i {
-  border-style: dashed;
-  opacity: 1;
-  animation: none;
-}
-
-.ghar-seek--pairing i:nth-child(1) {
-  transform: scale(2.2);
-}
-
-.ghar-seek--pairing i:nth-child(2) {
-  transform: scale(3.6);
-}
-
-.ghar-seek--pairing i:nth-child(3) {
-  transform: scale(5);
-}
-
-.ghar-seek--failed b {
-  background: var(--error);
-}
-
-.ghar-seek--failed i {
-  border-color: var(--error);
-  opacity: 0.4;
-  animation: none;
-  transform: scale(3);
-}
-
-@keyframes ghar-seek {
-  0% {
-    opacity: 0.9;
-    transform: scale(1);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(7);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ghar-seek * {
-    animation: none !important;
-  }
-
-  .ghar-switch__knob,
-  .ghar-bar__fill,
-  .ghar-pill__fill,
-  .ghar-track__bar {
-    transition: none;
-  }
-}
-

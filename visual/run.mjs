@@ -367,7 +367,7 @@ function helperModalJobs() {
  * show the grid reflowing, with Now unheaded and one "Idle N" heading over everyone else; the headings are read back.
  */
 function railIdleJobs() {
-  const read = `[...document.querySelectorAll(".ui-label")].map((el) => el.textContent).join(" | ") + " | tiles " + document.querySelectorAll(".now-tile").length + " | rows " + document.querySelectorAll(".rail-row").length`;
+  const read = `[...document.querySelectorAll(".ui-label")].map((el) => el.textContent).join(" | ") + " | tiles " + document.querySelectorAll(".now-tile").length + " | cells " + document.querySelectorAll(".rail-row").length`;
   return ["0.300", "1.300", "3.300", "6.300", "6.260", "6.560"].map((c) => ({ name: `flow-rail-idle-${c}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${c}`, width: c.endsWith("560") ? 600 : 360, height: 860, settleMs: 1500, steps: [{ shot: `flow-rail-idle-${c}.png` }, { eval: read }] }));
 }
 
@@ -747,6 +747,44 @@ function helperStopJobs() {
     job("row", [{ shot: "flow-helper-stop-row.png" }]),
     job("menu", [{ eval: rightClick("button", "Chase checking") }, { wait: 500 }, { shot: "flow-helper-stop-menu.png" }]),
     job("confirm", [{ eval: rightClick("button", "Chase checking") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop task") }, { wait: 600 }, { shot: "flow-helper-stop-confirm.png" }]),
+  ];
+}
+
+/**
+ * The Ghar page (`--flow ghar`): the house by tag in every state the fixtures reach (loaded, a tag opened, the inspector docked,
+ * a tag's menu and a device's menu, the tag dialog, the narrowest window (960 px) where the inspector is a drawer and the head rows fold, long names,
+ * many lights, loading, empty, the mesh down or dropped, Ghar down, failed, stale after a later failure, a command refused), a tag switched, and the gallery's parts (each partial state, a pebble busy, unreachable and disabled, every kind's glyph, the dialog refused). Each
+ * frame reads back the summary line, the groups with their state and switch reading, and how many device pebbles show
+ * (SNAP_DARK=1 for dark).
+ */
+function gharJobs() {
+  const read = `(() => (document.querySelector("[data-page=ghar] .truncate-line")?.textContent ?? "no summary") + " | " + [...document.querySelectorAll("section.ghar-card")].map((s) => s.getAttribute("aria-label") + "=" + (s.querySelector("[role=switch]")?.getAttribute("aria-checked") ?? "none")).join(", ") + " | cells " + document.querySelectorAll(".ghar-grid .ghar-cell").length + " | recent " + document.querySelectorAll("section[aria-label=Recent] > div").length)()`;
+  const openTag = (name) => `document.querySelector(${JSON.stringify(`section[aria-label="${name}"] button[aria-expanded]`)})?.click(); 0`;
+  const job = (tag, route, steps = [], { width = 1440, height = 900 } = {}) => ({ name: `flow-ghar-${tag}`, url: `${ORIGIN}${route}`, width, height, settleMs: 2500, steps: [...steps, { shot: `flow-ghar-${tag}.png` }, { eval: read }, { checks: tag }] });
+  const part = (id) => ({ name: `flow-ghar-part-${id}`, url: `${ORIGIN}/?fixtures=normal&gallery=ghar.${id}`, width: 900, height: 620, settleMs: 1500, steps: [{ shot: `flow-ghar-part-${id}.png` }] });
+  return [
+    job("ready", "/ghar?fixtures=normal"),
+    job("open", "/ghar?fixtures=normal&tag=ankur%27s%20room%20lights", [{ wait: 900 }]),
+    job("inspector", "/ghar?fixtures=normal&tag=reading&device=d0000000-0000-4000-8000-000000000003", [{ wait: 900 }]),
+    job("tag-menu", "/ghar?fixtures=normal", [{ eval: `document.querySelector('button[aria-label="reading options"]')?.click(); 0` }, { wait: 500 }, { eval: expectText("Rename tag") }]),
+    job("device-menu", "/ghar?fixtures=normal&tag=reading", [{ wait: 900 }, { eval: rightClick(".ghar-cell", "Floor Lamp") }, { wait: 500 }, { eval: expectText("Remove from reading") }]),
+    job("new-tag", "/ghar?fixtures=normal", [{ eval: clickText("section[aria-label=Untagged] button", "Tag") }, { wait: 700 }, { eval: expectText("Create tag") }]),
+    job("add-devices", "/ghar?fixtures=normal", [{ eval: `document.querySelector('button[aria-label="kitchen lights options"]')?.click(); 0` }, { wait: 400 }, { eval: clickText("[role=menuitem]", "Add devices") }, { wait: 700 }, { eval: expectText("Add to kitchen lights") }]),
+    job("switched", "/ghar?fixtures=normal", [{ eval: `document.querySelector('[aria-label="all lights lights"]')?.click(); 0` }, { wait: 1200 }, { eval: expectText("All lights are off") }, { eval: expectText("All off", true) }]),
+    job("focus", "/ghar?fixtures=normal", [{ eval: `document.querySelector('section[aria-label="reading"] button[aria-expanded]')?.focus(); document.querySelector('section[aria-label="reading"] button[aria-expanded]')?.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })); 0` }, { wait: 300 }]),
+    job("narrow", "/ghar?fixtures=normal&tag=ankur%27s%20room%20lights&device=d0000000-0000-4000-8000-000000000001", [{ wait: 900 }], { width: 960, height: 700 }),
+    job("narrow-list", "/ghar?fixtures=normal&tag=ankur%27s%20room%20lights", [{ wait: 900 }], { width: 960, height: 700 }),
+    job("long", "/ghar?fixtures=long&tag=ankur%27s%20room%20lights", [{ wait: 900 }]),
+    job("many", "/ghar?fixtures=many&tag=living%20room%20lights", [{ wait: 900 }]),
+    job("loading", "/ghar?fixtures=loading"),
+    job("empty", "/ghar?fixtures=empty"),
+    job("offline", "/ghar?fixtures=offline"),
+    job("module-offline", "/ghar?fixtures=module-offline"),
+    job("failed", "/ghar?fixtures=errors"),
+    job("mesh-dropped", "/ghar?fixtures=blip", [{ wait: 6500 }]),
+    job("stale", "/ghar?fixtures=ghar-stale", [{ eval: `window.__fixtures.emit("ghar", "/changes", { type: "changed", at: new Date().toISOString() }); 0` }, { wait: 9500 }, { eval: expectText("Showing what Ghar reported") }]),
+    job("refused", "/ghar?fixtures=refused", [{ eval: `document.querySelector('[aria-label="kitchen lights lights"]')?.click(); 0` }, { wait: 1200 }, { eval: expectText("The device refused the command") }]),
+    ...["group.mixed", "group.on", "group.off", "group.open", "group.no-lights", "group.untagged", "group.renaming", "group.disabled", "group.narrow", "pebble.busy", "pebble.disabled", "pebble.unreachable", "pebble.selected.plug", "pebble.glyphs", "tagging.refused", "inspector.disabled"].map(part),
   ];
 }
 
@@ -1203,16 +1241,6 @@ function flowJobs(scenario) {
             ...frames("ghar-home-tag-menu", [500]),
             { eval: escape },
           ]),
-          job("ghar-menus-page", "/ghar?fixtures=normal", [
-            { wait: 600 },
-            { eval: rightClick("[data-page=ghar] [data-context]", "Ceiling Light") },
-            ...frames("ghar-page-device-menu", [500]),
-          ]),
-          job("ghar-menus-tag", "/ghar?fixtures=normal&tag=climate", [
-            { wait: 600 },
-            { eval: rightClick("button[aria-label='climate options']") },
-            ...frames("ghar-page-tag-menu", [500]),
-          ]),
         ]
       : []),
     job("chat-thread", "/", [
@@ -1324,7 +1352,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

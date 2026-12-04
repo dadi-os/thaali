@@ -12,7 +12,7 @@ import { pushToast } from "../../contexts/toasts";
 import type { GharDevice } from "../../types/ghar";
 import { tileNotice } from "../home/notice";
 import { Tile, type TileGeometry } from "../home/Tile";
-import { isLight, isOn, lightColor, sectionSwitch, switchCommand, tagLights, untaggedDevices } from "./model";
+import { isLight, isOn, isReachable, lightColor, sectionSwitch, switchCommand, tagLights, untaggedDevices } from "./model";
 import { deviceActions } from "./deviceActions";
 import { tagSwitchActions } from "./tagActions";
 import { useHouse, type House } from "./useHouse";
@@ -66,8 +66,8 @@ function LightRow({ light, house }: LightRowProps) {
       type="button"
       aria-pressed={on}
       title={`Switch ${on ? "off" : "on"} ${light.name}`}
-      disabled={!house.connected || !light.online || house.pending.has(light.id)}
-      className={`ui-trans ui-hover-fill flex w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] ${on ? "text-ink" : "text-ink-muted"} ${light.online ? "" : "opacity-45"}`}
+      disabled={!house.connected || !isReachable(light) || house.pending.has(light.id)}
+      className={`ui-trans ui-hover-fill flex w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] ${on ? "text-ink" : "text-ink-muted"} ${isReachable(light) ? "" : "opacity-45"}`}
       style={{ height: LIGHT_ROW }}
       onClick={(event) => {
         swallow(event);
@@ -97,10 +97,10 @@ function LightPill({ light, house }: PillProps) {
       type="button"
       aria-pressed={on}
       title={`Switch ${on ? "off" : "on"} ${light.name}`}
-      disabled={!house.connected || !light.online || house.pending.has(light.id)}
+      disabled={!house.connected || !isReachable(light) || house.pending.has(light.id)}
       className={`ui-trans flex flex-none items-center gap-2 rounded-full border px-3 text-[13px] hover:border-sage-line ${
         on ? "border-[rgba(240,168,104,.45)] bg-[rgba(240,168,104,.12)] text-ink" : "border-glass-border bg-sage-fill text-ink-muted"
-      } ${light.online ? "" : "opacity-45"}`}
+      } ${isReachable(light) ? "" : "opacity-45"}`}
       style={{ height: PILL_HEIGHT, maxWidth: 176 }}
       onClick={(event) => {
         swallow(event);

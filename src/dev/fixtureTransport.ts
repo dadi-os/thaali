@@ -58,6 +58,8 @@ export class FixtureTransport implements Transport {
   private readonly streams = new Set<Stream>();
   private readonly fixtures: Fixtures;
   private blipTimer: ReturnType<typeof setTimeout> | null = null;
+  /** How many times Ghar's device list has been read; the `ghar-stale` scenario answers only the first. */
+  private gharDeviceReads = 0;
 
   constructor(private readonly scenario: Scenario) {
     this.fixtures = new Fixtures(scenario);
@@ -165,6 +167,12 @@ export class FixtureTransport implements Transport {
     }
     if (this.scenario === "refused" && host === "ghar" && opts.method === "POST" && opts.path.endsWith("/command")) {
       throw apiError(opts.baseUrl, 409, `{"error":{"type":"command_rejected","message":"The device refused the command."}}`);
+    }
+    if (this.scenario === "ghar-stale" && host === "ghar" && opts.method === "GET" && opts.path === "/devices") {
+      this.gharDeviceReads += 1;
+      if (this.gharDeviceReads > 1) {
+        throw apiError(opts.baseUrl, 500, `ghar failed while handling ${opts.method} ${opts.path}`);
+      }
     }
     if (this.scenario === "module-offline" && DOWN_IN_MODULE_OFFLINE.includes(host)) {
       throw apiError(opts.baseUrl, 502, `${host}.dadi is not answering`);

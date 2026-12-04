@@ -24,6 +24,7 @@ export const SCENARIOS = [
   "tasks-error",
   "errors-error",
   "refused",
+  "ghar-stale",
   "chat-rich",
   "live",
   "thinking",

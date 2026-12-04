@@ -4,12 +4,13 @@ import { ghar, isMeshOnline } from "../../shared/api";
 import { GHAR_DEVICES_KEY } from "../../shared/api/ghar";
 import { isTauriRuntime } from "../../shared/desktop/runtime";
 import { Dialog } from "../../shared/overlay/Dialog";
-import { Button, ButtonGroup, Pill } from "../../shared/ui/Button";
+import { Button, ButtonGroup } from "../../shared/ui/Button";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { useConnection } from "../../shared/hooks/useConnection";
 import type { GharDevice } from "../../types/ghar";
-import { DeviceTile } from "./DeviceTile";
+import { TagChecklist } from "./checklist";
+import { DevicePebble } from "./Pebble";
 import { startDeviceRadio } from "./radio";
 import { shownError } from "./useHouse";
 
@@ -53,7 +54,6 @@ export type PairingViewProps = {
   onRetry: () => void;
   onClose: () => void;
   onToggle: (device: GharDevice, on: boolean) => void;
-  onLevel: (device: GharDevice, level: number) => void;
 };
 
 /** A field's caps name over its control. */
@@ -77,7 +77,7 @@ function Box({ children }: { children: ReactNode }) {
  * The pairing sheet over the Ghar page, one view per step: the setup code with how the device reaches Ghar and the room it lands in,
  * then a ring while Ghar looks for it and joins it, then the device itself, or what went wrong.
  */
-export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, password, onPassword, radioNote, tags, onTags, known, landed, failure, canSubmit, open, onSubmit, onRetry, onClose, onToggle, onLevel }: PairingViewProps) {
+export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, password, onPassword, radioNote, tags, onTags, known, landed, failure, canSubmit, open, onSubmit, onRetry, onClose, onToggle }: PairingViewProps) {
   const reached = step === "code" ? 0 : step === "seek" ? 1 : 2;
   const busy = step === "seek" || step === "pair";
   const footer =
@@ -153,47 +153,24 @@ export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, 
               </div>
             ) : null}
             <Field name="Tags">
-              <div role="group" aria-label="Tags" style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                {[...new Set([...known, ...tags])].map((name) => (
-                  <Pill key={name} active={tags.includes(name)} onClick={() => onTags(tags.includes(name) ? tags.filter((tag) => tag !== name) : [...tags, name])}>
-                    {name}
-                  </Pill>
-                ))}
-              </div>
-              <Box>
-                <input
-                  className="cinp"
-                  placeholder="New tag"
-                  aria-label="New tag"
-                  autoComplete="off"
-                  spellCheck={false}
-                  style={{ fontSize: 15, color: "var(--ink)" }}
-                  onKeyDown={(event) => {
-                    const name = event.currentTarget.value.trim();
-                    if (event.key === "Enter" && name.length > 0) {
-                      event.currentTarget.value = "";
-                      if (!tags.includes(name)) {
-                        onTags([...tags, name]);
-                      }
-                    }
-                  }}
-                />
-              </Box>
+              <TagChecklist known={known} chosen={tags} onChange={onTags} />
             </Field>
           </div>
         ) : step === "done" ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", justifyContent: "center" }}>
-              {landed.length === 0 ? (
-                <Skeleton width={150} height={150} radius={16} />
-              ) : (
-                landed.map((device) => (
-                  <div key={device.id} style={{ width: 150 }}>
-                    <DeviceTile device={device} selected={false} busy={false} disabled={false} onToggle={(on) => onToggle(device, on)} onLevel={(level) => onLevel(device, level)} onSelect={onClose} />
+            {landed.length === 0 ? (
+              <div style={{ display: "flex", justifyContent: "center", padding: "6px 0" }}>
+                <Skeleton width={72} height={72} radius={36} />
+              </div>
+            ) : (
+              <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap", padding: "6px 0" }}>
+                {landed.map((device) => (
+                  <div key={device.id} style={{ width: 120 }}>
+                    <DevicePebble device={device} onToggle={(on) => onToggle(device, on)} onSelect={onClose} />
                   </div>
-                ))
-              )}
-            </div>
+                ))}
+              </div>
+            )}
             <span style={{ fontSize: 13, color: "var(--ink-muted)", lineHeight: "19px" }}>{tags.length > 0 ? `Tagged ${tags.join(", ")}. Change its tags from its controls any time.` : "No tags yet. Tag it from its controls any time."}</span>
           </div>
         ) : (
@@ -219,25 +196,22 @@ export type PairingSheetProps = {
   known: string[];
   /** Every device Ghar lists, to show the ones the job made. */
   devices: GharDevice[];
-  /** The tag the sheet opens with chosen; empty for none. */
-  startTag: string;
   /** The dialog is showing; closing plays its exit and stops the pairing radio. */
   open: boolean;
   onClose: () => void;
   onToggle: (device: GharDevice, on: boolean) => void;
-  onLevel: (device: GharDevice, level: number) => void;
 };
 
 /**
  * Pair a Matter device: its setup code, how it reaches Ghar and the tags it gets, then Ghar looks for it and joins it,
  * then the device itself. Pairing through this computer makes it the Bluetooth radio, so the Wi-Fi it joins is asked for too.
  */
-export function PairingSheet({ known, devices, startTag, open, onClose, onToggle, onLevel }: PairingSheetProps) {
+export function PairingSheet({ known, devices, open, onClose, onToggle }: PairingSheetProps) {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const queryClient = useQueryClient();
   const [code, setCode] = useState("");
-  const [tags, setTags] = useState<string[]>(() => (startTag === "" ? [] : [startTag]));
+  const [tags, setTags] = useState<string[]>([]);
   const [radio, setRadio] = useState<RadioMode>("network");
   const [ssid, setSsid] = useState("");
   const [password, setPassword] = useState("");
@@ -344,7 +318,6 @@ export function PairingSheet({ known, devices, startTag, open, onClose, onToggle
       }}
       onClose={onClose}
       onToggle={onToggle}
-      onLevel={onLevel}
     />
   );
 }
