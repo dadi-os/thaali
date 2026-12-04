@@ -3,8 +3,12 @@
 One control for the top-rail power button and the Connect button on the mark screen. Khisso ports this with its native Liquid Glass, tinted green.
 
 ## Shape
-- A circle of glass: 22 pt in the top rail (opposite the window controls), 56 pt on the mark screen. The `power` glyph (line weight) at 42% of the diameter.
+- A circle of glass: 22 pt in the top rail (opposite the window controls); 112 pt on the mark screen, where it is the hero. The `power` glyph (line weight) at 42% of the diameter.
 - Glass as the app's own: veil `--glass-veil`, backdrop blur `--glass-blur` (24) with saturation 1.6, a 1 pt rim `--glass-border`, a light specular edge (inset 1 pt white at 70%) and a soft top-down sheen (white 55% fading out by 55%), a faint drop shadow `0 1 2` and `0 4 12`.
+
+## On the mark screen (stopped states)
+- The mark (દાદી, 96 pt, at rest) sits at the window's centre and the 112 pt power button directly under it, 24 pt gap, both centred. Forget this device is a quiet text button at the bottom edge of the screen, centred, 24 pt up; it is not near the power button.
+- They come in after the mark's breath has settled: the button rises 8 pt and fades over 0.4 s after 0.9 s, Forget fades in after 1.1 s; they leave over 0.2 s when power is pressed.
 
 ## On and off
 - **On** (connected): the glass is tinted green (`#3fa35a` mixed 34% into the veil, rim mixed 68%), glyph deep green `#14502a` and crisp with a soft green glow (4 pt), green-tinted shadow. Name "Power off dadi".

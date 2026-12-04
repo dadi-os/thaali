@@ -1140,11 +1140,13 @@ function flowJobs(scenario) {
                     const forget = document.body.innerText.includes("Forget this device");
                     const power = has("Power off dadi");
                     const side = power ? (power.getBoundingClientRect().left > window.innerWidth / 2 ? "right" : "left") : "none";
+                    const pb = has("Connect to dadi")?.getBoundingClientRect(); const fb = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Forget this device"))?.getBoundingClientRect();
+                    const layout = pb && fb ? (Math.abs(pb.left + pb.width / 2 - window.innerWidth / 2) < 4 && pb.width >= 100 && fb.top > window.innerHeight * 0.8 ? "layout-ok" : "layout-bad " + Math.round(pb.left + pb.width / 2) + "," + Math.round(pb.width) + "," + Math.round(fb.top)) : "";
                     const seen = { connect: !!has("Connect to dadi"), reconnect: !!has("Reconnect to dadi"), forget, power: side };
                     const want = ${JSON.stringify(link)} === "connected" ? { connect: false, reconnect: false, forget: false, power: ${JSON.stringify(os)} === "macos" ? "right" : "left" }
                       : ["connecting", "checking"].includes(${JSON.stringify(link)}) ? { connect: false, reconnect: true, forget: false, power: "none" }
                       : { connect: true, reconnect: true, forget: true, power: "none" };
-                    return (JSON.stringify(seen) === JSON.stringify(want) ? "PASS " : "FAIL ") + JSON.stringify(seen);
+                    return (JSON.stringify(seen) === JSON.stringify(want) && layout !== "layout-bad" && !layout.startsWith("layout-bad") ? "PASS " : "FAIL ") + JSON.stringify(seen) + " " + layout;
                   })()`,
                 },
               ], 1000),

@@ -27,7 +27,7 @@ import { powerOn, requestReconnect } from "../../contexts/connection";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { FieldBloom } from "../../shared/layout/FieldBloom";
 import { Wordmark } from "../../shared/layout/Wordmark";
-import { Button, ButtonGroup } from "../../shared/ui/Button";
+import { Button } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
 import { PowerGlass } from "../../shared/ui/PowerButton";
@@ -51,6 +51,9 @@ const SLOT_SIZE: Record<OnboardingStage, number> = {
   connecting: 96,
   idle: 96,
 };
+
+/** The mark screen's power button: the hero, under the mark. */
+const POWER_HERO_PX = 112;
 
 /** How long the wordmark resolves alone before the paste card comes in. */
 const INTRO_MS = 1_500;
@@ -205,21 +208,29 @@ export function Onboarding({ boot }: OnboardingProps) {
         {stage === "connecting" || stage === "idle" ? (
           <Stage key="link" windowCentred>
             <Slot size={SLOT_SIZE.connecting} slotRef={slotRef("connecting")} onActivate={requestReconnect} />
-            {/* The mark's breath settles to rest first; then power and Forget come in. Pressing power sends them away and the mark breathes again. */}
+            {/* The mark's breath settles to rest first; then the power button (the hero, under the mark) and Forget (at the bottom) come in. Pressing power sends them away and the mark breathes again. */}
             <AnimatePresence initial={false}>
               {stage === "idle" ? (
                 <motion.div
-                  key="actions"
+                  key="power"
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0, transition: { duration: reduce ? 0 : 0.4, ease: EASE, delay: reduce ? 0 : 0.9 } }}
                   exit={{ opacity: 0, y: -4, transition: { duration: reduce ? 0 : 0.2, ease: EASE } }}
                 >
-                  <ButtonGroup justify="center" wrap>
-                    <PowerGlass label="Connect to dadi" on={false} size={56} autoFocus onClick={powerOn} />
-                    <Button tone="quiet" size="md" onClick={onForget}>
-                      Forget this device
-                    </Button>
-                  </ButtonGroup>
+                  <PowerGlass label="Connect to dadi" on={false} size={POWER_HERO_PX} autoFocus onClick={powerOn} />
+                </motion.div>
+              ) : null}
+              {stage === "idle" ? (
+                <motion.div
+                  key="forget"
+                  className="absolute inset-x-0 bottom-6 flex justify-center"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { duration: reduce ? 0 : 0.4, ease: EASE, delay: reduce ? 0 : 1.1 } }}
+                  exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.2, ease: EASE } }}
+                >
+                  <Button tone="quiet" size="md" onClick={onForget}>
+                    Forget this device
+                  </Button>
                 </motion.div>
               ) : null}
             </AnimatePresence>
