@@ -153,6 +153,16 @@ describe("the link to dadi", () => {
     expect(first.mesh.connect).toHaveBeenCalledTimes(1);
   });
 
+  it("a failed leave still reads off and does not throw", async () => {
+    const { mesh, connection } = await setup(0);
+    await connection.bootstrapMesh();
+    await vi.advanceTimersByTimeAsync(0);
+    mesh.disconnect.mockRejectedValueOnce(new Error("mesh_stop failed"));
+    await expect(connection.powerOff()).resolves.toBeUndefined();
+    expect(connection.getLinkState()).toBe("off");
+    expect(localStorage.getItem("thaali.powerOff")).toBe("1");
+  });
+
   it("powering on after an off clears it and joins", async () => {
     const { mesh, connection } = await setup(0, true);
     await connection.bootstrapMesh();

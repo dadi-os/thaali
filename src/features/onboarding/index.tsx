@@ -192,7 +192,7 @@ export function Onboarding({ boot }: OnboardingProps) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: SLOWER_S, ease: EASE } }}
-      transition={{ duration: SLOWER_S, ease: EASE, delay: reduce ? 0 : 0.25 }}
+      transition={{ duration: SLOWER_S, ease: EASE, delay: reduce ? 0 : 0.15 }}
       onScrollCapture={onScroll}
       role="dialog"
       aria-modal="true"

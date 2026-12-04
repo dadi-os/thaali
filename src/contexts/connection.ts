@@ -279,7 +279,12 @@ export async function powerOff(): Promise<void> {
   attemptId += 1;
   wakeAttempt?.();
   publishLink("off");
-  await driver.leave();
+  try {
+    await driver.leave();
+  } catch (err) {
+    // The screen already reads off; a failed leave must not surface as an unhandled rejection.
+    logLine("error", `taking the link down failed: ${err instanceof Error ? err.message : String(err)}`, "mesh_leave_failed");
+  }
 }
 
 /**

@@ -727,3 +727,29 @@ button.chat-link {
     transform: none;
   }
 }
+
+/* The app behind the mark screen: it blurs and fades out as one (and resolves back the same way) on a single 560 ms ease. */
+.app-resolve {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  transition: filter 560ms var(--ease), opacity 560ms var(--ease), visibility 0s;
+}
+.app-resolve[data-away] {
+  filter: blur(14px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: filter 560ms var(--ease), opacity 560ms var(--ease), visibility 0s 560ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-resolve,
+  .app-resolve[data-away] {
+    filter: none;
+    transition: opacity 200ms linear, visibility 0s;
+  }
+  .app-resolve[data-away] {
+    transition: opacity 200ms linear, visibility 0s 200ms;
+  }
+}
