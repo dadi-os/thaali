@@ -1,0 +1,22 @@
+# The power button (PowerGlass)
+
+One control for the top-rail power button and the Connect button on the mark screen. Khisso ports this with its native Liquid Glass, tinted green.
+
+## Shape
+- A circle of glass: 22 pt in the top rail (opposite the window controls), 56 pt on the mark screen. The `power` glyph (line weight) at 42% of the diameter.
+- Glass as the app's own: veil `--glass-veil`, backdrop blur `--glass-blur` (24) with saturation 1.6, a 1 pt rim `--glass-border`, a light specular edge (inset 1 pt white at 70%) and a soft top-down sheen (white 55% fading out by 55%), a faint drop shadow `0 1 2` and `0 4 12`.
+
+## On and off
+- **On** (connected): the glass is tinted green (`#3fa35a` mixed 34% into the veil, rim mixed 68%), glyph deep green `#14502a` and crisp with a soft green glow (4 pt), green-tinted shadow. Name "Power off dadi".
+- **Off** (stopped: disconnected, failed, off): clear neutral glass (no tint), glyph in muted ink. Name "Connect to dadi".
+- Dark theme: tint `#5fcf7e` at 30%, glyph `#c9f5d5`, sheen white 16%.
+- On and off blend over 240 ms (`--ease`); reduced motion changes instantly.
+
+## Pressing
+- Hover: the sheen brightens and the tint adds 6%.
+- Press: scale 0.94 over 120 ms, released back the same; no heavy shadow change. Reduced motion: no scale.
+
+## Fallbacks and accessibility
+- Reduced transparency: no blur; a solid `--glass-solid` face with the same tint.
+- A real button with `aria-label` and `title` carrying the state in its name (on/off is not colour alone). Focus ring 2 pt `--focus-ring` 3 pt outside the circle. On the mark screen it takes focus when it appears.
+- iOS: a native glass button style tinted green when on, the default clear glass when off; the system supplies the press response and reduced-transparency fallback.

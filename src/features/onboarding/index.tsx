@@ -30,7 +30,7 @@ import { Wordmark } from "../../shared/layout/Wordmark";
 import { Button, ButtonGroup } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
-import { PowerOrb } from "../../shared/ui/PowerOrb";
+import { PowerGlass } from "../../shared/ui/PowerButton";
 import { EASE, RISE, SLOWER_S } from "../../shared/motion";
 import { dispatchDesktopShell } from "../../contexts/desktopShell";
 import { QrScanner } from "./QrScanner";
@@ -215,7 +215,7 @@ export function Onboarding({ boot }: OnboardingProps) {
                   exit={{ opacity: 0, y: -4, transition: { duration: reduce ? 0 : 0.2, ease: EASE } }}
                 >
                   <ButtonGroup justify="center" wrap>
-                    <PowerOrb label="Connect to dadi" on={false} size={56} autoFocus onClick={powerOn} />
+                    <PowerGlass label="Connect to dadi" on={false} size={56} autoFocus onClick={powerOn} />
                     <Button tone="quiet" size="md" onClick={onForget}>
                       Forget this device
                     </Button>
