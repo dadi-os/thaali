@@ -1140,7 +1140,7 @@ function flowJobs(scenario) {
               { wait: 800 },
               { eval: `(() => { window.__mf.faces = [...document.fonts].map((f) => f.family.replace(/"/g, "") + f.weight + ":" + f.status).join(","); const style = document.createElement("style"); style.textContent = ".font-gujarati, .titlebar-mark, .dglyph { font-family: sans-serif !important; }"; document.head.append(style); return "forced the system fallback"; })()` },
               { wait: 400 },
-              { eval: `(() => { const slot = document.querySelector("[aria-hidden].invisible.font-gujarati"); const w = slot.getBoundingClientRect().width; const ok = window.__mf.load.includes("loaded") && !window.__mf.faces.includes("error"); return (ok ? "INFO loaded: " : "INFO not loaded in this harness webview (Inter too): ") + "family " + window.__mf.family + "; load " + window.__mf.load + "; faces " + window.__mf.faces + "; width bundled " + window.__mf.bundled.toFixed(1) + " vs system fallback " + w.toFixed(1); })()` },
+              { eval: `(() => { const slot = document.querySelector("[aria-hidden].invisible.font-gujarati"); const w = slot.getBoundingClientRect().width; const ok = window.__mf.load.includes("loaded") && !window.__mf.faces.includes("error"); return (ok ? "PASS loaded: " : "FAIL not loaded: ") + "family " + window.__mf.family + "; load " + window.__mf.load + "; faces " + window.__mf.faces + "; width bundled " + window.__mf.bundled.toFixed(1) + " vs system fallback " + w.toFixed(1); })()` },
               { wait: 500 },
               { shot: `flow-onboarding-markfont-${os}-forced-fallback.png` },
             ], 1000),
