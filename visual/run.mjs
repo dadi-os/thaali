@@ -1139,6 +1139,7 @@ function flowJobs(scenario) {
                     const has = (label) => document.querySelector("[aria-label='" + label + "']");
                     const forget = document.body.innerText.includes("Forget this device");
                     const power = has("Power off dadi");
+                    const glyph = power?.querySelector("svg path")?.getAttribute("d") === "M12 3v9M6.4 7.2a8 8 0 1011.2 0" && Number(power.querySelector("svg").getAttribute("width")) >= 13;
                     const side = power ? (power.getBoundingClientRect().left > window.innerWidth / 2 ? "right" : "left") : "none";
                     const pb = has("Connect to dadi")?.getBoundingClientRect(); const fb = [...document.querySelectorAll("button")].find((b) => b.textContent.includes("Forget this device"))?.getBoundingClientRect();
                     const layout = pb && fb ? (Math.abs(pb.left + pb.width / 2 - window.innerWidth / 2) < 4 && pb.width >= 100 && fb.top > window.innerHeight * 0.8 ? "layout-ok" : "layout-bad " + Math.round(pb.left + pb.width / 2) + "," + Math.round(pb.width) + "," + Math.round(fb.top)) : "";
@@ -1146,7 +1147,7 @@ function flowJobs(scenario) {
                     const want = ${JSON.stringify(link)} === "connected" ? { connect: false, reconnect: false, forget: false, power: ${JSON.stringify(os)} === "macos" ? "right" : "left" }
                       : ["connecting", "checking"].includes(${JSON.stringify(link)}) ? { connect: false, reconnect: true, forget: false, power: "none" }
                       : { connect: true, reconnect: true, forget: true, power: "none" };
-                    return (JSON.stringify(seen) === JSON.stringify(want) && layout !== "layout-bad" && !layout.startsWith("layout-bad") ? "PASS " : "FAIL ") + JSON.stringify(seen) + " " + layout;
+                    return (JSON.stringify(seen) === JSON.stringify(want) && layout !== "layout-bad" && !layout.startsWith("layout-bad") && !(power && !glyph) ? "PASS " : "FAIL ") + JSON.stringify(seen) + " " + layout + (power ? (glyph ? " glyph-ok" : " glyph-bad") : "");
                   })()`,
                 },
               ], 1000),

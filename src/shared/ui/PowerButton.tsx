@@ -1,6 +1,11 @@
 import type { ButtonHTMLAttributes } from "react";
 import { Icon } from "./Icon";
 
+/** The glyph's size: 42% of the button, never under 13 px so the stroke stays crisp in the 22 px rail button. */
+export function glyphSize(size: number): number {
+  return Math.max(13, Math.round(size * 0.42));
+}
+
 /** Props of {@link PowerGlass}. */
 export type PowerGlassProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label"> & {
   /** The accessible name and tooltip: "Power off dadi" while on, "Connect to dadi" while off. */
@@ -18,7 +23,7 @@ export type PowerGlassProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "chi
 export function PowerGlass({ label, on, size = 28, className, style, ...rest }: PowerGlassProps) {
   return (
     <button type="button" aria-label={label} title={label} data-on={on ? "" : undefined} className={["power-glass", className ?? ""].filter(Boolean).join(" ")} style={{ width: size, height: size, ...style }} {...rest}>
-      <Icon name="power" size={Math.round(size * 0.42)} />
+      <Icon name="power" size={glyphSize(size)} />
     </button>
   );
 }
