@@ -223,7 +223,7 @@ export function Onboarding({ boot }: OnboardingProps) {
                       animate={{ opacity: 1, y: 0, transition: { duration: reduce ? 0 : 0.4, ease: EASE, delay: reduce ? 0 : 0.35 } }}
                       exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.12, ease: EASE } }}
                     >
-                      <PowerGlass label="Connect to dadi" on={false} size={POWER_HERO_PX} autoFocus onClick={powerOn} />
+                      <PowerGlass label="Connect to dadi" on size={POWER_HERO_PX} autoFocus onClick={powerOn} />
                     </motion.div>
                   ) : null}
                 </AnimatePresence>

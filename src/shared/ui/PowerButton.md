@@ -11,11 +11,14 @@ One control for the top-rail power button and the Connect button on the mark scr
 - During the launch check the mark is alone at the centre and breathes. When the check finds the tunnel down, the button's room opens (136 pt), the group re-centres, and the mark glides up on its one spring (the mark's glide, 0.9 s, smooth, no bounce) while the button fades in 8 pt below its place (0.4 s after 0.35 s). Forget fades in after 0.7 s.
 - Pressing power reverses it: the button fades out (0.12 s), the room closes and the mark glides back to the centre and breathes again. Reduced motion: all of it is instant.
 
-## On and off
-- **On** (connected): the glass is tinted green (`#3fa35a` mixed 34% into the veil, rim mixed 68%), glyph deep green `#14502a` and crisp with a soft green glow (4 pt), green-tinted shadow. Name "Power off dadi".
-- **Off** (stopped: disconnected, failed, off): clear neutral glass (no tint), glyph in muted ink. Name "Connect to dadi".
-- Dark theme: tint `#5fcf7e` at 30%, glyph `#c9f5d5`, sheen white 16%.
-- On and off blend over 240 ms (`--ease`); reduced motion changes instantly.
+## Tint and neutral (colour is not state)
+- **Neutral** (the top-rail button, connected): clear glass, no green, glyph in muted ink, so it blends with the rail's other controls. Name "Power off dadi". It is the same construction as the tinted one, just untinted.
+- **Tinted** (the big mark-screen button): green-tinted glass (`#3fa35a` mixed 34% into the veil, rim mixed 68%), glyph deep green `#14502a` and crisp with a soft green glow, green-tinted shadow: an invitation to connect. Name "Connect to dadi".
+- Dark theme: the same construction; tint `#5fcf7e` at 30%, glyph `#c9f5d5`, sheen white 16%. Checked after the dark background was calmed (below): it reads fine and was not re-tuned.
+- States change over 240 ms (`--ease`); reduced motion changes instantly.
+
+## Dark theme background
+- The ground's pools (sage, cool, warm) are the same nine, the same sizes and drift as light, with their strength scaled by `--bloom-gain`: 1 in light, 0.45 in dark (was 0.8), so dark reads as mostly one calm base surface with a faint hue, like light.
 
 ## Pressing
 - Hover: the sheen brightens and the tint adds 6%.
