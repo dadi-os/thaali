@@ -18,8 +18,6 @@ export type TagDevicesDialogProps = {
   devices: GharDevice[];
   /** The names tags already have, which a new tag cannot take. */
   taken: string[];
-  /** Why Ghar refused the last attempt. */
-  error: string | null;
   /** Ghar is unreachable: nothing can be sent. */
   disabled: boolean;
   onClose: () => void;
@@ -29,9 +27,9 @@ export type TagDevicesDialogProps = {
 
 /**
  * Choose devices for a tag: a new tag gets a name and at least one device (Ghar keeps no tag without a device), a tag there is
- * gets more of the devices it does not hold yet. It stays open with Ghar's reason when Ghar refuses.
+ * gets more of the devices it does not hold yet. It stays open when Ghar refuses, so what was chosen is not lost; the reason is the toast.
  */
-export function TagDevicesDialog({ open, target, devices, taken, error, disabled, onClose, onSubmit }: TagDevicesDialogProps) {
+export function TagDevicesDialog({ open, target, devices, taken, disabled, onClose, onSubmit }: TagDevicesDialogProps) {
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<string[]>(target.kind === "new" ? target.preselected : []);
   const [sending, setSending] = useState(false);
@@ -57,8 +55,8 @@ export function TagDevicesDialog({ open, target, devices, taken, error, disabled
       subtitle={target.kind === "new" ? "A tag groups devices so they switch and dim together." : undefined}
       footer={
         <>
-          <span role={error ? "alert" : undefined} data-selectable style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--error)" }}>
-            {clash ? "A tag has that name" : (error ?? "")}
+          <span role={clash ? "alert" : undefined} style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--error)" }}>
+            {clash ? "A tag has that name" : ""}
           </span>
           <Button tone="quiet" size="lg" disabled={sending} onClick={onClose}>
             Cancel

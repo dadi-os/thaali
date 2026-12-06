@@ -11,9 +11,6 @@ import type {
 /** React Query key for GET /devices. Shared by the home widget and the Ghar page. */
 export const GHAR_DEVICES_KEY = ["ghar", "devices"] as const;
 
-/** React Query key for the house's latest events; under `["ghar"]`, so Ghar's /changes stream refetches it with the devices. */
-export const GHAR_RECENT_KEY = ["ghar", "events", "recent"] as const;
-
 /**
  * Ghar HTTP client — devices, tags, commissioning, and the device radio bridge.
  * Paths live here; callers pass only domain args.
@@ -113,16 +110,6 @@ export function createGharClient(transport: Transport, baseUrl: string) {
         path: `/devices/${id}/command`,
         method: "POST",
         body: { ...command, cause: "user" },
-      });
-    },
-
-    /** GET /events — the house's latest events, newest first. */
-    listRecentEvents(limit: number): Promise<{ events: GharEvent[] }> {
-      const params = new URLSearchParams({ limit: String(limit), order: "desc" });
-      return transport.request({
-        baseUrl,
-        path: `/events?${params.toString()}`,
-        method: "GET",
       });
     },
 

@@ -11,7 +11,6 @@ import { GharTile } from "./GharTile";
 
 vi.mock("../../shared/api", () => ({ isMeshOnline: (state: string) => state === "connected" }));
 vi.mock("../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: "connected" }) }));
-vi.mock("../../contexts/toasts", () => ({ pushToast: vi.fn() }));
 vi.mock("./useHouse", () => ({ useHouse: () => house }));
 vi.mock("../home/Tile", () => ({ Tile: ({ children }: TileProps) => <div>{children(geometry)}</div> }));
 
@@ -20,7 +19,6 @@ let geometry = { iw: 700, bh: 300, tw: 734, th: 370 };
 const house = {
   connected: true,
   devicesQuery: { data: { devices: devices("normal") } },
-  failure: null,
   pending: new Set<string>(),
   run: vi.fn(),
   write: vi.fn(async (_label: string, action: () => Promise<unknown>) => { await action(); return true; }),

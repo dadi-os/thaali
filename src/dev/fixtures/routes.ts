@@ -266,7 +266,7 @@ export class Fixtures {
   private ghar(route: string, body: unknown): unknown {
     if (route === "GET /health") return { status: "ok" };
     if (route === "GET /devices") return { devices: structuredClone(this.devices) };
-    if (route === "GET /events") return { events: ghar.events(this.scenario) };
+    if (route === "GET /events") return { events: [] };
     if (route === "POST /tags") {
       const { name, device_ids } = body as { name: string; device_ids: string[] };
       const created = this.tagNamed(name);

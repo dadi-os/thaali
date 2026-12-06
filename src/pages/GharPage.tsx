@@ -1,26 +1,23 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { deviceActions } from "../features/ghar/deviceActions";
 import { Inspector } from "../features/ghar/Inspector";
-import { allOff, houseGroups, houseLine, recentChanges, sectionLevelCommands, sectionSwitch, summarize, switchCommand, type HouseGroup } from "../features/ghar/model";
+import { allOff, houseGroups, houseLayout, houseLine, levelCommand, sectionLevelCommands, sectionSwitch, summarize, switchCommand, type HouseGroup } from "../features/ghar/model";
 import { PairingSheet } from "../features/ghar/PairingSheet";
 import { tagActions } from "../features/ghar/tagActions";
 import { TagDevicesDialog, type TagDevicesTarget } from "../features/ghar/TagDevicesDialog";
 import { TagGroup } from "../features/ghar/TagGroup";
 import { useHouse } from "../features/ghar/useHouse";
 import { ghar } from "../shared/api";
-import { GHAR_RECENT_KEY } from "../shared/api/ghar";
 import { Page } from "../shared/layout/Page";
-import { FADE, RISE } from "../shared/motion";
+import { FADE } from "../shared/motion";
 import { ConfirmDialog } from "../shared/overlay/ConfirmDialog";
 import { Button, ButtonGroup } from "../shared/ui/Button";
 import { Card } from "../shared/ui/Card";
 import { StaleBanner, StateView } from "../shared/states/ModuleState";
 import { Skeleton } from "../shared/ui/Skeleton";
-import { Truncate } from "../shared/ui/Truncate";
 import { useConnection } from "../shared/hooks/useConnection";
 import { useModuleState } from "../shared/hooks/useModuleState";
 import { useRetained } from "../shared/hooks/useRetained";
@@ -34,12 +31,31 @@ const DOCK_ABOVE = 900;
 /** The inspector's width in px. */
 const INSPECTOR_WIDTH = 360;
 
-/** How many of Ghar's newest events the Recent list reads, and how many lines it shows once the same action's events are merged. */
-const RECENT_EVENTS = 40;
-const RECENT_LINES = 6;
-
 /** A tag waiting on the answer to "delete it?", with how many devices carry it. */
 type DeletingTag = { tag: GharTag; count: number };
+
+/** An element's content box in px, kept current as it resizes; zeros until it is in the page. */
+function useBox(): [(element: HTMLElement | null) => void, { width: number; height: number }] {
+  const [element, setElement] = useState<HTMLElement | null>(null);
+  const [box, setBox] = useState({ width: 0, height: 0 });
+  useLayoutEffect(() => {
+    if (element === null) {
+      return;
+    }
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const padding = (side: "Left" | "Right" | "Top" | "Bottom") => parseFloat(style[`padding${side}`]) || 0;
+      const width = Math.round(element.clientWidth - padding("Left") - padding("Right"));
+      const height = Math.round(element.clientHeight - padding("Top") - padding("Bottom"));
+      setBox((current) => (current.width === width && current.height === height ? current : { width, height }));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [element]);
+  return [setElement, box];
+}
 
 /** The page while Ghar answers: cards of the loaded list's row height, so nothing shifts when it arrives. */
 function Loading() {
@@ -59,11 +75,12 @@ function Loading() {
 
 /**
  * Ghar: the house read by tag. The header says in one line how many lights are on, where, and how many devices Ghar cannot reach;
- * All off is there while a light is on. Under it is one card per tag, the widest first, each reading its partial state ("3 of 5 on"),
- * its lights as small glass pebbles and the lit lights' brightness, with a switch and a slider for the whole tag; opening a tag shows
- * its devices one level down as a grid of pebbles (a press switches one). Devices with no tag are one last group that offers to tag them. Recent lists what last changed and who changed it.
+ * All off is there while a light is on. Under it is one card per tag, the widest first, each reading its partial state ("3 of 5 on")
+ * and the lit lights' brightness, with a switch and a slider for the whole tag, over its devices as glass pebbles (a press switches
+ * one). The cards fill the page: a house of few tags has every card open on its devices at the largest pebbles that fit; a house
+ * of many is a list of rows that open ({@link houseLayout}). Devices with no tag are one last group that offers to tag them.
  * A device's name opens its inspector beside the list (a drawer when the page is narrow). `?device=` (from a toast) opens that
- * device; `?tag=` opens that tag.
+ * device; `?tag=` opens that tag. A command or write that fails is a toast ({@link useHouse}).
  */
 export function GharPage() {
   const house = useHouse();
@@ -89,13 +106,13 @@ export function GharPage() {
 
   const state = useModuleState(devicesQuery, (answer) => answer.devices.length === 0);
   const retry = () => void devicesQuery.refetch();
-  const eventsQuery = useQuery({ queryKey: GHAR_RECENT_KEY, queryFn: () => ghar.listRecentEvents(RECENT_EVENTS), enabled: connected });
 
   const devices = devicesQuery.data?.devices ?? [];
   const groups = houseGroups(devices);
   const tagNames = groups.flatMap((group) => (group.tag === null ? [] : [group.tag.name]));
   const anyOn = summarize(devices).on > 0;
-  const recent = recentChanges(eventsQuery.data?.events ?? [], devices, RECENT_LINES);
+  const [listRef, box] = useBox();
+  const layout = houseLayout(groups, box.width, box.height);
   const inspected = devices.find((device) => device.id === inspectedId) ?? null;
   const kept = state.kind === "ready" || state.kind === "empty";
   const disabled = !connected;
@@ -181,13 +198,15 @@ export function GharPage() {
     );
   } else {
     body = (
-      <div className="scroll ghar-list" style={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column", gap: 10, paddingRight: 4 }}>
+      <div ref={listRef} className="scroll ghar-list" style={{ flex: 1, minHeight: 0, paddingRight: 4 }}>
+        <div className="ghar-house" data-mode={layout.mode} style={layout.mode === "open" ? ({ "--columns": layout.columns } as CSSProperties) : undefined}>
         {groups.map((group) => {
           const { tag } = group;
           return (
             <TagGroup
               key={group.key}
               group={group}
+              layout={layout}
               open={opened.has(group.key)}
               onOpen={(next) => open(group.key, next)}
               renaming={renamingTag === group.key}
@@ -211,24 +230,13 @@ export function GharPage() {
               onTag={tag === null ? () => startTagging({ kind: "new", preselected: group.devices.map((device) => device.id) }) : undefined}
               onAddDevices={tag === null ? undefined : () => startTagging({ kind: "add", tag })}
               onDeviceToggle={(device, next) => send(device, switchCommand(next))}
+              onDeviceLevel={(device, level) => send(device, levelCommand(level))}
               onSelect={select}
               deviceActions={(device) => actionsFor(group, device)}
             />
           );
         })}
-        {recent.length === 0 ? null : (
-          <section aria-label="Recent" style={{ display: "flex", flexDirection: "column", gap: 2, flex: "none", padding: "14px 14px 4px 16px" }}>
-            <h3 className="ui-label" style={{ margin: "0 0 6px" }}>
-              Recent
-            </h3>
-            {recent.map((change) => (
-              <div key={change.id} style={{ display: "flex", alignItems: "baseline", gap: 12, minHeight: 26, fontSize: 13 }}>
-                <Truncate text={change.text} style={{ flex: 1, minWidth: 0 }} />
-                <span style={{ flex: "none", color: "var(--ink-muted)", whiteSpace: "nowrap" }}>{`${change.cause} · ${formatRelative(change.at)}`}</span>
-              </div>
-            ))}
-          </section>
-        )}
+        </div>
       </div>
     );
   }
@@ -284,16 +292,6 @@ export function GharPage() {
         }
       />
       {state.kind === "ready" && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Ghar reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={retry} /> : null}
-      <AnimatePresence initial={false}>
-        {house.failure && tagging === null ? (
-          <motion.div key="failure" role="alert" data-selectable style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 13, color: "var(--error)", flex: "none" }} {...RISE}>
-            <span style={{ flex: 1, minWidth: 0 }}>{house.failure}</span>
-            <Button tone="quiet" size="sm" onClick={house.dismiss}>
-              Dismiss
-            </Button>
-          </motion.div>
-        ) : null}
-      </AnimatePresence>
       {body}
       {shownPairing === null ? null : (
         <PairingSheet
@@ -312,7 +310,6 @@ export function GharPage() {
           target={shownTagging.target}
           devices={shownTagging.target.kind === "add" ? devices.filter((device) => !device.tags.some((tag) => shownTagging.target.kind === "add" && tag.id === shownTagging.target.tag.id)) : devices}
           taken={tagNames}
-          error={house.failure}
           disabled={disabled}
           onClose={() => setTagging(null)}
           onSubmit={(name, deviceIds) => submitTagging(shownTagging.target, name, deviceIds)}

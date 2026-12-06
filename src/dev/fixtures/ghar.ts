@@ -1,4 +1,4 @@
-import type { GharAttributeState, GharDevice, GharEvent, GharTag } from "../../types/ghar";
+import type { GharAttributeState, GharDevice, GharTag } from "../../types/ghar";
 import type { Scenario } from "../scenario";
 import { ago, HOUR, MIN } from "./time";
 
@@ -40,10 +40,53 @@ const LIGHT_CAPS: GharDevice["capabilities"] = [
   { capability: "color", config: { modes: ["hue_sat", "color_temp"] } },
 ];
 
+/** The rooms of the houses that have only so many tags, each with its lights; a house of N tags is the first N. */
+const ROOMS: ReadonlyArray<readonly [room: string, lights: readonly string[]]> = [
+  ["bedroom", ["Desk Lamp", "Bedside Lamp", "Ceiling Light"]],
+  ["living room", ["Floor Lamp", "Sofa Lamp", "Shelf Light", "TV Backlight"]],
+  ["kitchen", ["Counter Lights", "Pendant"]],
+  ["hallway", ["Hall Light"]],
+  ["bathroom", ["Mirror Light", "Shower Light"]],
+  ["porch", ["Porch Light", "Path Lights", "Door Light"]],
+  ["office", ["Monitor Bar", "Task Lamp"]],
+  ["dining", ["Table Pendant", "Sideboard Lamp"]],
+  ["garage", ["Garage Light"]],
+  ["guest room", ["Guest Lamp", "Guest Ceiling"]],
+  ["stairs", ["Stair Light"]],
+  ["garden", ["Tree Lights", "Deck Lights", "Shed Light"]],
+];
+
+/** A house of `count` tags that share no device: each room's lights, some on at different whites and one a colour, one out of reach. */
+function rooms(count: number): GharDevice[] {
+  let index = 0;
+  return ROOMS.slice(0, count).flatMap(([room, lights], roomIndex) =>
+    lights.map((name) => {
+      index += 1;
+      const on = index % 3 !== 0;
+      const colour = index % 4 === 2;
+      return device(100 + index, {
+        name,
+        kind: "light",
+        tags: [tag(20 + roomIndex, room)],
+        capabilities: LIGHT_CAPS,
+        bridge: name === "Ceiling Light" ? "Hue Bridge" : undefined,
+        state: state({ on, brightness: 30 + ((index * 17) % 70), ...(colour ? { hue: 150 + index * 9, saturation: 170, color_mode: "hue_sat" } : { color_temp: 250 + ((index * 37) % 200), color_mode: "color_temp" }), ...(name === "Ceiling Light" ? { reachable: false } : {}) }, 10 * index),
+      });
+    }),
+  );
+}
+
+/** How many tags each few-tags scenario's house has. */
+const ROOM_COUNT: Partial<Record<Scenario, number>> = { "ghar-1": 1, "ghar-2": 2, "ghar-3": 3, "ghar-6": 6, "ghar-12": 12 };
+
 /** Ghar `GET /devices`. */
 export function devices(scenario: Scenario): GharDevice[] {
   if (scenario === "empty") {
     return [];
+  }
+  const count = ROOM_COUNT[scenario];
+  if (count !== undefined) {
+    return rooms(count);
   }
   const long = scenario === "long";
   const base = [
@@ -64,21 +107,4 @@ export function devices(scenario: Scenario): GharDevice[] {
     device(10 + index, { name: `Shelf Light ${index + 1}`, kind: "light", tags: [ALL_LIGHTS, LIVING], capabilities: LIGHT_CAPS, state: state({ on: index % 2 === 0, brightness: 40 + index * 8, color_temp: 330, color_mode: "color_temp" }, 20 + index) }),
   );
   return [...base, ...shelves];
-}
-
-/** Ghar `GET /events?order=desc`: the newest changes first. A tag switched off is one event per light a second apart, as Ghar logs it. */
-export function events(scenario: Scenario): GharEvent[] {
-  if (scenario === "empty") {
-    return [];
-  }
-  const id = (index: number) => `d0000000-0000-4000-8000-${index.toString().padStart(12, "0")}`;
-  const rows: Array<Pick<GharEvent, "device_id" | "attribute_key" | "old_value" | "new_value" | "cause" | "cause_ref"> & { secondsAgo: number }> = [
-    { device_id: id(3), attribute_key: "on", old_value: false, new_value: true, cause: "user", cause_ref: null, secondsAgo: 12 * 60 },
-    { device_id: id(5), attribute_key: "brightness", old_value: 80, new_value: 30, cause: "agent", cause_ref: "home-specialist", secondsAgo: 30 * 60 },
-    { device_id: id(1), attribute_key: "on", old_value: false, new_value: true, cause: "external", cause_ref: null, secondsAgo: 90 * 60 },
-    { device_id: id(2), attribute_key: "on", old_value: true, new_value: false, cause: "agent", cause_ref: "home-specialist", secondsAgo: 200 * 60 },
-    { device_id: id(9), attribute_key: "on", old_value: true, new_value: false, cause: "agent", cause_ref: "home-specialist", secondsAgo: 200 * 60 + 1 },
-    { device_id: id(4), attribute_key: "reachable", old_value: true, new_value: false, cause: "external", cause_ref: null, secondsAgo: 600 * 60 },
-  ];
-  return rows.map(({ secondsAgo, ...row }, index) => ({ ...row, id: String(900 - index), created_at: ago(secondsAgo * 1000) }));
 }

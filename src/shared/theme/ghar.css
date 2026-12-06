@@ -1,27 +1,66 @@
 /*
- * Ghar: the house as a list of tags, its devices as glass pebbles (Khisso's LightPebble and GlassPebble, drawn for the desktop).
- * A tag is one glass card whose head row reads the whole tag (name, partial state, its lights as small pebbles, brightness,
- * switch); opened, its devices are a grid of full pebbles with their names. Colour is a light's own: a pebble's tint, ink and
- * ring carry it and nothing else does.
+ * Ghar: the house by tag, its devices as glass pebbles (Khisso's LightPebble and GlassPebble, drawn for the desktop).
+ * A tag is one glass card whose head reads the whole tag (name, partial state, brightness, switch) over its devices, a grid of
+ * pebbles with their names. Colour is a light's own: a pebble's tint, ink and ring carry it and nothing else does.
  */
 
-/* The list measures itself, so a head row folds its slider under its name in a narrow column whatever the window is. */
+/*
+ * The house fills its page whatever it holds (houseLayout in the feature's model picks the layout from the list's measured size).
+ * Few tags: every card is open on its devices and the cards share the page between them, in as many columns as the layout says,
+ * a short last row widening to fill. Many tags: a list of closed rows that open.
+ */
 .ghar-list {
   container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+}
+
+.ghar-house {
+  display: flex;
+  flex: 1 0 auto;
+  gap: 10px;
+}
+
+.ghar-house[data-mode="list"] {
+  flex-direction: column;
+}
+
+.ghar-house[data-mode="open"] {
+  flex-wrap: wrap;
+  align-content: stretch;
 }
 
 .ghar-card {
   flex: none;
 }
 
-/* A tag's head row: name and partial state, its lights, brightness, a menu, a switch. */
+.ghar-card[data-layout="open"] {
+  flex: 1 1 calc((100% - (var(--columns) - 1) * 10px) / var(--columns) - 1px);
+  min-width: 0;
+}
+
+/* An open card's devices take the height the card was given, their rows spread evenly down it, each row centred. */
+.ghar-card__devices {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+/* A group's head: name and partial state, a menu, a switch, and its brightness on a second row. */
 .ghar-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 200px 32px 44px;
+  grid-template-columns: minmax(0, 1fr) auto 32px 44px;
   align-items: center;
   column-gap: 12px;
   min-height: 60px;
   padding: 0 14px 0 8px;
+}
+
+.ghar-card[data-layout="open"] .ghar-row {
+  min-height: 64px;
+  align-items: start;
+  padding-left: 20px;
 }
 
 .ghar-row__lead {
@@ -44,39 +83,51 @@
 }
 
 .ghar-row__level {
-  grid-column: 3;
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
+  padding: 0 0 10px 36px;
+}
+
+.ghar-card[data-layout="open"] .ghar-row__level {
+  padding-left: 0;
 }
 
 .ghar-row__more {
-  grid-column: 4;
+  grid-column: 3;
 }
 
 .ghar-row__switch {
-  grid-column: 5;
+  grid-column: 4;
   display: flex;
 }
 
-@container (max-width: 860px) {
-  .ghar-row {
-    grid-template-columns: minmax(0, 1fr) auto 32px 44px;
+.ghar-card[data-layout="open"] .ghar-row__more,
+.ghar-card[data-layout="open"] .ghar-row__switch {
+  margin-top: 14px;
+}
+
+/* A wide list has room for a row's brightness beside its lights, so the row stays one line. */
+@container (min-width: 861px) {
+  .ghar-card[data-layout="list"] .ghar-row {
+    grid-template-columns: minmax(0, 1fr) auto 200px 32px 44px;
   }
 
-  .ghar-row__level {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    padding: 0 0 10px 36px;
-  }
-
-  .ghar-row__more {
+  .ghar-card[data-layout="list"] .ghar-row__level {
     grid-column: 3;
+    grid-row: 1;
+    padding: 0;
   }
 
-  .ghar-row__switch {
+  .ghar-card[data-layout="list"] .ghar-row__more {
     grid-column: 4;
+  }
+
+  .ghar-card[data-layout="list"] .ghar-row__switch {
+    grid-column: 5;
   }
 }
 
@@ -86,21 +137,43 @@
   }
 }
 
-/* A tag's devices, one level down: as many pebble cells as the width holds, each a pebble over its name and one short line. */
+/* A group's devices: pebble cells of one width (--cell), as many to a row as fit, each a pebble over its name and one short line. */
 .ghar-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
-  gap: 20px 8px;
-  padding: 18px 14px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(var(--cell), 1fr));
+  gap: 8px;
+  padding: 10px 14px 12px;
   border-top: 1px solid var(--rule);
 }
 
+.ghar-card[data-layout="open"] .ghar-grid {
+  display: flex;
+  flex-wrap: wrap;
+  flex: 1;
+  justify-content: center;
+  align-content: space-evenly;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.ghar-card[data-layout="open"] .ghar-cell {
+  width: var(--cell);
+}
+
+/* A cell answers being the device in the inspector the way a selected row does anywhere in the app: the quiet sage wash, nothing on the pebble. */
 .ghar-cell {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   min-width: 0;
+  padding: 10px 4px 8px;
+  border-radius: 16px;
+  transition: background-color var(--fast) var(--ease);
+}
+
+.ghar-cell[data-selected] {
+  background: var(--sage-active);
 }
 
 .ghar-cell[data-unreachable] {
@@ -119,9 +192,16 @@
   overflow-wrap: anywhere;
 }
 
-.ghar-cell__name[aria-current="true"] {
-  background: var(--sage-deep);
-  color: var(--bone);
+.ghar-grid[data-roomy] .ghar-cell__name {
+  font-size: 15px;
+}
+
+/* A roomy cell's own brightness: the slider's room is kept whether or not the light is on, so a row of cells stays level. */
+.ghar-cell__level {
+  width: 100%;
+  height: 24px;
+  margin-top: 4px;
+  padding: 0 12px;
 }
 
 .ghar-cell__line {

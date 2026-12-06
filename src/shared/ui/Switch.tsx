@@ -17,32 +17,18 @@ export type SwitchProps = {
   onChange: (on: boolean) => void;
 };
 
-/** The track and knob sizes, and how far the knob travels, in px. */
-const TRACK = { width: 44, height: 32 };
-const KNOB = 24;
-const INSET = 4;
+/** How far the knob travels from off to on, in px: the 44 px track less the 24 px knob and its 4 px inset at each end (`.ui-switch`). */
+const TRAVEL = 12;
 
-/** A power switch: a 44 x 32 track whose knob slides on a spring. For two states of one thing (or of a group, which can also be mixed); for a choice of a few use Segmented. */
+/**
+ * A power switch in the control family: a 44 x 32 glass track with a thin rim whose knob slides on a spring; on, the track takes a
+ * sage tint (`.ui-switch` in the theme, the same in light and dark). For two states of one thing, or of a group, which can also be
+ * mixed (the knob at the centre, half the tint); for a choice of a few use Segmented.
+ */
 export function Switch({ on, mixed = false, label, disabled = false, busy = false, onChange }: SwitchProps) {
-  const travel = TRACK.width - KNOB - INSET * 2;
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={mixed ? "mixed" : on}
-      aria-label={label}
-      aria-busy={busy ? true : undefined}
-      disabled={disabled}
-      className="ui-trans"
-      onClick={() => onChange(!on)}
-      style={{ width: TRACK.width, height: TRACK.height, borderRadius: 999, background: mixed ? "color-mix(in srgb, var(--sage-deep) 45%, var(--rule))" : on ? "var(--sage-deep)" : "var(--rule)", position: "relative", flex: "none", ...(disabled ? { opacity: 0.45 } : {}) }}
-    >
-      <motion.span
-        initial={false}
-        animate={{ x: mixed ? travel / 2 : on ? travel : 0 }}
-        transition={SPRING}
-        style={{ position: "absolute", top: INSET, left: INSET, width: KNOB, height: KNOB, borderRadius: "50%", background: "var(--bone)", boxShadow: "0 1px 3px rgba(44,48,42,.3)" }}
-      />
+    <button type="button" role="switch" aria-checked={mixed ? "mixed" : on} aria-label={label} aria-busy={busy ? true : undefined} disabled={disabled} className="ui-switch" onClick={() => onChange(!on)}>
+      <motion.span className="ui-switch__knob" initial={false} animate={{ x: mixed ? TRAVEL / 2 : on ? TRAVEL : 0 }} transition={SPRING} />
     </button>
   );
 }

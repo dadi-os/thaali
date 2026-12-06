@@ -166,7 +166,7 @@ export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, 
               <div style={{ display: "flex", justifyContent: "center", gap: 8, flexWrap: "wrap", padding: "6px 0" }}>
                 {landed.map((device) => (
                   <div key={device.id} style={{ width: 120 }}>
-                    <DevicePebble device={device} onToggle={(on) => onToggle(device, on)} onSelect={onClose} />
+                    <DevicePebble size={72} device={device} onToggle={(on) => onToggle(device, on)} onSelect={onClose} />
                   </div>
                 ))}
               </div>

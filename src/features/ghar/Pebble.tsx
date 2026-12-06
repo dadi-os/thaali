@@ -5,6 +5,7 @@ import { useContextActions } from "../../shared/interaction/contextMenu";
 import { SPRING } from "../../shared/motion";
 import { Icon, type IconName } from "../../shared/ui/Icon";
 import type { GharDevice, GharKind } from "../../types/ghar";
+import { Slider, useDraft } from "./controls";
 import { glowColor, has, isOn, isReachable, isSwitchable, num, pebbleLine } from "./model";
 
 /**
@@ -47,11 +48,11 @@ export function pebbleState(device: GharDevice): "on" | "off" | "unreachable" {
 }
 
 /** The ring's stroke and the gap between it and the glass, in px, and the dash pattern of an unreachable device's ring. */
-const RING = { stroke: 3, small: 2, outset: 5, dashes: "3 4" } as const;
+const RING = { stroke: 3, small: 2, large: 4, outset: 5, dashes: "3 4" } as const;
 
 export type PebbleProps = {
   device: GharDevice;
-  /** The glass circle's diameter in px: 72 in a tag's grid, 32 on its head row. */
+  /** The glass circle's diameter in px: 72 to 128 in a tag's grid (the layout's pebble size), 32 on its head row. */
   size: number;
   /** The accessible name and tooltip: what a press does to which device. */
   label: string;
@@ -71,7 +72,7 @@ export function Pebble({ device, size, label, disabled = false, busy = false, on
   const state = pebbleState(device);
   const dims = has(device, "level");
   const strength = dims ? (num(device, "brightness") ?? 100) / 100 : 1;
-  const stroke = size < 48 ? RING.small : RING.stroke;
+  const stroke = size < 48 ? RING.small : size > 120 ? RING.large : RING.stroke;
   const box = size + RING.outset * 2;
   const radius = (box - stroke) / 2;
   const around = 2 * Math.PI * radius;
@@ -106,6 +107,8 @@ export function pressLabel(device: GharDevice): string {
 
 export type DevicePebbleProps = {
   device: GharDevice;
+  /** The pebble's diameter in px. */
+  size: number;
   /** It is the one in the inspector. */
   selected?: boolean;
   /** A command for it is in flight. */
@@ -113,6 +116,8 @@ export type DevicePebbleProps = {
   /** Ghar is unreachable: the pebble shows its last reading and does not switch. */
   disabled?: boolean;
   onToggle: (on: boolean) => void;
+  /** Set its brightness, 1 to 100. Given where the cell has room for the slider; it shows while a dimmable light is on. */
+  onLevel?: (level: number) => void;
   /** Open the device in the inspector. */
   onSelect: () => void;
   /** What a right-click on it offers ({@link deviceActions}); absent where it has no menu. */
@@ -122,19 +127,28 @@ export type DevicePebbleProps = {
 /**
  * One device in a tag's grid: its pebble, its name and one short line ("62%", "Off", "Unreachable", a reading). A press on the
  * pebble switches the device (one that cannot be switched, or is out of reach, opens instead); the name opens it in the
- * inspector and is marked while it is the one there; a right click opens its actions.
+ * inspector, and while it is the one there its cell has the selected wash; a right click opens its actions. Where the layout
+ * gives the cell room, a lit dimmable light also has its own brightness slider.
  */
-export function DevicePebble({ device, selected = false, busy = false, disabled = false, onToggle, onSelect, actions }: DevicePebbleProps) {
+export function DevicePebble({ device, size, selected = false, busy = false, disabled = false, onToggle, onLevel, onSelect, actions }: DevicePebbleProps) {
+  const [level, setLevel] = useDraft(num(device, "brightness") ?? 100);
   const context = useContextActions(() => (actions === undefined ? null : actions()));
   const reachable = isReachable(device);
   const switches = isSwitchable(device) && reachable;
   return (
-    <div {...context} className="ghar-cell" data-unreachable={reachable ? undefined : ""}>
-      <Pebble device={device} size={72} label={pressLabel(device)} busy={busy} disabled={switches && (disabled || busy)} onPress={() => (switches ? onToggle(!isOn(device)) : onSelect())} />
+    <div {...context} className="ghar-cell" data-unreachable={reachable ? undefined : ""} data-selected={selected ? "" : undefined}>
+      <Pebble device={device} size={size} label={pressLabel(device)} busy={busy} disabled={switches && (disabled || busy)} onPress={() => (switches ? onToggle(!isOn(device)) : onSelect())} />
       <button type="button" aria-current={selected ? "true" : "false"} title={`Open ${device.name}`} onClick={onSelect} className="ghar-cell__name ui-trans ui-hover-fill">
         {device.name}
       </button>
       <span className="ghar-cell__line">{pebbleLine(device)}</span>
+      {onLevel === undefined ? null : (
+        <div className="ghar-cell__level">
+          {switches && isOn(device) && has(device, "level") ? (
+            <Slider value={level} color={glowColor(device)} thickness={4} name={`${device.name} brightness`} text={`${Math.round(level)}%`} disabled={disabled} onDrag={setLevel} onCommit={(fraction) => onLevel(Math.max(1, Math.round(fraction * 100)))} />
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

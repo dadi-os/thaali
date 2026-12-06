@@ -1,4 +1,4 @@
-import { useEffect, type MouseEvent } from "react";
+import type { MouseEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { motion } from "motion/react";
 import { ghar } from "../../shared/api";
@@ -8,7 +8,6 @@ import { Skeleton } from "../../shared/ui/Skeleton";
 import { Switch } from "../../shared/ui/Switch";
 import { Truncate } from "../../shared/ui/Truncate";
 import { useModuleState } from "../../shared/hooks/useModuleState";
-import { pushToast } from "../../contexts/toasts";
 import type { GharDevice } from "../../types/ghar";
 import { tileNotice } from "../home/notice";
 import { Tile, type TileGeometry } from "../home/Tile";
@@ -218,11 +217,6 @@ export function GharTile({ order }: { order: number }) {
   const state = useModuleState(query, (answer) => answer.devices.filter(isLight).length === 0);
   const lights = state.kind === "ready" ? state.data.devices.filter(isLight) : [];
   const on = lights.filter(isOn).length;
-  useEffect(() => {
-    if (house.failure !== null) {
-      pushToast({ key: "ghar:tile", tone: "error", title: "Ghar", body: house.failure });
-    }
-  }, [house.failure]);
   return (
     <Tile
       area="ghar"

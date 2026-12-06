@@ -767,7 +767,7 @@ function gharJobs() {
     job("open", "/ghar?fixtures=normal&tag=ankur%27s%20room%20lights", [{ wait: 900 }]),
     job("inspector", "/ghar?fixtures=normal&tag=reading&device=d0000000-0000-4000-8000-000000000003", [{ wait: 900 }]),
     job("tag-menu", "/ghar?fixtures=normal", [{ eval: `document.querySelector('button[aria-label="reading options"]')?.click(); 0` }, { wait: 500 }, { eval: expectText("Rename tag") }]),
-    job("device-menu", "/ghar?fixtures=normal&tag=reading", [{ wait: 900 }, { eval: rightClick(".ghar-cell", "Floor Lamp") }, { wait: 500 }, { eval: expectText("Remove from reading") }]),
+    job("device-menu", "/ghar?fixtures=normal&tag=reading", [{ wait: 900 }, { eval: rightClick('section[aria-label="reading"] .ghar-cell', "Floor Lamp") }, { wait: 500 }, { eval: expectText("Remove from reading") }]),
     job("new-tag", "/ghar?fixtures=normal", [{ eval: clickText("section[aria-label=Untagged] button", "Tag") }, { wait: 700 }, { eval: expectText("Create tag") }]),
     job("add-devices", "/ghar?fixtures=normal", [{ eval: `document.querySelector('button[aria-label="kitchen lights options"]')?.click(); 0` }, { wait: 400 }, { eval: clickText("[role=menuitem]", "Add devices") }, { wait: 700 }, { eval: expectText("Add to kitchen lights") }]),
     job("switched", "/ghar?fixtures=normal", [{ eval: `document.querySelector('[aria-label="all lights lights"]')?.click(); 0` }, { wait: 1200 }, { eval: expectText("All lights are off") }, { eval: expectText("All off", true) }]),
@@ -783,8 +783,10 @@ function gharJobs() {
     job("failed", "/ghar?fixtures=errors"),
     job("mesh-dropped", "/ghar?fixtures=blip", [{ wait: 6500 }]),
     job("stale", "/ghar?fixtures=ghar-stale", [{ eval: `window.__fixtures.emit("ghar", "/changes", { type: "changed", at: new Date().toISOString() }); 0` }, { wait: 9500 }, { eval: expectText("Showing what Ghar reported") }]),
-    job("refused", "/ghar?fixtures=refused", [{ eval: `document.querySelector('[aria-label="kitchen lights lights"]')?.click(); 0` }, { wait: 1200 }, { eval: expectText("The device refused the command") }]),
-    ...["group.mixed", "group.on", "group.off", "group.open", "group.no-lights", "group.untagged", "group.renaming", "group.disabled", "group.narrow", "pebble.busy", "pebble.disabled", "pebble.unreachable", "pebble.selected.plug", "pebble.glyphs", "tagging.refused", "inspector.disabled"].map(part),
+    job("refused", "/ghar?fixtures=refused", [{ eval: `document.querySelector('[aria-label="kitchen lights lights"]')?.click(); 0` }, { wait: 1200 }, { eval: expectText("Counter Lights command failed") }]),
+    ...[1, 2, 3, 6, 12].flatMap((tags) => [job(`tags-${tags}`, `/ghar?fixtures=ghar-${tags}`), job(`tags-${tags}-narrow`, `/ghar?fixtures=ghar-${tags}`, [], { width: 960, height: 700 })]),
+    job("tags-3-inspector", "/ghar?fixtures=ghar-3&device=d0000000-0000-4000-8000-000000000104", [{ wait: 900 }]),
+    ...["group.mixed", "group.on", "group.off", "group.open", "group.no-lights", "group.untagged", "group.renaming", "group.disabled", "group.narrow", "pebble.busy", "pebble.disabled", "pebble.unreachable", "pebble.selected", "pebble.selected.plug", "pebble.glyphs", "card.96", "card.128", "switch.states", "inspector.disabled"].map(part),
   ];
 }
 

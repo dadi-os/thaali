@@ -5,15 +5,14 @@ import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionGlobalConfig } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { devices, events } from "../dev/fixtures/ghar";
-import type { GharDevice, GharEvent } from "../types/ghar";
+import { devices } from "../dev/fixtures/ghar";
+import type { GharDevice } from "../types/ghar";
 
-const api = vi.hoisted(() => ({ events: [] as GharEvent[], createTag: vi.fn(), addTagDevices: vi.fn() }));
+const api = vi.hoisted(() => ({ createTag: vi.fn(), addTagDevices: vi.fn() }));
 
 vi.mock("../shared/api", () => ({
   isMeshOnline: (state: string) => state === "connected",
   ghar: {
-    listRecentEvents: async () => ({ events: api.events }),
     createTag: api.createTag,
     addTagDevices: api.addTagDevices,
   },
@@ -38,9 +37,7 @@ const query = (list: GharDevice[], patch: object = {}) => ({ data: { devices: li
 const house = {
   connected: true,
   devicesQuery: query(devices("normal")),
-  failure: null as string | null,
   pending: new Set<string>(),
-  dismiss: vi.fn(),
   run: vi.fn(),
   write: vi.fn(async (_label: string, action: () => Promise<unknown>) => {
     await action();
@@ -52,9 +49,7 @@ let host: HTMLElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
-  api.events = [];
   house.devicesQuery = query(devices("normal"));
-  house.failure = null;
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
@@ -180,30 +175,32 @@ describe("the Ghar page", () => {
     expect(host.querySelector('section[aria-label="Untagged"]')).toBeNull();
   });
 
-  it("lists what changed recently with who changed it, one line for one action, and no Recent section when nothing has", async () => {
-    await mount();
-    expect(host.querySelector('section[aria-label="Recent"]')).toBeNull();
-    act(() => root.unmount());
-    root = createRoot(host);
-    api.events = events("normal");
-    await mount();
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    const lines = [...host.querySelectorAll('section[aria-label="Recent"] > div')].map((line) => line.textContent);
-    expect(lines[0]).toContain("Floor Lamp turned on");
-    expect(lines[0]).toContain("you");
-    expect(lines).toContainEqual(expect.stringContaining("Bedside Lamp and 1 more turned off"));
-    expect(lines).toContainEqual(expect.stringContaining("Ceiling Light became unreachable"));
-  });
-
-  it("keeps the last answer under a stale strip when a later request failed, and shows a refused command until dismissed", async () => {
+  it("keeps the last answer under a stale strip when a later request failed", async () => {
     house.devicesQuery = query(devices("normal"), { status: "error", isError: true, error: new Error("HTTP 500"), errorUpdatedAt: Date.now() });
-    house.failure = "Desk Lamp: device did not answer";
     await mount();
     expect(host.querySelector("[role=status]")!.textContent).toContain("Showing what Ghar reported");
-    expect(host.querySelector("[role=alert]")!.textContent).toContain("Desk Lamp: device did not answer");
+    expect(host.querySelector("[role=alert]")).toBeNull();
     expect(host.querySelectorAll("section.ghar-card").length).toBe(8);
+  });
+
+  it("with room for it, shows every tag open on its devices with nothing to expand, and marks the cell of the device in the inspector", async () => {
+    const size = { clientWidth: 1100, clientHeight: 760 };
+    const restore = (["clientWidth", "clientHeight"] as const).map((key) => {
+      const before = Object.getOwnPropertyDescriptor(HTMLElement.prototype, key);
+      Object.defineProperty(HTMLElement.prototype, key, { configurable: true, get: () => size[key] });
+      return () => (before === undefined ? delete (HTMLElement.prototype as unknown as Record<string, unknown>)[key] : Object.defineProperty(HTMLElement.prototype, key, before));
+    });
+    house.devicesQuery = query(devices("ghar-2"));
+    await mount();
+    restore.forEach((undo) => undo());
+    expect(host.querySelector(".ghar-house")!.getAttribute("data-mode")).toBe("open");
+    expect(host.querySelectorAll("button[aria-controls]")).toHaveLength(0);
+    expect(host.querySelectorAll(".ghar-row__lights")).toHaveLength(0);
+    expect([...group("bedroom").querySelectorAll(".ghar-cell__name")].map((name) => name.textContent)).toEqual(["Desk Lamp", "Bedside Lamp", "Ceiling Light", "Add"]);
+    expect(group("living room").querySelector('[role="switch"]')!.getAttribute("aria-checked")).toBe("mixed");
+    await act(async () => button(group("living room"), "Sofa Lamp")!.click());
+    expect([...host.querySelectorAll(".ghar-cell[data-selected]")].map((cell) => cell.querySelector(".ghar-cell__name")!.textContent)).toEqual(["Sofa Lamp"]);
+    expect(host.querySelector("aside")!.textContent).toContain("Sofa Lamp");
   });
 
   it("shows an empty house as empty, with Add device still there and nothing to tag", async () => {

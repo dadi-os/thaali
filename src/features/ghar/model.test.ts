@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { GharDevice, GharEvent } from "../../types/ghar";
+import type { GharDevice } from "../../types/ghar";
 import {
   activePreset,
   allOff,
@@ -8,10 +8,10 @@ import {
   glowColor,
   groupLine,
   houseGroups,
+  houseLayout,
   houseLine,
   liftCommand,
   pebbleLine,
-  recentChanges,
   sectionLevelCommands,
   sectionSwitch,
   setpointCommand,
@@ -208,37 +208,6 @@ describe("the house by tag", () => {
   });
 });
 
-describe("recent changes", () => {
-  const event = (id: string, device: string, key: string, value: unknown, secondsAgo: number, cause: GharEvent["cause"] = "user", ref: string | null = null): GharEvent => ({
-    id,
-    device_id: device,
-    attribute_key: key,
-    old_value: null,
-    new_value: value,
-    cause,
-    cause_ref: ref,
-    created_at: new Date(Date.parse(AT) - secondsAgo * 1000).toISOString(),
-  });
-
-  it("merges one action's events into a line and says who caused each", () => {
-    const lines = recentChanges(
-      [event("9", "d1", "on", false, 60, "agent", "home-specialist"), event("8", "d2", "on", false, 61, "agent", "home-specialist"), event("7", "d3", "on", false, 62, "agent", "home-specialist"), event("6", "d1", "brightness", 40, 600), event("5", "d3", "on", true, 900, "external")],
-      [desk, left, right],
-      6,
-    );
-    expect(lines.map((line) => [line.text, line.cause])).toEqual([
-      ["Desk Lamp and 2 more turned off", "home-specialist"],
-      ["Desk Lamp set to 40%", "you"],
-      ["Right Nightstand turned on", "at the device"],
-    ]);
-  });
-
-  it("keeps the same change apart when it is another cause or much later, drops devices the house no longer has, and stops at the limit", () => {
-    const lines = recentChanges([event("4", "d1", "on", true, 10), event("3", "d2", "on", true, 11, "external"), event("2", "gone", "on", true, 12), event("1", "d3", "on", true, 400)], [desk, left, right], 2);
-    expect(lines.map((line) => line.text)).toEqual(["Desk Lamp turned on", "Left Nightstand turned on"]);
-  });
-});
-
 describe("the tag controls", () => {
   it("switches a tag off when any light is on, else every light on", () => {
     expect(sectionSwitch([desk, left]).map((c) => [c.id, c.command.command])).toEqual([["d1", "off"]]);
@@ -274,5 +243,33 @@ describe("accepted commands", () => {
     expect(warmthPercent(150)).toBe(100);
     expect(warmthMireds(1)).toBe(150);
     expect(warmthMireds(warmthPercent(370) / 100)).toBe(370);
+  });
+});
+
+describe("the page's layout", () => {
+  const room = (name: string, lights: number): GharDevice[] => Array.from({ length: lights }, (_, index) => light(`${name}-${index}`, `${name} ${index}`, { on: true, tags: [name] }));
+  const house = (...sizes: number[]) => houseGroups(sizes.flatMap((lights, index) => room(`room ${String(index).padStart(2, "0")}`, lights)));
+
+  it("opens a house of few tags on its devices at the largest pebbles that fit, side by side", () => {
+    expect(houseLayout(house(3), 1100, 760)).toEqual({ mode: "open", columns: 1, pebble: 176 });
+    expect(houseLayout(house(3, 2), 1100, 760)).toEqual({ mode: "open", columns: 2, pebble: 176 });
+    expect(houseLayout(house(3, 3, 2), 1100, 760)).toEqual({ mode: "open", columns: 3, pebble: 128 });
+  });
+
+  it("shrinks the pebbles before it gives up showing the devices, and keeps the last row whole when it can", () => {
+    const six = houseLayout(house(4, 3, 3, 2, 2, 1), 1100, 760);
+    expect(six.mode).toBe("open");
+    expect(six).toMatchObject({ columns: 3 });
+    expect((six as { pebble: number }).pebble).toBeLessThan(176);
+  });
+
+  it("lists a house of many tags as rows that open, and one too small to fill the page as open cards that scroll", () => {
+    expect(houseLayout(house(3, 3, 3, 2, 2, 2, 2, 2, 1, 1, 1, 1), 1100, 760)).toEqual({ mode: "list" });
+    expect(houseLayout(house(3, 3, 2), 620, 520)).toEqual({ mode: "open", columns: 2, pebble: 72 });
+  });
+
+  it("is the list until the page has been measured", () => {
+    expect(houseLayout(house(3), 0, 0)).toEqual({ mode: "list" });
+    expect(houseLayout([], 1100, 760)).toEqual({ mode: "list" });
   });
 });

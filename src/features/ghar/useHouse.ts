@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ghar, isMeshOnline } from "../../shared/api";
 import { GHAR_DEVICES_KEY } from "../../shared/api/ghar";
+import { failureTarget, pushToast } from "../../contexts/toasts";
 import { useConnection } from "../../shared/hooks/useConnection";
 import type { GharDevice } from "../../types/ghar";
 import { applyCommand, type DeviceCommand } from "./model";
@@ -21,15 +22,14 @@ export function shownError(err: unknown): string {
 /**
  * The house as the Ghar page and the Home tile use it: devices (each with its tags) under the shared
  * Ghar key (kept live by Ghar's /changes stream), commands that run per device in order and
- * show their result as soon as Ghar accepts them, and writes whose failures surface as
- * `failure` until the next success or `dismiss`.
+ * show their result as soon as Ghar accepts them, and registry writes. A command or write Ghar refuses, or that times out, is an
+ * error toast naming the device or the write and Ghar's reason; a single device's toast opens that device.
  */
 export function useHouse() {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const queryClient = useQueryClient();
   const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
-  const [failure, setFailure] = useState<string | null>(null);
 
   const devicesQuery = useQuery({
     queryKey: GHAR_DEVICES_KEY,
@@ -64,21 +64,27 @@ export function useHouse() {
     );
     setPending((current) => new Set([...current].filter((id) => !byDevice.has(id))));
     const names = new Map(devicesQuery.data?.devices.map((device) => [device.id, device.name]));
-    const failed = results.flatMap((result, index) =>
-      result.status === "rejected" ? [`${names.get(ids[index]!) ?? "A device"}: ${shownError(result.reason)}`] : [],
-    );
-    setFailure(failed.length > 0 ? failed.join(" · ") : null);
+    const failed = results.flatMap((result, index) => (result.status === "rejected" ? [{ id: ids[index]!, name: names.get(ids[index]!) ?? "A device", reason: shownError(result.reason) }] : []));
+    const [first] = failed;
+    if (first !== undefined && failed.length === 1) {
+      pushToast({ key: `ghar:command:${first.id}`, tone: "error", title: `${first.name} command failed`, body: first.reason, target: { kind: "ghar", deviceId: first.id } });
+    } else if (first !== undefined) {
+      const reasons = new Set(failed.map((failure) => failure.reason));
+      pushToast({ key: "ghar:commands", tone: "error", title: `${failed.length} device commands failed`, body: reasons.size === 1 ? `${failed.map((failure) => failure.name).join(", ")}: ${first.reason}` : failed.map((failure) => `${failure.name}: ${failure.reason}`).join(" · ") });
+    }
     void queryClient.invalidateQueries({ queryKey: GHAR_DEVICES_KEY });
   }
 
-  /** Runs one registry write (a rename, tags); true when Ghar accepted it. */
+  /**
+   * Runs one registry write (a rename, tags); true when Ghar accepted it.
+   * @param label what is being done, as the failure toast titles it: "Renaming reading"
+   */
   async function write(label: string, action: () => Promise<unknown>): Promise<boolean> {
     try {
       await action();
-      setFailure(null);
       return true;
     } catch (err) {
-      setFailure(`${label}: ${shownError(err)}`);
+      pushToast({ key: "ghar:write", tone: "error", title: `${label} failed`, body: shownError(err), target: failureTarget(err) });
       return false;
     } finally {
       void queryClient.invalidateQueries({ queryKey: ["ghar"] });
@@ -89,8 +95,6 @@ export function useHouse() {
     connected,
     devicesQuery,
     pending,
-    failure,
-    dismiss: () => setFailure(null),
     run,
     write,
   };

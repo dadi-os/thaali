@@ -3,7 +3,7 @@
  * about itself, the commands the controls send, and the state Ghar holds once it accepts a command.
  */
 
-import type { GharCapabilityName, GharCommand, GharDevice, GharEvent, GharTag } from "../../types/ghar";
+import type { GharCapabilityName, GharCommand, GharDevice, GharTag } from "../../types/ghar";
 
 /** The warm colour a light glows when it reports no colour of its own. */
 const WARM = "#f0a868";
@@ -340,77 +340,6 @@ export function houseLine(devices: GharDevice[]): string {
   return unreachable > 0 ? `${state} · ${unreachable} unreachable` : state;
 }
 
-/** One line of the Recent list: what changed on which devices, who caused it and when. */
-export type RecentChange = { id: string; text: string; cause: string; at: string };
-
-/** Events this close together with the same change and cause are one line, in ms: a tag switched is one entry, not one per light. */
-const SAME_ACTION_MS = 10_000;
-
-/** What an event did, in words after the device's name. */
-function changeWords(event: GharEvent): string {
-  const value = event.new_value;
-  switch (event.attribute_key) {
-    case "on":
-      return value === true ? "turned on" : "turned off";
-    case "brightness":
-      return `set to ${String(value)}%`;
-    case "color_temp":
-      return typeof value === "number" && value > 0 ? `set to ${kelvinLabel(value)}` : "changed white";
-    case "hue":
-    case "saturation":
-    case "color_mode":
-      return "changed colour";
-    case "reachable":
-      return value === false ? "became unreachable" : "is reachable again";
-    case "open_percent":
-      return `moved to ${String(value)}% open`;
-    default:
-      return `${event.attribute_key.replace(/_/g, " ")} ${typeof value === "object" ? "changed" : String(value)}`;
-  }
-}
-
-/** Who caused an event: the user through an app, an agent (by its id when Ghar has it), or someone at the device itself. */
-function causeWords(event: GharEvent): string {
-  return event.cause === "user" ? "you" : event.cause === "agent" ? (event.cause_ref ?? "an agent") : "at the device";
-}
-
-/**
- * Ghar's newest events as the Recent list: events of devices the house still has, newest first, with neighbours that made the same
- * change for the same cause within ten seconds merged into one line ("Desk Lamp and 2 more turned off").
- * @param events newest first, as `GET /events?order=desc` answers
- * @param limit the most lines to return
- */
-export function recentChanges(events: GharEvent[], devices: GharDevice[], limit: number): RecentChange[] {
-  const names = new Map(devices.map((device) => [device.id, device.name]));
-  const runs: Array<{ first: GharEvent; ids: string[] }> = [];
-  for (const event of events) {
-    if (!names.has(event.device_id)) {
-      continue;
-    }
-    const run = runs[runs.length - 1];
-    const same =
-      run !== undefined &&
-      run.first.attribute_key === event.attribute_key &&
-      Object.is(run.first.new_value, event.new_value) &&
-      run.first.cause === event.cause &&
-      run.first.cause_ref === event.cause_ref &&
-      Math.abs(Date.parse(run.first.created_at) - Date.parse(event.created_at)) <= SAME_ACTION_MS;
-    if (same) {
-      if (!run.ids.includes(event.device_id)) {
-        run.ids.push(event.device_id);
-      }
-    } else {
-      runs.push({ first: event, ids: [event.device_id] });
-    }
-  }
-  return runs.slice(0, limit).map(({ first, ids }) => ({
-    id: first.id,
-    text: `${names.get(ids[0]!)}${ids.length > 1 ? ` and ${ids.length - 1} more` : ""} ${changeWords(first)}`,
-    cause: causeWords(first),
-    at: first.created_at,
-  }));
-}
-
 export function switchCommand(on: boolean): GharCommand {
   return { capability: "on_off", command: on ? "on" : "off" };
 }
@@ -495,4 +424,92 @@ export function applyCommand(device: GharDevice, command: GharCommand): GharDevi
     return set({ heat_setpoint: params.heat_c });
   }
   return device;
+}
+
+/** How the page lays the house out: every group open on its devices at one pebble size, or a list of closed rows that open. */
+export type HouseLayout = { mode: "open"; columns: number; pebble: number } | { mode: "list" };
+
+/** The pebble diameters an open layout tries, largest first, in px. */
+export const PEBBLE_SIZES = [176, 128, 96, 72] as const;
+
+/** From this pebble size up a cell has room for its light's own brightness slider under its name. */
+export const ROOMY_PEBBLE = 128;
+
+/** The page's measures the layout is worked out from, in px; `ghar.css` draws to the same numbers. */
+const MEASURE = {
+  /** Between cards. */
+  gap: 10,
+  /** A closed row in the list. */
+  row: 60,
+  /** An open card's head, and the brightness row under it when the group has a dimmable light. */
+  head: 64,
+  level: 36,
+  /** An open card's padding around its pebbles: both sides, and top plus bottom. */
+  padX: 28,
+  padY: 22,
+  /** A pebble's cell is this much wider than the pebble and this much taller (its name and line). */
+  cellX: 32,
+  cellY: 72,
+  /** A roomy cell's brightness slider. */
+  cellLevel: 28,
+  /** Between pebble cells: columns, rows. */
+  cellGapX: 8,
+  cellGapY: 8,
+  /** The narrowest an open card gets, whatever its pebbles. */
+  card: 300,
+} as const;
+
+/** The list is chosen over an open layout that would scroll only when its rows fill at least this share of the height. */
+const LIST_FILLS = 0.85;
+
+/** An open card's narrowest width at a pebble size: two cells, or the head's own minimum. */
+function cardMin(pebble: number): number {
+  return Math.max(MEASURE.card, 2 * (pebble + MEASURE.cellX) + MEASURE.cellGapX + MEASURE.padX);
+}
+
+/** The height of the open layout: cards `columns` to a row, each row as tall as its tallest card. */
+function openHeight(groups: HouseGroup[], width: number, columns: number, pebble: number): number {
+  const cell = pebble + MEASURE.cellX;
+  const cellHeight = pebble + MEASURE.cellY + (pebble >= ROOMY_PEBBLE ? MEASURE.cellLevel : 0);
+  let total = 0;
+  for (let start = 0; start < groups.length; start += columns) {
+    const row = groups.slice(start, start + columns);
+    const card = (width - MEASURE.gap * (row.length - 1)) / row.length;
+    const across = Math.max(1, Math.floor((card - MEASURE.padX + MEASURE.cellGapX) / (cell + MEASURE.cellGapX)));
+    const tallest = Math.max(
+      ...row.map((group) => {
+        const cells = group.devices.length + (group.tag === null ? 0 : 1);
+        const rows = Math.ceil(cells / across);
+        return MEASURE.head + (summarize(group.devices).dimmable ? MEASURE.level : 0) + MEASURE.padY + rows * cellHeight + (rows - 1) * MEASURE.cellGapY;
+      }),
+    );
+    total += tallest + (start === 0 ? 0 : MEASURE.gap);
+  }
+  return total;
+}
+
+/**
+ * The layout that fills the page best: every group open on its devices with the largest pebbles that fit without scrolling,
+ * in the column count that leaves the last row least ragged; when even the smallest does not fit, the list of closed rows if the
+ * rows alone fill most of the height, else the open layout at the smallest pebble, which scrolls. A house of few tags is its devices;
+ * a house of many is its tags.
+ * @param width the list's width in px; not yet measured (0) is the list
+ * @param height the list's height in px
+ */
+export function houseLayout(groups: HouseGroup[], width: number, height: number): HouseLayout {
+  if (groups.length === 0 || width <= 0 || height <= 0) {
+    return { mode: "list" };
+  }
+  const most = (pebble: number) => Math.max(1, Math.min(groups.length, Math.floor((width + MEASURE.gap) / (cardMin(pebble) + MEASURE.gap))));
+  for (const pebble of PEBBLE_SIZES) {
+    const fitting = Array.from({ length: most(pebble) }, (_, index) => index + 1).filter((columns) => openHeight(groups, width, columns, pebble) <= height);
+    if (fitting.length > 0) {
+      const ragged = (columns: number) => (columns - (groups.length % columns)) % columns;
+      const columns = fitting.reduce((best, next) => (ragged(next) < ragged(best) || (ragged(next) === ragged(best) && next > best) ? next : best));
+      return { mode: "open", columns, pebble };
+    }
+  }
+  const list = groups.length * (MEASURE.row + MEASURE.gap) - MEASURE.gap;
+  const smallest = PEBBLE_SIZES[PEBBLE_SIZES.length - 1]!;
+  return list >= height * LIST_FILLS ? { mode: "list" } : { mode: "open", columns: most(smallest), pebble: smallest };
 }
