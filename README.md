@@ -298,11 +298,12 @@ Plan looks (`src/features/planner/planLook.ts`, drawn on Day blocks, Week blocks
 
 | Going | Attended | Past | Now | Later |
 | --- | --- | --- | --- | --- |
-| unanswered or yes | unanswered | quiet | bright, sage edge | bright |
+| unanswered | unanswered | bright, dashed edge asking for attendance | bright, accent rim and progress line (no wash) | bright |
+| yes | unanswered | quiet grey (muted text, no shadow) | same as above | bright |
 | no | unanswered | voided: grey, diagonal hatching, dashed edge, "Not going" | same | same |
 | any | yes | green tint, check, "Attended" | n/a | n/a |
-| yes | no | red tint, "Didn't attend" | n/a | n/a |
-| unanswered or no | no | voided (hatched), "Didn't attend" | n/a | n/a |
+| yes or unanswered | no | red tint, "Didn't attend" | n/a | n/a |
+| no | no | voided (hatched), "Didn't attend" | n/a | n/a |
 
 Attended is asked only after the plan ends and going only until it ends, so an attended answer on a plan that is now or later does not arise.
 

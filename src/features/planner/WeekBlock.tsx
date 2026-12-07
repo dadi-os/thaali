@@ -40,15 +40,14 @@ export type WeekBlockProps = {
  * One plan in a Week column: a floating rounded slab inset from the column edges, as tall as its time less a gap. It shows a
  * tone dot, the title (wrapped at whole words, never inside one) and, when it has the height and the column to itself, its time
  * under it. Two overlapping plans share the column in equal lanes; any further plans of the overlap fold into a quiet "+N" at this block's corner that opens the day's card. A declined plan is dashed and muted, one that ended or was
- * missed is quiet, the current one carries the sage tint and border, and an attended one swaps its dot for a check.
+ * missed is quiet, the current one carries the accent border, and an attended one swaps its dot for a check.
  */
 export function WeekBlock({ segment, state, zone, top, height, narrow, selected, more, onOpen, onMore }: WeekBlockProps) {
   const { block: plan, lane, lanes } = segment;
   const declined = plan.rsvp === "no";
   const current = state === "now";
   const ended = state === "past";
-  const missed = plan.attended === false;
-  const quiet = (declined || missed || ended) && plan.attended !== true;
+  const quiet = planLook(plan, state).kind === "past" || declined;
   const box = Math.max(WEEK.minBlock, height - WEEK.blockGap);
   const reserve = more.length > 0 && box >= 52 ? WEEK.more : 0;
   const agent = useOwnerAgent(plan.owner);
@@ -95,7 +94,6 @@ export function WeekBlock({ segment, state, zone, top, height, narrow, selected,
         zIndex: 2 + lane,
         backgroundColor: "var(--bone)",
         ...look,
-        ...(current ? { backgroundColor: "var(--slab)", backgroundImage: "linear-gradient(var(--sage-active), var(--sage-active))" } : {}),
       }}
     >
       <div style={{ display: "flex", alignItems: "flex-start", gap: WEEK.dotGap, minWidth: 0 }}>

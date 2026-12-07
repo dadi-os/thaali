@@ -151,7 +151,7 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
   const context = useContextActions(() => actionsFor(plan));
   const state = timeState(plan, now, nextId);
   const look = planLook(plan, state);
-  const recedes = state === "past" || look.kind === "declined";
+  const recedes = (state === "past" && look.kind !== "unanswered") || look.kind === "declined";
   const tinted = look.kind === "attended" || look.kind === "missed" || look.kind === "declined";
   let fact: ReactNode = null;
   if (look.kind === "declined") fact = <span className="text-ink-ghost">{look.caption}</span>;

@@ -5,12 +5,13 @@ import type { TimeState } from "./timeState";
  * How a plan reads at a glance, from what Ankur said (going, attended) and where it stands in time.
  *
  * - attended: he was there (whether or not he said he was going): a light green tint.
- * - missed: he said he was going and was not there: a light red tint.
- * - declined: voided, greyed with diagonal hatching: he said he is not going, or says he was not there having not said he was going.
- * - past: it has passed and nothing was said of attending (going or not said): quiet.
- * - now, upcoming: not over, not declined: bright.
+ * - missed: he was not there and did not say he is not going: a light red tint.
+ * - declined: voided, greyed with diagonal hatching: he said he is not going.
+ * - past: it has passed, he said he was going and said nothing of attending: quiet grey.
+ * - unanswered: it has passed and nothing at all was said: bright, with a dashed edge asking for attendance.
+ * - now, upcoming: not over, not declined: bright; the one on now has an accent rim.
  */
-export type PlanLookKind = "attended" | "missed" | "declined" | "past" | "now" | "upcoming";
+export type PlanLookKind = "attended" | "missed" | "declined" | "past" | "unanswered" | "now" | "upcoming";
 
 /** Diagonal hairlines for a voided plan, as a background layer to draw above its fill. */
 export const HATCH = "repeating-linear-gradient(135deg, var(--slab-hatch) 0 1px, transparent 1px 7px)";
@@ -37,6 +38,7 @@ const LOOKS: Record<PlanLookKind, Omit<PlanLook, "kind" | "caption">> = {
   missed: { fill: "var(--slab-missed)", border: "var(--slab-missed-border)", dashed: false, hatched: false, raised: false },
   declined: { fill: "var(--slab-declined)", border: "var(--slab-declined-border)", dashed: true, hatched: true, raised: false },
   past: { fill: "var(--slab-past)", border: "var(--slab-border)", dashed: false, hatched: false, raised: false },
+  unanswered: { fill: "var(--slab)", border: "var(--ink-faint)", dashed: true, hatched: false, raised: false },
   now: { fill: "var(--slab)", border: "var(--slab-now-border)", dashed: false, hatched: false, raised: true },
   upcoming: { fill: "var(--slab)", border: "var(--slab-border)", dashed: false, hatched: false, raised: true },
 };
@@ -47,16 +49,18 @@ export function planLook(plan: Pick<Plan, "rsvp" | "attended">, state: TimeState
     plan.attended === true
       ? "attended"
       : plan.attended === false
-        ? plan.rsvp === "yes"
-          ? "missed"
-          : "declined"
+        ? plan.rsvp === "no"
+          ? "declined"
+          : "missed"
         : plan.rsvp === "no"
           ? "declined"
           : state === "now"
             ? "now"
             : state === "past"
-              ? "past"
+              ? plan.rsvp === "yes"
+                ? "past"
+                : "unanswered"
               : "upcoming";
-  const caption = kind === "attended" ? "Attended" : kind === "missed" || (kind === "declined" && plan.attended === false) ? "Didn’t attend" : kind === "declined" ? "Not going" : null;
+  const caption = kind === "attended" ? "Attended" : plan.attended === false ? "Didn’t attend" : kind === "declined" ? "Not going" : null;
   return { kind, ...LOOKS[kind], caption };
 }

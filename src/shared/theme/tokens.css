@@ -111,7 +111,7 @@
   --slab: var(--bone-raised);
   --slab-border: var(--rule);
   --slab-shadow: 0 1px 2px rgba(44, 48, 42, 0.06);
-  --slab-past: color-mix(in srgb, var(--bone-raised) 55%, transparent);
+  --slab-past: color-mix(in srgb, var(--ink) 7%, var(--bone));
   --slab-now-border: var(--sage-deep);
   --slab-declined: var(--bone);
   --slab-declined-border: var(--ink-ghost);
@@ -220,7 +220,7 @@
     --slab: #232720;
     --slab-border: rgba(255, 255, 255, 0.07);
     --slab-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 1px 2px rgba(0, 0, 0, 0.3);
-    --slab-past: #1d201b;
+    --slab-past: #181a16;
     --slab-now-border: rgba(197, 212, 184, 0.5);
     --slab-declined: #1a1c18;
     --slab-declined-border: rgba(255, 255, 255, 0.2);

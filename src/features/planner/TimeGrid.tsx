@@ -99,7 +99,7 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
         { key: "length", text: `${formatSpan(segment.endMin - segment.startMin)} long`, icon: undefined },
       ];
   const fit = Math.max(0, Math.floor((height - 16 - 20 - 2) / 18));
-  const quiet = (declined || look.kind === "declined" || ended) && plan.attended !== true;
+  const quiet = look.kind === "past" || look.kind === "declined";
   const titleStyle: CSSProperties = { fontSize: compact ? 13 : 14, fontWeight: current ? 700 : 600, lineHeight: compact ? "16px" : "20px", color: look.kind === "attended" ? "var(--ink)" : quiet ? "var(--ink-muted)" : "var(--ink)" };
   const mark =
     plan.attended === true && !compact ? (
@@ -133,7 +133,7 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
         borderRadius: compact ? 10 : 14,
         ...SHEET,
         ...(look.kind === "now" || look.kind === "upcoming" ? {} : { background: look.hatched ? `${HATCH}, ${look.fill}` : look.fill, border: `1px ${look.dashed ? "dashed" : "solid"} ${look.border}`, boxShadow: "none" }),
-        ...(current ? { border: "1px solid var(--slab-now-border)", backgroundColor: "var(--slab)", backgroundImage: "linear-gradient(var(--sage-active), var(--sage-active))" } : {}),
+        ...(current ? { border: "1px solid var(--slab-now-border)" } : {}),
         ...(selected ? { border: "1px solid var(--slab-now-border)" } : {}),
         zIndex: 2,
         overflow: "hidden",
