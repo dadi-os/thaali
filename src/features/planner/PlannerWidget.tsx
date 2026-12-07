@@ -16,6 +16,9 @@ import { Tile, type TileGeometry } from "../home/Tile";
 import { useContextActions } from "../../shared/interaction/contextMenu";
 import type { Plan, Task } from "../../types/planner";
 import { meetingLink } from "./meeting";
+import { factsTitle, placeLine, planFacts } from "./planFacts";
+import { keptBy } from "./plans";
+import { useOwnerAgent } from "./taskActions";
 import { usePlanActions } from "./planActions";
 import { useTaskActions } from "./taskActions";
 import { useTaskTick } from "./useTaskTick";
@@ -52,10 +55,6 @@ function rangeOf(plan: Plan, now: Date): string {
   return `${on(plan.start_at)} – ${on(plan.end_at!)}`;
 }
 
-function placeOf(plan: Plan): string | null {
-  return plan.place === null ? null : `${plan.place.title}${plan.place.room === null ? "" : ` ${plan.place.room}`}`;
-}
-
 function VideoMark({ plan }: { plan: Plan }) {
   return meetingLink(plan) === null ? null : (
     <span role="img" aria-label="Video call" title="Video call" className="flex flex-none text-ink-muted">
@@ -90,6 +89,7 @@ type LeadProps = { lead: Lead; now: Date; plans: Plan[]; wide: boolean; compact:
 /** What is happening now: the plan on now with the time left, or the free stretch to the next plan, or how the day stands. */
 function LeadBlock({ lead, now, plans, wide, compact }: LeadProps) {
   const actionsFor = usePlanActions();
+  const agent = useOwnerAgent(lead.kind === "now" ? lead.plan.owner : "manual");
   const subject = lead.kind === "now" ? lead.plan : lead.kind === "free" ? lead.next : null;
   const context = useContextActions(() => (subject === null ? [] : actionsFor(subject)));
   let label: string;
@@ -99,7 +99,7 @@ function LeadBlock({ lead, now, plans, wide, compact }: LeadProps) {
   let progress: ReactNode = null;
   if (lead.kind === "now") {
     const { plan } = lead;
-    const place = placeOf(plan);
+    const place = placeLine(plan);
     label = "Now";
     title = (
       <>
@@ -108,7 +108,7 @@ function LeadBlock({ lead, now, plans, wide, compact }: LeadProps) {
       </>
     );
     right = `${duration(Date.parse(plan.end_at!) - now.getTime())} left`;
-    detail = [rangeOf(plan, now), wide ? place : null].filter((part) => part !== null).join(" · ");
+    detail = [rangeOf(plan, now), wide ? place : null, wide ? (agent?.name ?? keptBy(plan.owner)) : null].filter((part) => part !== null).join(" · ");
     progress = <Progress key={plan.id} from={Date.parse(plan.start_at)} to={Date.parse(plan.end_at!)} now={now} />;
   } else if (lead.kind === "free") {
     const { next, since } = lead;
@@ -164,10 +164,12 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
   else if (look.kind === "missed") fact = <span className="text-ink-muted">Didn’t attend</span>;
   else if (state === "now") fact = <span className="text-sage-text">Now</span>;
   else if (state === "next") fact = <span className="text-sage-text tabular-nums">{`in ${coarse(Date.parse(plan.start_at) - now.getTime())}`}</span>;
-  else if (wide && state !== "past" && plan.place !== null) fact = <span className="text-ink-muted">{placeOf(plan)}</span>;
   const startsEarlier = Date.parse(plan.start_at) < startOfDay(now).getTime();
+  const agent = useOwnerAgent(plan.owner);
+  const facts = planFacts(plan, agent?.name ?? keptBy(plan.owner));
+  const where = wide && state !== "past" ? placeLine(plan) : null;
   return (
-    <div data-plan={plan.id} tabIndex={0} {...context} className={`planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3 ${recedes ? "opacity-55" : ""}`} style={{ height: H.row }}>
+    <div data-plan={plan.id} data-look={look.kind} title={facts.length === 0 ? undefined : `${plan.title} · ${factsTitle(facts)}`} tabIndex={0} {...context} className={`planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3 ${recedes ? "opacity-55" : ""}`} style={{ height: H.row }}>
       <span className="flex-none text-[13px] text-ink-muted tabular-nums" style={{ width: TIME_COL }}>
         {startsEarlier ? "Overnight" : formatClock(plan.start_at)}
       </span>
@@ -175,6 +177,7 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
         <Truncate text={plan.title} className={`text-[15px] ${look.struck ? "line-through" : ""} ${state === "past" ? "" : "font-medium"}`} />
         <VideoMark plan={plan} />
       </span>
+      {where === null ? null : <span className="max-w-[34%] flex-none truncate text-[13px] text-ink-muted">{where}</span>}
       {fact === null ? null : <span className="max-w-[45%] flex-none truncate text-right text-[13px]">{fact}</span>}
     </div>
   );

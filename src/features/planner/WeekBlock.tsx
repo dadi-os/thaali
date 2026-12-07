@@ -12,6 +12,9 @@ import type { TimeState } from "./timeState";
 import { blockFit, laneBox, WEEK } from "./weekLayout";
 import { planLook } from "./planLook";
 import { plannedClock } from "./zones";
+import { factsTitle, planFacts } from "./planFacts";
+import { keptBy } from "./plans";
+import { useOwnerAgent } from "./taskActions";
 
 export type WeekBlockProps = {
   segment: Segment;
@@ -48,7 +51,9 @@ export function WeekBlock({ segment, state, zone, top, height, narrow, selected,
   const quiet = (declined || missed || ended) && plan.attended !== true;
   const box = Math.max(WEEK.minBlock, height - WEEK.blockGap);
   const reserve = more.length > 0 && box >= 52 ? WEEK.more : 0;
-  const fit = blockFit(box - reserve, lanes, narrow);
+  const agent = useOwnerAgent(plan.owner);
+  const facts = planFacts(plan, agent?.name ?? keptBy(plan.owner));
+  const fit = blockFit(box - reserve, lanes, narrow, facts.length);
   const range = formatRange(segment.startMin, segment.endMin);
   const there = plannedClock(plan, zone);
   const dot = lanes === 1 && !narrow;
@@ -71,7 +76,8 @@ export function WeekBlock({ segment, state, zone, top, height, narrow, selected,
       aria-haspopup="dialog"
       aria-expanded={selected}
       onClick={(event) => onOpen(plan, event.currentTarget)}
-      title={`${plan.title} · ${formatClock(plan.start_at)} – ${formatClock(plan.end_at!)}${there === null ? "" : ` (${there})`}${also}`}
+      title={`${plan.title} · ${formatClock(plan.start_at)} – ${formatClock(plan.end_at!)}${there === null ? "" : ` (${there})`}${facts.length === 0 ? "" : ` · ${factsTitle(facts)}`}${also}`}
+      data-look={planned.kind}
       aria-label={more.length === 0 ? undefined : `${plan.title}, ${range}. Also at this time: ${hidden}`}
       style={{
         position: "absolute",
@@ -104,6 +110,9 @@ export function WeekBlock({ segment, state, zone, top, height, narrow, selected,
         {fit.titleLines === 1 && meetingLink(plan) !== null ? <span role="img" aria-label="Video call" title="Video call" style={{ display: "flex", flex: "none", color: "var(--ink-muted)" }}><Icon name="video" size={12} /></span> : null}
       </div>
       {fit.time ? <Truncate text={planned.kind === "attended" && lanes === 1 && !narrow ? `${range} · Attended` : range} style={{ fontSize: 12, lineHeight: "16px", color: current ? "var(--sage-text)" : "var(--ink-muted)", fontVariantNumeric: "tabular-nums" }} /> : null}
+      {facts.slice(0, fit.extras).map((fact) => (
+        <Truncate key={fact.kind} text={fact.text} style={{ fontSize: 12, lineHeight: "16px", color: "var(--ink-muted)" }} />
+      ))}
     </PlanButton>
     {more.length === 0 ? null : (
       <div style={{ ...fold, zIndex: 3, display: "flex", alignItems: "flex-end", justifyContent: "flex-end", padding: WEEK.laneGap, pointerEvents: "none" }}>

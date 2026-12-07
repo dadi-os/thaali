@@ -84,7 +84,7 @@ describe("day bubble", () => {
 
 describe("block fit", () => {
   it("keeps a short block to one line with tight padding and no time", () => {
-    expect(blockFit(28, 1)).toEqual({ padX: 12, padY: 4, titleLines: 1, time: false, short: true });
+    expect(blockFit(28, 1)).toEqual({ padX: 12, padY: 4, titleLines: 1, time: false, short: true, extras: 0 });
   });
   it("gives an hour-long block a title line and its time", () => {
     expect(blockFit(60, 1)).toMatchObject({ padY: 8, titleLines: 1, time: true });
@@ -132,5 +132,21 @@ describe("capped lanes", () => {
     const { shown, more } = capLanes(column);
     expect(shown.map((segment) => [segment.block.id, segment.lanes])).toEqual([["a", 1], ["b", 2], ["c", 2]]);
     expect([...more.keys()]).toEqual(["c"]);
+  });
+});
+
+describe("block facts scale with height", () => {
+  it("adds where, then the agent, as the block grows, and keeps the title to two lines for them", () => {
+    expect(blockFit(60, 1, false, 2).extras).toBe(0);
+    expect(blockFit(84, 1, false, 2).extras).toBe(0);
+    expect(blockFit(92, 1, false, 2).extras).toBe(1);
+    expect(blockFit(112, 1, false, 2).extras).toBe(2);
+    expect(blockFit(160, 1, false, 2)).toMatchObject({ extras: 2, titleLines: 2 });
+    expect(blockFit(160, 1, false, 1).extras).toBe(1);
+  });
+  it("shows none in a shared or narrow column, or a short block", () => {
+    expect(blockFit(160, 2, false, 2).extras).toBe(0);
+    expect(blockFit(160, 1, true, 2).extras).toBe(0);
+    expect(blockFit(40, 1, false, 2).extras).toBe(0);
   });
 });

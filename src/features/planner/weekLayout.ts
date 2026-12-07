@@ -179,16 +179,22 @@ export function narrowColumn(column: number): boolean {
   return column < BLOCK_ROOMY;
 }
 
-/** What a block of `height` px has room for: its padding, the lines its title may take, and whether the time line shows under it. */
-export type BlockFit = { padX: number; padY: number; titleLines: number; time: boolean; short: boolean };
+/** What a block of `height` px has room for: its padding, the lines its title may take, whether the time line shows under it, and how many extra fact lines (where, then the agent) follow. */
+export type BlockFit = { padX: number; padY: number; titleLines: number; time: boolean; short: boolean; extras: number };
 
-/** The fit of a block `height` px tall in a column holding `lanes` side-by-side blocks; a shared or `narrow` column drops the time line. */
-export function blockFit(height: number, lanes: number, narrow = false): BlockFit {
+/**
+ * The fit of a block `height` px tall in a column holding `lanes` side-by-side blocks; a shared or `narrow` column drops the time
+ * line and the facts. `facts` is how many extra lines the plan has; with any, the title keeps to two lines so they get the room.
+ */
+export function blockFit(height: number, lanes: number, narrow = false, facts = 0): BlockFit {
   const short = height < 52;
   const padY = short ? WEEK.padYShort : WEEK.padY;
   const room = height - padY * 2;
   const time = !short && lanes === 1 && !narrow;
-  const titleLines = Math.max(1, Math.floor((time ? room - 16 - WEEK.lineGap : room) / 16));
+  const lines = Math.max(1, Math.floor((time ? room - 16 - WEEK.lineGap : room) / 16));
+  const roomy = time && facts > 0;
+  const titleLines = roomy ? Math.min(lines, 2) : lines;
+  const spare = roomy ? Math.floor((room - 16 - WEEK.lineGap - (titleLines * 16 + WEEK.lineGap)) / (16 + WEEK.lineGap)) : 0;
   const padX = lanes === 1 && !narrow ? WEEK.padX : WEEK.padXShared;
-  return { padX, padY, titleLines, time, short };
+  return { padX, padY, titleLines, time, short, extras: Math.max(0, Math.min(facts, spare)) };
 }

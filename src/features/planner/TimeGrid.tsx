@@ -17,6 +17,9 @@ import { PlanButton } from "./PlanButton";
 import { meetingLink } from "./meeting";
 import { planLook } from "./planLook";
 import { keptBy, planTone } from "./plans";
+import { factsTitle, planFacts } from "./planFacts";
+import { useOwnerAgent } from "./taskActions";
+import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { nextPlanId, planStatus, timeState, type TimeState } from "./timeState";
 import { plannedClock } from "./zones";
 
@@ -81,11 +84,21 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
   const short = height < 58;
   const pad = compact ? 6 : 14;
   const status = look.caption;
-  const note = plan.place === null ? null : `${plan.place.title}${plan.place.room === null ? "" : ` · room ${plan.place.room}`}`;
   const phase = state === "later" || declined ? null : planStatus(plan, now, state);
   const line = [phase, status].filter((part): part is string => part !== null).join(" · ");
-  const keeper = keptBy(plan.owner);
-  const facts = compact ? [] : [line, there, note, `${formatSpan(segment.endMin - segment.startMin)} long`, keeper === null ? "" : `Kept by ${keeper}`].filter((fact): fact is string => fact !== null && fact !== "");
+  const agent = useOwnerAgent(plan.owner);
+  const keeper = agent?.name ?? keptBy(plan.owner);
+  const extra = compact ? [] : planFacts(plan, keeper);
+  const rows = compact
+    ? []
+    : [
+        // Live words (now, next) lead; a finished plan's words come after where and who, since its check already says how it went.
+        ...(line === "" || !(state === "now" || state === "next") ? [] : [{ key: "status", text: line, icon: undefined }]),
+        ...extra.map((fact) => ({ key: fact.kind, text: fact.text, icon: fact.kind === "agent" ? agent?.icon : undefined })),
+        ...(line === "" || state === "now" || state === "next" ? [] : [{ key: "status", text: line, icon: undefined }]),
+        ...(there === null ? [] : [{ key: "there", text: there, icon: undefined }]),
+        { key: "length", text: `${formatSpan(segment.endMin - segment.startMin)} long`, icon: undefined },
+      ];
   const fit = Math.max(0, Math.floor((height - 16 - 20 - 2) / 18));
   const quiet = (declined || missed || ended) && plan.attended !== true;
   const titleStyle: CSSProperties = { fontSize: compact ? 13 : 14, fontWeight: current ? 700 : 600, lineHeight: compact ? "16px" : "20px", textDecoration: missed ? "line-through" : "none", color: look.kind === "attended" ? "var(--ink)" : quiet ? "var(--ink-muted)" : "var(--ink)" };
@@ -104,7 +117,8 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
       aria-haspopup="dialog"
       aria-expanded={selected}
       onClick={(e) => onOpen(plan, e.currentTarget)}
-      title={`${plan.title} · ${range}${there === null ? "" : ` (${there})`}`}
+      title={`${plan.title} · ${range}${there === null ? "" : ` (${there})`}${factsTitle(planFacts(plan, keeper)) === "" ? "" : ` · ${factsTitle(planFacts(plan, keeper))}`}`}
+      data-look={look.kind}
       style={{
         position: "absolute",
         left: lanes === 1 ? inset : `calc(${(lane / lanes) * 100}% + ${inset}px)`,
@@ -138,8 +152,11 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
         height >= 50 ? <span style={{ fontSize: 12, lineHeight: "16px", color: state === "now" || state === "next" ? "var(--sage-text)" : "var(--ink-muted)", paddingLeft: 12, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{state === "now" || state === "next" ? phase : [formatClock(plan.start_at), status].filter(Boolean).join(" · ")}</span> : null
       ) : (
         <>
-          {facts.slice(0, fit).map((text, index) => (
-            <Truncate key={text} text={text} style={{ fontSize: 13, lineHeight: "18px", color: index === 0 && line !== "" && (state === "now" || state === "next") ? "var(--sage-text)" : "var(--ink-muted)", paddingLeft: 17 }} />
+          {rows.slice(0, fit).map((row, index) => (
+            <span key={row.key} data-fact={row.key} style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, paddingLeft: row.icon === undefined ? 17 : 15 }}>
+              {row.icon === undefined ? null : <span style={{ display: "flex", flex: "none" }}><AgentAvatar icon={row.icon} size={16} /></span>}
+              <Truncate text={row.text} style={{ fontSize: 13, lineHeight: "18px", color: row.key === "status" && index === 0 && (state === "now" || state === "next") ? "var(--sage-text)" : "var(--ink-muted)" }} />
+            </span>
           ))}
         </>
       )}
