@@ -85,6 +85,37 @@ const dragCard = (title, tile, blocked) => `(() => { const card = [...document.q
 /** Releases the press {@link dragCard} started over the `tile`th day tile. */
 const dragRelease = (tile) => `(() => { const t = document.querySelectorAll("[data-drop]")[${tile}].getBoundingClientRect(); window.dispatchEvent(new PointerEvent("pointerup", { clientX: t.x + t.width / 2, clientY: t.y + t.height / 2 })); 0 })()`;
 
+/** The live status pill (what Hath's presence says an agent is doing), built from Hath's own `agent_presence` payload: working before any block exists, with a block, with no activity (a reminder wake), going idle, and after a reload. Each checks the pill with its word and dots shows at a real size and no thin line is drawn instead. */
+function pillJobs() {
+  const presenceOf = (agent_id, state, activity) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], since: null } });
+  const read = (expectPill) => `(() => { const column = document.querySelector("[data-pill-column].pointer-events-none"); const pill = column?.querySelector(".work-pill--working, .work-pill--waiting"); const r = pill?.getBoundingClientRect(); const stray = column ? [...column.querySelectorAll("*")].filter((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.width <= 2 && b.height >= 10; }).length : 0; const text = pill?.textContent.trim() ?? ""; const dots = pill ? pill.querySelectorAll("canvas, .work-pill__dots, [data-dots], svg circle, i").length : 0; const ok = ${expectPill} ? !!pill && r.width >= 70 && r.height >= 24 && /working|waiting/.test(text) && stray === 0 : !pill && stray === 0; return (ok ? "PASS " : "FAIL ") + (pill ? "pill " + Math.round(r.width) + "x" + Math.round(r.height) + " text " + JSON.stringify(text) + " dots " + dots : "no pill") + " stray " + stray; })()`;
+  const open = (agent) => [
+    { eval: `localStorage.setItem("thaali.railWidth", "460"); 0` },
+    { eval: "location.reload(); 0" },
+    { wait: 3500 },
+    { eval: sidebarRow(agent) },
+    { wait: 1200 },
+    { eval: `document.querySelector('[placeholder="Message agent"]') ? 0 : ${sidebarRow(agent)}` },
+    { wait: 1200 },
+
+    { eval: `document.querySelector('[placeholder="Message agent"]') ? 0 : ${sidebarRow(agent)}` },
+    { wait: 1200 },
+    { eval: `document.querySelector('[placeholder="Message agent"]') ? 0 : ${sidebarRow(agent)}` },
+    { wait: 1200 },
+  ];
+  const job = (name, steps) => ({ name: `flow-pill-${name}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps });
+  return [
+    // Idle agent, then Hath says working: no block exists in /thread yet (a running block may hold no entries right after the message).
+    job("working-no-block", [...open("schedule-specialist"), { eval: presenceOf("schedule-specialist", "working", "Thinking") }, { wait: 1600 }, { shot: "flow-pill-working-no-block.png" }, { eval: read(true) }, { eval: presenceOf("schedule-specialist", "idle", null) }, { wait: 1200 }, { eval: read(false) }]),
+    // A reminder wake: working with no activity text.
+    job("working-no-activity", [...open("schedule-specialist"), { eval: presenceOf("schedule-specialist", "working", null) }, { wait: 1600 }, { shot: "flow-pill-working-no-activity.png" }, { eval: read(true) }]),
+    // Working with its running block in /thread (the fixture's finance-specialist), then the same after a reload.
+    job("working-with-block", [...open("finance-specialist"), { wait: 800 }, { shot: "flow-pill-working-with-block.png" }, { eval: read(true) }, { eval: "location.reload(); 0" }, { wait: 3500 }, { eval: sidebarRow("finance-specialist") }, { wait: 1500 }, { shot: "flow-pill-after-reload.png" }, { eval: read(true) }]),
+    // Waiting on a helper.
+    job("waiting", [...open("schedule-specialist"), { eval: presenceOf("schedule-specialist", "waiting", "Waiting on a terminal helper") }, { wait: 1600 }, { shot: "flow-pill-waiting.png" }, { eval: read(true) }]),
+  ];
+}
+
 /** The presence flows: the rail, the thread header, the Hath list and graph and the popover for agents in each presence state, and the `thinking` scenario's streamed thoughts over time (the script repeats every 20 s). */
 function presenceJobs() {
   const job = (name, scenario, route, steps, { settleMs = 2500, height = 900, width = 1440 } = {}) => ({ name: `flow-presence-${name}~${scenario}`, url: `${ORIGIN}${route}${route.includes("?") ? "&" : "?"}fixtures=${scenario}`, width, height, settleMs, steps });
@@ -1358,7 +1389,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

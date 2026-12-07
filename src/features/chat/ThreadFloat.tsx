@@ -39,7 +39,7 @@ export function newestShows(shown: boolean, distance: number, viewport: number, 
 export function ThreadFloat({ state, agentId, block, showsNewest, onNewest }: ThreadFloatProps) {
   const reduced = useReducedMotion() ?? false;
   return (
-    <div data-pill-column="" className="pointer-events-none mb-2 flex items-center justify-center gap-2">
+    <div data-pill-column="" className="pointer-events-none mb-2 flex items-center justify-center gap-2 [container-type:inline-size]">
       <ActivityChip state={state} agentId={agentId} block={block} />
       <AnimatePresence initial={false}>
         {showsNewest ? (

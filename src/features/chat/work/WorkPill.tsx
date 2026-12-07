@@ -144,7 +144,7 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
     );
   return (
     <div
-      className={up ? "relative" : "flex w-full justify-center"}
+      className={up ? "relative flex" : "flex w-full justify-center"}
       style={up ? { height: PILL_H } : undefined}
       onKeyDown={(event) => {
         if (event.key === "Escape" && shown) {
@@ -153,7 +153,13 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
         }
       }}
     >
-      <div className={`${up ? "absolute bottom-0 left-1/2 max-w-full -translate-x-1/2" : "max-w-full"} ${shown ? (up ? "w-[560px]" : "w-full") : "w-max"}`}>
+      {up ? (
+        // The floating pill is out of flow, so a hidden twin of the shut pill gives the row its width (without it the row is 0 wide and the pill a 2 px line).
+        <div aria-hidden className={`work-pill work-pill--${kind} pointer-events-none invisible flex-none`} style={{ height: PILL_H }}>
+          <span className="work-pill__head">{face}</span>
+        </div>
+      ) : null}
+      <div className={`${up ? "absolute bottom-0 left-1/2 -translate-x-1/2" : "max-w-full"} ${shown ? (up ? "w-[min(560px,calc(100cqw-16px))]" : "w-full") : "w-max"}`}>
         <div className={`work-pill w-full work-pill--${kind} ${up ? "work-pill--float" : ""} ${arrived ? "work-pill--land" : ""} flex ${up ? "flex-col-reverse" : "flex-col"}`} data-open={shown ? "" : undefined} data-grow={grow}>
           {tooltip === undefined ? head : (
             <Tooltip className="flex w-full justify-center" content={tooltip}>
