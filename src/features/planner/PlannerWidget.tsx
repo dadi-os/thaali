@@ -177,7 +177,7 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
         <Truncate text={plan.title} className={`text-[15px] ${look.struck ? "line-through" : ""} ${state === "past" ? "" : "font-medium"}`} />
         <VideoMark plan={plan} />
       </span>
-      {where === null ? null : <span className="max-w-[34%] flex-none truncate text-[13px] text-ink-muted">{where}</span>}
+      {where === null ? null : <span className="max-w-[48%] flex-none truncate text-[13px] text-ink-muted">{where}</span>}
       {fact === null ? null : <span className="max-w-[45%] flex-none truncate text-right text-[13px]">{fact}</span>}
     </div>
   );
