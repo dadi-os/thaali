@@ -197,6 +197,10 @@ function threadSearchJobs() {
       { eval: sidebarRow("schedule-specialist") },
       { wait: 1200 },
       { shot: `flow-thread-search-${tag}~closed.png` },
+      {
+        // The header's round icon buttons draw their glyph centred: the glyph's box centre within 0.5 px of the circle's centre, and the circle a true circle.
+        eval: `(() => { const out = []; const check = (name, circle, svg) => { if (!circle || !svg) { out.push("FAIL " + name + " missing"); return; } const c = circle.getBoundingClientRect(); const g = svg.querySelector("path").getBoundingClientRect(); const dx = g.left + g.width / 2 - (c.left + c.width / 2); const dy = g.top + g.height / 2 - (c.top + c.height / 2); out.push((Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5 && Math.abs(c.width - c.height) < 0.01 ? "PASS " : "FAIL ") + name + " dx " + dx.toFixed(2) + " dy " + dy.toFixed(2) + " box " + c.width + "x" + c.height); }; const back = document.querySelector('button[aria-label="Back to conversations"]'); const search = document.querySelector(".thread-search"); check("back", back, back && back.querySelector("svg")); check("search", search, search && search.querySelector("svg")); return out.join("; "); })()`,
+      },
       { click: 'button[aria-label="Search this thread"]' },
       { wait: 110 },
       { shot: `flow-thread-search-${tag}~growing.png` },

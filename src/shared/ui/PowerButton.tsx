@@ -1,9 +1,9 @@
 import type { ButtonHTMLAttributes } from "react";
 import { Icon } from "./Icon";
 
-/** The glyph's size: 42% of the button, never under 13 px so the stroke stays crisp in the 22 px rail button. */
+/** The glyph's size: 42% of the button, rounded to an even number (never under 14 px) so it sits on whole pixels in the even-sized circle at every zoom. */
 export function glyphSize(size: number): number {
-  return Math.max(13, Math.round(size * 0.42));
+  return Math.max(14, 2 * Math.round((size * 0.42) / 2));
 }
 
 /** Props of {@link PowerGlass}. */

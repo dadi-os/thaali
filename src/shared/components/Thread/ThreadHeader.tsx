@@ -122,8 +122,8 @@ export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails,
             data-open={open || undefined}
             className={`thread-search pane-bubble pointer-events-auto absolute top-0 right-0 flex h-11 items-center overflow-hidden rounded-full ${open ? "" : "pane-bubble--interactive"}`}
           >
-            <span className="pointer-events-none absolute top-0 left-0 flex h-11 w-11 items-center justify-center text-ink-muted">
-              <Icon name="search" size={17} />
+            <span className="pointer-events-none absolute top-0 left-0 flex h-[42px] w-[42px] items-center justify-center text-ink-muted">
+              <Icon name="search" size={18} />
             </span>
             <AnimatePresence initial={false}>
               {open ? (

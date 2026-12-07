@@ -24,13 +24,15 @@ export function activityLabel(state: PresenceState | undefined): string | null {
 /**
  * The live status pill above the composer: the same {@link WorkPill} as every "Worked for" block, saying `working` or `waiting`.
  * Hovering a working pill tells its model calls, tool calls and tokens; pressing it grows it up over the thread into everything
- * the agent is thinking and doing now, live. When the agent stops, the pill leaves for the thread and lands there as its block.
+ * the agent is thinking and doing now, live. When the agent stops, the pill leaves for the thread and lands there as its block;
+ * the landed block is forgotten once the agent is no longer active, so the next send shows the pill at once, before its block exists.
  */
 export function ActivityChip({ state, agentId, block }: ActivityChipProps) {
   const carried = useRef<string | undefined>(undefined);
-  carried.current = block?.id ?? carried.current;
+  const active = activityLabel(state);
+  carried.current = active === null ? undefined : (block?.id ?? carried.current);
   const landed = useLanded(carried.current);
-  const label = landed && block === null ? null : activityLabel(state);
+  const label = landed && block === null ? null : active;
   const working = state === "working";
   const thought = useThought(agentId);
   return (

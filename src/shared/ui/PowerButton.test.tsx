@@ -21,8 +21,9 @@ describe("PowerGlass", () => {
     const host = draw(<PowerGlass label="Power off dadi" on size={22} onClick={() => undefined} />);
     const svg = host.querySelector("button svg")!;
     expect(svg.querySelector("path")?.getAttribute("d")).toBe(POWER_PATH);
-    expect(Number(svg.getAttribute("width"))).toBeGreaterThanOrEqual(13);
-    expect(glyphSize(112)).toBe(47);
+    expect(Number(svg.getAttribute("width"))).toBeGreaterThanOrEqual(14);
+    expect(glyphSize(112)).toBe(48);
+    expect(glyphSize(22) % 2).toBe(0);
   });
 
   it("names itself, carries on and off, and is pressable", () => {

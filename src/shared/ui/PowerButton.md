@@ -3,7 +3,7 @@
 One control for the top-rail power button and the Connect button on the mark screen. Khisso ports this with its native Liquid Glass, tinted green.
 
 ## Shape
-- A circle of one quiet glass surface: 22 pt in the top rail (opposite the window controls); 112 pt on the mark screen, where it is the hero (same style, just larger). The `power` glyph (line weight) at 42% of the diameter.
+- A circle of one quiet glass surface: 22 pt in the top rail (opposite the window controls); 112 pt on the mark screen, where it is the hero (same style, just larger). The `power` glyph (line weight) at 42% of the diameter, rounded to an even size (14 pt in the rail, 48 pt on the mark screen) so it is centred on whole pixels.
 - Only: the app's veil `--glass-veil` with backdrop blur `--glass-blur`, a 1 pt rim `--glass-border`, the glyph. No shadow, glow, sheen, specular edge or gradient. It sits in the same family as the other controls: `--fast` (180 ms) on `--ease`, a soft hover wash, a 0.97 press.
 
 ## On the mark screen (stopped states)

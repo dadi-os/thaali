@@ -8,6 +8,7 @@ import { threadPage } from "../../dev/fixtures/work";
 import { thoughtKey } from "../../shared/hooks/useEvents";
 import type { WorkBlock } from "../../types/hath";
 import { ActivityChip } from "./ActivityChip";
+import { land } from "./work/flight";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
@@ -48,6 +49,17 @@ const draw = (state: "working" | "waiting", block: WorkBlock | null) =>
 const pill = () => host.querySelector<HTMLButtonElement>(".work-pill__head--button");
 
 describe("the status pill", () => {
+  it("shows again for the next send after an earlier block landed, before the new block is in the thread", () => {
+    const earlier = { ...running(), id: "earlier-block" };
+    draw("working", earlier);
+    act(() => land(earlier.id));
+    draw("working", null);
+    expect(host.querySelector("[role=status]")).toBeNull();
+    act(() => root.render(<QueryClientProvider client={client}><ActivityChip state={undefined} agentId="finance-specialist" block={null} /></QueryClientProvider>));
+    draw("working", null);
+    expect(host.querySelector("[role=status]")?.getAttribute("aria-label")).toBe("working");
+  });
+
   it("stays a plain pill while waiting or with no block to open onto", () => {
     draw("waiting", null);
     expect(host.querySelector("[role=status]")?.getAttribute("aria-label")).toBe("waiting");

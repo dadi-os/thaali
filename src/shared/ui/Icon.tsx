@@ -4,8 +4,8 @@ import type { CSSProperties } from "react";
 const PATHS = {
   chevron: "M9 6l6 6-6 6",
   chevDown: "M6 9l6 6 6-6",
-  back: "M15 5l-7 7 7 7",
-  search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-4.3-4.3",
+  back: "M15.5 5l-7 7 7 7",
+  search: "M10.5 17.5a7 7 0 100-14 7 7 0 000 14zM20.5 20.5l-4.3-4.3",
   plus: "M12 5v14M5 12h14",
   close: "M6 6l12 12M18 6L6 18",
   check: "M5 12.5l4.5 4.5L19 7.5",
