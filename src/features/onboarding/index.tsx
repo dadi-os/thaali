@@ -183,7 +183,7 @@ export function Onboarding({ boot }: OnboardingProps) {
     [joinWithCode],
   );
 
-  const { rootRef, slotRef, placement, onScroll } = useWordmarkSlots(stage === "idle" ? "connecting" : stage);
+  const { rootRef, slotRef, placement, onScroll } = useWordmarkSlots(stage);
 
   return (
     <motion.div
@@ -442,11 +442,12 @@ function Problem({ text }: ProblemProps) {
 function useWordmarkSlots(stage: OnboardingStage) {
   const rootRef = useRef<HTMLDivElement>(null);
   const slots = useRef(new Map<OnboardingStage, HTMLElement>());
-  const stageRef = useRef(stage);
+  const slotKey: OnboardingStage = stage === "idle" ? "connecting" : stage;
+  const stageRef = useRef(slotKey);
   const refs = useRef(new Map<OnboardingStage, (el: HTMLSpanElement) => () => void>());
   const observer = useRef<ResizeObserver | null>(null);
   const [placement, setPlacement] = useState<(Placement & { instant: boolean }) | null>(null);
-  stageRef.current = stage;
+  stageRef.current = slotKey;
 
   const measure = useCallback(() => {
     const root = rootRef.current;
