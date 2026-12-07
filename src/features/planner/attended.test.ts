@@ -1,7 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { Plan } from "../../types/planner";
-import { answerAfter, hasStarted, PLANS_KEY, setAttendedOptimistic } from "./attended";
+import { answerAfter, asksAttended, hasStarted, PLANS_KEY, setAttendedOptimistic } from "./attended";
 
 const plan = (id: string, attended: boolean | null = null): Plan => ({ id, title: id, body: null, rsvp: null, start_at: "2026-11-16T15:00:00.000Z", end_at: "2026-11-16T16:00:00.000Z", all_day: false, time_zone: null, attended, place: null, hub: null, owner: "manual", notes: [] });
 
@@ -16,6 +16,15 @@ describe("attended answers", () => {
   it("asks only once the plan has begun", () => {
     expect(hasStarted(plan("a"), new Date("2026-11-16T14:59:00.000Z"))).toBe(false);
     expect(hasStarted(plan("a"), new Date("2026-11-16T15:00:00.000Z"))).toBe(true);
+  });
+});
+
+describe("when attendance is asked", () => {
+  it("asks once the plan has ended, a plan with no end once it has begun, and never of an all-day plan", () => {
+    expect(asksAttended(plan("a"), new Date("2026-11-16T15:30:00.000Z"))).toBe(false);
+    expect(asksAttended(plan("a"), new Date("2026-11-16T16:00:00.000Z"))).toBe(true);
+    expect(asksAttended({ ...plan("a"), end_at: null }, new Date("2026-11-16T15:30:00.000Z"))).toBe(true);
+    expect(asksAttended({ ...plan("a"), all_day: true }, new Date("2026-11-17T15:30:00.000Z"))).toBe(false);
   });
 });
 

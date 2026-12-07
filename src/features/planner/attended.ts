@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { planner } from "../../shared/api";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import type { Plan } from "../../types/planner";
+import { hasEnded } from "./layout";
 
 /** Query key prefix of every cached plan list, so one write reaches the day, week, month and widget lists. */
 export const PLANS_KEY = ["yaad", "planner", "plans"] as const;
@@ -12,21 +13,21 @@ export function answerAfter(current: boolean | null, tapped: boolean): boolean |
   return current === tapped ? null : tapped;
 }
 
-/** `plans` with one plan's attended answer set. */
-export function withAttended(plans: Plan[], id: string, attended: boolean | null): Plan[] {
-  return plans.map((plan) => (plan.id === id ? { ...plan, attended } : plan));
-}
-
 /**
  * Sets a plan's attended answer in every cached plan list at once, then writes it. A failed write puts every list back as
  * it was and rethrows, so the caller can say so. Lists refetch afterwards either way.
  */
-export async function setAttendedOptimistic(client: QueryClient, write: (planId: string, attended: boolean | null) => Promise<unknown>, planId: string, attended: boolean | null): Promise<void> {
+export function setAttendedOptimistic(client: QueryClient, write: (planId: string, attended: boolean | null) => Promise<unknown>, planId: string, attended: boolean | null): Promise<void> {
+  return patchPlanOptimistic(client, planId, { attended }, () => write(planId, attended));
+}
+
+/** Shows `patch` on one plan in every cached plan list at once, then runs `write`; a failed write puts every list back and rethrows, and lists refetch either way. */
+export async function patchPlanOptimistic(client: QueryClient, planId: string, patch: Partial<Plan>, write: () => Promise<unknown>): Promise<void> {
   await client.cancelQueries({ queryKey: PLANS_KEY });
   const before = client.getQueriesData<Plan[]>({ queryKey: PLANS_KEY });
-  client.setQueriesData<Plan[]>({ queryKey: PLANS_KEY }, (plans) => (Array.isArray(plans) ? withAttended(plans, planId, attended) : plans));
+  client.setQueriesData<Plan[]>({ queryKey: PLANS_KEY }, (plans) => (Array.isArray(plans) ? plans.map((plan) => (plan.id === planId ? { ...plan, ...patch } : plan)) : plans));
   try {
-    await write(planId, attended);
+    await write();
   } catch (error) {
     for (const [key, plans] of before) client.setQueryData(key, plans);
     throw error;
@@ -61,7 +62,12 @@ export function useLivePlan(plan: Plan): Plan {
   );
 }
 
-/** Whether the plan has begun, so there is something to say about being there. */
+/** Whether the plan has begun. */
 export function hasStarted(plan: Plan, now: Date): boolean {
   return Date.parse(plan.start_at) <= now.getTime();
+}
+
+/** Whether "Were you there?" is asked: the plan has passed (a plan with no end, once it has begun) and is not all-day. */
+export function asksAttended(plan: Plan, now: Date): boolean {
+  return !plan.all_day && (plan.end_at === null ? hasStarted(plan, now) : hasEnded(plan, now));
 }

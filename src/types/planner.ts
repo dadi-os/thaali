@@ -75,3 +75,8 @@ export type TaskDoneResponse = { task_id: string; done: boolean };
 export type AttendedRequest = { plan_id: string; attended: boolean | null };
 
 export type AttendedResponse = { plan_id: string; attended: boolean | null };
+
+/** Ankur's hand write on a plan: whether he is going. Independent of attended. */
+export type RsvpRequest = { plan_id: string; rsvp: "yes" | "no" | null };
+
+export type RsvpResponse = { plan_id: string; rsvp: "yes" | "no" | null };

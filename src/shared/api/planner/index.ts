@@ -1,6 +1,8 @@
 import type { Transport } from "../transport";
 import type {
   AttendedRequest,
+  RsvpRequest,
+  RsvpResponse,
   AttendedResponse,
   PlansRequest,
   PlansResponse,
@@ -34,6 +36,11 @@ export function createPlannerClient(transport: Transport, baseUrl: string) {
     /** PUT /planner/plans/attended — say whether Ankur was at a plan, or clear the answer. */
     setAttended(body: AttendedRequest): Promise<AttendedResponse> {
       return transport.request({ baseUrl, path: "/planner/plans/attended", method: "PUT", body });
+    },
+
+    /** PUT /planner/plans/rsvp — say whether Ankur is going to a plan, or clear the answer; 409 plan_ended once it has ended. */
+    setRsvp(body: RsvpRequest): Promise<RsvpResponse> {
+      return transport.request({ baseUrl, path: "/planner/plans/rsvp", method: "PUT", body });
     },
   };
 }

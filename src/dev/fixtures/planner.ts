@@ -1,5 +1,7 @@
 import type {
   AttendedRequest,
+  RsvpRequest,
+  RsvpResponse,
   AttendedResponse,
   Plan,
   PlansRequest,
@@ -15,6 +17,7 @@ const TIME_ZONE = "America/New_York";
 
 const done = new Map<string, boolean>();
 const attended = new Map<string, boolean | null>();
+const rsvps = new Map<string, "yes" | "no" | null>();
 
 function at(day: Date, hour: number, minute: number): Date {
   const d = new Date(day);
@@ -30,6 +33,8 @@ type Draft = {
   allDay?: boolean;
   rsvp?: Plan["rsvp"];
   attended?: boolean | null;
+  /** Take `attended` as written once the plan is over, even for a declined plan and for null, instead of inventing an answer. */
+  exact?: boolean;
   place?: Plan["place"];
   hub?: Plan["hub"];
   owner?: string;
@@ -54,12 +59,12 @@ function plan(day: Date, draft: Draft, now: Date): Plan {
     id: `${draft.id}-${key}`,
     title: draft.title,
     body: draft.body ?? null,
-    rsvp: draft.rsvp ?? "yes",
+    rsvp: rsvps.has(`${draft.id}-${key}`) ? rsvps.get(`${draft.id}-${key}`)! : (draft.rsvp === undefined ? "yes" : draft.rsvp),
     start_at: draft.start.toISOString(),
     end_at: draft.end?.toISOString() ?? null,
     all_day: draft.allDay ?? false,
     time_zone: TIME_ZONE,
-    attended: marked !== undefined ? marked : finished && draft.rsvp !== "no" ? (draft.attended ?? (draft.id.length % 5 === 0 ? null : true)) : null,
+    attended: marked !== undefined ? marked : !finished ? null : draft.exact === true ? (draft.attended ?? null) : draft.rsvp !== "no" ? (draft.attended ?? (draft.id.length % 5 === 0 ? null : true)) : null,
     place: draft.place ?? null,
     hub: draft.hub ?? null,
     owner,
@@ -156,6 +161,29 @@ function edges(day: Date): Draft[] {
   ];
 }
 
+/** Every going x attended x time combination on one day (clock 13:00): three plans side by side per row, going unanswered, yes and no. */
+function states(day: Date): Draft[] {
+  const rows: Array<{ label: string; hour: number; minute: number; attended?: boolean | null }> = [
+    { label: "Past, attended unanswered", hour: 7, minute: 0, attended: null },
+    { label: "Past, attended", hour: 8, minute: 30, attended: true },
+    { label: "Past, not attended", hour: 10, minute: 0, attended: false },
+    { label: "Now", hour: 12, minute: 30 },
+    { label: "Later", hour: 15, minute: 0 },
+  ];
+  return rows.flatMap((row) =>
+    ([null, "yes", "no"] as const).map((rsvp, i): Draft => ({
+      id: `state-${row.hour}-${i}`,
+      title: `${row.label}, going ${rsvp ?? "unanswered"}`,
+      start: at(day, row.hour, row.minute),
+      end: at(day, row.hour + 1, row.minute),
+      rsvp,
+      attended: row.attended,
+      exact: true,
+      owner: "schedule-specialist",
+    })),
+  );
+}
+
 /** Yaad `POST /planner/plans`: every plan touching `[from, to)`, earliest first. */
 export function plans(scenario: Scenario, request: PlansRequest): { items: Plan[] } {
   if (scenario === "empty") {
@@ -169,7 +197,7 @@ export function plans(scenario: Scenario, request: PlansRequest): { items: Plan[
   const day = startOfDay(new Date(from.getTime() - 86_400_000));
   while (day.getTime() < to.getTime()) {
     const isToday = dateKey(day) === dateKey(now);
-    const drafts = scenario === "planner-edges" ? edges(day) : scenario === "planner-free" && isToday ? [] : crowded && isToday ? busy(day) : ordinary(day, scenario === "planner-week");
+    const drafts = scenario === "planner-edges" ? edges(day) : scenario === "planner-states" ? states(day) : scenario === "planner-free" && isToday ? [] : crowded && isToday ? busy(day) : ordinary(day, scenario === "planner-week");
     for (const draft of drafts) {
       const built = plan(new Date(day), draft, now);
       const start = new Date(built.start_at).getTime();
@@ -273,5 +301,11 @@ export function setTaskDone(request: TaskDoneRequest): TaskDoneResponse {
 /** Yaad `PUT /planner/plans/attended`. */
 export function setAttended(request: AttendedRequest): AttendedResponse {
   attended.set(request.plan_id, request.attended);
+  return request;
+}
+
+/** Yaad `PUT /planner/plans/rsvp`. */
+export function setRsvp(request: RsvpRequest): RsvpResponse {
+  rsvps.set(request.plan_id, request.rsvp);
   return request;
 }

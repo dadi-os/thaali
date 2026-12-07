@@ -24,7 +24,7 @@ import { useTaskActions } from "./taskActions";
 import { useTaskTick } from "./useTaskTick";
 import { addDays, dateKey, startOfDay } from "./dates";
 import { dayTasksKey } from "./tasks";
-import { planLook } from "./planLook";
+import { HATCH, planLook } from "./planLook";
 import { coarse, dayWord, duration } from "./phrases";
 import { nextPlanId, timeState } from "./timeState";
 import { dayRecap, dueOf, fitWidget, H, widgetDay, type Due, type Lead, type WidgetLayout } from "./widget";
@@ -152,8 +152,9 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
   const state = timeState(plan, now, nextId);
   const look = planLook(plan, state);
   const recedes = state === "past" || look.kind === "declined";
+  const tinted = look.kind === "attended" || look.kind === "missed" || look.kind === "declined";
   let fact: ReactNode = null;
-  if (look.kind === "declined") fact = <span className="text-ink-ghost">Declined</span>;
+  if (look.kind === "declined") fact = <span className="text-ink-ghost">{look.caption}</span>;
   else if (look.kind === "attended")
     fact = (
       <span className="flex items-center gap-1 text-sage-text">
@@ -161,7 +162,7 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
         Attended
       </span>
     );
-  else if (look.kind === "missed") fact = <span className="text-ink-muted">Didn’t attend</span>;
+  else if (look.kind === "missed") fact = <span style={{ color: "var(--late-ink)" }}>Didn’t attend</span>;
   else if (state === "now") fact = <span className="text-sage-text">Now</span>;
   else if (state === "next") fact = <span className="text-sage-text tabular-nums">{`in ${coarse(Date.parse(plan.start_at) - now.getTime())}`}</span>;
   const startsEarlier = Date.parse(plan.start_at) < startOfDay(now).getTime();
@@ -169,12 +170,12 @@ export function PlanLine({ plan, now, nextId, wide }: PlanLineProps) {
   const facts = planFacts(plan, agent?.name ?? keptBy(plan.owner));
   const where = wide && state !== "past" ? placeLine(plan) : null;
   return (
-    <div data-plan={plan.id} data-look={look.kind} title={facts.length === 0 ? undefined : `${plan.title} · ${factsTitle(facts)}`} tabIndex={0} {...context} className={`planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3 ${recedes ? "opacity-55" : ""}`} style={{ height: H.row }}>
+    <div data-plan={plan.id} data-look={look.kind} title={facts.length === 0 ? undefined : `${plan.title} · ${factsTitle(facts)}`} tabIndex={0} {...context} className={`planner-line ui-trans ui-hover-fill flex flex-none items-center gap-3 rounded-[10px] px-3 ${recedes ? "opacity-55" : ""}`} style={{ height: H.row, ...(tinted ? { background: look.hatched ? `${HATCH}, ${look.fill}` : look.fill } : {}) }}>
       <span className="flex-none text-[13px] text-ink-muted tabular-nums" style={{ width: TIME_COL }}>
         {startsEarlier ? "Overnight" : formatClock(plan.start_at)}
       </span>
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <Truncate text={plan.title} className={`text-[15px] ${look.struck ? "line-through" : ""} ${state === "past" ? "" : "font-medium"}`} />
+        <Truncate text={plan.title} className={`text-[15px] ${state === "past" ? "" : "font-medium"}`} />
         <VideoMark plan={plan} />
       </span>
       {where === null ? null : <span className="max-w-[48%] flex-none truncate text-[13px] text-ink-muted">{where}</span>}

@@ -1,24 +1,34 @@
 import { describe, expect, it } from "vitest";
+import type { Plan } from "../../types/planner";
 import { planLook } from "./planLook";
+import type { TimeState } from "./timeState";
+
+type Going = Plan["rsvp"];
+type There = Plan["attended"];
+const kind = (rsvp: Going, attended: There, state: TimeState) => planLook({ rsvp, attended }, state).kind;
 
 describe("planLook", () => {
-  it("gives an attended plan the sage fill, a solid border and its caption, whatever the clock says", () => {
-    for (const state of ["past", "now"] as const) {
-      expect(planLook({ rsvp: null, attended: true }, state)).toMatchObject({ kind: "attended", fill: "var(--slab-attended)", dashed: false, struck: false, caption: "Attended" });
+  it("lets an attended answer win: green whether or not he said he was going", () => {
+    for (const rsvp of [null, "yes", "no"] as const) expect(planLook({ rsvp, attended: true }, "past")).toMatchObject({ kind: "attended", fill: "var(--slab-attended)", hatched: false, caption: "Attended" });
+  });
+
+  it("tints red a plan he was going to and was not at", () => {
+    expect(planLook({ rsvp: "yes", attended: false }, "past")).toMatchObject({ kind: "missed", fill: "var(--slab-missed)", hatched: false, caption: "Didn’t attend" });
+  });
+
+  it("voids with hatching a plan he is not going to, or was not at without having said he was going", () => {
+    expect(planLook({ rsvp: "no", attended: null }, "later")).toMatchObject({ kind: "declined", hatched: true, dashed: true, caption: "Not going" });
+    expect(planLook({ rsvp: "no", attended: false }, "past")).toMatchObject({ kind: "declined", hatched: true, caption: "Didn’t attend" });
+    expect(planLook({ rsvp: null, attended: false }, "past")).toMatchObject({ kind: "declined", hatched: true, caption: "Didn’t attend" });
+  });
+
+  it("follows the clock when nothing decides it: bright before the end, quiet after", () => {
+    for (const rsvp of [null, "yes"] as const) {
+      expect(kind(rsvp, null, "later")).toBe("upcoming");
+      expect(kind(rsvp, null, "next")).toBe("upcoming");
+      expect(kind(rsvp, null, "now")).toBe("now");
+      expect(kind(rsvp, null, "past")).toBe("past");
     }
-  });
-
-  it("dashes and strikes a plan marked not attended", () => {
-    expect(planLook({ rsvp: null, attended: false }, "past")).toMatchObject({ kind: "missed", dashed: true, struck: true, caption: "Didn’t attend" });
-  });
-
-  it("leaves a past plan nobody answered quiet, with no caption", () => {
-    expect(planLook({ rsvp: null, attended: null }, "past")).toMatchObject({ kind: "past", dashed: false, struck: false, caption: null });
-  });
-
-  it("lets a declined plan win over an attended answer and follows the clock otherwise", () => {
-    expect(planLook({ rsvp: "no", attended: true }, "past").kind).toBe("declined");
-    expect(planLook({ rsvp: null, attended: null }, "now").kind).toBe("now");
-    expect(planLook({ rsvp: "yes", attended: null }, "later").kind).toBe("upcoming");
+    expect(planLook({ rsvp: "yes", attended: null }, "past").caption).toBeNull();
   });
 });

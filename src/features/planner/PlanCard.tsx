@@ -1,15 +1,13 @@
 import { Button } from "../../shared/ui/Button";
 import { Segmented, type SegmentedOption } from "../../shared/ui/Segmented";
-import { openAgent } from "../../contexts/chat";
-import { requestCompose } from "../../contexts/reply";
 import { DetailCard, InsetSection, type FactItem } from "../../shared/ui/DetailCard";
 import { Icon } from "../../shared/ui/Icon";
 import { formatClock, formatDay } from "../../shared/lib/ux/time";
 import type { Plan } from "../../types/planner";
-import { answerAfter, hasStarted, useLivePlan, useSetAttended } from "./attended";
+import { answerAfter, asksAttended, useLivePlan, useSetAttended } from "./attended";
 import { formatRange, formatSpan } from "./layout";
 import { usePlanActions } from "./planActions";
-import { canTell, rsvpChoice, rsvpMessage, type RsvpAnswer } from "./rsvp";
+import { asksRsvp, rsvpAfter, rsvpChoice, useSetRsvp, type RsvpAnswer } from "./rsvp";
 import { useOwnerAgent } from "./taskActions";
 import { nextPlanId, planStatus, timeState } from "./timeState";
 import { plannedClock } from "./zones";
@@ -39,9 +37,9 @@ export type PlanCardProps = {
 /** The chip that states a plan's situation: attended or not once answered, else where it stands in time. */
 function statusOf(plan: Plan, now: Date) {
   const state = timeState(plan, now, nextPlanId([plan], now));
-  if (plan.rsvp === "no") return { label: "Declined", tone: "calm" as const };
   if (plan.attended === true) return { label: "Attended", tone: "live" as const, icon: <Icon name="check" size={14} /> };
   if (plan.attended === false) return { label: "Didn’t attend", tone: "calm" as const };
+  if (plan.rsvp === "no") return { label: "Not going", tone: "calm" as const };
   return { label: planStatus(plan, now, state), tone: state === "now" ? ("live" as const) : ("calm" as const) };
 }
 
@@ -53,6 +51,7 @@ function statusOf(plan: Plan, now: Date) {
 export function PlanCard({ plan: shown, now = new Date() }: PlanCardProps) {
   const plan = useLivePlan(shown);
   const setAttended = useSetAttended();
+  const setRsvp = useSetRsvp();
   const actionsFor = usePlanActions();
   const agent = useOwnerAgent(plan.owner);
   const declined = plan.rsvp === "no";
@@ -61,7 +60,7 @@ export function PlanCard({ plan: shown, now = new Date() }: PlanCardProps) {
   const passcode = call === null ? null : meetingPasscode(plan, call);
   const own = plannedClock(plan, Intl.DateTimeFormat().resolvedOptions().timeZone);
   const timed = !plan.all_day && plan.end_at !== null;
-  const asks = !declined && !plan.all_day && hasStarted(plan, now);
+  const asks = asksAttended(plan, now);
   const notes = [plan.body, ...plan.notes.map((note) => note.title)].filter((text): text is string => text !== null && text !== "");
   const others = actionsFor(plan).flatMap((entry) => (entry !== "separator" && (entry.id === "message" || entry.id === "show-in-yaad") ? [entry] : []));
   const minutesOf = (iso: string) => new Date(iso).getHours() * 60 + new Date(iso).getMinutes();
@@ -75,7 +74,7 @@ export function PlanCard({ plan: shown, now = new Date() }: PlanCardProps) {
     passcode === null ? null : { label: "Passcode", value: <CopyValue label={passcode} text={passcode} noun="passcode" /> },
     plan.hub === null || plan.hub.title === plan.title ? null : { label: "Course", value: plan.hub.title },
     agent === null ? null : { label: "Kept by", value: agent.name },
-    plan.rsvp === null ? null : { label: "Going", value: plan.rsvp === "yes" ? "Yes" : "No, declined" },
+    plan.rsvp === null ? null : { label: "Going", value: plan.rsvp === "yes" ? "Yes" : "No" },
     plan.attended === null ? null : { label: "Attended", value: plan.attended ? "Yes, you were there" : "No, you were not" },
   ];
   return (
@@ -83,21 +82,13 @@ export function PlanCard({ plan: shown, now = new Date() }: PlanCardProps) {
       title={plan.title}
       status={statusOf(plan, now)}
       muted={declined || plan.attended === false}
-      struck={plan.attended === false}
       facts={facts}
       actions={
         <>
-          {agent !== null && canTell(plan, true, now) ? (
-            <Segmented
-              size="md"
-              label="Going?"
-              options={GOING.map((option) => ({ ...option, title: `${option.label}: tell ${agent.name}` }))}
-              value={rsvpChoice(plan)}
-              onChange={(next) => {
-                openAgent(agent.id);
-                requestCompose(rsvpMessage(plan, next as RsvpAnswer));
-              }}
-            />
+          {asksRsvp(plan, now) ? (
+            <span data-keep-open className="inline-flex">
+              <Segmented size="md" label="Going?" options={GOING} value={rsvpChoice(plan)} onChange={(next) => setRsvp(plan, rsvpAfter(plan.rsvp, next as RsvpAnswer))} />
+            </span>
           ) : null}
           {asks ? (
             <span data-keep-open className="inline-flex">

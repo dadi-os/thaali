@@ -15,7 +15,7 @@ import { isSameDay, wallMinutes } from "./dates";
 import { formatSpan, gapsBetween, type Segment, segmentsOn } from "./layout";
 import { PlanButton } from "./PlanButton";
 import { meetingLink } from "./meeting";
-import { planLook } from "./planLook";
+import { HATCH, planLook } from "./planLook";
 import { keptBy, planTone } from "./plans";
 import { factsTitle, planFacts } from "./planFacts";
 import { useOwnerAgent } from "./taskActions";
@@ -77,7 +77,6 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
   const current = state === "now";
   const ended = state === "past";
   const look = planLook(plan, state);
-  const missed = look.struck;
   const range = `${formatClock(plan.start_at)} – ${formatClock(plan.end_at!)}`;
   const inset = compact ? 3 : 8;
   const narrow = compact && lanes > 1;
@@ -100,8 +99,8 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
         { key: "length", text: `${formatSpan(segment.endMin - segment.startMin)} long`, icon: undefined },
       ];
   const fit = Math.max(0, Math.floor((height - 16 - 20 - 2) / 18));
-  const quiet = (declined || missed || ended) && plan.attended !== true;
-  const titleStyle: CSSProperties = { fontSize: compact ? 13 : 14, fontWeight: current ? 700 : 600, lineHeight: compact ? "16px" : "20px", textDecoration: missed ? "line-through" : "none", color: look.kind === "attended" ? "var(--ink)" : quiet ? "var(--ink-muted)" : "var(--ink)" };
+  const quiet = (declined || look.kind === "declined" || ended) && plan.attended !== true;
+  const titleStyle: CSSProperties = { fontSize: compact ? 13 : 14, fontWeight: current ? 700 : 600, lineHeight: compact ? "16px" : "20px", color: look.kind === "attended" ? "var(--ink)" : quiet ? "var(--ink-muted)" : "var(--ink)" };
   const mark =
     plan.attended === true && !compact ? (
       <span aria-label="Attended" style={{ display: "flex", color: "var(--sage-deep)", flex: "none" }}>
@@ -133,7 +132,7 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
         padding: narrow ? "3px 5px" : short ? `0 ${pad}px` : compact ? `5px ${pad}px` : `8px ${pad}px`,
         borderRadius: compact ? 10 : 14,
         ...SHEET,
-        ...(look.kind === "now" || look.kind === "upcoming" ? {} : { background: look.fill, border: `1px ${look.dashed ? "dashed" : "solid"} ${look.border}`, boxShadow: "none" }),
+        ...(look.kind === "now" || look.kind === "upcoming" ? {} : { background: look.hatched ? `${HATCH}, ${look.fill}` : look.fill, border: `1px ${look.dashed ? "dashed" : "solid"} ${look.border}`, boxShadow: "none" }),
         ...(current ? { border: "1px solid var(--slab-now-border)", backgroundColor: "var(--slab)", backgroundImage: "linear-gradient(var(--sage-active), var(--sage-active))" } : {}),
         ...(selected ? { border: "1px solid var(--slab-now-border)" } : {}),
         zIndex: 2,

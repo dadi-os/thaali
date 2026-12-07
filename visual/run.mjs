@@ -853,6 +853,24 @@ function plusJobs() {
 }
 
 /**
+ * Going and attended answers (`--flow rsvp`): every going x attended x time combination on the Day grid and the Home widget at 13:00
+ * (`planner-states`), and the plan card before the plan ends (Going / Not going) and after (Attended / Didn't attend).
+ */
+function rsvpJobs() {
+  const open = (title) => `[...document.querySelectorAll("[data-plan], button")].find((el) => el.textContent.trim().startsWith(${JSON.stringify(title)}))?.click(); 0`;
+  const read = `[...document.querySelectorAll("[role=radio], [role=group] button")].map((el) => el.textContent.trim() + ":" + (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed"))).join(" | ")`;
+  const scrollUp = `(() => { let el = document.querySelector("[data-look]"); while (el && el.scrollHeight <= el.clientHeight + 1) el = el.parentElement; if (el) el.scrollTop = Math.max(0, el.scrollTop - 330); return el ? el.scrollTop : -1; })()`;
+  const job = (tag, route, steps) => ({ name: `flow-rsvp-${tag}`, url: `${ORIGIN}${route}`, width: 1440, height: 900, settleMs: 3000, steps });
+  return [
+    job("day", "/planner?view=day&clock=13:00&fixtures=planner-states", [{ wait: 600 }, { eval: scrollUp }, { wait: 500 }, { shot: "flow-rsvp-day.png" }]),
+    job("week", "/planner?view=week&clock=13:00&fixtures=planner-states", [{ wait: 600 }, { shot: "flow-rsvp-week.png" }]),
+    job("widget", "/?clock=13:00&fixtures=planner-states", [{ wait: 600 }, { shot: "flow-rsvp-widget.png" }]),
+    job("card-future", "/planner?view=day&clock=13:00&fixtures=planner-states", [{ eval: open("Later, going unanswered") }, { wait: 900 }, { eval: read }, { shot: "flow-rsvp-card-future.png" }]),
+    job("card-past", "/planner?view=day&clock=13:00&fixtures=planner-states", [{ eval: open("Past, attended unanswered, going yes") }, { wait: 900 }, { eval: read }, { shot: "flow-rsvp-card-past.png" }]),
+  ];
+}
+
+/**
  * The plan card's Link row (`--flow join`): a Zoom call from Yaad's join_url (hovered to show its address, then right-clicked for
  * its menu), a Teams call on a plan that also has a room (both rows), and a Zoom call whose passcode is only written in the body.
  */
@@ -1389,7 +1407,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

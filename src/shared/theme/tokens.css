@@ -117,6 +117,9 @@
   --slab-declined-border: var(--ink-ghost);
   --slab-attended: color-mix(in srgb, var(--sage) 24%, var(--slab));
   --slab-attended-border: color-mix(in srgb, var(--sage-deep) 60%, transparent);
+  --slab-missed: color-mix(in srgb, var(--late) 18%, var(--slab));
+  --slab-missed-border: color-mix(in srgb, var(--late) 55%, transparent);
+  --slab-hatch: rgba(44, 48, 42, 0.16);
 
   /* Type scale: Inter 400, 500 and 600 for text, Geist Mono for ids and paths */
   --type-numeral: 34px;
@@ -221,6 +224,7 @@
     --slab-now-border: rgba(197, 212, 184, 0.5);
     --slab-declined: #1a1c18;
     --slab-declined-border: rgba(255, 255, 255, 0.2);
+    --slab-hatch: rgba(255, 255, 255, 0.13);
 
     --paper: #1f221c;
     --bone-95: rgba(28, 31, 26, 0.95);

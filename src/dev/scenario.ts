@@ -20,6 +20,7 @@ export const SCENARIOS = [
   "planner-week",
   "planner-free",
   "planner-edges",
+  "planner-states",
   "planner-tasks-error",
   "tasks-error",
   "errors-error",

@@ -10,7 +10,7 @@ import { PlanButton } from "./PlanButton";
 import { planTone } from "./plans";
 import type { TimeState } from "./timeState";
 import { blockFit, laneBox, WEEK } from "./weekLayout";
-import { planLook } from "./planLook";
+import { HATCH, planLook } from "./planLook";
 import { plannedClock } from "./zones";
 import { factsTitle, planFacts } from "./planFacts";
 import { keptBy } from "./plans";
@@ -57,13 +57,13 @@ export function WeekBlock({ segment, state, zone, top, height, narrow, selected,
   const range = formatRange(segment.startMin, segment.endMin);
   const there = plannedClock(plan, zone);
   const dot = lanes === 1 && !narrow;
-  const title: CSSProperties = { fontSize: lanes > 1 ? 12 : 13, lineHeight: "16px", fontWeight: current ? 700 : 600, textDecoration: missed ? "line-through" : "none", color: quiet ? "var(--ink-muted)" : "var(--ink)", overflowWrap: "normal" };
+  const title: CSSProperties = { fontSize: lanes > 1 ? 12 : 13, lineHeight: "16px", fontWeight: current ? 700 : 600, color: quiet ? "var(--ink-muted)" : "var(--ink)", overflowWrap: "normal" };
   const planned = planLook(plan, state);
   const lit = current || selected ? "var(--slab-now-border)" : null;
   const look: CSSProperties =
     planned.kind === "upcoming" || planned.kind === "now"
       ? { backgroundImage: "linear-gradient(var(--slab), var(--slab))", border: `1px solid ${lit ?? "var(--slab-border)"}`, boxShadow: "var(--slab-shadow)" }
-      : { backgroundImage: `linear-gradient(${planned.fill}, ${planned.fill})`, border: `1px ${planned.dashed ? "dashed" : "solid"} ${lit ?? planned.border}`, boxShadow: "none" };
+      : { backgroundImage: `${planned.hatched ? `${HATCH}, ` : ""}linear-gradient(${planned.fill}, ${planned.fill})`, border: `1px ${planned.dashed ? "dashed" : "solid"} ${lit ?? planned.border}`, boxShadow: "none" };
   const check = plan.attended === true && !fit.short && lanes === 1 && !narrow;
   const hidden = more.map((plan) => plan.title).join(", ");
   const also = more.length === 0 ? "" : ` · Also at this time: ${hidden}`;

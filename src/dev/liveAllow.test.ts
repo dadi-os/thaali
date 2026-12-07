@@ -13,6 +13,7 @@ describe("live mode never writes", () => {
   it("refuses every write: PUT, PATCH, DELETE and any other POST, on either service", () => {
     expect(liveAllowed("yaad", "PUT", "/planner/tasks/done")).toBe(false);
     expect(liveAllowed("yaad", "PUT", "/planner/plans/attended")).toBe(false);
+    expect(liveAllowed("yaad", "PUT", "/planner/plans/rsvp")).toBe(false);
     expect(liveAllowed("yaad", "PATCH", "/nodes/x")).toBe(false);
     expect(liveAllowed("yaad", "DELETE", "/nodes/x")).toBe(false);
     expect(liveAllowed("yaad", "POST", "/ingest")).toBe(false);

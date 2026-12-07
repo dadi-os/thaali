@@ -1,20 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../types/planner";
-import { canTell, rsvpChoice, rsvpMessage } from "./rsvp";
+import { asksRsvp, rsvpAfter, rsvpChoice } from "./rsvp";
 
-const plan: Plan = { id: "p", title: "CSE 300 lecture", body: null, rsvp: null, start_at: new Date(2026, 10, 20, 10, 20).toISOString(), end_at: new Date(2026, 10, 20, 11, 40).toISOString(), all_day: false, time_zone: null, attended: null, place: null, hub: null, owner: "cse-300-specialist", notes: [] };
+const plan: Plan = { id: "p", title: "CSE 300 lecture", body: null, rsvp: null, start_at: "2026-11-20T10:20:00.000Z", end_at: "2026-11-20T11:40:00.000Z", all_day: false, time_zone: null, attended: null, place: null, hub: null, owner: "cse-300-specialist", notes: [] };
 
-describe("RSVP through the agent", () => {
-  it("words each answer with the plan and its day", () => {
-    expect(rsvpMessage(plan, "yes")).toMatch(/^I’m going to CSE 300 lecture on \w{3}, Nov 20$/);
-    expect(rsvpMessage(plan, "no")).toMatch(/^I’m not going to CSE 300 lecture on \w{3}, Nov 20$/);
+describe("going", () => {
+  it("is asked until the plan ends, and always of a plan with no end", () => {
+    expect(asksRsvp(plan, new Date("2026-11-20T09:00:00.000Z"))).toBe(true);
+    expect(asksRsvp(plan, new Date("2026-11-20T10:30:00.000Z"))).toBe(true);
+    expect(asksRsvp(plan, new Date("2026-11-20T12:00:00.000Z"))).toBe(false);
+    expect(asksRsvp({ ...plan, end_at: null }, new Date("2026-11-30T12:00:00.000Z"))).toBe(true);
   });
 
-  it("offers the choice only when an agent keeps the plan and it has not ended", () => {
-    expect(canTell(plan, true, new Date(2026, 10, 20, 9))).toBe(true);
-    expect(canTell(plan, true, new Date(2026, 10, 20, 10, 30))).toBe(true);
-    expect(canTell(plan, true, new Date(2026, 10, 20, 12))).toBe(false);
-    expect(canTell(plan, false, new Date(2026, 10, 20, 9))).toBe(false);
+  it("writes the tapped answer, and the same answer again clears it", () => {
+    expect(rsvpAfter(null, "yes")).toBe("yes");
+    expect(rsvpAfter("yes", "yes")).toBeNull();
+    expect(rsvpAfter("yes", "no")).toBe("no");
+    expect(rsvpAfter("no", "no")).toBeNull();
   });
 
   it("selects the answer Yaad holds, and neither while it holds none", () => {
