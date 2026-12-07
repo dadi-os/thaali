@@ -344,7 +344,7 @@ The cause is read from the block's first entry only, and Ankur's message wins ov
 | Talk to Dadi dock | Compose to the router with attachments; Cmd/Ctrl+K opens it, Esc closes; refuses a second send while the router runs and keeps the draft | `src/features/chat/Dock.tsx`, `src/contexts/dock.ts` | Hath POST /router, GET /router, SSE router_* | X |
 | Unread and read marks | An agent with unread replies is in Now with N unread on its tile; the open thread is marked read while the window is visible; right-click Mark as read (a thread not yet opened reads its newest message first) | `src/features/chat/useMarkRead.ts`, `src/shared/components/Thread/actions.ts` | Hath POST /agents/:id/read, SSE thread_read | X |
 | Conversation right-click | On a Now tile or a rail row: Open thread, Agent details (the agent popover beside it), Open in Hath, Mark as read (only while unread), Stop agent (while it works or waits; asks in a centred dialog: Ends its work and its helper tasks, and lists helpers it could not halt), Copy agent name | `src/shared/components/Thread/actions.ts`, `src/features/chat/list.tsx` | Hath POST /agents/:id/read, GET /agents/:id/messages, POST /agents/:id/stop | X |
-| Native message notification | Window not focused: an agent message raises an OS notification | `src/shared/desktop/notify.ts`, `src/shared/hooks/useEvents.ts` | Hath SSE message | X |
+| Native message notification | Window not focused: a Hath `notification` event (Hath's rule for an agent message) raises an OS notification | `src/shared/desktop/notify.ts`, `src/shared/hooks/useEvents.ts` | Hath SSE notification | X |
 | Empty and starter | Empty thread offers starter prompts; no conversations says Talk to Dadi to start one | `src/features/chat/thread/ThreadEmpty.tsx`, `src/features/chat/list.tsx` | none | E |
 
 ### Agents (Hath)
@@ -484,7 +484,7 @@ The cause is read from the block's first entry only, and Ankur's message wins ov
 | Theme | No in-app light/dark switch: the scheme follows the OS only | shared/theme/tokens.css (prefers-color-scheme only), shared/hooks/useThemeTokens.ts |
 | Desktop | No autostart, deep-link or global-shortcut plugin: the app starts only when launched and has no URL scheme or system-wide hotkey | src-tauri/Cargo.toml, package.json plugin lists |
 | Desktop | The idle-sleep assertion is macOS only; Windows and Linux hold none | src-tauri/src/power.rs |
-| Desktop | Only agent messages raise OS notifications; plan and Ghar toasts show in the app only | shared/hooks/useEvents.ts (sole caller of notifyAgentMessage), features/chat/useActivityToasts.ts |
+| Desktop | Only Hath `notification` events (agent messages) raise OS notifications; plan and Ghar toasts show in the app only | shared/hooks/useEvents.ts (sole caller of notifyAgentMessage), features/chat/useActivityToasts.ts |
 | Desktop | The browser build has no onboarding, tray, updater or mesh; it is scheduled for removal | shared/api/index.ts (usingMesh), Dockerfile |
 | Planner | Plans and tasks cannot be created, edited or deleted here; the only writes are task done and plan attended, everything else is a message to the keeping agent | shared/api/planner/index.ts |
 | Chat | Only the last 200 messages of a thread load; older ones cannot be reached | features/chat/constants.ts (HISTORY_LOG_LIMIT), features/chat/thread/index.tsx |

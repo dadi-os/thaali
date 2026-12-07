@@ -322,6 +322,8 @@ export type HathEvent =
     }
   /** The agent's work changed (a turn or tool result written, something reached it, work began or went idle): refetch its newest thread page and an open block. At most once a second while it works. */
   | { type: "work_changed"; agent_id: string; at: string }
+  /** An agent wrote to the user and Hath says it is notification-worthy; `text` is a plain-text preview. `id` is `<agent_id>:<seq>`. */
+  | { type: "notification"; id: string; agent_id: string; seq: number; text: string; at: string }
   | { type: "thread_read"; agent_id: string; read_seq: number; unread: number; at: string }
   | { type: "router_started"; at: string }
   | { type: "router_finished"; at: string }

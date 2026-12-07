@@ -105,6 +105,7 @@ function isHathEvent(data: unknown): data is HathEvent {
   const type = (data as { type?: unknown }).type;
   return (
     type === "message" ||
+    type === "notification" ||
     type === "work_changed" ||
     type === "router_started" ||
     type === "router_finished" ||
@@ -199,7 +200,7 @@ export async function hydrateHistory(): Promise<void> {
  * kept from `agent_thought`.
  * An agent → user message is counted unread (unless its chat is open in a visible window) and
  * toasted (unless its chat is open), a `thread_read` from any device takes Hath's count, and,
- * while the window is hidden or unfocused, raises a native notification. Failed work and
+ * and a Hath `notification` event raises a native notification while the window is hidden or unfocused (Hath decides what qualifies). Failed work and
  * routing, and a dropped stream, toast as errors.
  */
 export function useEvents(): void {
@@ -261,12 +262,16 @@ export function useEvents(): void {
           const name = agentNameFromCache(queryClient, data.agent_id);
           countAgentMessage(data.agent_id, { windowVisible: document.visibilityState === "visible" });
           announceAgentMessage(data.agent_id, name, data.content);
-          notifyAgentMessage(name, data.content).catch((err: unknown) => {
-            const message = err instanceof Error ? err.message : String(err);
-            logLine("error", message, "notification_failed");
-            pushToast({ key: "notification_failed", tone: "error", title: "Notification failed", body: message });
-          });
         }
+        return;
+      }
+
+      if (data.type === "notification") {
+        notifyAgentMessage(data.id, agentNameFromCache(queryClient, data.agent_id), data.text).catch((err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          logLine("error", message, "notification_failed");
+          pushToast({ key: "notification_failed", tone: "error", title: "Notification failed", body: message });
+        });
         return;
       }
 
