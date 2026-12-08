@@ -397,7 +397,6 @@ fn spawn_daemon_process(
         .arg(state_dir)
         .arg("--socket")
         .arg(socket)
-        .arg("--verbose=1")
         .stdin(Stdio::null())
         .stdout(log)
         .stderr(log_err)
@@ -483,7 +482,7 @@ fn install_macos_launchd_daemon(
     );
 
     let script = format!(
-        "/bin/mkdir -p {bindir} && \
+        "{rotate}; /bin/mkdir -p {bindir} && \
 /bin/cp -f {src} {daemon} && /bin/chmod 755 {daemon} && \
 /bin/cp -f {staged} {plist} && /bin/chmod 644 {plist} && \
 /bin/launchctl bootout system/{retired} 2>/dev/null; /bin/rm -f {retired_plist}; \
@@ -492,6 +491,7 @@ fn install_macos_launchd_daemon(
 /bin/launchctl enable system/{label} && \
 /bin/launchctl kickstart -k system/{label}; \
 /bin/sleep 1; /bin/chmod 666 {socket} 2>/dev/null; {resolver}; true",
+        rotate = rotate_log_step(log_path),
         bindir = sh_single_quote(&state_dir.join("bin").to_string_lossy()),
         src = sh_single_quote(&bins.tailscaled.to_string_lossy()),
         daemon = sh_single_quote(&daemon_bin.to_string_lossy()),
@@ -587,7 +587,6 @@ fn stage_sysmesh_launchd_plist(
     <string>{daemon}</string>
     <string>--statedir={statedir}</string>
     <string>--socket={socket}</string>
-    <string>--verbose=1</string>
   </array>
   <key>RunAtLoad</key>
   <true/>
@@ -655,7 +654,8 @@ fn start_daemon_linux(
     }
 
     let script = format!(
-        "mkdir -p {statedir} && rm -f {socket} && nohup {tailscaled} --statedir={statedir} --socket={socket} --verbose=1 >{log} 2>&1 </dev/null & echo $! >{pidfile}; sleep 1; chmod 666 {socket} 2>/dev/null; true",
+        "{rotate}; mkdir -p {statedir} && rm -f {socket} && nohup {tailscaled} --statedir={statedir} --socket={socket} >{log} 2>&1 </dev/null & echo $! >{pidfile}; sleep 1; chmod 666 {socket} 2>/dev/null; true",
+        rotate = rotate_log_step(log_path),
         statedir = sh_single_quote(&state_dir.to_string_lossy()),
         socket = sh_single_quote(&socket.to_string_lossy()),
         tailscaled = sh_single_quote(&bins.tailscaled.to_string_lossy()),
@@ -751,12 +751,11 @@ fn start_daemon_windows(
     .map_err(|e| format!("write tailscaled elevate log: {e}"))?;
 
     let elevate = format!(
-        "Start-Process -FilePath {} -WorkingDirectory {} -ArgumentList {},{},{} -Verb RunAs -WindowStyle Hidden",
+        "Start-Process -FilePath {} -WorkingDirectory {} -ArgumentList {},{} -Verb RunAs -WindowStyle Hidden",
         ps_quote(&exe),
         ps_quote(&workdir),
         ps_quote(&format!("--statedir={statedir}")),
         ps_quote(&format!("--socket={sock}")),
-        ps_quote("--verbose=1"),
     );
     let mut ps = Command::new("powershell");
     hide_console(&mut ps);
@@ -1194,6 +1193,19 @@ fn sh_single_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
+/// Largest tailscaled log kept before the next start moves it to `tailscaled.log.1`.
+#[cfg(unix)]
+const LOG_ROTATE_BYTES: u64 = 5 * 1024 * 1024;
+
+/// Shell step for the root start scripts: replaces `<log>.1` with the log once it exceeds
+/// `LOG_ROTATE_BYTES`, so at most two files exist.
+#[cfg(unix)]
+fn rotate_log_step(log_path: &Path) -> String {
+    let log = sh_single_quote(&log_path.to_string_lossy());
+    let old = sh_single_quote(&format!("{}.1", log_path.to_string_lossy()));
+    format!("if [ -f {log} ] && [ \"$(wc -c <{log})\" -gt {LOG_ROTATE_BYTES} ]; then mv -f {log} {old}; fi")
+}
+
 #[cfg(windows)]
 fn ps_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "''"))
@@ -1206,6 +1218,8 @@ fn apple_escape(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use super::rotate_log_step;
     use super::{key_spent, local_api_status_json_ok, mark_key_spent, parse_backend, Backend};
 
     #[test]
@@ -1216,6 +1230,27 @@ mod tests {
         mark_key_spent(&dir, "first").unwrap();
         assert!(key_spent(&dir, "first"));
         assert!(!key_spent(&dir, "second"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rotation_step_moves_an_oversized_log_aside() {
+        let dir = std::env::temp_dir().join(format!("sysmesh-rotate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let log = dir.join("tailscaled.log");
+        let run = || {
+            let st = std::process::Command::new("/bin/sh").arg("-c").arg(rotate_log_step(&log)).status().unwrap();
+            assert!(st.success());
+        };
+        std::fs::write(&log, vec![b'a'; 1024]).unwrap();
+        run();
+        assert!(log.exists() && !dir.join("tailscaled.log.1").exists());
+        std::fs::write(&log, vec![b'b'; 6 * 1024 * 1024]).unwrap();
+        std::fs::write(dir.join("tailscaled.log.1"), b"older").unwrap();
+        run();
+        assert!(!log.exists());
+        assert_eq!(std::fs::metadata(dir.join("tailscaled.log.1")).unwrap().len(), 6 * 1024 * 1024);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 
