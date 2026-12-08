@@ -95,7 +95,7 @@ export async function trashEntries(entries: readonly NasFileEntry[]): Promise<vo
 
 /**
  * The actions on one or several entries, declared once for the right-click menu, the click menu and the shortcuts:
- * open, copy the link or the path, save to this Mac, rename, move, a new folder and the trash. Moving, renaming and
+ * open, copy the link or the path, download to this device, rename, move, a new folder and the trash. Moving, renaming and
  * trashing hand off to the surface (an inline field, a picker, a confirmation), which then calls the matching
  * function above; the ones that need only Nas run here and a failure reaches the person as a toast.
  */
@@ -110,7 +110,7 @@ export function fileActions(entries: readonly NasFileEntry[], deps: FileActionDe
     ...(deps.onOpen === undefined ? [] : [{ id: "file.open", label: "Open", icon: "chevron" as const, disabledReason: many, run: () => deps.onOpen!(one!) }]),
     { id: "file.copy-link", label: entries.length > 1 ? "Copy links" : "Copy link", icon: "link" as const, shortcut: "mod+c", run: () => copyLinks(entries) },
     { id: "file.copy-path", label: entries.length > 1 ? "Copy paths" : "Copy path", icon: "copy" as const, run: () => copyPaths(entries) },
-    { id: "file.save", label: "Save to this Mac", icon: "download" as const, disabledReason: saveable, run: () => saveEntry(one!) },
+    { id: "file.save", label: "Download to this device", icon: "download" as const, disabledReason: saveable, run: () => saveEntry(one!) },
     ...(deps.onRename === undefined && deps.onMove === undefined && deps.onNewFolder === undefined ? [] : (["separator"] as const)),
     ...(deps.onRename === undefined ? [] : [{ id: "file.rename", label: "Rename", icon: "pencil" as const, disabledReason: many, run: () => deps.onRename!(one!) }]),
     ...(deps.onMove === undefined ? [] : [{ id: "file.move", label: "Move to…", icon: "folder" as const, run: () => deps.onMove!([...entries]) }]),

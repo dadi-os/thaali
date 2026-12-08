@@ -77,7 +77,7 @@ describe("Composer offline", () => {
 });
 
 describe("Composer + menu", () => {
-  it("opens a menu, never a picker, with the camera, the Mac's files and the box in Khisso's order, each doing its own thing", async () => {
+  it("opens a menu, never a picker, with the camera, the device's files and the box in Khisso's order, each doing its own thing", async () => {
     const onCamera = vi.fn();
     const onLinkFromBox = vi.fn();
     const fileInputRef = createRef<HTMLInputElement>();
@@ -86,7 +86,7 @@ describe("Composer + menu", () => {
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Attach"]')!.click());
     expect(picker).not.toHaveBeenCalled();
     const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items().map((item) => item.textContent?.trim())).toEqual(["Take a photo", "Upload from this Mac…", "Link from box…"]);
+    expect(items().map((item) => item.textContent?.trim())).toEqual(["Take a photo", "Upload from this device…", "Link from box…"]);
     act(() => items()[0]!.click());
     await act(async () => {});
     expect(onCamera).toHaveBeenCalledTimes(1);

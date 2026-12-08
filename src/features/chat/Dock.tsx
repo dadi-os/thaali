@@ -24,7 +24,7 @@ export type DockProps = {
   onRemoveAttachment: (index: number) => void;
   /** Add files to the draft: pasted, dropped, or a long paste turned into a text file. */
   onPickFiles: (files: FileList | File[]) => void;
-  /** The + menu's sources: the Mac's file picker, its camera, and the box's files to link from. */
+  /** The + menu's sources: the device's file picker, its camera, and the box's files to link from. */
   onUpload: () => void;
   onCamera: () => void;
   onLinkFromBox: () => void;

@@ -42,10 +42,10 @@ export type FileListProps = {
   creating: boolean;
   onCreate: (name: string) => void;
   onCancelCreate: () => void;
-  /** The folder a Mac file is being dragged over, or null. */
+  /** The folder a file from the device is being dragged over, or null. */
   dropTarget: string | null;
   onDropTarget: (path: string | null) => void;
-  /** Mac files were dropped on a folder (the listed one or a row's). */
+  /** files from the device were dropped on a folder (the listed one or a row's). */
   onDropFiles: (folder: string, files: File[]) => void;
   /** What shows under the rows: the empty state, or the line that says the filter hides every row. */
   children?: ReactNode;
@@ -100,7 +100,7 @@ type RowProps = {
   onDropFiles: (folder: string, files: File[]) => void;
 };
 
-/** One entry: its icon and name, when it changed and its size. A press selects, a double press opens, a Mac file dropped on a folder row uploads there. */
+/** One entry: its icon and name, when it changed and its size. A press selects, a double press opens, a file from the device dropped on a folder row uploads there. */
 function Row({ entry, selected, renaming, dropping, actions, onPress, onOpen, onRename, onCancelRename, onDropTarget, onDropFiles }: RowProps) {
   const context = useContextActions(actions);
   const folder = isFolder(entry);
@@ -150,7 +150,7 @@ function Row({ entry, selected, renaming, dropping, actions, onPress, onOpen, on
  * The rows of one folder, sortable by its headers: an icon and name, the day it changed and its size. Arrow keys move
  * the selection (Shift extends it), Enter opens, Backspace goes up, Space previews the row, Cmd/Ctrl+C copies the
  * links; the modifier keys multi-select with the pointer. Right-click offers the entry's actions, or the folder's on the
- * empty space. Mac files dropped on the list, or on a folder row, upload there.
+ * empty space. files from the device dropped on the list, or on a folder row, upload there.
  */
 export function FileList({
   folder,

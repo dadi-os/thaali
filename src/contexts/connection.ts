@@ -289,7 +289,7 @@ export async function powerOff(): Promise<void> {
 
 /**
  * A fresh request to join dadi, from the dadi mark: whatever attempt is running is cut short, a remembered power-off is
- * cleared, and a path that tailscaled still reports as running is taken down and up again (the Mac's tunnel can go stale
+ * cleared, and a path that tailscaled still reports as running is taken down and up again (the device's tunnel can go stale
  * after the box restarts).
  */
 export function requestReconnect(): void {

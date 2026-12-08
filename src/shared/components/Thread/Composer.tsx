@@ -32,7 +32,7 @@ export type ComposerProps = {
   onPickFiles: (files: FileList | File[] | null) => void;
   /** Open the box's files to pick files and folders to link into the draft. */
   onLinkFromBox: () => void;
-  /** Open the Mac's camera to take a photo for the draft. */
+  /** Open the device's camera to take a photo for the draft. */
   onCamera: () => void;
   onSubmit: (e: FormEvent) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;

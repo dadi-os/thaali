@@ -274,7 +274,7 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
               onDropFiles={upload}
             >
               {state.kind === "empty" ? (
-                <StateView kind="empty" dense title="Nothing here" detail="Drop files from this Mac to add them." />
+                <StateView kind="empty" dense title="Nothing here" detail="Drop files from this device to add them." />
               ) : rows.length === 0 ? (
                 <p className="px-3 py-6 text-center text-[13px] text-ink-muted">No file named like “{filter}”</p>
               ) : null}

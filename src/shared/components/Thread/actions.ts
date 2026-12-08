@@ -96,7 +96,7 @@ export function messageActions(message: ChatMessage, target: Element | null = nu
   ];
 }
 
-/** What the + menu's sources do: open the camera, the Mac's file picker, or the box's files to link from. */
+/** What the + menu's sources do: open the camera, the device's file picker, or the box's files to link from. */
 export type AttachActionDeps = {
   onCamera: () => void;
   onUpload: () => void;
@@ -104,13 +104,13 @@ export type AttachActionDeps = {
 };
 
 /**
- * The + menu of a composer (a thread's and Talk to Dadi's), in Khisso's order: a photo from the Mac's camera and files from
- * the Mac upload to this month's Inbox and are sent as box:// links; Link from box links what is already there.
+ * The + menu of a composer (a thread's and Talk to Dadi's), in Khisso's order: a photo from the device's camera and files from
+ * the device upload to this month's Inbox and are sent as box:// links; Link from box links what is already there.
  */
 export function attachActions(deps: AttachActionDeps): ActionList {
   return [
     { id: "attach.camera", label: "Take a photo", icon: "camera", run: deps.onCamera },
-    { id: "attach.upload", label: "Upload from this Mac…", icon: "clip", run: deps.onUpload },
+    { id: "attach.upload", label: "Upload from this device…", icon: "clip", run: deps.onUpload },
     { id: "attach.box", label: "Link from box…", icon: "link", run: deps.onLinkFromBox },
   ];
 }

@@ -162,7 +162,7 @@ describe("the explorer's states", () => {
   });
 });
 
-describe("uploading by dropping Mac files", () => {
+describe("uploading by dropping files from the device", () => {
   /** Drop `files` on `target` the way the webview delivers them. */
   async function drop(target: Element, files: File[]) {
     const event = new Event("drop", { bubbles: true, cancelable: true });

@@ -46,7 +46,7 @@ describe("the file actions", () => {
     expect(copyText).toHaveBeenLastCalledWith(file.path);
   });
 
-  it("saves a file's bytes from Nas to this Mac under its name, and a failed read rejects instead of saving", async () => {
+  it("saves a file's bytes from Nas to this device under its name, and a failed read rejects instead of saving", async () => {
     const blob = new Blob(["x"]);
     nas.getFileBlob.mockResolvedValueOnce(blob);
     await find("file.save", [file], {}).run();

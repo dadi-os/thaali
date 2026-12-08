@@ -10,13 +10,13 @@ export type CameraModalProps = {
   /** The photo the person chose to use, as a JPEG file. */
   onUse: (photo: File) => void;
   onClose: () => void;
-  /** Opens the camera; the Mac's own by default. A test or the gallery passes a stream of its own. */
+  /** Opens the camera; the device's own by default. A test or the gallery passes a stream of its own. */
   openStream?: () => Promise<MediaStream>;
 };
 
 type Phase = { kind: "starting" } | { kind: "live" } | { kind: "shot"; url: string; file: File } | { kind: "failed"; message: string };
 
-/** The Mac's camera, as getUserMedia gives it: video only, the front camera's natural size. */
+/** The device's camera, as getUserMedia gives it: video only, the front camera's natural size. */
 function macCamera(): Promise<MediaStream> {
   if (!navigator.mediaDevices?.getUserMedia) {
     return Promise.reject(new Error("this window has no camera access"));
@@ -31,7 +31,7 @@ export function photoName(at: Date): string {
 }
 
 /**
- * A photo from the Mac's camera for the draft, in the one centred modal: the live view with a shutter, then the shot with
+ * A photo from the device's camera for the draft, in the one centred modal: the live view with a shutter, then the shot with
  * Retake and Use photo. The camera is on only while the live view shows: it stops on the shot, on Cancel, Escape or a click
  * outside, and when the modal goes. A refused, missing or busy camera says so in plain words with Try again.
  */
