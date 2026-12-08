@@ -307,6 +307,21 @@ Plan looks (`src/features/planner/planLook.ts`, drawn on Day blocks, Week blocks
 
 Attended is asked only after the plan ends and going only until it ends, so an attended answer on a plan that is now or later does not arise.
 
+### Wake-cause line (Thaali and Khisso)
+
+A block's cause line sits directly above its status pill, centred, 12 pt ghost ink, one line, and nowhere else: never under the pill, never inside it, never above something else. It reads as the header of the work it started. One rule for every cause (`wakeOf` / `wakeHeader` in `src/features/chat/work/wake.ts`, drawn in `src/features/chat/thread/index.tsx`):
+
+| What woke the block | Where it is read | Line above the pill |
+| --- | --- | --- |
+| Ankur's own message, directly above the block | the item above is a message from Ankur | none (the message is the cause) |
+| A reminder | the block's first entry is a message of kind `reminder` | the reminder's trimmed title, or "Reminder" without one |
+| Another agent's message | the first entry is a message with a `from_agent_id` | "Woken by <agent id>" |
+| Hath's notice | the first entry is a message of kind `notice` | "Woken by Hath" |
+| Its first entries are on an older page (first entry's `ord` is not 0) | not known yet | none, until the older page loads |
+| Consecutive wakes (a block directly under another block, or under the agent's own message) | each block is read on its own | each block carries its own line above its own pill |
+
+The cause is read from the block's first entry only, and Ankur's message wins over any entry. Before this rule a reminder read above the pill and an agent or Hath wake read under it, so the same kind of line flipped sides. Frames: `npm run visual -- --out <dir> --flow wake` (fixtures `?wake=1`).
+
 ### Chat / threads
 
 | Capability | What the user can do | Where in code | Backend / API | States |

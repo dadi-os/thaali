@@ -803,7 +803,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 working={busy}
                 quote={quoted === null ? null : { author: quoted.from_user ? "You" : openAgentRecord?.name ?? "", text: quoteText(quoted.content) }}
                 onDropQuote={() => dropQuote(openAgentId ?? "")}
-                above={<ThreadFloat state={openPresence?.state} agentId={openAgentId ?? ""} block={runningBlock} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
+                above={<ThreadFloat state={openPresence?.state} presence={openPresence} agentId={openAgentId ?? ""} block={runningBlock} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}

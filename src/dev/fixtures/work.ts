@@ -75,6 +75,11 @@ function longBlockTurns(): number {
   return Number(new URLSearchParams(globalThis.location?.search ?? "").get("longBlock") ?? 0);
 }
 
+/** `?wake=1`: also give blocks after the agent's own messages an agent's message or Hath's notice as the wake. */
+function wakeCases(): boolean {
+  return new URLSearchParams(globalThis.location?.search ?? "").get("wake") === "1";
+}
+
 function threadOf(scenario: Scenario, agentId: string, stopped = false): FixtureThread {
   const list = messages(scenario, agentId)
     .filter((message) => message.kind === undefined || message.kind === "message")
@@ -124,6 +129,9 @@ function threadOf(scenario: Scenario, agentId: string, stopped = false): Fixture
       add(`work-${message.seq}`, from, to, newest ? WORK_CALLS : longBlockTurns() > 0 ? Array.from({ length: longBlockTurns() }, (_, i) => WORK_CALLS[i % WORK_CALLS.length]!) : WORK_CALLS.slice(0, 3), false, newest ? null : HELPER_DRAFT);
     } else if (index === 1) {
       add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), true, reminder("Statement retry: try the October statement again."));
+    } else if (wakeCases()) {
+      // `?wake=1`: blocks woken by another agent and by Hath's notice, under the agent's own messages (the cases the cause line above a pill covers).
+      add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), false, index % 2 === 0 ? { kind: "message", from: "education-specialist", to: agentId, content: "The quiz moved to Thursday." } : { kind: "notice", from: null, to: agentId, content: "A helper finished." });
     }
   });
   return { messages: list, blocks };

@@ -11,6 +11,9 @@ export type PillKind = "working" | "waiting" | "worked" | "failed";
 /** The pill's height in px. See WorkPill.md. */
 export const PILL_H = 32;
 
+/** How long a body takes to fold, in ms; the CSS transition in index.css is the same. */
+const FOLD_MS = 220;
+
 /** Props of {@link WorkPill}. */
 export type WorkPillProps = {
   kind: PillKind;
@@ -65,6 +68,30 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
     }
   };
   const [expanded, setExpanded] = useState(false);
+  // A block's card keeps its open width until its body has folded away, so it never shows a collapsed body in a capsule that is already narrow.
+  const [closing, setClosing] = useState(false);
+  useEffect(() => {
+    if (shown || !mounted) {
+      setClosing(false);
+      return undefined;
+    }
+    setClosing(true);
+    const timer = window.setTimeout(() => setClosing(false), window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : FOLD_MS);
+    return () => window.clearTimeout(timer);
+  }, [shown, mounted]);
+  const root = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!shown || !up) {
+      return undefined;
+    }
+    const away = (event: PointerEvent) => {
+      if (root.current !== null && event.target instanceof Node && !root.current.contains(event.target)) {
+        change(false);
+      }
+    };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  });
   useEffect(() => {
     if (!shown) {
       setExpanded(false);
@@ -142,8 +169,30 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
         {face}
       </button>
     );
+  const wide = shown || closing;
+  const bodyEl =
+    mounted && body !== undefined ? (
+      <div className={up ? "work-panel" : "work-pill__fold"} data-expanded={expanded ? "" : undefined}>
+        <div className={up ? "work-panel__clip" : "min-h-0 overflow-hidden"}>
+          <div id={bodyId} role="region" aria-label={bodyLabel ?? label} ref={scroller} className="work-pill__body scroll">
+            <div ref={inner}>{body}</div>
+          </div>
+        </div>
+      </div>
+    ) : null;
+  const pill = (
+    <div className={`work-pill ${up ? "" : "w-full"} work-pill--${kind} ${up ? "work-pill--float" : ""} ${arrived ? "work-pill--land" : ""} flex ${up ? "" : "flex-col"}`} data-open={!up && wide ? "" : undefined} data-grow={grow}>
+      {tooltip === undefined ? head : (
+        <Tooltip className="flex w-full justify-center" content={tooltip}>
+          {head}
+        </Tooltip>
+      )}
+      {up ? null : bodyEl}
+    </div>
+  );
   return (
     <div
+      ref={root}
       className={up ? "relative flex" : "flex w-full justify-center"}
       style={up ? { height: PILL_H } : undefined}
       onKeyDown={(event) => {
@@ -159,24 +208,15 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
           <span className="work-pill__head">{face}</span>
         </div>
       ) : null}
-      <div className={`${up ? "absolute bottom-0 left-1/2 -translate-x-1/2" : "max-w-full"} ${shown ? (up ? "w-[min(560px,calc(100cqw-16px))]" : "w-full") : "w-max"}`}>
-        <div className={`work-pill w-full work-pill--${kind} ${up ? "work-pill--float" : ""} ${arrived ? "work-pill--land" : ""} flex ${up ? "flex-col-reverse" : "flex-col"}`} data-open={shown ? "" : undefined} data-grow={grow}>
-          {tooltip === undefined ? head : (
-            <Tooltip className="flex w-full justify-center" content={tooltip}>
-              {head}
-            </Tooltip>
-          )}
-          {mounted && body !== undefined ? (
-            <div className="work-pill__fold" data-expanded={expanded ? "" : undefined}>
-              <div className="min-h-0 overflow-hidden">
-                <div id={bodyId} role="region" aria-label={bodyLabel ?? label} ref={scroller} className="work-pill__body scroll">
-                  <div ref={inner}>{body}</div>
-                </div>
-              </div>
-            </div>
-          ) : null}
+      {up ? (
+        // The live pill keeps its capsule whether open or shut; its body is a card that rises from just above it.
+        <div className="absolute bottom-0 left-1/2 w-max -translate-x-1/2">
+          {pill}
+          {bodyEl}
         </div>
-      </div>
+      ) : (
+        <div className={`max-w-full ${wide ? "w-full" : "w-max"}`}>{pill}</div>
+      )}
     </div>
   );
 }

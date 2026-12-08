@@ -11,7 +11,7 @@ import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
 import { inFlight } from "../work/flight";
-import { reminderWords, wakeOf } from "../work/wake";
+import { wakeHeader, wakeOf } from "../work/wake";
 import { WorkButton } from "../work/WorkButton";
 import { blocksOf, isPartial, oldestSeq } from "../work/history";
 import { threadItems } from "../work/thread";
@@ -282,15 +282,15 @@ export function ThreadView({
             {items.map((item, at) => {
               if (item.kind === "work") {
                 const above = items[at - 1];
-                const wake = wakeOf(item.block, above?.kind === "message" && above.message.from_user);
+                const cause = wakeHeader(wakeOf(item.block, above?.kind === "message" && above.message.from_user));
                 return (
                   <motion.div key={item.block.id} data-work="" initial={inFlight(item.block.id) ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                    {wake === null || wake.kind !== "reminder" ? null : (
-                      <div data-reminder className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost">
-                        {reminderWords(wake)}
+                    {cause === null ? null : (
+                      <div data-wake-cause className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost">
+                        {cause}
                       </div>
                     )}
-                    <WorkButton agentId={agent.id} block={item.block} wake={wake} earlier={{ partial: isPartial(item.block, hasOlder), loading: work.loadingOlder, failed: work.olderError !== null, load: loadEarlier }} />
+                    <WorkButton agentId={agent.id} block={item.block} earlier={{ partial: isPartial(item.block, hasOlder), loading: work.loadingOlder, failed: work.olderError !== null, load: loadEarlier }} />
                   </motion.div>
                 );
               }

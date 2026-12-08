@@ -32,7 +32,12 @@ export function reminderWords(wake: Extract<Wake, { kind: "reminder" }>): string
   return wake.title ?? "Reminder";
 }
 
-/** The faint line under a pill whose block was woken by an agent or Hath: "Woken by statement-helper". */
-export function wakeLine(wake: Wake): string | null {
-  return wake.kind === "agent" ? `Woken by ${wake.from}` : wake.kind === "notice" ? "Woken by Hath" : null;
+/**
+ * The words of the cause line that sits directly above a block's pill, and only there: a reminder's title ("Pay rent"), "Woken by
+ * statement-helper" for another agent's message, "Woken by Hath" for Hath's notice. Null when nothing needs saying: the block
+ * follows Ankur's own message, which is its own cause, or its start is not read yet. See "Wake-cause line" in the README.
+ */
+export function wakeHeader(wake: Wake | null): string | null {
+  if (wake === null) return null;
+  return wake.kind === "reminder" ? reminderWords(wake) : wake.kind === "agent" ? `Woken by ${wake.from}` : "Woken by Hath";
 }

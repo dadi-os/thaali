@@ -2,13 +2,15 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { EASE, LEAVE_S } from "../../shared/motion";
 import { Tooltip } from "../../shared/overlay/Tooltip";
 import { Icon } from "../../shared/ui/Icon";
-import type { PresenceState, WorkBlock } from "../../types/hath";
+import type { AgentPresence, PresenceState, WorkBlock } from "../../types/hath";
 import { ActivityChip } from "./ActivityChip";
 
 /** Props of {@link ThreadFloat}. */
 export type ThreadFloatProps = {
   /** The open agent's presence, for the chip. */
   state: PresenceState | undefined;
+  /** Hath's presence for the open agent, for what the chip opens onto. */
+  presence?: AgentPresence;
   /** The open agent's id. */
   agentId: string;
   /** The block the agent is working in now; null when it is not. The chip opens onto it. */
@@ -36,11 +38,11 @@ export function newestShows(shown: boolean, distance: number, viewport: number, 
  * in one centred row, so they never overlap; neither changes the composer's height. The button is a plain round glass
  * circle with a down chevron that fades and scales in and out; only the button takes the pointer.
  */
-export function ThreadFloat({ state, agentId, block, showsNewest, onNewest }: ThreadFloatProps) {
+export function ThreadFloat({ state, presence, agentId, block, showsNewest, onNewest }: ThreadFloatProps) {
   const reduced = useReducedMotion() ?? false;
   return (
     <div data-pill-column="" className="pointer-events-none mb-2 flex items-center justify-center gap-2 [container-type:inline-size]">
-      <ActivityChip state={state} agentId={agentId} block={block} />
+      <ActivityChip state={state} presence={presence} agentId={agentId} block={block} />
       <AnimatePresence initial={false}>
         {showsNewest ? (
           <motion.div

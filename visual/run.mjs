@@ -103,6 +103,9 @@ function pillJobs() {
     { eval: `document.querySelector('[placeholder="Message agent"]') ? 0 : ${sidebarRow(agent)}` },
     { wait: 1200 },
   ];
+  // A real pointer reaches the live pill: the element under its centre is the pill's own button (the row it sits in is pointer-events: none).
+  const hitPill = `(() => { const b = document.querySelector(".work-pill--float .work-pill__head--button"); if (!b) return "no pill button"; const r = b.getBoundingClientRect(); const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); const ok = b.contains(at); if (!ok) console.error("flow: a pointer cannot reach the live pill"); return ok ? "pill reachable" : "pill NOT reachable"; })()`;
+  const clickPill = `document.querySelector(".work-pill--float .work-pill__head--button")?.click() ?? console.error("flow: the live pill has nothing to press"); 0`;
   const job = (name, steps) => ({ name: `flow-pill-${name}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 2500, steps });
   return [
     // Idle agent, then Hath says working: no block exists in /thread yet (a running block may hold no entries right after the message).
@@ -111,6 +114,9 @@ function pillJobs() {
     job("working-no-activity", [...open("schedule-specialist"), { eval: presenceOf("schedule-specialist", "working", null) }, { wait: 1600 }, { shot: "flow-pill-working-no-activity.png" }, { eval: read(true) }]),
     // Working with its running block in /thread (the fixture's finance-specialist), then the same after a reload.
     job("working-with-block", [...open("finance-specialist"), { wait: 800 }, { shot: "flow-pill-working-with-block.png" }, { eval: read(true) }, { eval: "location.reload(); 0" }, { wait: 3500 }, { eval: sidebarRow("finance-specialist") }, { wait: 1500 }, { shot: "flow-pill-after-reload.png" }, { eval: read(true) }]),
+    // The pill's own transitions, frame by frame: idle, working, opened (mid-way and open), closed (mid-way and shut), idle again. The pill with no block (nothing to open yet) is tried too.
+    job("sequence", [...open("finance-specialist"), { wait: 600 }, { shot: "flow-pill-seq-1-working.png" }, { eval: hitPill }, { eval: clickPill }, { wait: 60 }, { shot: "flow-pill-seq-2-opening.png" }, { wait: 120 }, { shot: "flow-pill-seq-3-opening.png" }, { wait: 700 }, { shot: "flow-pill-seq-4-open.png" }, { eval: clickPill }, { wait: 60 }, { shot: "flow-pill-seq-5-closing.png" }, { wait: 120 }, { shot: "flow-pill-seq-6-closing.png" }, { wait: 600 }, { shot: "flow-pill-seq-7-shut.png" }, { eval: presenceOf("finance-specialist", "idle", null) }, { wait: 150 }, { shot: "flow-pill-seq-8-leaving.png" }, { wait: 900 }, { shot: "flow-pill-seq-9-idle.png" }]),
+    job("sequence-no-block", [...open("schedule-specialist"), { shot: "flow-pill-nb-0-idle.png" }, { eval: presenceOf("schedule-specialist", "working", "Thinking") }, { wait: 80 }, { shot: "flow-pill-nb-1-entering.png" }, { wait: 600 }, { shot: "flow-pill-nb-2-working.png" }, { eval: clickPill }, { wait: 700 }, { shot: "flow-pill-nb-3-clicked.png" }]),
     // Waiting on a helper.
     job("waiting", [...open("schedule-specialist"), { eval: presenceOf("schedule-specialist", "waiting", "Waiting on a terminal helper") }, { wait: 1600 }, { shot: "flow-pill-waiting.png" }, { eval: read(true) }]),
   ];
@@ -853,6 +859,16 @@ function plusJobs() {
 }
 
 /**
+ * What woke a block (`--flow wake`): the cause line sits directly above the pill, for a reminder, another agent's message and Hath's
+ * notice alike, and never under it; no line under Ankur's own message. Each pill is checked against its line (read back).
+ */
+function wakeJobs() {
+  const read = `[...document.querySelectorAll("[data-work]")].map((row) => { const cause = row.querySelector("[data-wake-cause]"); const pill = row.querySelector(".work-pill"); const c = cause?.getBoundingClientRect(); const p = pill?.getBoundingClientRect(); return (cause ? cause.textContent + (c.bottom <= p.top + 1 ? " [above]" : " [NOT ABOVE]") : "no line"); }).join(" | ")`;
+  const job = (name, agent, route) => ({ name: `flow-wake-${name}`, url: `${ORIGIN}/?fixtures=normal&wake=1`, width: 1440, height: 1100, settleMs: 2500, steps: [{ eval: sidebarRow(agent) }, { wait: 1500 }, { eval: `document.querySelector('[placeholder="Message agent"]') ? 0 : ${sidebarRow(agent)}` }, { wait: 1500 }, { shot: `flow-wake-${name}.png` }, { eval: read }] });
+  return [job("finance", "finance-specialist"), job("schedule", "schedule-specialist")];
+}
+
+/**
  * Going and attended answers (`--flow rsvp`): every going x attended x time combination on the Day grid and the Home widget at 13:00
  * (`planner-states`), and the plan card before the plan ends (Going / Not going) and after (Attended / Didn't attend).
  */
@@ -1407,7 +1423,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

@@ -227,7 +227,8 @@ body {
 .work-pill {
   max-width: 100%;
   overflow: hidden;
-  border-radius: 999px;
+  /* One radius shut or open: a 32 px capsule is 16 px all round, and the card it opens into keeps the same corner. */
+  border-radius: 16px;
   border: 1px solid color-mix(in srgb, var(--sage-line) 60%, transparent);
   box-shadow: 0 1px 2px rgb(92 107 82 / 0.08), 0 6px 18px rgb(44 48 42 / 0.08);
   color: var(--ink-muted);
@@ -238,7 +239,34 @@ body {
 
 .work-pill[data-open] {
   background: var(--glass-solid);
-  border-radius: 18px;
+}
+
+/* The live pill's body: a card just above its capsule, fading and rising into place; the capsule itself never changes shape. */
+.work-panel {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  width: min(560px, calc(100cqw - 16px));
+  translate: -50% 0;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--sage-line) 60%, transparent);
+  background: var(--glass-solid);
+  box-shadow: 0 1px 2px rgb(92 107 82 / 0.08), 0 10px 28px rgb(44 48 42 / 0.12);
+  opacity: 0;
+  transform: translateY(6px);
+  visibility: hidden;
+  pointer-events: auto;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease), visibility 0s 180ms;
+}
+.work-panel[data-expanded] {
+  opacity: 1;
+  transform: none;
+  visibility: visible;
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease), visibility 0s;
+}
+.work-panel__clip {
+  overflow: hidden;
+  border-radius: 15px;
 }
 
 /* A block lands in the thread: it fades and rises into place, one compositor-only animation. */
@@ -273,7 +301,7 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .work-entry { animation: none; }
   .work-pill--land { animation: none; }
-  .work-pill__fold, .work-pill__fold[data-expanded] { transition: none; }
+  .work-pill__fold, .work-pill__fold[data-expanded], .work-panel, .work-panel[data-expanded] { transition: none; }
 }
 
 .work-pill--waiting {
@@ -342,10 +370,6 @@ body {
 
 .work-pill[data-grow="down"] .work-pill__body {
   border-top: 1px solid var(--sage-line);
-}
-
-.work-pill[data-grow="up"] .work-pill__body {
-  border-bottom: 1px solid var(--sage-line);
 }
 
 .work-pill--failed .work-pill__body {
