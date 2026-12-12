@@ -52,10 +52,23 @@ fetch_wintun() {
   fi
   (
     cd "$tmp"
-    unzip -q "$zip"
+    extract_zip "$zip"
     cp wintun/bin/amd64/wintun.dll "$out_dir/wintun.dll"
   )
   rm -rf "$tmp"
+}
+
+# extract_zip unpacks $1 into the current directory with whichever of unzip, bsdtar (Windows' own tar.exe) or Python is present: the Windows runner image carries no unzip.
+extract_zip() {
+  if command -v unzip >/dev/null 2>&1; then
+    unzip -q "$1"
+  elif tar --version 2>/dev/null | grep -q bsdtar; then
+    tar -xf "$1"
+  else
+    local py
+    py="$(command -v python3 || command -v python)"
+    "$py" -c 'import sys, zipfile; zipfile.ZipFile(sys.argv[1]).extractall()' "$1"
+  fi
 }
 
 build_one() {
