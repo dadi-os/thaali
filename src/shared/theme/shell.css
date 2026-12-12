@@ -445,6 +445,24 @@
     border-radius: 999px;
   }
 
+  /* The same mark on a row's 32 px icon, a size down, so the corner badge stays a badge. */
+  .row-orb {
+    position: relative;
+    display: flex;
+    flex: none;
+  }
+
+  .row-mark {
+    position: absolute;
+    right: -8px;
+    bottom: -5px;
+    display: flex;
+    transform: scale(0.8);
+    transform-origin: right bottom;
+    padding: 2px 5px;
+    border-radius: 999px;
+  }
+
   /* The list runs under the search and the dock and dissolves into the rail's own color just before each, so rows slip beneath them. */
   .rail-fade {
     position: absolute;

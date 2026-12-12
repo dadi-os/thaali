@@ -208,7 +208,22 @@ function nowJobs() {
   };
   /** A lone card hovered (its fill drawn as :hover draws it, which the capture cannot raise) and a card in a full row focused, to judge that the hit area is the card. */
   const card = (count) => ({ name: `flow-now-card-${count}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${count}.300`, width: 360, height: 860, settleMs: 1500, steps: [{ eval: 'document.querySelector(".now-tile").style.backgroundColor = "var(--hl-hover)"; 0' }, { wait: 200 }, { shot: `flow-now-card-${count}-hover.png` }, { eval: '(() => { const r = document.querySelector(".now-tile").getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height); })()' }] });
-  return [...cases, card(1), card(3), reflow];
+  /** The pinned group (unread only, one of them also working) over one unheaded list: a working row, a waiting row, idle rows with their last message. */
+  const mixed = {
+    name: "flow-now-mixed",
+    url: `${ORIGIN}/?fixtures=normal`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [
+      { eval: presence("career-manager", "working", "Reading gradescope.com") },
+      { eval: presence("finance-specialist", "working", "Reading piazza.com") },
+      { eval: emit({ type: "agent_presence", agent_id: "schedule-specialist", presence: { state: "waiting", activity: null, waiting_on: [{ kind: "agent", agent_id: "career-manager" }], standing: null, since: null } }) },
+      { wait: 1500 },
+      { shot: "flow-now-mixed.png" },
+    ],
+  };
+  return [...cases, card(1), card(3), reflow, mixed];
 }
 
 /**

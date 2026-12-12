@@ -11,11 +11,11 @@ import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { AgentName } from "../../shared/ui/AgentName";
 import { CalmLine } from "../../shared/ui/CalmLine";
 import { ProcessingMark } from "./work/ProcessingMark";
-import { NOW_CARD, NOW_GAP_PX, nowCardWidth, nowColumns, nowLine, nowWords } from "./now";
+import { NOW_CARD, NOW_GAP_PX, isLive, nowCardWidth, nowColumns, nowLine, nowWords } from "./now";
 
 /** Props of {@link NowSection}. */
 export type NowSectionProps = {
-  /** The conversations of the agents that work, wait or hold unread replies, in Now's order. */
+  /** The conversations of the agents Ankur has unread messages from, newest first. */
   tiles: Conversation[];
   presences: PresenceMap;
   unread: Record<string, number>;
@@ -30,7 +30,7 @@ export type NowSectionProps = {
 };
 
 /**
- * Now, at the top of the rail while at least one agent works, waits or holds unread replies: a glass tile for each. The list
+ * The pinned group, at the top of the rail while Ankur has an unread message from at least one agent: a glass tile for each. The list
  * mounts it only then, inside AnimatePresence, so it opens from nothing and closes back to nothing on the reflow spring and
  * the list below glides with it; there is no empty state. Every agent is the same portrait card (one never spans the rail);
  * tiles spring in, out and to their new places as agents start, finish and are read, and the section's height follows on
@@ -42,7 +42,7 @@ export function NowSection(props: NowSectionProps) {
   const transition = reduced ? { duration: 0 } : SPRING_REFLOW;
   return (
     <motion.section
-      aria-label="Now"
+      aria-label="Unread"
       initial={{ height: 0, opacity: 0 }}
       animate={{ height: size.height === 0 ? "auto" : size.height, opacity: 1 }}
       exit={{ height: 0, opacity: 0 }}
@@ -80,7 +80,7 @@ function NowGrid({ tiles, presences, unread, icons, selectedAgentId, onOpen, onS
   };
 
   return (
-    <div ref={box} role="group" aria-label="Agents working, waiting or with unread replies" className="relative flex flex-wrap justify-center px-1.5" style={{ gap: NOW_GAP_PX }} onKeyDown={onKeyDown}>
+    <div ref={box} role="group" aria-label="Agents with unread replies" className="relative flex flex-wrap justify-center px-1.5" style={{ gap: NOW_GAP_PX }} onKeyDown={onKeyDown}>
       <AnimatePresence mode="popLayout" initial={false}>
         {tiles.map((conv) => (
           <NowTile
@@ -128,8 +128,8 @@ type NowTileProps = {
 };
 
 /**
- * One live agent: its glass orb, with the lane mark's flowing dots on the orb's shoulder while it works; its full name,
- * wrapping and never cut; and one line in the name's size, muted: what Hath says it is doing, Waiting, or N unread. No dots, badges, counts or rings: the line carries the state. The whole tile is the target;
+ * One pinned agent: its glass orb, with the lane mark's flowing dots on the orb's shoulder while it works or waits; its full name,
+ * wrapping and never cut; and one line in the name's size, muted: what Hath says it is doing or waits on, else N unread. No dots, badges, counts or rings: the line carries the state. The whole tile is the target;
  * right-click (or the context-menu key) opens its menu.
  */
 function NowTile({ width, conversation, presence, unread, icon, selected, tabbable, onFocus, buttonRef, onOpen, onShowDetails, actions }: NowTileProps) {
@@ -138,7 +138,7 @@ function NowTile({ width, conversation, presence, unread, icon, selected, tabbab
   const context = useContextActions(() =>
     conversationActions(conversation, { ...actions, onOpenThread: onOpen, onShowDetails: () => onShowDetails(ref.current!.getBoundingClientRect()) }),
   );
-  const working = presence?.state === "working";
+  const live = isLive(presence);
   return (
     <motion.div
       ref={ref}
@@ -164,8 +164,8 @@ function NowTile({ width, conversation, presence, unread, icon, selected, tabbab
         <span className="now-orb">
           <AgentAvatar icon={icon} size={NOW_CARD.orb} />
           <AnimatePresence initial={false}>
-            {working ? (
-              <motion.span key="mark" {...FADE} className="now-mark work-pill work-pill--working">
+            {live ? (
+              <motion.span key="mark" {...FADE} className={`now-mark work-pill work-pill--${presence?.state === "waiting" ? "waiting" : "working"}`}>
                 <ProcessingMark />
               </motion.span>
             ) : null}

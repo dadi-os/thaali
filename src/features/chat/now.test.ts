@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPresence, PresenceState } from "../../types/hath";
-import { NOW_CARD, NOW_CARD_MAX_PX, NOW_GAP_PX, nowCardWidth, nowColumns, nowLine, nowWords, splitNow } from "./now";
+import { NOW_CARD, NOW_CARD_MAX_PX, NOW_GAP_PX, nowCardWidth, nowColumns, isLive, nowLine, nowWords, splitPinned, statusLine } from "./now";
 
 function presence(state: PresenceState, activity: string | null = null): AgentPresence {
   return { state, activity, waiting_on: [], since: null };
@@ -8,38 +8,43 @@ function presence(state: PresenceState, activity: string | null = null): AgentPr
 
 const conv = (id: string, last_at = "2026-11-30T12:00:00.000Z") => ({ agent_id: id, agent_name: id, last_at });
 
-describe("splitNow", () => {
-  it("puts working, waiting and unread agents in Now in that order, by name, and everyone else in Idle by name when they last wrote at once", () => {
-    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "idle-c", "working-b", "idle-a"].map((id) => conv(id));
-    const presences = {
-      "waiting-z": presence("waiting", "Waiting on career-manager"),
-      "working-y": presence("working", "Reading piazza.com"),
-      "working-b": presence("working"),
-      "idle-c": presence("idle"),
-      "idle-a": presence("idle"),
-    };
-    const { now, rest } = splitNow(conversations, presences, { "unread-a": 2, "idle-b": 0 });
-    expect(now.map((c) => c.agent_id)).toEqual(["working-b", "working-y", "waiting-z", "unread-a"]);
-    expect(rest.map((c) => c.agent_id)).toEqual(["idle-a", "idle-b", "idle-c"]);
+describe("splitPinned", () => {
+  it("pins only agents with unread messages, and puts everyone else, working or waiting included, in one list", () => {
+    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "unread-working"].map((id) => conv(id));
+    const { pinned, rest } = splitPinned(conversations, { "unread-a": 2, "unread-working": 1, "idle-b": 0 });
+    expect(pinned.map((c) => c.agent_id)).toEqual(["unread-a", "unread-working"]);
+    expect(rest.map((c) => c.agent_id)).toEqual(["idle-b", "waiting-z", "working-y"]);
   });
 
-  it("orders Idle newest message first, as Khisso does", () => {
-    const { rest } = splitNow([conv("old", "2026-11-28T09:00:00.000Z"), conv("new", "2026-11-30T18:00:00.000Z"), conv("mid", "2026-11-29T23:00:00.000Z")], {}, {});
+  it("orders both newest message first, by name on a tie, whatever the agents are doing", () => {
+    const { pinned, rest } = splitPinned([conv("old", "2026-11-28T09:00:00.000Z"), conv("new", "2026-11-30T18:00:00.000Z"), conv("mid", "2026-11-29T23:00:00.000Z")], {});
     expect(rest.map((c) => c.agent_id)).toEqual(["new", "mid", "old"]);
+    expect(pinned).toEqual([]);
+    const unread = splitPinned([conv("a", "2026-11-28T09:00:00.000Z"), conv("b", "2026-11-30T18:00:00.000Z")], { a: 1, b: 3 });
+    expect(unread.pinned.map((c) => c.agent_id)).toEqual(["b", "a"]);
   });
+});
 
-  it("keeps an idle agent with unread replies in Now, and never lists one agent twice", () => {
-    const { now, rest } = splitNow([conv("a"), conv("b")], { a: presence("idle") }, { a: 1 });
-    expect(now.map((c) => c.agent_id)).toEqual(["a"]);
-    expect(rest.map((c) => c.agent_id)).toEqual(["b"]);
+describe("statusLine", () => {
+  it("is the activity while working (else Working), what it waits on while waiting, and null at rest", () => {
+    expect(statusLine(presence("working", "Reading gradescope.com"))).toBe("Reading gradescope.com");
+    expect(statusLine(presence("working"))).toBe("Working");
+    expect(statusLine({ ...presence("waiting"), waiting_on: [{ kind: "agent", agent_id: "career-manager" }] })).toBe("Waiting on career-manager");
+    expect(statusLine({ ...presence("waiting"), waiting_on: [{ kind: "helper", task: "task/browser/1", helper: "browser", status: null, host: "piazza.com" }, { kind: "agent", agent_id: "a" }] })).toBe("Waiting on browser helper (piazza.com) +1");
+    expect(statusLine(presence("waiting", "Waiting on a terminal helper"))).toBe("Waiting on a terminal helper");
+    expect(statusLine(presence("waiting"))).toBe("Waiting");
+    expect(statusLine(presence("idle"))).toBeNull();
+    expect(statusLine(undefined)).toBeNull();
+    expect(isLive(presence("waiting"))).toBe(true);
+    expect(isLive(presence("idle"))).toBe(false);
   });
 });
 
 describe("nowLine", () => {
-  it("is the activity while working, else Working; Waiting with no target; N unread at rest", () => {
+  it("is the status line while working or waiting, even for an unread agent, and N unread at rest", () => {
     expect(nowLine(presence("working", "Reading gradescope.com"), 3)).toBe("Reading gradescope.com");
     expect(nowLine(presence("working"), 0)).toBe("Working");
-    expect(nowLine(presence("waiting", "Waiting on a browser helper (linkedin.com)"), 2)).toBe("Waiting");
+    expect(nowLine(presence("waiting", "Waiting on a browser helper (linkedin.com)"), 2)).toBe("Waiting on a browser helper (linkedin.com)");
     expect(nowLine(presence("idle"), 1)).toBe("1 unread");
     expect(nowLine(undefined, 4)).toBe("4 unread");
   });

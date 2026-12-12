@@ -16,7 +16,7 @@ import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
 import type { PresenceMap } from "../../contexts/presence";
 import { NowSection } from "./NowGrid";
-import { splitNow } from "./now";
+import { splitPinned } from "./now";
 
 /** The rail width from which a row shows two lines of its last message. */
 export const WIDE_ROW_PX = 440;
@@ -59,13 +59,13 @@ export type ConversationListProps = {
 type Stopping = { agentId: string; name: string };
 
 /**
- * The conversation list: a search over agent names, then Now (a tile for each agent that works, waits or holds unread
- * replies; there only while one does, with no heading), then everyone else, newest message first, as Khisso lists them: under
- * one "Idle N" heading while the grid is above them, with no heading at all when it is not (each row's time says when). An agent pins itself into
- * Now as it starts, waits or gets a reply (its row collapses while its tile grows in) and unpins back into its place the
- * same way; the search narrows both, and no agent is in both. Before the first load it holds skeleton rows in the rows' shape; a
- * failed first load or an empty list says so in the middle of the list; the rows stay, dimmed,
- * while the mesh is out of reach. The search and the router dock float as glass over the list,
+ * The conversation list: a search over agent names, then the pinned group (a tile for each agent Ankur has an unread message
+ * from; there only while one does, with no heading), then every other agent in one list under no heading, newest message first, as
+ * Khisso lists them (each row's time says when). An agent that works or waits sits in its ordinary place with a small mark on its
+ * icon and its activity, or what it waits on, in place of its last message. An agent pins itself as a reply arrives (its row
+ * collapses while its tile grows in) and unpins back into its place once read; the search narrows both, and no agent is in
+ * both. Before the first load it holds skeleton rows in the rows' shape; a failed first load or an empty list says so in the
+ * middle of the list; the rows stay, dimmed, while the mesh is out of reach. The search and the router dock float as glass over the list,
  * which runs the full height beneath them: rows scroll under both and show through the glass.
  */
 export function ConversationList({
@@ -95,14 +95,14 @@ export function ConversationList({
   const loading = none && (historyStatus === "idle" || historyStatus === "loading");
   const failed = none && historyStatus === "error";
   const state = loading ? "loading" : failed ? "failed" : none ? "none" : shown.length === 0 ? "no-match" : "rows";
-  const { now: live, rest } = splitNow(shown, presences, unread);
+  const { pinned, rest } = splitPinned(shown, unread);
   const actionsOf = (conv: Conversation): SurfaceActionDeps => ({
     unread: unread[conv.agent_id] ?? 0,
     stoppable: presences[conv.agent_id]?.state === "working" || presences[conv.agent_id]?.state === "waiting",
     onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
     onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name }),
   });
-  /** A row (or the Idle heading) pinning itself into Now or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
+  /** A row pinning itself or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
   const pin = {
     initial: { height: 0, opacity: 0 },
     animate: { height: "auto", opacity: 1 },
@@ -196,10 +196,10 @@ export function ConversationList({
             ) : (
               <div className="flex flex-col px-1">
                 <AnimatePresence initial={false}>
-                  {live.length > 0 ? (
+                  {pinned.length > 0 ? (
                     <NowSection
                       key="now"
-                      tiles={live}
+                      tiles={pinned}
                       presences={presences}
                       unread={unread}
                       icons={icons}
@@ -209,19 +209,12 @@ export function ConversationList({
                       actionsOf={actionsOf}
                     />
                   ) : null}
-                  {live.length > 0 && rest.length > 0 ? (
-                    <motion.div key="idle" {...pin} className="flex-none overflow-hidden">
-                      <h2 className="m-0 flex items-baseline gap-1.5 px-3 pt-3 pb-1.5">
-                        <span className="ui-label">Idle</span>
-                        <span className="ui-label text-ink-faint tabular-nums">{rest.length}</span>
-                      </h2>
-                    </motion.div>
-                  ) : null}
                   {rest.map((conv) => (
                     <motion.div key={conv.agent_id} {...pin} className="flex-none overflow-hidden pb-0.5">
                       <ConversationRow
                         conversation={conv}
                         icon={icons[conv.agent_id]}
+                        presence={presences[conv.agent_id]}
                         selected={conv.agent_id === selectedAgentId}
                         wide={wide}
                         now={now}

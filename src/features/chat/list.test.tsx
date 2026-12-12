@@ -35,7 +35,7 @@ afterEach(() => {
   host.remove();
 });
 
-function render(presences: PresenceMap) {
+function render(presences: PresenceMap, unread: Record<string, number> = {}) {
   act(() =>
     root.render(
       <QueryClientProvider client={new QueryClient()}>
@@ -48,7 +48,7 @@ function render(presences: PresenceMap) {
             onRetry={() => {}}
             presences={presences}
             icons={{}}
-            unread={{}}
+            unread={unread}
             offline={false}
             wide={false}
             now={NOW}
@@ -62,22 +62,43 @@ function render(presences: PresenceMap) {
   );
 }
 
-const headings = () => [...host.querySelectorAll(".ui-label")].map((el) => el.textContent);
 const rows = () => [...host.querySelectorAll(".rail-row")].map((el) => el.textContent?.match(/^(older|today|yesterday|worker)/)?.[1]);
 
+const tiles = () => [...host.querySelectorAll(".now-tile")].map((el) => el.textContent);
+const rowOf = (id: string) => [...host.querySelectorAll<HTMLElement>(".rail-row")].find((el) => el.textContent?.startsWith(id))!;
+
 describe("ConversationList", () => {
-  it("lists everyone newest first under one Idle heading below Now, with no Now or day headings", () => {
-    render({ worker: { state: "working", activity: null, waiting_on: [], since: null } });
+  it("pins only the agent with unread messages and lists everyone else newest first with no heading at all", () => {
+    render({ worker: { state: "working", activity: null, waiting_on: [], since: null } }, { yesterday: 2 });
     expect(host.querySelectorAll(".now-tile")).toHaveLength(1);
-    expect(headings()).toEqual(["Idle", "3"]);
-    expect(rows()).toEqual(["today", "yesterday", "older"]);
+    expect(tiles()[0]).toContain("yesterday");
+    expect(host.querySelectorAll("h2")).toHaveLength(0);
+    expect(rows()).toEqual(["today", "worker", "older"]);
   });
 
-  it("has no heading at all while nobody is live", () => {
-    render({});
+  it("has no pinned group and no heading while nothing is unread, working agents included in the one list", () => {
+    render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null } });
     expect(host.querySelectorAll(".now-tile")).toHaveLength(0);
-    expect(headings()).toEqual([]);
+    expect(host.querySelectorAll("h2")).toHaveLength(0);
     expect(rows()).toEqual(["today", "worker", "yesterday", "older"]);
+  });
+
+  it("marks a working or waiting agent's icon and shows its activity or what it waits on instead of its last message", () => {
+    render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null }, today: { state: "waiting", activity: null, waiting_on: [{ kind: "agent", agent_id: "career-manager" }], since: null } });
+    expect(rowOf("worker").textContent).toContain("Reading piazza.com");
+    expect(rowOf("worker").textContent).not.toContain("from worker");
+    expect(rowOf("worker").querySelector(".row-mark")).not.toBeNull();
+    expect(rowOf("today").textContent).toContain("Waiting on career-manager");
+    expect(rowOf("today").querySelector(".row-mark")).not.toBeNull();
+    expect(rowOf("yesterday").textContent).toContain("from yesterday");
+    expect(rowOf("yesterday").querySelector(".row-mark")).toBeNull();
+  });
+
+  it("keeps the mark and the activity line on a pinned agent that is also working", () => {
+    render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null } }, { worker: 3 });
+    expect(host.querySelectorAll(".now-tile")).toHaveLength(1);
+    expect(tiles()[0]).toContain("Reading piazza.com");
+    expect(host.querySelector(".now-tile .now-mark")).not.toBeNull();
   });
 });
 
@@ -88,7 +109,7 @@ describe("Stop from the list", () => {
     let request: ContextRequest | null = null;
     const stopMenu = installContextMenu((next) => (request = next));
     act(() => {
-      host.querySelector(".now-tile")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
+      rowOf("worker").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
     });
     stopMenu();
     const stop = ((request as ContextRequest | null)?.actions ?? []).find((entry): entry is Action => entry !== "separator" && entry.id === "conversation.stop")!;
