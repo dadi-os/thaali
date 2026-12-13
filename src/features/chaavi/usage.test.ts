@@ -11,6 +11,7 @@ describe("last use", () => {
     expect(actorLabel(used(1, "browser-helper:agent-7"))).toBe("Browser helper");
     expect(actorLabel(used(1, "terminal-helper:a"))).toBe("Terminal helper");
     expect(actorLabel(used(1, "khisso", "autofill"))).toBe("Khisso AutoFill");
+    expect(actorLabel(used(1, "khisso-autofill"))).toBe("Khisso AutoFill");
     expect(actorLabel(used(1, "khisso", "copy"))).toBe("Khisso");
     expect(actorLabel(used(1, null))).toBe("Unknown");
   });

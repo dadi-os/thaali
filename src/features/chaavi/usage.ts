@@ -9,7 +9,7 @@ export const STALE_MS = 90 * 24 * 60 * 60 * 1000;
 /** How the list is ordered: by name, by most recent use, or by longest unused first. */
 export type ListOrder = "name" | "recent" | "idle";
 
-const ACTORS: Record<string, string> = { "browser-helper": "Browser helper", "terminal-helper": "Terminal helper", thaali: "Thaali", khisso: "Khisso" };
+const ACTORS: Record<string, string> = { "browser-helper": "Browser helper", "terminal-helper": "Terminal helper", thaali: "Thaali", khisso: "Khisso", "khisso-autofill": "Khisso AutoFill", "khisso-sync": "Khisso sync" };
 
 const HOW: Record<ChaaviUsedHow, string> = {
   reveal: "revealed",
