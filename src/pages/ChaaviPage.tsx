@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
@@ -9,6 +9,7 @@ import { FolderPane } from "../features/chaavi/FolderPane";
 import { isWithin, subtreeRenames } from "../features/chaavi/folders";
 import { ItemDetail } from "../features/chaavi/ItemDetail";
 import { DragGhost, ItemList } from "../features/chaavi/ItemList";
+import { orderItems, type ListOrder } from "../features/chaavi/usage";
 import { ItemModal } from "../features/chaavi/ItemModal";
 import { chaavi, isMeshOnline } from "../shared/api";
 import { CHAAVI_FOLDERS_KEY, CHAAVI_HEALTH_KEY, CHAAVI_ITEMS_KEY } from "../shared/api/chaavi";
@@ -112,6 +113,12 @@ export function ChaaviPage() {
   const [scope, setScope] = useState<VaultScope>({ kind: "all" });
   const [query, setQuery] = useState("");
   const [overlay, setOverlay] = useState<Overlay | null>(null);
+  const [order, setOrder] = useState<ListOrder>("name");
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const health = useQuery({ queryKey: CHAAVI_HEALTH_KEY, queryFn: () => chaavi.getHealth(), enabled: connected });
   const open = health.data?.vault === "ready";
@@ -129,8 +136,8 @@ export function ChaaviPage() {
   const folders = foldersState.kind === "ready" ? foldersState.data.folders : [];
   const activeScope: VaultScope = scope.kind === "folder" && !folders.some((folder) => isWithin(folder.name, scope.path)) ? { kind: "all" } : scope;
   const listed = useMemo(
-    () => searchItems(items, query).filter((item) => inScope(item, activeScope, folders)).sort((a, b) => a.name.localeCompare(b.name)),
-    [items, query, activeScope, folders],
+    () => orderItems(searchItems(items, query).filter((item) => inScope(item, activeScope, folders)), order),
+    [items, query, activeScope, folders, order],
   );
   const selected = listed.find((item) => item.id === pickedId) ?? listed[0] ?? null;
 
@@ -255,7 +262,7 @@ export function ChaaviPage() {
         </Card>
       );
     } else {
-      const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} width={narrow ? 300 : wideList ? 400 : 340} />;
+      const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} order={order} onOrder={setOrder} now={now} width={narrow ? 300 : wideList ? 400 : 340} />;
       const detail =
         selected === null ? (
           <Card style={{ flex: 1, minWidth: 0 }}>
@@ -271,6 +278,7 @@ export function ChaaviPage() {
             onToggleFavorite={() => patch.mutate({ id: selected.id, body: { favorite: !selected.favorite } })}
             onDelete={() => setOverlay({ kind: "delete", item: selected })}
             onScope={setScope}
+            now={now}
           />
         );
       body = narrow ? (

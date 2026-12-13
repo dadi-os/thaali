@@ -361,6 +361,7 @@ export class Fixtures {
     if (route === "GET /health") return chaavi.health();
     if (route === "GET /v1/items") return { items: chaavi.items(s) };
     if (route === "GET /v1/folders") return { folders: chaavi.folders(s) };
+    if (/^POST \/v1\/items\/[^/]+\/used$/.test(route)) return { at: new Date().toISOString(), by: "thaali", how: "copy" };
     if (/^POST \/v1\/items\/[^/]+\/totp$/.test(route)) return chaavi.totp();
     throw new Error(`fixtures: no route for chaavi ${route}`);
   }

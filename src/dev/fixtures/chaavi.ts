@@ -1,6 +1,6 @@
-import type { ChaaviFolder, ChaaviHealth, ChaaviItem, ChaaviTotp } from "../../types/chaavi";
+import type { ChaaviLastUsed, ChaaviFolder, ChaaviHealth, ChaaviItem, ChaaviTotp } from "../../types/chaavi";
 import type { Scenario } from "../scenario";
-import { ago, DAY } from "./time";
+import { ago, DAY, HOUR } from "./time";
 
 const FOLDERS: ChaaviFolder[] = [
   { id: "f0000000-0000-4000-8000-000000000001", name: "Development" },
@@ -13,6 +13,14 @@ function id(n: number): string {
   return `c0000000-0000-4000-8000-${n.toString().padStart(12, "0")}`;
 }
 
+/** When and by whom the first logins were last used; the rest have never been used. */
+const LAST_USED: Record<number, ChaaviLastUsed> = {
+  1: { at: ago(2 * HOUR), by: "browser-helper:b1", how: "login" },
+  2: { at: ago(3 * DAY), by: "thaali", how: "totp" },
+  3: { at: ago(130 * DAY), by: "terminal-helper:t2", how: "secret" },
+  4: { at: ago(20 * DAY), by: "khisso", how: "autofill" },
+};
+
 function login(n: number, name: string, host: string, extra: { folder?: number; totp?: boolean; passkey?: boolean; favorite?: boolean } = {}): ChaaviItem {
   return {
     id: id(n),
@@ -23,6 +31,7 @@ function login(n: number, name: string, host: string, extra: { folder?: number; 
     hasNotes: false,
     fields: [],
     revisionDate: ago(n * DAY),
+    lastUsed: LAST_USED[n] ?? null,
     login: {
       username: "ankur@example.test",
       uris: [{ uri: host, match: "default" }],
@@ -57,15 +66,15 @@ export function items(scenario: Scenario): ChaaviItem[] {
       favorite: false,
       hasNotes: true,
       fields: [{ name: "Online banking", type: "text", value: "bank.example/login" }, { name: "Security answer", type: "hidden", hasValue: true }],
-      revisionDate: ago(6 * DAY),
+      revisionDate: ago(6 * DAY), lastUsed: null,
       bankAccount: { bankName: "Example Bank", nameOnAccount: "Ankur Desai", accountType: "checking", routingNumber: "000000000", branchNumber: null, swiftCode: null, bankContactPhone: null, hasAccountNumber: true, hasIban: false, hasPin: true },
     },
-    { id: id(7), name: "Wi-Fi at home", type: "note", folderId: null, favorite: false, hasNotes: true, fields: [], revisionDate: ago(30 * DAY) },
-    { id: id(8), name: "Visa ending 4242", type: "card", folderId: FOLDERS[2]!.id, favorite: false, hasNotes: false, fields: [], revisionDate: ago(9 * DAY), card: { cardholderName: "Ankur Desai", brand: "Visa", expMonth: "8", expYear: "2029", hasNumber: true, hasCode: true } },
-    { id: id(9), name: "Personal details", type: "identity", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(12 * DAY), identity: { title: null, firstName: "Ankur", middleName: null, lastName: "Desai", address1: null, address2: null, address3: null, city: null, state: null, postalCode: null, country: null, company: null, email: "ankur@example.test", phone: null, username: null, hasSsn: false, hasPassportNumber: false, hasLicenseNumber: false } },
-    { id: id(10), name: "Dadi box deploy key", type: "sshKey", folderId: FOLDERS[0]!.id, favorite: false, hasNotes: false, fields: [], revisionDate: ago(20 * DAY), sshKey: { publicKey: "ssh-ed25519 AAAAC3Nza example", keyFingerprint: "SHA256:example", hasPrivateKey: true } },
-    { id: id(11), name: "Michigan driver's license", type: "driversLicense", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(40 * DAY), driversLicense: { firstName: "Ankur", middleName: null, lastName: "Desai", dateOfBirth: null, issuingCountry: "US", issuingState: "MI", issueDate: null, expirationDate: null, issuingAuthority: null, licenseClass: "O", hasLicenseNumber: true } },
-    { id: id(12), name: "US passport", type: "passport", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(50 * DAY), passport: { surname: "Desai", givenName: "Ankur", dateOfBirth: null, sex: null, birthPlace: null, nationality: "US", issuingCountry: "US", passportType: "P", issuingAuthority: null, issueDate: null, expirationDate: null, hasPassportNumber: true, hasNationalIdentificationNumber: false } },
+    { id: id(7), name: "Wi-Fi at home", type: "note", folderId: null, favorite: false, hasNotes: true, fields: [], revisionDate: ago(30 * DAY), lastUsed: null },
+    { id: id(8), name: "Visa ending 4242", type: "card", folderId: FOLDERS[2]!.id, favorite: false, hasNotes: false, fields: [], revisionDate: ago(9 * DAY), lastUsed: null, card: { cardholderName: "Ankur Desai", brand: "Visa", expMonth: "8", expYear: "2029", hasNumber: true, hasCode: true } },
+    { id: id(9), name: "Personal details", type: "identity", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(12 * DAY), lastUsed: null, identity: { title: null, firstName: "Ankur", middleName: null, lastName: "Desai", address1: null, address2: null, address3: null, city: null, state: null, postalCode: null, country: null, company: null, email: "ankur@example.test", phone: null, username: null, hasSsn: false, hasPassportNumber: false, hasLicenseNumber: false } },
+    { id: id(10), name: "Dadi box deploy key", type: "sshKey", folderId: FOLDERS[0]!.id, favorite: false, hasNotes: false, fields: [], revisionDate: ago(20 * DAY), lastUsed: null, sshKey: { publicKey: "ssh-ed25519 AAAAC3Nza example", keyFingerprint: "SHA256:example", hasPrivateKey: true } },
+    { id: id(11), name: "Michigan driver's license", type: "driversLicense", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(40 * DAY), lastUsed: null, driversLicense: { firstName: "Ankur", middleName: null, lastName: "Desai", dateOfBirth: null, issuingCountry: "US", issuingState: "MI", issueDate: null, expirationDate: null, issuingAuthority: null, licenseClass: "O", hasLicenseNumber: true } },
+    { id: id(12), name: "US passport", type: "passport", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: ago(50 * DAY), lastUsed: null, passport: { surname: "Desai", givenName: "Ankur", dateOfBirth: null, sex: null, birthPlace: null, nationality: "US", issuingCountry: "US", passportType: "P", issuingAuthority: null, issueDate: null, expirationDate: null, hasPassportNumber: true, hasNationalIdentificationNumber: false } },
   ];
   if (scenario !== "many") {
     return base;

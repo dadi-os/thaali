@@ -10,11 +10,13 @@ import { copyText } from "../../shared/desktop/clipboard";
 import { confirmOwner } from "../../shared/desktop/owner";
 import { openExternal } from "../../shared/desktop/open";
 import { formatClock, formatDay } from "../../shared/lib/ux/time";
+import { logLine } from "../../shared/lib/log";
 import { pushToast } from "../../contexts/toasts";
 import type { ChaaviFolder, ChaaviItem, ChaaviReveal, ChaaviTotp } from "../../types/chaavi";
 import { copySecret } from "./clipboard";
 import { FLAT_FIELDS, flatData, fullName, hasKey, isFlatType, LINK_TARGETS, TYPE_META, websiteUrl, type VaultScope } from "./draft";
 import { ItemTile } from "./ItemList";
+import { isStale, usedExact, usedLine } from "./usage";
 import { FOLDER_SEP } from "./folders";
 
 /** How long a row says it was copied, in ms. */
@@ -258,6 +260,8 @@ export type ItemDetailProps = {
   onDelete: () => void;
   /** A step of the item's path was pressed: narrow the list to the whole vault or to that folder. */
   onScope: (scope: VaultScope) => void;
+  /** The current time in ms, for the age of the last use. */
+  now: number;
 };
 
 /**
@@ -265,7 +269,7 @@ export type ItemDetailProps = {
  * it or the copy control copies it unseen, after an owner check. Revealed values live in this component's state only. Give it a
  * `key` of the item's id so a reveal never carries over to the next item.
  */
-export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDelete, onScope }: ItemDetailProps) {
+export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDelete, onScope, now }: ItemDetailProps) {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [pendingKey, setPendingKey] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -309,7 +313,12 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
 
   const copySecretField = (field: Extract<Field, { kind: "secret" }>) => {
     (revealed[field.key] !== undefined ? Promise.resolve(revealed[field.key]!) : secretValue(field.request, `copy ${field.label.toLowerCase()} from ${item.name}`))
-      .then(copySecret)
+      .then(async (value) => {
+        await copySecret(value);
+        if (revealed[field.key] !== undefined) {
+          markCopied();
+        }
+      })
       .then(() => {
         pushToast({ key: `chaavi-copied-${field.key}`, tone: "ok", title: `${field.label} copied`, body: CLEARS_NOTE });
         setCopiedKey(field.key);
@@ -319,6 +328,11 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
         copiedTimer.current = window.setTimeout(() => setCopiedKey(null), COPIED_MS);
       })
       .catch((err: unknown) => reportFailure(`Couldn't copy ${field.label.toLowerCase()}`, err));
+  };
+
+  /** A copy of a value already on screen never reaches a reveal route, so the vault is told. */
+  const markCopied = () => {
+    chaavi.markUsed(item.id, "copy").catch((err: unknown) => logLine("warn", `couldn't record the copy of ${item.id}: ${err instanceof Error ? err.message : String(err)}`, "chaavi_mark_used_failed"));
   };
 
   const copyPlainField = (field: Extract<Field, { kind: "plain" }>) => {
@@ -376,6 +390,10 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
             />
           );
         })}
+        <span className="px-1 pt-1.5 text-[13px] text-ink-muted" title={item.lastUsed ? `Last used ${usedExact(item.lastUsed)}` : undefined}>
+          {usedLine(item.lastUsed, now)}
+          {isStale(item, now) && item.lastUsed !== null ? " · idle a while" : ""}
+        </span>
         {changed ? <span className="px-1 pt-1.5 text-[13px] text-ink-muted">{`Changed ${formatDay(changed)}, ${formatClock(changed)}`}</span> : null}
       </div>
     </Card>

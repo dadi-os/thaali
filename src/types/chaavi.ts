@@ -158,6 +158,17 @@ export type ChaaviPassport = {
   hasNationalIdentificationNumber: boolean;
 };
 
+/** What a recorded use did: a reveal, a code, a fill by a helper, a client's own fill or copy. */
+export type ChaaviUsedHow = "reveal" | "totp" | "login" | "card" | "passkey" | "secret" | "autofill" | "copy";
+
+/** The last time an item's secret was used. `by` is the `X-Dadi-Actor` of the caller (`browser-helper:<agent>`, `terminal-helper:<agent>`, `thaali`, `khisso`), null when it sent none. */
+export type ChaaviLastUsed = {
+  /** ISO time of the use. */
+  at: string;
+  by: string | null;
+  how: ChaaviUsedHow;
+};
+
 type ChaaviItemBase = {
   /** Vault item id. */
   id: string;
@@ -170,6 +181,8 @@ type ChaaviItemBase = {
   fields: ChaaviField[];
   /** ISO time of the last change. */
   revisionDate: string | null;
+  /** Null when the item's secret has never been used. */
+  lastUsed: ChaaviLastUsed | null;
 };
 
 /** Catalog item from Chaavi `GET /v1/items`. */

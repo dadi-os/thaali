@@ -137,6 +137,7 @@ export class FixtureTransport implements Transport {
     body?: unknown;
     bodyText?: string;
     form?: FormData;
+    headers?: Record<string, string>;
     responseType?: "json" | "text" | "blob";
   }): Promise<T> {
     if (!this.active || this.state === "disconnected") {

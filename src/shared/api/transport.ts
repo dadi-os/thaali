@@ -25,6 +25,8 @@ export interface Transport {
     bodyText?: string;
     /** When set, sent as multipart/form-data with the parts in the order they were appended. */
     form?: FormData;
+    /** Extra request headers, such as the caller's `X-Dadi-Actor`. */
+    headers?: Record<string, string>;
     /** Default json. Use text for .env / config.toml payloads; blob for screenshots. */
     responseType?: "json" | "text" | "blob";
   }): Promise<T>;

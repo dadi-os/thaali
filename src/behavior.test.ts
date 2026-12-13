@@ -910,6 +910,25 @@ describe("chaavi client", () => {
   });
 });
 
+describe("chaavi client actor", () => {
+  it("names Thaali on every request and posts a copy as a use", async () => {
+    const seen: Array<{ path: string; headers?: Record<string, string>; body?: unknown }> = [];
+    const transport = {
+      request: async (opts: { path: string; headers?: Record<string, string>; body?: unknown }) => {
+        seen.push({ path: opts.path, headers: opts.headers, body: opts.body });
+        return {};
+      },
+    } as unknown as Transport;
+    const client = createChaaviClient(transport, CHAAVI);
+    await client.listItems();
+    await client.markUsed("abc", "copy");
+    expect(seen).toEqual([
+      { path: "/v1/items", headers: { "X-Dadi-Actor": "thaali" }, body: undefined },
+      { path: "/v1/items/abc/used", headers: { "X-Dadi-Actor": "thaali" }, body: { how: "copy" } },
+    ]);
+  });
+});
+
 describe("ghar client", () => {
   it("lists devices and posts a capability command as the user", async () => {
     const calls: Array<{ path: string; method: string; body?: unknown }> = [];

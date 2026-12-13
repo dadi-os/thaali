@@ -184,6 +184,7 @@ export class MeshTransport implements Transport {
     body?: unknown;
     bodyText?: string;
     form?: FormData;
+    headers?: Record<string, string>;
     responseType?: "json" | "text" | "blob";
   }): Promise<T> {
     if (this.port === null || !this.active) {
@@ -193,7 +194,7 @@ export class MeshTransport implements Transport {
     const path = opts.path.startsWith("/") ? opts.path : `/${opts.path}`;
     const url = this.meshUrl(opts.baseUrl, path);
     const requestId = crypto.randomUUID();
-    const headers: Record<string, string> = { "X-Request-Id": requestId };
+    const headers: Record<string, string> = { ...opts.headers, "X-Request-Id": requestId };
     let body: string | FormData | undefined;
     if (opts.form !== undefined) {
       body = opts.form;

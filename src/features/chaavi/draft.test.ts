@@ -12,7 +12,7 @@ const login: ChaaviItem = {
   folderId: "dev",
   favorite: true,
   hasNotes: false,
-  revisionDate: null,
+  revisionDate: null, lastUsed: null,
   fields: [
     { name: "Recovery", type: "hidden", hasValue: true },
     { name: "Org", type: "text", value: "dadi" },
@@ -33,7 +33,7 @@ const card: ChaaviItem = {
   folderId: null,
   favorite: false,
   hasNotes: true,
-  revisionDate: null,
+  revisionDate: null, lastUsed: null,
   fields: [],
   card: { cardholderName: "Ada Lovelace", brand: "Visa", expMonth: "8", expYear: "2029", hasNumber: true, hasCode: true },
 };
@@ -45,7 +45,7 @@ const bank: ChaaviItem = {
   folderId: null,
   favorite: false,
   hasNotes: false,
-  revisionDate: null,
+  revisionDate: null, lastUsed: null,
   fields: [],
   bankAccount: {
     bankName: "Acme Bank",
