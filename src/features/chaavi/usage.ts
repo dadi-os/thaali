@@ -6,9 +6,6 @@ import type { ChaaviItem, ChaaviLastUsed, ChaaviUsedHow } from "../../types/chaa
 /** An item unused this long (or never) counts as stale, for cleanup. */
 export const STALE_MS = 90 * 24 * 60 * 60 * 1000;
 
-/** How the list is ordered: by name, by most recent use, or by longest unused first. */
-export type ListOrder = "name" | "recent" | "idle";
-
 const ACTORS: Record<string, string> = { "browser-helper": "Browser helper", "terminal-helper": "Terminal helper", thaali: "Thaali", khisso: "Khisso", "khisso-autofill": "Khisso AutoFill" };
 
 const HOW: Record<ChaaviUsedHow, string> = {
@@ -58,25 +55,7 @@ export function usedExact(used: ChaaviLastUsed): string {
   return `${formatDay(used.at)}, ${formatClock(used.at)}`;
 }
 
-/** The items in `order`; never-used items come last when recent, first when idle (the likeliest to clear out). */
-export function orderItems(items: ChaaviItem[], order: ListOrder): ChaaviItem[] {
-  const byName = (a: ChaaviItem, b: ChaaviItem) => a.name.localeCompare(b.name);
-  if (order === "name") {
-    return [...items].sort(byName);
-  }
-  const at = (item: ChaaviItem) => (item.lastUsed === null ? null : Date.parse(item.lastUsed.at));
-  return [...items].sort((a, b) => {
-    const x = at(a);
-    const y = at(b);
-    if (x === y) {
-      return byName(a, b);
-    }
-    if (x === null) {
-      return order === "recent" ? 1 : -1;
-    }
-    if (y === null) {
-      return order === "recent" ? -1 : 1;
-    }
-    return order === "recent" ? y - x : x - y;
-  });
+/** The items by name, the list's one order. */
+export function orderItems(items: ChaaviItem[]): ChaaviItem[] {
+  return [...items].sort((a, b) => a.name.localeCompare(b.name));
 }

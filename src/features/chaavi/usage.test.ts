@@ -29,10 +29,8 @@ describe("last use", () => {
     expect(isStale(item("a", used(24)), NOW)).toBe(false);
   });
 
-  it("orders recent with never-used last and idle with never-used first", () => {
-    const items = [item("b", used(5)), item("a", null), item("c", used(1)), item("d", used(900))];
-    expect(orderItems(items, "recent").map((i) => i.name)).toEqual(["c", "b", "d", "a"]);
-    expect(orderItems(items, "idle").map((i) => i.name)).toEqual(["a", "d", "b", "c"]);
-    expect(orderItems(items, "name").map((i) => i.name)).toEqual(["a", "b", "c", "d"]);
+  it("orders items by name", () => {
+    const items = [{ name: "b" }, { name: "c" }, { name: "a" }] as ChaaviItem[];
+    expect(orderItems(items).map((i) => i.name)).toEqual(["a", "b", "c"]);
   });
 });

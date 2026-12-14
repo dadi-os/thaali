@@ -6,18 +6,11 @@ import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
 import { StateView } from "../../shared/states/ModuleState";
 import { Truncate } from "../../shared/ui/Truncate";
-import { Segmented } from "../../shared/ui/Segmented";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
 import { glyphFit } from "../../shared/lib/agentIcon/glyphFit";
 import { itemSubtitle, TYPE_META } from "./draft";
-import { isStale, usedExact, usedShort, type ListOrder } from "./usage";
-
-const ORDERS = [
-  { value: "name", label: "Name" },
-  { value: "recent", label: "Recent" },
-  { value: "idle", label: "Idle" },
-] as const;
+import { isStale, usedExact, usedShort } from "./usage";
 
 export type ItemTileProps = {
   type: ChaaviItemType;
@@ -133,9 +126,6 @@ export type ItemListProps = {
   drag: RowDragHandlers;
   /** What a right click on a row offers. */
   actions: (item: ChaaviItem) => ActionList;
-  /** How the list is ordered. */
-  order: ListOrder;
-  onOrder: (order: ListOrder) => void;
   /** The current time in ms, for ages. */
   now: number;
   /** The card's width in px. */
@@ -143,7 +133,7 @@ export type ItemListProps = {
 };
 
 /** The search box over the scrolling list of items: a mark, the name and one public line each, the time since its last use, and a star, passkey and one-time code glyph where the item has them. */
-export function ItemList({ items, selectedId, query, onQuery, onSelect, draggingId, drag, actions, order, onOrder, now, width }: ItemListProps) {
+export function ItemList({ items, selectedId, query, onQuery, onSelect, draggingId, drag, actions, now, width }: ItemListProps) {
   return (
     <Card style={{ width, flex: "none", minHeight: 0 }}>
       <div style={{ padding: "12px 12px 8px", flex: "none" }}>
@@ -165,9 +155,6 @@ export function ItemList({ items, selectedId, query, onQuery, onSelect, dragging
             }}
           />
         </label>
-        <div style={{ marginTop: 8 }}>
-          <Segmented size="sm" label="Order items" options={ORDERS} value={order} onChange={onOrder} />
-        </div>
       </div>
       <div className="scroll" style={{ flex: 1, minHeight: 0, padding: "0 8px 8px" }}>
         {items.length === 0 ? (
