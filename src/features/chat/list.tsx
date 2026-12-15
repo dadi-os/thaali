@@ -165,7 +165,7 @@ export function ConversationList({
         data-edge-fade="off"
         className={`scroll absolute inset-0 flex flex-col overflow-y-auto ${offline ? "opacity-[.62] saturate-[.7]" : ""}`}
         onClick={onDismissKeyboard}
-        style={{ paddingTop: SEARCH_CLEAR_PX, paddingBottom: DOCK_CLEAR_PX }}
+        style={{ paddingTop: SEARCH_CLEAR_PX + EDGE_REACH_PX, paddingBottom: DOCK_CLEAR_PX + EDGE_REACH_PX }}
       >
         <AnimatePresence mode="wait" initial={false}>
           <motion.div key={state} {...FADE} className="flex min-h-full flex-none flex-col">

@@ -109,6 +109,13 @@ function threadOf(scenario: Scenario, agentId: string, stopped = false): Fixture
     blocks.set(id, { block, entries });
   };
   if (list.length === 0) {
+    // An agent that has never written to Ankur still works for itself: its first block ("work-start") and, while it works, a running one.
+    if (scenario === "chat-rich" && agentId === "efficiency-specialist") {
+      add("work-start", Date.now() - 50 * MIN, Date.now() - 40 * MIN, longBlockTurns() > 0 ? Array.from({ length: longBlockTurns() }, (_, i) => WORK_CALLS[i % WORK_CALLS.length]!) : WORK_CALLS.slice(0, 2), false, reminder("Nightly review: check what was marked Completed."));
+      if (working) {
+        add("work-running", Date.now() - 3 * MIN, null, WORK_CALLS, false, null);
+      }
+    }
     return { messages: list, blocks };
   }
   const first = Date.parse(list[0]!.created_at);
@@ -154,6 +161,7 @@ export function threadPage(scenario: Scenario, agentId: string, limit: number, b
     }
   };
   addBlock("work-start");
+  addBlock("work-running");
   for (const message of list) {
     units.push({ kind: "message", message });
     addBlock(`work-${message.seq}`);

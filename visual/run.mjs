@@ -428,6 +428,59 @@ function railIdleJobs() {
 }
 
 /**
+ * The bottom edge (`--flow bottom-fade`): a thread whose last thing is a Worked-for pill with no reply after it, scrolled to its end.
+ * Reads back how far the lowest element's bottom sits above the top of the blur strip (never negative: the end padding holds
+ * the whole last element clear of the effect), and every element carrying a fade mark (only real scrollers may: the thread's list once took the mask and veiled the last pill), in light and dark (SNAP_DARK).
+ */
+function bottomFadeJobs() {
+  const clear = `(() => { const out = {}; for (const [name, pane] of [["thread", document.querySelector(".thread-list")?.parentElement]]) { if (!pane) { out[name] = "no pane "; continue; } pane.scrollTop = pane.scrollHeight; const strip = [...pane.parentElement.querySelectorAll(".scroll-edge--bottom")].at(0) ?? pane.parentElement.parentElement.querySelector(".scroll-edge--bottom"); const last = name === "thread" ? pane.querySelector(".thread-list").lastElementChild : [...pane.querySelectorAll("button")].at(-1); out[name] = Math.round(strip.getBoundingClientRect().top - last.getBoundingClientRect().bottom); } return JSON.stringify(out); })()`;
+  return [{
+    name: "flow-bottom-fade-pill",
+    url: `${ORIGIN}/?fixtures=normal`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [
+      { eval: sidebarRow("finance-specialist") },
+      { wait: 1800 },
+      { eval: `window.__fixtures.endWork("finance-specialist"); 0` },
+      { eval: emit({ type: "agent_presence", agent_id: "finance-specialist", presence: { state: "idle", activity: null, waiting_on: [], standing: null, since: null } }) },
+      { eval: emit({ type: "work_changed", agent_id: "finance-specialist" }) },
+      { wait: 1500 },
+      { eval: clear },
+      { wait: 600 },
+      { shot: "flow-bottom-fade-pill.png" },
+      { eval: clear },
+      { eval: `[...document.querySelectorAll("[data-edge-top], [data-edge-bottom]")].map((el) => (el.className || el.tagName).toString().slice(0, 40) + " " + (el.hasAttribute("data-edge-top") ? "top " : "") + (el.hasAttribute("data-edge-bottom") ? "bottom" : "") + " mask " + (getComputedStyle(el).maskImage !== "none")).join(" | ") || "no marked element"` },
+    ],
+  }];
+}
+
+/**
+ * An agent with no messages (`--flow empty-thread`): efficiency-specialist on `chat-rich`, idle and then working. Reads back the
+ * halo, the status pill's place, any "View more" and every button the empty pane offers.
+ */
+function emptyThreadJobs() {
+  const read = `JSON.stringify({ halo: !!document.querySelector("[class*='border-sage-line/70']"), viewMore: [...document.querySelectorAll("button")].some((b) => /view more/i.test(b.textContent)), pills: [...document.querySelectorAll(".work-pill")].map((p) => { const r = p.getBoundingClientRect(); return p.className.split(" ").filter((c) => c.startsWith("work-pill--")).join(",") + " y" + Math.round(r.top) + "-" + Math.round(r.bottom); }), buttons: [...document.querySelectorAll("[data-page] button, main button")].map((b) => b.textContent.trim()).filter(Boolean).slice(0, 12) })`;
+  const job = (tag, steps, query = "") => ({ name: `flow-empty-thread-${tag}`, url: `${ORIGIN}/?fixtures=chat-rich${query}`, width: 1440, height: 900, settleMs: 2500, steps: [{ eval: sidebarRow("efficiency-specialist") }, { wait: 1800 }, ...steps] });
+  const working = [
+    { eval: emit({ type: "agent_presence", agent_id: "efficiency-specialist", presence: { state: "working", activity: "Reading gradescope.com", waiting_on: [], standing: null, since: null } }) },
+    { wait: 1200 },
+  ];
+  return [
+    job("idle", [{ shot: "flow-empty-thread-idle.png" }, { eval: read }]),
+    job("idle-long", [{ shot: "flow-empty-thread-idle-long.png" }, { eval: read }], "&longBlock=150"),
+    job("working-long", [...working, { shot: "flow-empty-thread-working-long.png" }, { eval: read }], "&longBlock=150"),
+    job("working", [
+      { eval: emit({ type: "agent_presence", agent_id: "efficiency-specialist", presence: { state: "working", activity: "Reading gradescope.com", waiting_on: [], standing: null, since: null } }) },
+      { wait: 1200 },
+      { shot: "flow-empty-thread-working.png" },
+      { eval: read },
+    ]),
+  ];
+}
+
+/**
  * The thread's Newest button (`--flow newest`): a long thread opened at its end (no button), scrolled up by the reader (the
  * button beside the chip, centred above the composer), and after the button is pressed (back at the newest, no button).
  */
@@ -1438,7 +1491,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

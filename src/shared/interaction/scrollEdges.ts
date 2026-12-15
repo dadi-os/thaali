@@ -37,10 +37,13 @@ function measure(el: HTMLElement): void {
  */
 export function installScrollEdges(): () => void {
   const watched = new WeakSet<Element>();
+  // A scroller's children are watched too, but only the scroller itself is ever marked: a child that overflows its own box
+  // (a thread's list, a row with a wide pill) is not a scroller and must never take the fade mask.
   const resize = new ResizeObserver((entries) => {
     for (const entry of entries) {
-      if (entry.target instanceof HTMLElement) {
-        measure(entry.target);
+      const scroller = entry.target.closest(SCROLLER);
+      if (scroller instanceof HTMLElement) {
+        measure(scroller);
       }
     }
   });

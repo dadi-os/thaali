@@ -50,6 +50,8 @@ export interface ThreadViewProps {
 
 /** Room the scroll-edge effect takes beyond the floating elements, so text dissolves before it reaches them. */
 const EDGE_REACH_PX = 44;
+/** How far each blur strip reaches past the floating header or composer: the scroll range keeps the first and last element clear of it. */
+const STRIP_REACH_PX = EDGE_REACH_PX - 16;
 
 /** The key of the newest message before `index` that `quote` was taken from, or null when it is not loaded. */
 function quotedKey(messages: ChatMessage[], index: number, quote: string): string | null {
@@ -151,7 +153,7 @@ export function ThreadView({
     }
     const box = pane.getBoundingClientRect();
     const block = row.getBoundingClientRect();
-    const by = revealBy({ blockTop: block.top, blockBottom: block.bottom, visibleTop: box.top + headerPad + 8, visibleBottom: box.bottom - composerPad - 8 });
+    const by = revealBy({ blockTop: block.top, blockBottom: block.bottom, visibleTop: box.top + headerPad + 8, visibleBottom: box.bottom - composerPad - STRIP_REACH_PX });
     if (by > 0) {
       pane.scrollBy({ top: by, behavior: reducedMotion() ? "auto" : "smooth" });
     }
@@ -186,7 +188,10 @@ export function ThreadView({
       blocks.delete(id);
     }
   }
-  const items = threadItems(drawn, blocks, history !== undefined && !hasOlder);
+  // No messages with Ankur: the pane is the empty state alone. Work the agent did for itself is not drawn above "No messages yet" (a
+  // block follows a message), and there is no "View more" for history that has nothing to show.
+  const isEmpty = messages.length === 0;
+  const items = isEmpty ? [] : threadItems(drawn, blocks, history !== undefined && !hasOlder);
   // "View more" keeps the reader's place: the height the older page adds above is taken off the scroll once it is drawn.
   const anchorRef = useRef<{ height: number; top: number; first: string | undefined } | null>(null);
   const firstKey = items[0]?.kind === "work" ? items[0].block.id : items[0] === undefined ? undefined : messageKey(items[0].message);
@@ -218,12 +223,11 @@ export function ThreadView({
       anchorRef.current = null;
     }, 1500);
   };
-  const isEmpty = messages.length === 0;
 
   return (
     <div className="absolute inset-0">
-      {headerPad > 0 ? <ScrollEdge edge="top" size={headerPad + EDGE_REACH_PX - 16} /> : null}
-      {composerPad > 0 ? <ScrollEdge edge="bottom" size={composerPad + EDGE_REACH_PX - 16} /> : null}
+      {headerPad > 0 ? <ScrollEdge edge="top" size={headerPad + STRIP_REACH_PX} /> : null}
+      {composerPad > 0 ? <ScrollEdge edge="bottom" size={composerPad + STRIP_REACH_PX} /> : null}
       <AnimatePresence initial={false}>
         {ready && isEmpty && load ? (
           <motion.div
@@ -251,7 +255,7 @@ export function ThreadView({
         onClick={onDismissKeyboard}
         data-edge-fade="off"
         className="scroll h-full overflow-y-auto overscroll-contain px-3.5 pb-4"
-        style={{ paddingTop: headerPad + 16, paddingBottom: composerPad }}
+        style={{ paddingTop: headerPad + STRIP_REACH_PX, paddingBottom: composerPad + STRIP_REACH_PX }}
       >
         <motion.div
           ref={listRef}
@@ -268,7 +272,7 @@ export function ThreadView({
             }
           }}
           className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
-          {!ready || !hasOlder ? null : (
+          {!ready || !hasOlder || isEmpty ? null : (
             <div className="flex flex-col items-center gap-1 pb-2">
               <button type="button" disabled={work.loadingOlder} className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={viewMore}>
                 {work.loadingOlder ? "Loading…" : "View more"}
