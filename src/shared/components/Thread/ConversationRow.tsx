@@ -52,8 +52,8 @@ export function ConversationRow({ conversation, icon, presence, selected, wide, 
             <AgentAvatar icon={icon} size={32} />
             <AnimatePresence initial={false}>
               {live ? (
-                <motion.span key="mark" {...FADE} className={`row-mark work-pill work-pill--${presence?.state === "waiting" ? "waiting" : "working"}`}>
-                  <ProcessingMark />
+                <motion.span key="mark" {...FADE} className={`row-mark work-pill work-pill--working`}>
+                  <ProcessingMark parked={presence?.state === "waiting"} />
                 </motion.span>
               ) : null}
             </AnimatePresence>

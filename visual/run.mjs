@@ -481,6 +481,54 @@ function emptyThreadJobs() {
 }
 
 /**
+ * The status pill as one object (`--flow pill-states`): finance-specialist's live pill working, opened (the pinned status over a
+ * scrolling body), then waiting (dots parking, the word changing, the pinned status reading what it waits on), back to working,
+ * and finally ending (the pill rewriting "working" into its block as it lands). Frames at timed offsets through each change.
+ */
+function pillStatesJobs() {
+  const presence = (state, activity, waiting_on, since) => `window.__fixtures.emit("hath", "/events", { type: "agent_presence", agent_id: "finance-specialist", presence: { state: ${JSON.stringify(state)}, activity: ${JSON.stringify(activity)}, waiting_on: ${JSON.stringify(waiting_on)}, standing: null, since: new Date(Date.now() - ${since}).toISOString() }, at: new Date().toISOString() }); 0`;
+  const waitingOn = [{ kind: "agent", agent_id: "career-manager" }, { kind: "helper", task: "task/browser/3f2a", helper: "browser", status: "working", host: "piazza.com" }];
+  const frames = (tag, times) => times.flatMap((t, i) => [{ wait: i === 0 ? t : t - times[i - 1] }, { shot: `flow-pill-states-${tag}~${t}ms.png` }]);
+  const openPill = `document.querySelector(".work-pill--float .work-pill__head--button")?.click(); 0`;
+  const scrollBody = `(() => { const b = document.querySelector(".work-panel .work-pill__body"); if (b) b.scrollTop = 120; return b ? b.scrollHeight + "/" + b.clientHeight : "no body"; })()`;
+  return [{
+    name: "flow-pill-states",
+    url: `${ORIGIN}/?fixtures=normal`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [
+      { eval: sidebarRow("finance-specialist") },
+      { wait: 1500 },
+      { shot: "flow-pill-states-1-working.png" },
+      { eval: openPill },
+      { wait: 500 },
+      { eval: `(() => { const p = document.querySelector(".work-panel"); const b = document.querySelector("[data-pill-column] .work-pill__head--button"); return JSON.stringify({ panel: p ? [p.dataset.expanded, getComputedStyle(p).visibility, getComputedStyle(p).opacity, Math.round(p.getBoundingClientRect().height)] : null, expanded: b?.getAttribute("aria-expanded") }); })()` },
+      { shot: "flow-pill-states-2-working-open.png" },
+      { eval: scrollBody },
+      { wait: 300 },
+      { shot: "flow-pill-states-3-working-open-scrolled.png" },
+      { eval: presence("waiting", null, waitingOn, 3 * 60_000) },
+      ...frames("4-to-waiting", [80, 200, 420, 900]),
+      { eval: scrollBody },
+      { shot: "flow-pill-states-5-waiting-open-scrolled.png" },
+      { eval: presence("working", "Reading gradescope.com", [], 20_000) },
+      ...frames("6-to-working", [80, 200, 420, 900]),
+      { eval: openPill },
+      { wait: 400 },
+      { shot: "flow-pill-states-7-working-closed.png" },
+      { eval: presence("waiting", null, waitingOn, 30_000) },
+      { wait: 900 },
+      { shot: "flow-pill-states-8-waiting-closed.png" },
+      { eval: `window.__fixtures.endWork("finance-specialist"); 0` },
+      { eval: presence("idle", null, [], 0) },
+      { eval: emit({ type: "work_changed", agent_id: "finance-specialist" }) },
+      ...frames("9-to-worked", [60, 200, 400, 700, 1200]),
+    ],
+  }];
+}
+
+/**
  * The thread's Newest button (`--flow newest`): a long thread opened at its end (no button), scrolled up by the reader (the
  * button beside the chip, centred above the composer), and after the button is pressed (back at the newest, no button).
  */
@@ -1491,7 +1539,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

@@ -165,8 +165,8 @@ function NowTile({ width, conversation, presence, unread, icon, selected, tabbab
           <AgentAvatar icon={icon} size={NOW_CARD.orb} />
           <AnimatePresence initial={false}>
             {live ? (
-              <motion.span key="mark" {...FADE} className={`now-mark work-pill work-pill--${presence?.state === "waiting" ? "waiting" : "working"}`}>
-                <ProcessingMark />
+              <motion.span key="mark" {...FADE} className={`now-mark work-pill work-pill--working`}>
+                <ProcessingMark parked={presence?.state === "waiting"} />
               </motion.span>
             ) : null}
           </AnimatePresence>

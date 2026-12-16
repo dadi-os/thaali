@@ -675,7 +675,15 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const composerPad = composerHeight + COMPOSER_GAP;
 
 
-  const runningBlock = history?.items.find((item): item is WorkBlock => item.type === "work" && item.running) ?? null;
+  // The block the live pill carries: the one running, or, while the agent waits, the block it ended with (the newest thing in its thread),
+  // so working and waiting are one pill with one body; the thread draws that block only once the pill lets it go.
+  const newestItem = history?.items[history.items.length - 1];
+  const runningBlock =
+    history?.items.find((item): item is WorkBlock => item.type === "work" && item.running) ??
+    (openPresence?.state === "waiting" && newestItem?.type === "work" ? newestItem : null);
+  const liveAt = runningBlock === null ? -1 : (history?.items.findIndex((item) => item === runningBlock) ?? -1);
+  const above = liveAt > 0 ? history?.items[liveAt - 1] : undefined;
+  const liveAfterUser = above?.type === "message" && above.message.from_agent_id === null;
   const openAgentView = resolveOpenAgent(openAgentId, agentsQuery);
   const openAgentRecord = openAgentView?.kind === "ready" ? openAgentView.agent : undefined;
   const picked =
@@ -772,6 +780,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                   headerPad={THREAD_HEADER_PX}
                   messages={threadMessages}
                   work={thread}
+                  liveBlockId={runningBlock?.id ?? null}
                   stickRef={stickToBottomRef}
                   onRetry={(msg) => {
                     void sendThread(openAgentId, msg.content, msg.seq);
@@ -803,7 +812,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 working={busy}
                 quote={quoted === null ? null : { author: quoted.from_user ? "You" : openAgentRecord?.name ?? "", text: quoteText(quoted.content) }}
                 onDropQuote={() => dropQuote(openAgentId ?? "")}
-                above={<ThreadFloat state={openPresence?.state} presence={openPresence} agentId={openAgentId ?? ""} block={runningBlock} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
+                above={<ThreadFloat state={openPresence?.state} presence={openPresence} agentId={openAgentId ?? ""} block={runningBlock} afterUser={liveAfterUser} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}

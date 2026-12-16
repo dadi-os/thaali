@@ -46,6 +46,8 @@ export interface ThreadViewProps {
   stickRef: RefObject<boolean>;
   /** The agent's thread as Hath serves it (`useThread`): the pages held, with each finished work block drawn after the message it follows, and "View more" at the top while an older page exists. */
   work: ThreadHistory;
+  /** The block the live status pill carries now (running, or the one a waiting agent ended with): the thread draws it only once the pill lets it go. */
+  liveBlockId: string | null;
 }
 
 /** Room the scroll-edge effect takes beyond the floating elements, so text dissolves before it reaches them. */
@@ -105,6 +107,7 @@ export function ThreadView({
   ready,
   onSuggest,
   work,
+  liveBlockId,
   stickRef,
 }: ThreadViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
@@ -184,7 +187,7 @@ export function ThreadView({
   const drawn = history === undefined ? messages : messages.filter((message) => message.seq < 0 || (oldest !== null && message.seq >= oldest));
   const blocks = blocksOf(history);
   for (const [id, block] of blocks) {
-    if (block.running) {
+    if (block.running || id === liveBlockId) {
       blocks.delete(id);
     }
   }

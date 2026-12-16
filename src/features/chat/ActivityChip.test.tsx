@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { threadPage } from "../../dev/fixtures/work";
 import { thoughtKey } from "../../shared/hooks/useEvents";
-import type { WorkBlock } from "../../types/hath";
+import type { AgentPresence, WorkBlock } from "../../types/hath";
 import { ActivityChip } from "./ActivityChip";
 import { land } from "./work/flight";
 
@@ -38,11 +38,11 @@ afterEach(() => {
 });
 
 const running = (): WorkBlock => threadPage("normal", "finance-specialist", 500, null).items.filter((item): item is WorkBlock => item.type === "work").find((block) => block.running)!;
-const draw = (state: "working" | "waiting", block: WorkBlock | null) =>
+const draw = (state: "working" | "waiting", block: WorkBlock | null, presence?: AgentPresence) =>
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
-        <ActivityChip state={state} agentId="finance-specialist" block={block} />
+        <ActivityChip state={state} presence={presence} agentId="finance-specialist" block={block} />
       </QueryClientProvider>,
     ),
   );
@@ -60,7 +60,7 @@ describe("the status pill", () => {
     expect(host.querySelector("[role=status]")?.getAttribute("aria-label")).toBe("working");
   });
 
-  it("stays a plain pill while waiting or with no block to open onto", () => {
+  it("stays a plain pill with no block and no presence to open onto", () => {
     draw("waiting", null);
     expect(host.querySelector("[role=status]")?.getAttribute("aria-label")).toBe("waiting");
     expect(pill()).toBeNull();
@@ -93,5 +93,35 @@ describe("the status pill", () => {
     act(() => pill()!.click());
     draw("working", null);
     expect(pill()).toBeNull();
+  });
+
+  it("is one pill while it works and waits: the same element, the word and the dots change, the body stays", () => {
+    const waitingOn = [{ kind: "agent" as const, agent_id: "career-manager" }];
+    draw("working", running(), { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null });
+    const element = host.querySelector(".work-pill");
+    act(() => pill()!.click());
+    draw("waiting", running(), { state: "waiting", activity: null, waiting_on: waitingOn, since: null });
+    expect(host.querySelector(".work-pill")).toBe(element);
+    expect(host.querySelector(".work-pill__word")?.textContent).toBe("waiting");
+    expect(pill()?.getAttribute("aria-expanded")).toBe("true");
+    expect(host.querySelector("[role=region]")?.textContent).toContain("list_files");
+    expect(host.querySelector("[data-status-detail]")?.textContent).toContain("career-manager");
+  });
+
+  it("pins the status above the scrolling body: the summary is not inside the scroller", () => {
+    draw("working", running(), { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null });
+    act(() => pill()!.click());
+    const summary = host.querySelector(".work-pill__summary")!;
+    const body = host.querySelector(".work-pill__body")!;
+    expect(summary.textContent).toContain("Reading piazza.com");
+    expect(body.contains(summary)).toBe(false);
+    expect(summary.nextElementSibling).toBe(body);
+  });
+
+  it("opens a waiting agent with no block onto its status alone", () => {
+    draw("waiting", null, { state: "waiting", activity: null, waiting_on: [{ kind: "helper", task: "task/browser/1", helper: "browser", status: "working", host: "piazza.com" }], since: null });
+    act(() => pill()!.click());
+    expect(host.querySelector("[data-status-detail]")?.textContent).toContain("browser helper");
+    expect(host.querySelector(".work-pill__body")).toBeNull();
   });
 });

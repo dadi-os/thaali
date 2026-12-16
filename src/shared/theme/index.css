@@ -300,13 +300,8 @@ body {
 
 @media (prefers-reduced-motion: reduce) {
   .work-entry { animation: none; }
-  .work-pill--land { animation: none; }
+  .work-pill--land, .work-pill__swap { animation: none; }
   .work-pill__fold, .work-pill__fold[data-expanded], .work-panel, .work-panel[data-expanded] { transition: none; }
-}
-
-.work-pill--waiting {
-  border-color: color-mix(in srgb, var(--ink-ghost) 28%, transparent);
-  box-shadow: 0 1px 2px rgb(44 48 42 / 0.05);
 }
 
 .work-pill--failed {
@@ -328,7 +323,8 @@ body {
   white-space: nowrap;
 }
 
-.work-pill--working .work-pill__head {
+.work-pill--working .work-pill__head,
+.work-pill--waiting .work-pill__head {
   padding-left: 10px;
   color: var(--sage-text);
 }
@@ -380,6 +376,75 @@ body {
 .work-pill__bolt {
   display: inline-flex;
   color: var(--sage-text);
+}
+
+/* working and waiting are one pill: only the dots (flowing or parked) and the word change; the word fades in as it changes. */
+.work-pill__swap {
+  animation: work-word-in 220ms var(--ease) both;
+}
+@keyframes work-word-in {
+  from { opacity: 0; }
+}
+
+/* The open live pill's pinned top: the agent's status, kept in view while the body under it scrolls. */
+.work-pill__summary {
+  flex: none;
+  margin: 0 8px;
+  padding: 12px 6px 10px;
+}
+.work-pill__summary + .work-pill__body {
+  border-top: 1px solid var(--sage-line);
+}
+.work-status {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 400;
+}
+.work-status__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--ink-ghost);
+}
+.work-status__line {
+  margin: 0;
+  color: var(--ink);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.work-status__targets {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.work-status__targets li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+.work-status__name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.work-status__detail {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink-ghost);
+  font-size: 12px;
 }
 
 .work-pill__quiet {

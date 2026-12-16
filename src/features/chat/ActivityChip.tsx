@@ -7,6 +7,7 @@ import { useLanded } from "./work/flight";
 import { WorkPill } from "./work/WorkPill";
 import { useThought } from "./work/useThread";
 import { StatusDetail } from "./work/StatusDetail";
+import { wakeHeader, wakeOf } from "./work/wake";
 
 export type ActivityChipProps = {
   /** The open agent's presence state; undefined until the agent is listed. */
@@ -17,6 +18,8 @@ export type ActivityChipProps = {
   agentId: string;
   /** The block the agent is working in now (from `/thread`); null when it is idle, waiting, or the thread is not read yet. With one, the pill opens. */
   block: WorkBlock | null;
+  /** Ankur's own message sits directly above the block in the thread: it is the cause, so no wake line is drawn. */
+  afterUser?: boolean;
 };
 
 /** The thread's one activity word: `working` while the agent's loop runs, `waiting` once it ended with a watch, null otherwise. Never names a tool or a target. */
@@ -30,7 +33,7 @@ export function activityLabel(state: PresenceState | undefined): string | null {
  * the agent is thinking and doing now, live. When the agent stops, the pill leaves for the thread and lands there as its block;
  * the landed block is forgotten once the agent is no longer active, so the next send shows the pill at once, before its block exists.
  */
-export function ActivityChip({ state, presence, agentId, block }: ActivityChipProps) {
+export function ActivityChip({ state, presence, agentId, block, afterUser = false }: ActivityChipProps) {
   const carried = useRef<string | undefined>(undefined);
   const active = activityLabel(state);
   carried.current = active === null ? undefined : (block?.id ?? carried.current);
@@ -38,24 +41,25 @@ export function ActivityChip({ state, presence, agentId, block }: ActivityChipPr
   const label = landed && block === null ? null : active;
   const working = state === "working";
   const thought = useThought(agentId);
+  // The cause line of the block this pill carries sits directly above it, as it will above the block once it lands in the thread.
+  const cause = block === null ? null : wakeHeader(wakeOf(block, afterUser));
   return (
     <AnimatePresence initial={false}>
       {label ? (
-        <motion.div key="activity-chip" className="pointer-events-auto" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.28 }}>
+        <motion.div key="activity-chip" className="pointer-events-auto flex flex-col items-center" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.28 }}>
+          {cause === null ? null : (
+            <div data-wake-cause className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost">
+              {cause}
+            </div>
+          )}
           <WorkPill
             kind={working ? "working" : "waiting"}
             label={label}
             grow="up"
             follow
-            tooltip={working && block !== null ? <UsageBreakdown usage={block.usage} toolCalls={block.tool_calls} /> : undefined}
-            body={
-              presence === undefined && block === null ? undefined : (
-                <>
-                  {presence === undefined ? null : <StatusDetail presence={presence} divided={working && block !== null} />}
-                  {working && block !== null ? <WorkBody agentId={agentId} block={block} thought={thought} /> : null}
-                </>
-              )
-            }
+            tooltip={block !== null ? <UsageBreakdown usage={block.usage} toolCalls={block.tool_calls} /> : undefined}
+            summary={presence === undefined ? undefined : <StatusDetail presence={presence} />}
+            body={block !== null ? <WorkBody agentId={agentId} block={block} thought={working ? thought : null} /> : undefined}
             bodyLabel="What the agent is doing now"
             flight={block === null ? undefined : { blockId: block.id, as: "leaves" }}
           />

@@ -17,31 +17,50 @@ export function sinceWords(since: string | null, now: number): string | null {
   return Number.isNaN(began) ? null : spanWords(now - began);
 }
 
+/** What a target is, as a name and a quieter line under it: an agent is its id; a helper its kind, then its page and what Nas says of it. */
+export function targetParts(target: PresenceTarget): { name: string; detail: string } {
+  if (target.kind === "agent") {
+    return { name: target.agent_id, detail: "" };
+  }
+  return { name: `${target.helper} helper`, detail: [target.host, target.status].filter((part): part is string => part !== null && part !== "").join(" · ") };
+}
+
 /**
- * What the live pill opens onto first: what Hath says the agent is doing now (its one short activity sentence), for how long, and
- * what it waits on. All of it is Hath's presence for the agent; nothing is read from the conversation. A running block's entries
- * follow under it, when there is one (`divided` draws the hairline between them).
+ * The live pill's pinned top section: what Hath says the agent is doing now, for how long, and what it waits on. It stays in view
+ * while the body under it scrolls. Working reads "Now" with the activity sentence; waiting reads "Waiting on" with each agent or
+ * helper on its own row (name, then its page and status); the time spent in the state sits on the right of the first line. All of
+ * it is Hath's presence for the agent; nothing is read from the conversation.
  */
-export function StatusDetail({ presence, divided = false }: { presence: AgentPresence; divided?: boolean }) {
+export function StatusDetail({ presence }: { presence: AgentPresence }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   const elapsed = sinceWords(presence.since, now);
-  const rows: Array<[string, string]> = [
-    ...(presence.activity === null ? [] : ([["Now", presence.activity]] as Array<[string, string]>)),
-    ...(elapsed === null ? [] : ([[presence.state === "waiting" ? "Waiting for" : "Working for", elapsed]] as Array<[string, string]>)),
-    ...presence.waiting_on.map((target): [string, string] => ["Waiting on", targetWords(target)]),
-  ];
-  return rows.length === 0 ? null : (
-    <dl data-status-detail className={`m-0 flex flex-col gap-1 ${divided ? "mb-2 border-b border-[var(--sage-line)] pb-2.5" : ""}`}>
-      {rows.map(([label, value], index) => (
-        <div key={index} className="flex items-baseline justify-between gap-4">
-          <dt className="flex-none text-ink-ghost">{label}</dt>
-          <dd className="m-0 min-w-0 truncate text-right text-ink-muted tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
+  const waiting = presence.state === "waiting";
+  const targets = presence.waiting_on.map(targetParts);
+  const lines = waiting ? (targets.length > 0 ? null : presence.activity) : presence.activity;
+  if (!waiting && presence.activity === null && elapsed === null) {
+    return null;
+  }
+  return (
+    <section data-status-detail aria-label={waiting ? "Waiting" : "Working"} className="work-status">
+      <div className="work-status__head">
+        <span>{waiting ? (targets.length > 0 ? "Waiting on" : "Waiting") : presence.activity === null ? "Working" : "Now"}</span>
+        {elapsed === null ? null : <span className="tabular-nums">{elapsed}</span>}
+      </div>
+      {lines === null || lines === "" ? null : <p className="work-status__line">{lines}</p>}
+      {waiting && targets.length > 0 ? (
+        <ul className="work-status__targets">
+          {targets.map((target, index) => (
+            <li key={index}>
+              <span className="work-status__name">{target.name}</span>
+              {target.detail === "" ? null : <span className="work-status__detail">{target.detail}</span>}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
   );
 }

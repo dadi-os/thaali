@@ -3,7 +3,9 @@ import { Caret } from "../../../shared/ui/Caret";
 import { Icon } from "../../../shared/ui/Icon";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { ProcessingMark } from "./ProcessingMark";
-import { carry, inFlight, land, leave } from "./flight";
+import { carry, inFlight, land, leave, leftWords, say } from "./flight";
+import { useRetyped } from "./Retype";
+import { useReducedMotion } from "motion/react";
 
 /** What the pill says it is: the agent working or waiting now, or a block of work that finished or failed. */
 export type PillKind = "working" | "waiting" | "worked" | "failed";
@@ -23,8 +25,10 @@ export type WorkPillProps = {
   quiet?: string;
   /** Hover content; the pill is not a tooltip anchor without it. */
   tooltip?: ReactNode;
-  /** What the pill opens onto; without it the pill only shows. */
+  /** What the pill opens onto; without it (and without a `summary`) the pill only shows. */
   body?: ReactNode;
+  /** The pinned top of the open pill: it stays in view while the body under it scrolls (the live pill's status: now, how long, what it waits on). */
+  summary?: ReactNode;
   bodyLabel?: string;
   /** Which way it grows: `down` in the thread, below its header; `up` above the composer, over the thread, with its header staying where it was. */
   grow: "down" | "up";
@@ -46,14 +50,21 @@ export type WorkPillProps = {
  * has never been opened draws no body at all. A pill that `lands` for a block whose live pill `leaves` fades and rises into
  * place. All of it is in WorkPill.md; Khisso's port copies it.
  */
-export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, follow = false, flight, onOpenChange }: WorkPillProps) {
+export function WorkPill({ kind, label, quiet, tooltip, body, summary, bodyLabel, grow, follow = false, flight, onOpenChange }: WorkPillProps) {
   const up = grow === "up";
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
-  const shown = open && body !== undefined;
+  const opens = body !== undefined || summary !== undefined;
+  const shown = open && opens;
+  const reduced = useReducedMotion() ?? false;
   const blockId = flight?.blockId;
   const [arrived] = useState(() => flight?.as === "lands" && flight.blockId !== undefined && inFlight(flight.blockId));
   const leaves = flight?.as === "leaves";
+  // A block that lands rewrites the live pill's last words ("working") into its own, as one line.
+  const [left] = useState(() => (arrived && blockId !== undefined ? leftWords(blockId) : undefined));
+  const typed = useRetyped(label + (quiet ?? ""), left, reduced);
+  const shownLabel = typed.slice(0, label.length);
+  const shownQuiet = typed.slice(label.length);
   const bodyId = useId();
   const scroller = useRef<HTMLDivElement>(null);
   const inner = useRef<HTMLDivElement>(null);
@@ -113,6 +124,11 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
     carry(blockId);
     return () => leave(blockId);
   }, [leaves, blockId]);
+  useLayoutEffect(() => {
+    if (leaves && blockId !== undefined) {
+      say(blockId, label);
+    }
+  }, [leaves, blockId, label]);
 
   useEffect(() => {
     const pane = scroller.current;
@@ -139,9 +155,10 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
     };
   }, [shown, follow]);
 
+  const live = kind === "working" || kind === "waiting";
   const glyph =
-    kind === "working" ? (
-      <ProcessingMark />
+    live ? (
+      <ProcessingMark parked={kind === "waiting"} />
     ) : kind === "failed" ? (
       <Icon name="alert" size={13} />
     ) : kind === "worked" ? (
@@ -153,14 +170,14 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
     <span className="flex min-w-0 items-center gap-[7px]">
       {glyph}
       <span className="min-w-0 truncate">
-        <span className="work-pill__word">{label}</span>
-        {quiet === undefined || quiet === "" ? null : <span className="work-pill__quiet">{quiet}</span>}
+        <span key={live ? label : undefined} className={`work-pill__word ${live ? "work-pill__swap" : ""}`}>{shownLabel}</span>
+        {shownQuiet === "" ? null : <span className="work-pill__quiet">{shownQuiet}</span>}
       </span>
-      {body === undefined ? null : <Caret points={shown ? "down" : up ? "up" : "right"} line="row" />}
+      {!opens ? null : <Caret points={shown ? "down" : up ? "up" : "right"} line="row" />}
     </span>
   );
   const head =
-    body === undefined ? (
+    !opens ? (
       <span role="status" aria-label={label} className="work-pill__head">
         {face}
       </span>
@@ -171,11 +188,16 @@ export function WorkPill({ kind, label, quiet, tooltip, body, bodyLabel, grow, f
     );
   const wide = shown || closing;
   const bodyEl =
-    mounted && body !== undefined ? (
+    mounted && opens ? (
       <div className={up ? "work-panel" : "work-pill__fold"} data-expanded={expanded ? "" : undefined}>
         <div className={up ? "work-panel__clip" : "min-h-0 overflow-hidden"}>
-          <div id={bodyId} role="region" aria-label={bodyLabel ?? label} ref={scroller} className="work-pill__body scroll">
-            <div ref={inner}>{body}</div>
+          <div id={bodyId} role="region" aria-label={bodyLabel ?? label} className="flex min-h-0 flex-col">
+            {summary === undefined ? null : <div className="work-pill__summary">{summary}</div>}
+            {body === undefined ? null : (
+              <div ref={scroller} className="work-pill__body scroll">
+                <div ref={inner}>{body}</div>
+              </div>
+            )}
           </div>
         </div>
       </div>
