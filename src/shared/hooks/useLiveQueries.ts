@@ -4,6 +4,8 @@ import { CHAAVI_URL, GHAR_URL, NAS_URL, YAAD_URL, isMeshOnline, transport } from
 import { logLine } from "../lib/log";
 import { pushToast } from "../../contexts/toasts";
 import { useConnection } from "./useConnection";
+import { WEB_TREE_KEY } from "../../features/web/data/keys";
+import { reduceWebEvent } from "../../features/web/data/events";
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
@@ -22,13 +24,17 @@ export type LiveSource = {
   baseUrl: string;
   path: string;
   keys: ReadonlyArray<readonly string[]>;
+  /** Queries read again only when the stream (re)opens, because their events carry what changed and are applied by `handle`. */
+  openKeys?: ReadonlyArray<readonly string[]>;
+  /** Takes an event it understands and applies it itself; returns true when it did, so the event does not also refetch `keys`. */
+  handle?: (queryClient: QueryClient, event: unknown) => boolean;
 };
 
 const LIVE_SOURCES: readonly LiveSource[] = [
   { name: "yaad", baseUrl: YAAD_URL, path: "/events", keys: [["yaad"]] },
   { name: "chaavi", baseUrl: CHAAVI_URL, path: "/v1/events", keys: [["chaavi"]] },
   { name: "ghar", baseUrl: GHAR_URL, path: "/changes", keys: [["ghar"]] },
-  { name: "nas", baseUrl: NAS_URL, path: "/events", keys: [["nas", "tasks"]] },
+  { name: "nas", baseUrl: NAS_URL, path: "/events", keys: [["nas", "tasks"]], openKeys: [WEB_TREE_KEY], handle: reduceWebEvent },
 ];
 
 /**
@@ -44,8 +50,8 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
   let backoff = INITIAL_BACKOFF_MS;
   let disposed = false;
 
-  const refetch = () => {
-    for (const queryKey of source.keys) {
+  const refetch = (keys: ReadonlyArray<readonly string[]> = source.keys) => {
+    for (const queryKey of keys) {
       void queryClient.invalidateQueries({ queryKey });
     }
   };
@@ -65,12 +71,16 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    refetch();
+    refetch([...source.keys, ...(source.openKeys ?? [])]);
     const openedAt = Date.now();
     stopStream = transport.stream({
       baseUrl: source.baseUrl,
       path: source.path,
-      onEvent: onChange,
+      onEvent: (data) => {
+        if (source.handle?.(queryClient, data) !== true) {
+          onChange();
+        }
+      },
       onClose: () => {
         if (disposed) {
           return;

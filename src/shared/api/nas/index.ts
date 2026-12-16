@@ -1,5 +1,6 @@
 import type { NasFileEntry, NasFileList, NasFilePath, NasUploaded } from "../../../types/nas";
 import type { Transport } from "../transport";
+import { createWebClient } from "./web";
 
 /** One pointer or key event for Nas POST /browsers/:id/input; `x`/`y` are fractions (0 to 1) of the display. */
 export type NasBrowserInputEvent =
@@ -137,6 +138,9 @@ export type NasLogsParams = {
  */
 export function createNasClient(transport: Transport, baseUrl: string) {
   return {
+    /** The browsing domain: `/web/*`. */
+    web: createWebClient(transport, baseUrl),
+
     /** GET /status — host + service health. */
     getStatus(): Promise<NasStatus> {
       return transport.request({
