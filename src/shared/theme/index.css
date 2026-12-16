@@ -12,6 +12,7 @@
 @import "./home.css";
 @import "./hath.css";
 @import "./chaavi.css";
+@import "./web.css";
 @source "../../node_modules/streamdown/dist/*.js";
 @source "../../node_modules/@streamdown/code/dist/*.js";
 @source "../../node_modules/@streamdown/math/dist/*.js";

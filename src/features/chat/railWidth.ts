@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useLayoutEffect, useSyncExternalStore } from "react";
+import { useWindowWidth } from "../../shared/hooks/useWindowWidth";
+import { getPaneWidth, setPaneWidth, subscribePanes } from "../../contexts/panes";
 import { useSplit, type SplitBounds, type SplitState } from "../../shared/ui/Splitter";
 import { MAIN_MIN_PX, RAIL_DEFAULT_PX, RAIL_DEFAULT_SHARE, RAIL_KEY_STEP_PX, RAIL_KEY_STEP_SHIFT_PX, RAIL_MAX_PX, RAIL_MIN_PX, RAIL_WIDTH_KEY } from "./constants";
 
@@ -16,13 +18,14 @@ export function railWidthFor(windowWidth: number, chosen: number | null): number
   return Math.max(min, Math.min(chosen ?? fallback, max));
 }
 
-/** The conversation rail's width: the saved choice held to the window, which it follows as the window resizes. */
+/** The conversation rail's width: the saved choice held to the window less the browsing sidebar, which it follows as either resizes. */
 export function useRailWidth(): SplitState {
-  const [windowWidth, setWindowWidth] = useState(() => document.documentElement.clientWidth);
-  useEffect(() => {
-    const onResize = () => setWindowWidth(document.documentElement.clientWidth);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
-  return useSplit({ storageKey: RAIL_WIDTH_KEY, container: windowWidth, bounds: railBounds, step: RAIL_KEY_STEP_PX, stepShift: RAIL_KEY_STEP_SHIFT_PX });
+  const windowWidth = useWindowWidth();
+  const web = useSyncExternalStore(subscribePanes, () => getPaneWidth("web"));
+  const split = useSplit({ storageKey: RAIL_WIDTH_KEY, container: windowWidth - web, bounds: railBounds, step: RAIL_KEY_STEP_PX, stepShift: RAIL_KEY_STEP_SHIFT_PX });
+  useLayoutEffect(() => {
+    setPaneWidth("rail", split.width);
+    return () => setPaneWidth("rail", 0);
+  }, [split.width]);
+  return split;
 }

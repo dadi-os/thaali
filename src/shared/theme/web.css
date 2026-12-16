@@ -1,0 +1,95 @@
+/* The browsing sidebar (features/web): its pane, rows and the marks a drag leaves on them. */
+@layer components {
+  .web-side {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    position: relative;
+    min-height: 0;
+    border-left: 1px solid var(--glass-border);
+    background: var(--rail-ground);
+  }
+
+  .web-row {
+    position: relative;
+    display: flex;
+    width: 100%;
+    min-width: 0;
+    height: 36px;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    padding: 0 6px 0 8px;
+    border-radius: 11px;
+    text-align: left;
+    touch-action: none;
+    user-select: none;
+  }
+
+  /* A drag over a row says where the item would land: a sage line along the row's top or bottom edge. */
+  .web-row[data-edge="before"]::before,
+  .web-row[data-edge="after"]::after {
+    content: "";
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--sage-deep);
+    pointer-events: none;
+  }
+
+  .web-row[data-edge="before"]::before {
+    top: -1px;
+  }
+
+  .web-row[data-edge="after"]::after {
+    bottom: -1px;
+  }
+
+  /* A row that takes the item as a whole (a workspace, a group, a section of tabs) washes sage with a soft ring. */
+  .web-row[data-hot],
+  .web-zone[data-hot] {
+    background-color: var(--sage-active);
+    box-shadow: 0 0 0 3px var(--sage-faint);
+  }
+
+  .web-row[data-lifted] {
+    opacity: 0.4;
+  }
+
+  .web-zone {
+    border-radius: 11px;
+    transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
+  }
+
+  /* The close control of a tab row replaces its right-hand words while the row is hovered or focused. */
+  .web-row .web-aside {
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .web-row:hover .web-aside,
+  .web-row:focus-within .web-aside {
+    opacity: 0;
+  }
+
+  .web-row .web-close {
+    position: absolute;
+    right: 4px;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .web-row:hover .web-close,
+  .web-row:focus-within .web-close {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .web-zone,
+    .web-row .web-aside {
+      transition: none;
+    }
+  }
+}
