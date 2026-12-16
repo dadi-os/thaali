@@ -11,7 +11,7 @@ export default defineConfig((env) =>
   mergeConfig(base(env), {
     server: {
       host: "127.0.0.1",
-      port: 5174,
+      port: Number(process.env.VISUAL_PORT ?? 5174),
       strictPort: true,
       hmr: false,
       proxy: Object.fromEntries(

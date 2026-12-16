@@ -965,6 +965,46 @@ function hathSortJobs() {
 }
 
 /**
+ * The browsing sidebar (`--flow web`): every state it has at 1280, 1440 and 1920 wide, then at 1440 the collapsed rail, a tab's, a workspace's and a group's menu, the delete
+ * dialogs, the move-and-reopen dialog, and drags read back mid-motion (a tab over a workspace, over the pinned section, a workspace over a group, a group reordered).
+ */
+function webJobs() {
+  const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
+  const row = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.textContent.includes(${JSON.stringify(text)}))`;
+  const rect = (el) => `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, top: r.top, bottom: r.bottom, left: r.left }; })()`;
+  /** Presses on one row, moves to another's centre (or `at` px from its top), and leaves the pointer down so the drag can be captured. */
+  const dragTo = (from, to, at = 0.5) =>
+    `(() => { const a = ${rect(from)}; const b = ${rect(to)}; const fire = (type, x, y, target) => (target ?? window).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true })); fire("pointerdown", a.x, a.y, ${from}); const h = b.bottom - b.top; for (const f of [0.25, 0.6, 1]) { window.__drag = { x: a.x + (b.x - a.x) * f, y: a.y + (b.top + h * ${at} - a.y) * f }; fire("pointermove", window.__drag.x, window.__drag.y); } })(); 0`;
+  const release = `(() => { window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: window.__drag.x, clientY: window.__drag.y, button: 0, pointerId: 1 })); })(); 0`;
+  const state = (scenario, width, height = 900) => ({ name: `flow-web-${scenario}-${width}`, url: home(scenario), width, height, settleMs: 2500, steps: [{ shot: `flow-web-${scenario}-${width}.png` }, { checks: "settled" }] });
+  const ws = (name) => row("button[aria-label]", name);
+  const tab = (name) => row("[role=listitem]", name);
+  const menu = (name, selector, text, extra = []) => ({ name: `flow-web-menu-${name}`, url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [...extra, { eval: `${row(selector, text)}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: ${row(selector, text)}.getBoundingClientRect().left + 40, clientY: ${row(selector, text)}.getBoundingClientRect().top + 12, button: 2 })); 0` }, { wait: 500 }, { shot: `flow-web-menu-${name}.png` }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim() + (r.disabled || r.getAttribute("aria-disabled") === "true" ? "(off)" : "")).join(" | ")` }] });
+  const click = (selector, text) => ({ eval: `${row(selector, text)}?.click(); 0` });
+  return [
+    ...["normal", "loading", "offline", "web-empty", "web-fresh", "web-down", "web-unsupported", "errors", "web-stale", "web-states", "web-many", "web-agents"].flatMap((scenario) => [1280, 1440, 1920].map((width) => state(scenario, width, width === 1920 ? 1080 : 900))),
+    { name: "flow-web-stale-after", url: home("web-stale"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'window.__fixtures.emit("nas", "/events", { type: "web_changed", rev: 99 }); 0' }, { wait: 1500 }, { shot: "flow-web-stale-after.png" }] },
+    { name: "flow-web-rail", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("button[aria-label=\'Collapse to a rail\']").click(); 0' }, { wait: 700 }, { shot: "flow-web-rail.png" }, { checks: "rail" }] },
+    { name: "flow-web-rail-narrow", url: home("normal"), width: 1000, height: 700, settleMs: 2500, steps: [{ shot: "flow-web-rail-narrow.png" }, { checks: "rail-narrow" }] },
+    menu("tab", "[role=listitem]", "Lab 4"),
+    menu("workspace", "button[aria-label]", "Literature"),
+    menu("group", "button[aria-label]", "School"),
+    { name: "flow-web-delete-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Biology 201")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' }, { wait: 600 }, { shot: "flow-web-delete-workspace.png" }, { checks: "dialog" }] },
+    { name: "flow-web-delete-group", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Work")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete group")).click(); 0' }, { wait: 600 }, { shot: "flow-web-delete-group.png" }] },
+    { name: "flow-web-delete-failed", url: home("web-refused"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Literature")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' }, { wait: 500 }, { eval: '[...document.querySelectorAll("button")].find((b) => b.textContent.startsWith("Delete workspace")).click(); 0' }, { wait: 900 }, { shot: "flow-web-delete-failed.png" }] },
+    { name: "flow-web-move-tab", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${tab("Lab 4")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 200, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Move to workspace")).click(); 0' }, { wait: 500 }, { eval: '[...document.querySelectorAll("[role=radio]")][1].click(); 0' }, { wait: 300 }, { shot: "flow-web-move-tab.png" }] },
+    { name: "flow-web-drag-tab-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("Lab 4"), ws("Literature")) }, { wait: 400 }, { shot: "flow-web-drag-tab-workspace.png" }, { eval: release }, { wait: 700 }, { shot: "flow-web-drag-tab-workspace-dialog.png" }] },
+    { name: "flow-web-drag-tab-pin", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("Lab 4"), tab("Gradebook"), 0.8) }, { wait: 400 }, { shot: "flow-web-drag-tab-pin.png" }, { eval: release }, { wait: 800 }, { shot: "flow-web-drag-tab-pin-after.png" }, { eval: '[...document.querySelectorAll("[role=listitem]")].map((r) => r.getAttribute("aria-label")).join(" | ")' }] },
+    { name: "flow-web-drag-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(ws("Literature"), ws("Applications"), 0.8) }, { wait: 400 }, { shot: "flow-web-drag-workspace.png" }, { eval: release }, { wait: 800 }, { shot: "flow-web-drag-workspace-after.png" }] },
+    { name: "flow-web-drag-group", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(ws("School"), ws("Work"), 0.8) }, { wait: 400 }, { shot: "flow-web-drag-group.png" }, { eval: release }, { wait: 800 }, { eval: '[...document.querySelectorAll("button[data-group]")].map((r) => r.getAttribute("aria-label")).join(" | ")' }] },
+    { name: "flow-web-drag-blocked", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("Lab 4"), ws("Biology 201")) }, { wait: 400 }, { shot: "flow-web-drag-blocked.png" }] },
+    { name: "flow-web-switch", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Personal")}.click(); 0` }, { wait: 90 }, { shot: "flow-web-switch-90.png" }, { wait: 500 }, { shot: "flow-web-switch-done.png" }] },
+    { name: "flow-web-resize", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("[aria-label=\'Resize browser sidebar\']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true })); 0' }, { wait: 300 }, { shot: "flow-web-resize.png" }, { eval: 'JSON.stringify({ side: document.querySelector(".web-side").getBoundingClientRect().width, rail: document.querySelector(".rail").getBoundingClientRect().width, saved: localStorage.getItem("thaali.webSidebarWidth") })' }] },
+    { name: "flow-web-new-workspace", url: home("web-empty"), width: 1440, height: 900, settleMs: 2500, steps: [click("button", "New workspace"), { wait: 600 }, { shot: "flow-web-new-workspace.png" }] },
+  ];
+}
+
+/**
  * The composers' + menu and the camera (`--flow plus`): the thread composer's menu and Talk to Dadi's, open; the camera
  * modal with a painted stream (live, then the shot) and with the camera refused. Each reads back the menu's rows.
  */
@@ -1545,7 +1585,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 
-/** The port the visual dev server (vite.visual.config.ts) listens on. */
-export const PORT = 5174;
+/** The port the visual dev server (vite.visual.config.ts) listens on; `VISUAL_PORT` moves it so a worktree does not reuse another checkout's server. */
+export const PORT = Number(process.env.VISUAL_PORT ?? 5174);
 
 /** The origin the pages are loaded from. */
 export const ORIGIN = `http://127.0.0.1:${PORT}`;

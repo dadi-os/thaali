@@ -34,6 +34,15 @@ export const SCENARIOS = [
   "chat-rich",
   "live",
   "thinking",
+  "web-empty",
+  "web-fresh",
+  "web-states",
+  "web-many",
+  "web-agents",
+  "web-down",
+  "web-unsupported",
+  "web-stale",
+  "web-refused",
 ] as const;
 
 /** One of {@link SCENARIOS}. */

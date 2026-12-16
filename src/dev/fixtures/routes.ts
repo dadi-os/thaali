@@ -11,6 +11,8 @@ import * as ghar from "./ghar";
 import * as hath from "./hath";
 import { icons } from "./icons";
 import * as nas from "./nas";
+import { webTree } from "./web";
+import { FixtureWeb } from "./webTree";
 import { nasTasks } from "./tasks";
 import { plans, setAttended, setRsvp, setTaskDone, tasks } from "./planner";
 import * as work from "./work";
@@ -53,6 +55,7 @@ export type FixtureRequest = {
 export class Fixtures {
   private readonly devices: GharDevice[];
   private readonly tasks: NasTask[];
+  private readonly web: FixtureWeb;
   private readonly files = new FixtureFiles();
   private readonly reminders = new Map<string, ReminderList>();
   /** Agents Ankur stopped since the page loaded: their loop ends and they read idle. */
@@ -65,6 +68,7 @@ export class Fixtures {
   constructor(private readonly scenario: Scenario) {
     this.devices = ghar.devices(scenario);
     this.tasks = nasTasks(scenario);
+    this.web = new FixtureWeb(webTree(scenario));
   }
 
   /** The body of the response to `request`. */
@@ -185,6 +189,7 @@ export class Fixtures {
     if (route === "POST /fs/mkdir") return this.files.mkdir((body as { path: string }).path);
     if (route === "POST /fs/move") return this.files.move((body as { from: string; to: string }).from, (body as { from: string; to: string }).to);
     if (route === "POST /fs/trash") return this.files.trash((body as { path: string }).path);
+    if (url.pathname.startsWith("/web/")) return this.web.respond(route, body, s);
     if (route === "GET /status") return nas.status(s);
     if (route === "GET /tasks") return this.tasks.map((task) => ({ ...task }));
     const driven = /^POST \/(browsers|terminals)\/([^/]+)\/(input|keys)$/.exec(route);
