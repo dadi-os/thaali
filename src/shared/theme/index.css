@@ -665,68 +665,50 @@ body {
 }
 
 /*
- * A link in chat text reads as a plain blue word at rest: no underline, no fill, no border. Hovered or focused, a square-cornered
- * chip of solid link blue fades in behind it and the text turns to the chip's ink. The chip is drawn by the background and two
- * offset shadows, never padding, so nothing on the line moves, and each line of a wrapped link gets its own.
+ * A link in chat text is a sage word at rest: no underline, no fill, no chip. Hovered or focused, a thin sage line is drawn under
+ * it from left to right and the text turns to the ink colour (white in dark, the dark gray ink in light). The line is the element's
+ * own background, never padding or a border, so nothing on the line moves, and each line of a wrapped link draws its own. The icon
+ * never changes.
  */
 .chat-link {
-  color: var(--link);
+  color: var(--sage-text);
   text-decoration: none;
   overflow-wrap: anywhere;
   cursor: pointer;
-  border-radius: 3px;
-  background-color: transparent;
-  box-shadow: -3px 0 0 2px transparent, 3px 0 0 2px transparent;
+  background-image: linear-gradient(var(--sage), var(--sage));
+  background-repeat: no-repeat;
+  background-position: 0 100%;
+  background-size: 0% 1.5px;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
   transition:
-    background-color 160ms var(--ease),
-    color 160ms var(--ease),
-    box-shadow 160ms var(--ease);
+    background-size 280ms var(--ease),
+    color 160ms var(--ease);
 }
 
 .chat-link:hover,
 .chat-link:focus-visible {
   outline: none;
-  background-color: var(--link-chip);
-  color: var(--link-chip-ink);
-  box-shadow: -3px 0 0 2px var(--link-chip), 3px 0 0 2px var(--link-chip);
+  background-size: 100% 1.5px;
+  color: var(--ink);
 }
 
-/* A file link is a button, which sits as one box: it keeps the text's own height so its chip matches a web link's. */
+/* A file link is a button, which sits as one box: it keeps the text's own height so its line matches a web link's. */
 button.chat-link {
   padding: 0;
   line-height: 1.2;
   vertical-align: baseline;
 }
 
-.chat-link:active {
-  background-color: var(--link-chip-press);
-  box-shadow: -3px 0 0 2px var(--link-chip-press), 3px 0 0 2px var(--link-chip-press);
-}
-
-/* Its favicon or file glyph stays quiet at rest, grey and faint, and takes its colour inside the chip. */
+/* Its favicon or file glyph is the same quiet grey at rest, hovered and focused: the icon is never recoloured. */
 .chat-link .chat-link__icon,
 .chat-link .chat-link__glyph {
   opacity: 0.5;
   filter: grayscale(1);
-  transition:
-    opacity 160ms var(--ease),
-    filter 160ms var(--ease);
-}
-
-.chat-link:hover .chat-link__icon,
-.chat-link:focus-visible .chat-link__icon,
-.chat-link:hover .chat-link__glyph,
-.chat-link:focus-visible .chat-link__glyph {
-  opacity: 1;
-  filter: none;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .chat-link,
-  .chat-link .chat-link__icon,
-  .chat-link .chat-link__glyph {
+  .chat-link {
     transition: none;
   }
 }

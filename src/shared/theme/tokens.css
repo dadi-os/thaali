@@ -45,11 +45,6 @@
   --tide-fill: rgba(125, 154, 166, 0.16);
   --tide-line: rgba(125, 154, 166, 0.38);
   --tide-wash: rgba(125, 154, 166, 0.08);
-  --link: #2b6a8f;
-  /* A chat link's hover chip: solid link blue, its ink, and a shade deeper while pressed. */
-  --link-chip: var(--link);
-  --link-chip-ink: #ffffff;
-  --link-chip-press: color-mix(in srgb, var(--link) 84%, #000000);
 
   /* Ink */
   --ink: #2c302a;
@@ -185,9 +180,6 @@
     --tide-fill: rgba(157, 184, 194, 0.16);
     --tide-line: rgba(157, 184, 194, 0.36);
     --tide-wash: rgba(157, 184, 194, 0.08);
-    --link: #8cc0e0;
-    --link-chip-ink: #0e1418;
-    --link-chip-press: color-mix(in srgb, var(--link) 84%, #ffffff);
 
     --ink: #e6ebe0;
     --ink-muted: #a3ab98;

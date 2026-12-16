@@ -103,23 +103,23 @@ describe("ChatLink in markdown", () => {
     vi.useRealTimers();
   });
 
-  it("is plain text at rest and a solid chip on hover or focus, drawn without padding so the line never moves", () => {
+  it("is a sage word at rest and, hovered or focused, draws a line left to right and takes the ink colour, never a chip or a recoloured icon", () => {
     const css = readFileSync(`${process.cwd()}/src/shared/theme/index.css`, "utf8");
     const rule = (head: string) => {
       const start = css.indexOf(`\n${head}{`);
       return start < 0 ? "" : css.slice(start, css.indexOf("}", start));
     };
     const rest = rule(".chat-link ");
-    expect(rest).not.toBe("");
+    expect(rest).toContain("color: var(--sage-text)");
     expect(rest).toContain("text-decoration: none");
-    expect(rest).toContain("background-color: transparent");
+    expect(rest).toContain("background-size: 0% 1.5px");
     expect(rest).toContain("box-decoration-break: clone");
-    expect(rest).not.toMatch(/padding|border:/);
+    expect(rest).not.toMatch(/padding|border:|box-shadow|background-color/);
     const hover = rule(".chat-link:hover,\n.chat-link:focus-visible ");
-    expect(hover).not.toBe("");
-    expect(hover).toContain("background-color: var(--link-chip)");
-    expect(hover).toContain("color: var(--link-chip-ink)");
-    expect(hover).not.toMatch(/padding|text-decoration/);
+    expect(hover).toContain("background-size: 100% 1.5px");
+    expect(hover).toContain("color: var(--ink)");
+    expect(hover).not.toMatch(/padding|text-decoration|box-shadow|background-color/);
+    expect(css).not.toMatch(/\.chat-link:(hover|focus-visible) \.chat-link__(icon|glyph)/);
   });
 
   it("swaps a favicon that fails to load for the link glyph", async () => {
