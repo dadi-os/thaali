@@ -107,6 +107,19 @@ export function floatingSheetMotion(from: "left" | "right") {
   } as const;
 }
 
+/** A list replaced by another beside it (a workspace's tabs when another workspace is chosen): the new one slides in from the side it lies on, the old one slips away the other way. `direction` is 1 for a list further on, -1 for one before. */
+export function listSwitchMotion(direction: 1 | -1) {
+  return {
+    initial: { opacity: 0, x: 14 * direction },
+    animate: { opacity: 1, x: 0 },
+    exit: { opacity: 0, x: -10 * direction, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+    transition: { duration: SLOW_S, ease: EASE },
+  } as const;
+}
+
+/** A row of a list that can be reordered gliding to its new place; spread on a `motion` element with `layout="position"`. */
+export const REORDER = { layout: "position", transition: SPRING } as const;
+
 /** A menu or popover surface opening at its anchor: grows from the anchor's corner. */
 export const MENU = {
   initial: { opacity: 0, scale: 0.96, y: -4 },

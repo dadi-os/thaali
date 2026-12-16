@@ -74,3 +74,41 @@ describe("Splitter", () => {
     expect(localStorage.getItem(KEY)).toBeNull();
   });
 });
+
+function Collapsing({ axis = "x", noRoom = false }: { axis?: "x" | "y"; noRoom?: boolean }) {
+  const split = useSplit({ storageKey: KEY, container: 1000, bounds: () => ({ min: 200, max: 400, fallback: 250 }), side: "end", axis, collapse: { below: 150 }, noRoom });
+  return (
+    <div style={{ position: "relative", width: split.width }} data-width={split.width} data-collapsed={String(split.collapsed)}>
+      <Splitter split={split} label="Resize pane" />
+    </div>
+  );
+}
+const collapsed = () => host.querySelector<HTMLElement>("[data-width]")!.dataset.collapsed;
+
+describe("Splitter collapse and axis", () => {
+  it("is a horizontal separator on the vertical axis and moves with the up and down arrows", () => {
+    act(() => root.render(<Collapsing axis="y" />));
+    expect(handle().getAttribute("aria-orientation")).toBe("horizontal");
+    press("ArrowUp");
+    expect(width()).toBe(266);
+    press("ArrowDown", true);
+    expect(width()).toBe(202);
+  });
+
+  it("collapses on Enter, saves the choice, and a reset restores it", () => {
+    act(() => root.render(<Collapsing />));
+    expect(collapsed()).toBe("false");
+    press("Enter");
+    expect(collapsed()).toBe("true");
+    expect(localStorage.getItem(`${KEY}.collapsed`)).toBe("1");
+    act(() => handle().dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(collapsed()).toBe("false");
+    expect(localStorage.getItem(`${KEY}.collapsed`)).toBeNull();
+  });
+
+  it("restores a saved collapse and reads as collapsed for lack of room without forgetting the choice", () => {
+    act(() => root.render(<Collapsing noRoom />));
+    expect(collapsed()).toBe("true");
+    expect(localStorage.getItem(`${KEY}.collapsed`)).toBeNull();
+  });
+});

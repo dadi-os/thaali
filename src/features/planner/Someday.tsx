@@ -1,14 +1,12 @@
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { addOptimistic, removeMessage, resolveOptimistic } from "../../contexts/chat";
 import { pushToast } from "../../contexts/toasts";
 import { hath, isMeshOnline, planner } from "../../shared/api";
 import { agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { PreviewModal } from "../../shared/overlay/PreviewModal";
-import { SPRING } from "../../shared/motion";
 import { StateView } from "../../shared/states/ModuleState";
 import { failureProps } from "../../shared/lib/ux/moduleState";
 import { formatAge, formatClock, formatDay } from "../../shared/lib/ux/time";
@@ -19,17 +17,17 @@ import { Expandable } from "../../shared/ui/Expandable";
 import { FIELD_INPUT, Field } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
-import { Truncate } from "../../shared/ui/Truncate";
 import type { AgentRecord } from "../../types/hath";
 import type { Plan, Task } from "../../types/planner";
 import { PLANS_KEY } from "./attended";
 import { addDays, dateKey, parseDateKey, startOfDay } from "./dates";
 import { keptBy, loosePlans, ownerAgent } from "./plans";
 import { SomedayCard } from "./SomedayCard";
-import { matchesQuery, neighbor, somedayDays, type Box, type Direction } from "./somedayBoard";
+import { matchesQuery, neighbor, parseDayDrop, somedayDays, type Box, type Direction } from "./somedayBoard";
 import { createAskGuard, dayLabel, scheduleMessage, sendScheduleAsk } from "./somedayAsk";
 import { SomedayDock } from "./SomedayDock";
-import { useSomedayDrag } from "./somedayDrag";
+import { DragGhost } from "../../shared/ui/DragGhost";
+import { useDragReorder } from "../../shared/interaction/useDragReorder";
 import { MessageAgent, useTaskActions } from "./taskActions";
 import { dayTasksKey, groupByTitle, isSomeday, SOMEDAY_KEY } from "./tasks";
 import { useTaskTick } from "./useTaskTick";
@@ -96,7 +94,7 @@ type ItemProps = {
   onTick: (task: Task, done: boolean) => void;
   onOpen: (task: Task, element: Element) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>, task: Task) => void;
-  drag: ReturnType<typeof useSomedayDrag>;
+  drag: ReturnType<typeof useDragReorder<string>>;
   task: Task;
 };
 
@@ -180,22 +178,6 @@ function Run<T extends { id: string; title: string }>({ label, items, render, ex
         </div>
       )}
     </section>
-  );
-}
-
-/** The card under the pointer while a task is dragged. */
-function Ghost({ title, x, y, blocked }: { title: string; x: number; y: number; blocked: boolean }) {
-  return createPortal(
-    <motion.div
-      initial={{ scale: 0.9, opacity: 0 }}
-      animate={{ scale: 1.04, opacity: blocked ? 0.6 : 1, rotate: -2 }}
-      transition={SPRING}
-      className="pointer-events-none fixed flex max-w-[240px] items-center gap-2 rounded-[16px] border px-4 py-3"
-      style={{ left: x, top: y, translate: "-50% -130%", zIndex: "var(--z-popover)", background: "var(--glass-solid)", borderColor: "var(--glass-border)", boxShadow: "var(--shadow-deep)" }}
-    >
-      <Truncate text={title} className="text-[14px] font-medium" />
-    </motion.div>,
-    document.body,
   );
 }
 
@@ -306,7 +288,7 @@ export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: Som
     void ask(task, agent, day);
   };
 
-  const drag = useSomedayDrag({ canDrop, onDrop: (id, day) => schedule(id, parseDateKey(day)) });
+  const drag = useDragReorder<string>({ parseTarget: parseDayDrop, canDrop, onDrop: (id, day) => schedule(id, parseDateKey(day)) });
 
   const actions = (task: Task): ActionList => {
     const base = taskActions(task);
@@ -416,7 +398,7 @@ export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: Som
           <SomedayDock days={days} now={now} hot={drag.ghost?.over ?? null} hint={hint} picking={armed !== null} onPick={(day) => (armed === null ? undefined : schedule(armed.id, day))} minDate={days[0]!} />
         )}
       </div>
-      {drag.ghost === null ? null : <Ghost title={drag.ghost.title} x={drag.ghost.x} y={drag.ghost.y} blocked={ghostBlocked} />}
+      {drag.ghost === null ? null : <DragGhost label={drag.ghost.label} x={drag.ghost.x} y={drag.ghost.y} blocked={ghostBlocked} />}
     </PreviewModal>
   );
 }

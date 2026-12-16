@@ -376,11 +376,87 @@
     left: 4px;
   }
 
+  /* A split that resizes a height: the handle runs along the pane's bottom edge (pane above), or its top edge when `data-side="end"` (pane below). */
+  .rz[data-axis="y"] {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 14px;
+    cursor: row-resize;
+  }
+
+  .rz[data-axis="y"]::before {
+    top: -4px;
+    bottom: -8px;
+    left: 0;
+    right: 0;
+  }
+
+  .rz[data-axis="y"] .rz-l {
+    top: auto;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    height: 2px;
+    transform-origin: center bottom;
+  }
+
+  .rz[data-axis="y"]:hover .rz-l {
+    transform: scaleY(1.5);
+  }
+
+  .rz[data-axis="y"] .rz-g {
+    top: auto;
+    bottom: 4px;
+    left: 50%;
+    right: auto;
+    width: 44px;
+    height: 6px;
+    margin: 0 0 0 -22px;
+    transform: scaleX(0.8);
+  }
+
+  .rz[data-axis="y"]:hover .rz-g,
+  .rz[data-axis="y"]:focus-visible .rz-g,
+  .rz[data-axis="y"].drag .rz-g {
+    transform: none;
+  }
+
+  .rz[data-axis="y"][data-side="end"] {
+    top: 0;
+    bottom: auto;
+  }
+
+  .rz[data-axis="y"][data-side="end"]::before {
+    top: -8px;
+    bottom: -4px;
+  }
+
+  .rz[data-axis="y"][data-side="end"] .rz-l {
+    top: 0;
+    bottom: auto;
+    transform-origin: center top;
+  }
+
+  .rz[data-axis="y"][data-side="end"] .rz-g {
+    top: 4px;
+    bottom: auto;
+  }
+
   /* While a split is dragged nothing on the page selects, and the pointer keeps the resize cursor wherever it travels. */
   .resizing,
   .resizing * {
     user-select: none !important;
     cursor: col-resize !important;
+  }
+
+  .resizing-y,
+  .resizing-y * {
+    user-select: none !important;
+    cursor: row-resize !important;
   }
 
   @media (prefers-reduced-motion: reduce) {

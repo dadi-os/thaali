@@ -66,7 +66,7 @@ type RailCase = {
 
 /** A handle that only shows its width and whether it is being dragged. */
 function handleOf(width: number, dragging: boolean): SplitState {
-  return { width, min: RAIL_MIN_PX, max: RAIL_MAX_PX, side: "start", step: RAIL_KEY_STEP_PX, stepShift: RAIL_KEY_STEP_SHIFT_PX, dragging, choose: noop, setDragging: noop, reset: noop };
+  return { width, min: RAIL_MIN_PX, max: RAIL_MAX_PX, side: "start", axis: "x", step: RAIL_KEY_STEP_PX, stepShift: RAIL_KEY_STEP_SHIFT_PX, collapsed: false, collapsible: false, setCollapsed: noop, dragging, choose: noop, setDragging: noop, reset: noop };
 }
 
 /** The conversation rail as a case: search, list, dock and handle, 840 px tall. */
