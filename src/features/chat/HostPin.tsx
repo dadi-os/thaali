@@ -10,7 +10,7 @@ export type HostPinProps = {
   browser: PinnedTask | null;
   /** The agent's newest live terminal task, or null when it has none. */
   terminal: PinnedTask | null;
-  /** How far below the thread's top edge it floats: under the header. */
+  /** How far below the thread's top edge it floats: the header's height, which already ends in the 12 px the sidebar keeps between its parts, so the card adds none of its own. */
   top: number;
 };
 
@@ -26,7 +26,7 @@ export function HostPin({ agentId, browser, terminal, top }: HostPinProps) {
     terminal === null ? null : { ...terminal, kind: "terminal" as const },
   ].filter((entry) => entry !== null);
   return (
-    <div key={agentId} className="pointer-events-none absolute inset-x-0 z-20 flex flex-col gap-2 px-3 pt-3" style={{ top }}>
+    <div key={agentId} className="pointer-events-none absolute inset-x-0 z-20 flex flex-col gap-2 px-3" style={{ top }}>
       <AnimatePresence initial={false}>
         {pinned.map((entry) => (
           <motion.div key={entry.task} {...RISE} className="host-pin pointer-events-auto">

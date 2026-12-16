@@ -714,15 +714,19 @@ const dblSep = (label) => `(() => { document.querySelector("[role=separator][ari
 function hostPinJobs() {
   const measure = `(() => { const m = document.querySelector(".thread-list > :not([data-work])"); const pane = document.querySelector(".thread-list").parentElement; return "first message y " + Math.round(m.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " pins " + document.querySelectorAll(".host-pin").length; })()`;
   const pin = (shown) => `document.querySelectorAll(".host-pin").forEach((p) => { p.parentElement.style.display = ${shown ? '""' : '"none"'}; }); 0`;
-  return [
+  const pinJob = (tag, rail) => (
     {
-      name: "flow-host-pin",
+      name: `flow-host-pin${tag}`,
       url: `${ORIGIN}/?fixtures=normal`,
       width: 1440,
       height: 900,
       settleMs: 2500,
-      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "560"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
-    },
+      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "${rail}"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: `flow-host-pin${tag}-shown.png` }, { eval: `(() => { const pin = document.querySelector(".host-pin")?.getBoundingClientRect(); const bubble = document.querySelector(".pane-bubble")?.getBoundingClientRect(); return pin && bubble ? "gap from name pill to preview " + Math.round(pin.top - bubble.bottom) + "px, side inset " + Math.round(pin.left - document.querySelector(".host-pin").closest("[class*=absolute]").getBoundingClientRect().left) : "no pin"; })()` }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: `flow-host-pin${tag}-none.png` }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
+    }
+  );
+  return [
+    pinJob("", 560),
+    pinJob("-narrow", 300),
     {
       name: "flow-host-pin-switch",
       url: `${ORIGIN}/?fixtures=normal`,
