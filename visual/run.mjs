@@ -90,7 +90,7 @@ function pillJobs() {
   const presenceOf = (agent_id, state, activity) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], since: null } });
   const read = (expectPill) => `(() => { const column = document.querySelector("[data-pill-column].pointer-events-none"); const pill = column?.querySelector(".work-pill--working, .work-pill--waiting"); const r = pill?.getBoundingClientRect(); const stray = column ? [...column.querySelectorAll("*")].filter((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.width <= 2 && b.height >= 10; }).length : 0; const text = pill?.textContent.trim() ?? ""; const dots = pill ? pill.querySelectorAll("canvas, .work-pill__dots, [data-dots], svg circle, i").length : 0; const ok = ${expectPill} ? !!pill && r.width >= 70 && r.height >= 24 && /working|waiting/.test(text) && stray === 0 : !pill && stray === 0; return (ok ? "PASS " : "FAIL ") + (pill ? "pill " + Math.round(r.width) + "x" + Math.round(r.height) + " text " + JSON.stringify(text) + " dots " + dots : "no pill") + " stray " + stray; })()`;
   const open = (agent) => [
-    { eval: `localStorage.setItem("thaali.railWidth", "460"); 0` },
+    { eval: `localStorage.setItem("thaali.railWidth", "560"); 0` },
     { eval: "location.reload(); 0" },
     { wait: 3500 },
     { eval: sidebarRow(agent) },
@@ -721,7 +721,7 @@ function hostPinJobs() {
       width: 1440,
       height: 900,
       settleMs: 2500,
-      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "460"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
+      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "560"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: "flow-host-pin-shown.png" }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: "flow-host-pin-none.png" }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
     },
     {
       name: "flow-host-pin-switch",
@@ -730,7 +730,7 @@ function hostPinJobs() {
       height: 900,
       settleMs: 2500,
       steps: [
-        { eval: `localStorage.setItem("thaali.railWidth", "460"); 0` },
+        { eval: `localStorage.setItem("thaali.railWidth", "560"); 0` },
         { eval: "location.reload(); 0" },
         { wait: 2500 },
         { eval: sidebarRow("finance-specialist") },
@@ -981,7 +981,9 @@ function plusJobs() {
 function wakeJobs() {
   const read = `[...document.querySelectorAll("[data-work]")].map((row) => { const cause = row.querySelector("[data-wake-cause]"); const pill = row.querySelector(".work-pill"); const c = cause?.getBoundingClientRect(); const p = pill?.getBoundingClientRect(); return (cause ? cause.textContent + (c.bottom <= p.top + 1 ? " [above]" : " [NOT ABOVE]") : "no line"); }).join(" | ")`;
   const job = (name, agent, route) => ({ name: `flow-wake-${name}`, url: `${ORIGIN}/?fixtures=normal&wake=1`, width: 1440, height: 1100, settleMs: 2500, steps: [{ eval: sidebarRow(agent) }, { wait: 1500 }, { eval: `document.querySelector('[placeholder="Message agent"]') ? 0 : ${sidebarRow(agent)}` }, { wait: 1500 }, { shot: `flow-wake-${name}.png` }, { eval: read }] });
-  return [job("finance", "finance-specialist"), job("schedule", "schedule-specialist")];
+  /** A cause line far wider than its closed pill: the pill is its own content width (read back as the pill's and the line's widths). */
+  const widths = `JSON.stringify([...document.querySelectorAll("[data-work]")].map((row) => { const cause = row.querySelector("[data-wake-cause]"); const pill = row.querySelector(".work-pill"); const word = pill?.querySelector(".work-pill__word + .work-pill__quiet, .work-pill__word"); const face = pill?.querySelector(".work-pill__head > span"); return { cause: cause ? Math.round(cause.getBoundingClientRect().width) : null, pill: Math.round(pill.getBoundingClientRect().width), face: Math.round(face.getBoundingClientRect().width), column: Math.round(row.getBoundingClientRect().width) }; }))`;
+  return [job("finance", "finance-specialist"), job("schedule", "schedule-specialist"), { ...job("long", "finance-specialist"), name: "flow-wake-long", url: `${ORIGIN}/?fixtures=normal&wake=1&longWake=1`, steps: [{ eval: `localStorage.setItem("thaali.railWidth", "560"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 1500 }, { eval: `document.querySelector("[data-work]")?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { shot: "flow-wake-long.png" }, { eval: widths }, { eval: `JSON.stringify([...document.querySelectorAll("[data-pill-column]")].map((c) => { const cause = c.querySelector("[data-wake-cause]"); const pill = c.querySelector(".work-pill--float"); return cause && pill ? { liveCause: Math.round(cause.getBoundingClientRect().width), livePill: Math.round(pill.getBoundingClientRect().width) } : null; }).filter(Boolean))` }, { eval: `(() => { const row = [...document.querySelectorAll("[data-work]")].find((r) => r.querySelector("[data-wake-cause]")); window.__row = row; row.querySelector(".work-pill__head--button").click(); return 0; })()` }, { wait: 700 }, { eval: `window.__row.querySelector(".work-pill__head--button").click(); 0` }, { wait: 120 }, { eval: `Math.round(window.__row.querySelector(".work-pill").getBoundingClientRect().width) + " during close"` }, { wait: 700 }, { eval: `Math.round(window.__row.querySelector(".work-pill").getBoundingClientRect().width) + (Math.abs(window.__row.querySelector(".work-pill").getBoundingClientRect().width - window.__row.querySelector(".work-pill__head > span").getBoundingClientRect().width - 28) <= 2 ? " after close: OWN WIDTH" : " after close: WIDER THAN ITS CONTENT") + " data-open " + window.__row.querySelector(".work-pill").hasAttribute("data-open") + " wrapper " + window.__row.querySelector(".work-pill").parentElement.className` }, { wait: 1500 }, { eval: `Math.round(window.__row.querySelector(".work-pill").getBoundingClientRect().width) + " later"` }, { shot: "flow-wake-long-closed.png" }] }];
 }
 
 /**

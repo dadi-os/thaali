@@ -49,7 +49,7 @@ function entriesOf(key: string, fromMs: number, calls: typeof WORK_CALLS, runnin
   let ord = 0;
   const at = (offsetMin: number) => new Date(fromMs + offsetMin * MIN).toISOString();
   if (arrival !== null) {
-    entries.push({ ord: ord++, at: at(0), type: "message", message: { id: `${key}-arrival`, seq: 0, kind: arrival.kind, from_agent_id: arrival.from, to_agent_id: arrival.to, content: arrival.content, created_at: at(0), ...(arrival.kind === "reminder" ? { reminder_title: arrival.content.split(":")[0] } : {}) } });
+    entries.push({ ord: ord++, at: at(0), type: "message", message: { id: `${key}-arrival`, seq: 0, kind: arrival.kind, from_agent_id: arrival.from, to_agent_id: arrival.to, content: arrival.content, created_at: at(0), ...(arrival.kind === "reminder" ? { reminder_title: longWake() ? `${arrival.content.split(":")[0]}, then check every account, statement and pending charge before the end of the week and tell me-immediately-without-any-delay-or-further-questions-at-all` : arrival.content.split(":")[0] } : {}) } });
   }
   calls.forEach((call, i) => {
     const inFlight = running && i === calls.length - 1;
@@ -73,6 +73,11 @@ function entriesOf(key: string, fromMs: number, calls: typeof WORK_CALLS, runnin
 /** `?longBlock=<n>`: the block that carries the helper's draft runs n turns, a stretch of work long enough to span thread pages. */
 function longBlockTurns(): number {
   return Number(new URLSearchParams(globalThis.location?.search ?? "").get("longBlock") ?? 0);
+}
+
+/** `?longWake=1`: a reminder that woke a block has a title far wider than the block's pill. */
+function longWake(): boolean {
+  return new URLSearchParams(globalThis.location?.search ?? "").get("longWake") === "1";
 }
 
 /** `?wake=1`: also give blocks after the agent's own messages an agent's message or Hath's notice as the wake. */
@@ -125,7 +130,7 @@ function threadOf(scenario: Scenario, agentId: string, stopped = false): Fixture
     const from = Date.parse(message.created_at) + 0.2 * MIN;
     const newest = next === undefined;
     if (newest && working) {
-      add(`work-${message.seq}`, Date.now() - 3 * MIN, null, WORK_CALLS, false, null);
+      add(`work-${message.seq}`, Date.now() - 3 * MIN, null, WORK_CALLS, false, longWake() ? reminder("Statement retry: check again") : null);
       return;
     }
     const to = newest ? Math.min(Date.now() - 0.5 * MIN, from + 3 * MIN) : Math.min(Date.parse(next.created_at) - 0.2 * MIN, from + 12 * MIN);

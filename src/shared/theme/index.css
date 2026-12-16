@@ -290,6 +290,12 @@ body {
   transition: grid-template-rows 220ms var(--ease), visibility 0s;
 }
 
+/* A shut block is exactly its own content wide: its body, still mounted after the first opening, counts for no width until the pill is open or folding. */
+.work-pill:not([data-open]) .work-pill__fold {
+  width: 0;
+  min-width: 100%;
+}
+
 /* A new entry fades in; opacity only. */
 .work-entry {
   animation: work-entry-in 200ms var(--ease) both;
