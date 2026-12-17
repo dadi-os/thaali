@@ -45,6 +45,7 @@ export const SCENARIOS = [
   "web-refused",
   "web-viewer",
   "web-busy",
+  "nas-live",
 ] as const;
 
 /** One of {@link SCENARIOS}. */

@@ -4,10 +4,13 @@ import type { ConnectionState, Transport } from "../shared/api/transport";
 import { thinkingScript, THINKING_PERIOD_MS } from "./fixtures/hath";
 import { Fixtures, type Host } from "./fixtures/routes";
 import { LIVE_HOSTS, liveAllowed, liveProxyPath, type LiveHost } from "./liveAllow";
+import { consumeSseBuffer } from "../shared/api/sse";
 import type { Scenario } from "./scenario";
 
 /** How long a fixture answer takes, so a loading state is seen before the data. */
 const LATENCY_MS = 160;
+/** How long the live Nas event stream may stay silent before it counts as dropped. */
+const NAS_LIVE_IDLE_MS = 45_000;
 /** How long a fixture stop takes. */
 const STOP_MS = 1500;
 /** When the `blip` scenario loses the mesh after connecting. */
@@ -31,6 +34,16 @@ declare global {
       endWork: (agentId: string) => void;
     };
   }
+}
+
+/** The dev server path that proxies to the real Nas. */
+function nasLivePath(path: string): string {
+  return `/__nas${path.startsWith("/") ? path : `/${path}`}`;
+}
+
+/** Only the browser tree and its events go to the real Nas; the rest of Nas stays on fixtures. */
+function isNasLivePath(path: string): boolean {
+  return path.startsWith("/web/") || path === "/events";
 }
 
 function hostOf(baseUrl: string): Host {
@@ -145,6 +158,9 @@ export class FixtureTransport implements Transport {
       throw new Error("Not connected");
     }
     const host = hostOf(opts.baseUrl);
+    if (this.scenario === "nas-live" && host === "nas" && isNasLivePath(opts.path)) {
+      return this.nasLive<T>(opts);
+    }
     if (this.scenario === "live" && (LIVE_HOSTS as readonly string[]).includes(host)) {
       return this.live<T>(host as LiveHost, opts);
     }
@@ -203,7 +219,31 @@ export class FixtureTransport implements Transport {
     return JSON.parse(text) as T;
   }
 
+  /** A call to the real Nas through the dev server's `/__nas` proxy (`NAS_LIVE_URL`): the browser viewer's end-to-end run. Every other service stays on fixtures. */
+  private async nasLive<T>(opts: { path: string; method: string; body?: unknown; bodyText?: string; form?: FormData; responseType?: "json" | "text" | "blob" }): Promise<T> {
+    const hasJson = opts.body !== undefined;
+    const response = await fetch(nasLivePath(opts.path), {
+      method: opts.method,
+      headers: hasJson ? { "content-type": "application/json" } : undefined,
+      body: hasJson ? JSON.stringify(opts.body) : opts.bodyText ?? opts.form,
+    });
+    if (!response.ok) {
+      throw apiError("http://nas.dadi", response.status, await response.text());
+    }
+    if (opts.responseType === "blob") {
+      return (await response.blob()) as T;
+    }
+    const text = await response.text();
+    if (opts.responseType === "text") {
+      return text as T;
+    }
+    return (text === "" ? undefined : JSON.parse(text)) as T;
+  }
+
   mediaUrl(opts: { baseUrl: string; path: string }): string {
+    if (this.scenario === "nas-live" && hostOf(opts.baseUrl) === "nas" && isNasLivePath(opts.path)) {
+      return nasLivePath(opts.path);
+    }
     if (opts.path.includes("/snapshot")) {
       return snapshotDataUrl("Snapshot");
     }
@@ -211,9 +251,58 @@ export class FixtureTransport implements Transport {
   }
 
   async openStream(opts: { baseUrl: string; path: string; signal: AbortSignal }): Promise<ReadableStream<Uint8Array>> {
+    if (this.scenario === "nas-live" && hostOf(opts.baseUrl) === "nas" && isNasLivePath(opts.path)) {
+      const response = await fetch(nasLivePath(opts.path), { signal: opts.signal });
+      if (!response.ok || response.body === null) {
+        throw apiError(opts.baseUrl, response.status, await response.text());
+      }
+      return response.body;
+    }
     return new Promise((_resolve, reject) => {
       opts.signal.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
     });
+  }
+
+  /** Nas's `/events` over the dev proxy; a dropped stream calls `onClose` like the mesh transport's. */
+  private nasLiveEvents(opts: { path: string; onEvent: (data: unknown) => void; onClose?: () => void }): () => void {
+    const abort = new AbortController();
+    const idle = new AbortController();
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    // The dev proxy leaves the browser's stream open when Nas dies, so silence (Nas pings every few seconds) ends it, as the mesh transport's does.
+    const armIdle = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => idle.abort(), NAS_LIVE_IDLE_MS);
+    };
+    armIdle();
+    void (async () => {
+      try {
+        const response = await fetch(nasLivePath(opts.path), { headers: { Accept: "text/event-stream" }, signal: AbortSignal.any([abort.signal, idle.signal]) });
+        if (!response.ok || response.body === null) {
+          throw new Error(`HTTP ${response.status}`);
+        }
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) {
+            break;
+          }
+          armIdle();
+          buffer = consumeSseBuffer(buffer + decoder.decode(value, { stream: true }), opts.onEvent);
+        }
+      } catch {
+        // an abort or a drop both end here
+      }
+      clearTimeout(idleTimer);
+      if (!abort.signal.aborted) {
+        opts.onClose?.();
+      }
+    })();
+    return () => {
+      clearTimeout(idleTimer);
+      abort.abort();
+    };
   }
 
   /** Plays the `thinking` script onto a Hath event stream, over and over, and returns the function that stops it. */
@@ -240,6 +329,9 @@ export class FixtureTransport implements Transport {
 
   stream(opts: { baseUrl: string; path: string; onEvent: (data: unknown) => void; onClose?: () => void }): () => void {
     const entry: Stream = { host: hostOf(opts.baseUrl), path: opts.path, onEvent: opts.onEvent, onClose: opts.onClose };
+    if (this.scenario === "nas-live" && entry.host === "nas" && isNasLivePath(opts.path)) {
+      return this.nasLiveEvents(opts);
+    }
     this.streams.add(entry);
     const stopScript = this.scenario === "thinking" && entry.host === "hath" && entry.path === "/events" ? this.playThinking(entry) : null;
     return () => {

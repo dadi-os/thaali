@@ -14,8 +14,11 @@ export default defineConfig((env) =>
       port: Number(process.env.VISUAL_PORT ?? 5174),
       strictPort: true,
       hmr: false,
-      proxy: Object.fromEntries(
-        LIVE_HOSTS.map((host) => [
+      proxy: Object.fromEntries([
+        ...(process.env.NAS_LIVE_URL
+          ? [["/__nas", { target: process.env.NAS_LIVE_URL, changeOrigin: true, ws: false, rewrite: (path: string) => path.replace("/__nas", "") }]]
+          : []),
+        ...LIVE_HOSTS.map((host) => [
           `/__live/${host}`,
           {
             target: `http://${host}.dadi`,
@@ -24,7 +27,7 @@ export default defineConfig((env) =>
             bypass: (req: { method?: string; url?: string }) => (liveAllowed(host, req.method ?? "", (req.url ?? "").replace(`/__live/${host}`, "")) ? undefined : false),
           },
         ]),
-      ),
+      ]),
     },
   }),
 );
