@@ -1,3 +1,4 @@
+import { setOpenTab } from "../../../contexts/webTab";
 import { type ReactNode } from "react";
 import { motion } from "motion/react";
 import type { DragGhost } from "../../../shared/interaction/useDragReorder";
@@ -92,7 +93,7 @@ function tabTip(tab: NasWebTab, now: number): ReactNode {
   );
 }
 
-/** One tab of the chosen workspace. Draggable (to reorder, pin, unpin, or onto a workspace), with its menu on right click and a close control on hover. */
+/** One tab of the chosen workspace; a click or Enter opens it in the browser modal. Draggable (to reorder, pin, unpin, or onto a workspace), with its menu on right click and a close control on hover. */
 export function TabRow({ tab, now, actions, drag, onClose, onNudge }: { tab: NasWebTab; now: number; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   const name = tabName(tab);
@@ -105,7 +106,13 @@ export function TabRow({ tab, now, actions, drag, onClose, onNudge }: { tab: Nas
         aria-label={name}
         data-nav=""
         className={`web-row ui-trans ui-hover-fill outline-none ${tab.loading ? "tab-loading" : ""}`}
-        onKeyDown={nudgeOnKey(onNudge)}
+        onClick={() => !drag.wasDragged() && setOpenTab(tab.id)}
+        onKeyDown={(event) => {
+          nudgeOnKey(onNudge)(event);
+          if (event.key === "Enter" && event.target === event.currentTarget) {
+            setOpenTab(tab.id);
+          }
+        }}
         {...dragAttrs(drag, "tab", tab.id, name)}
         {...context}
       >
@@ -114,7 +121,7 @@ export function TabRow({ tab, now, actions, drag, onClose, onNudge }: { tab: Nas
         </span>
         <Truncate text={name} className={`min-w-0 flex-1 text-[14px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"}`} />
         <Aside tab={tab} now={now} />
-        <IconButton icon="close" label={`Close ${name}`} size={28} iconSize={13} className="web-close" onClick={onClose} onPointerDown={(event) => event.stopPropagation()} />
+        <IconButton icon="close" label={`Close ${name}`} size={28} iconSize={13} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
       </motion.div>
     </Tooltip>
   );

@@ -93,3 +93,122 @@
     }
   }
 }
+
+/* The tab viewer's chrome (features/web/viewer): its tab strip, address bar and the loading bar. */
+@layer components {
+  .web-vtab {
+    position: relative;
+    display: flex;
+    height: 32px;
+    width: 188px;
+    flex: 0 1 188px;
+    min-width: 76px;
+    align-items: center;
+    gap: 6px;
+    padding: 0 4px 0 9px;
+    border-radius: 10px;
+    touch-action: none;
+    user-select: none;
+  }
+
+  .web-vtab-pinned {
+    width: 36px;
+    flex: none;
+    min-width: 36px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .web-vtab[data-edge="before"]::before,
+  .web-vtab[data-edge="after"]::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--sage-deep);
+    pointer-events: none;
+  }
+
+  .web-vtab[data-edge="before"]::before {
+    left: -2px;
+  }
+
+  .web-vtab[data-edge="after"]::after {
+    right: -2px;
+  }
+
+  .web-vtab[data-lifted] {
+    opacity: 0.4;
+  }
+
+  .web-vtab .web-vtab-close {
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .web-vtab:hover .web-vtab-close,
+  .web-vtab:focus-within .web-vtab-close,
+  .web-vtab[aria-selected="true"] .web-vtab-close {
+    opacity: 1;
+  }
+
+  .web-address {
+    display: flex;
+    height: 34px;
+    min-width: 0;
+    flex: 1;
+    align-items: center;
+    gap: 6px;
+    padding: 0 12px 0 8px;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    background: var(--bone);
+  }
+
+  .web-address[data-editing] {
+    border-color: var(--sage-deep);
+  }
+
+  .web-address[data-invalid] {
+    border-color: var(--error-line);
+  }
+
+  .web-loadbar {
+    position: absolute;
+    right: 0;
+    bottom: -1px;
+    left: 0;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .web-loadbar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    width: 36%;
+    border-radius: 1px;
+    background: var(--sage-deep);
+    animation: web-load 1.1s var(--ease) infinite;
+  }
+
+  @keyframes web-load {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(280%);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .web-loadbar::after {
+      width: 100%;
+      animation: none;
+      opacity: 0.5;
+    }
+  }
+}

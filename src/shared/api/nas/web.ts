@@ -1,4 +1,4 @@
-import type { NasWebGroup, NasWebTab, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebGroup, NasWebPromptAnswer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
@@ -21,9 +21,11 @@ export type NasWebTabChange = {
   workspace_id?: string;
 };
 
+/** What a tab is told to do next: go to an address, or step through its history, reload or stop. */
+export type NasWebNavigation = { url: string } | { action: "back" | "forward" | "reload" | "stop" };
+
 /**
- * Nas browsing client (`/web/*`): the tree of groups, workspaces and tabs and its mutations. Every call is bounded by a timeout. Frozen-tab
- * waking, navigation, prompts and the stream are other domains of the same prefix and arrive with the viewer.
+ * Nas browsing client (`/web/*`): the tree of groups, workspaces and tabs and its mutations. Every call is bounded by a timeout. The viewer's calls (a tab's detail, navigation, waking, prompt answers, input and the stream) follow the tree's.
  */
 export function createWebClient(transport: Transport, baseUrl: string) {
   const call = <T>(method: Method, path: string, body?: unknown): Promise<T> => {
@@ -83,6 +85,41 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     /** PATCH /web/tabs/:id with `workspace_id` — reopens the tab in the destination profile under a new id, so the page is signed out. */
     moveTab(id: string, change: NasWebTabChange & { workspace_id: string }): Promise<NasWebTabPatched> {
       return call("PATCH", `/web/tabs/${encodeURIComponent(id)}`, change);
+    },
+
+    /** GET /web/tabs/:id — the tab and the prompts it is waiting on. */
+    tab(id: string): Promise<NasWebTabDetail> {
+      return call("GET", `/web/tabs/${encodeURIComponent(id)}`);
+    },
+
+    /** POST /web/tabs/:id/navigate — go to an address, or back, forward, reload or stop. */
+    navigate(id: string, navigation: NasWebNavigation): Promise<void> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/navigate`, navigation);
+    },
+
+    /** POST /web/tabs/:id/wake — bring a frozen or crashed tab back; `busy` when the box has no memory for it. */
+    wake(id: string): Promise<void> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/wake`);
+    },
+
+    /** POST /web/tabs/:id/prompts/:prompt — answer a prompt; `prompt_closed` when it was already answered. */
+    answerPrompt(id: string, prompt: string, answer: NasWebPromptAnswer): Promise<void> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/prompts/${encodeURIComponent(prompt)}`, answer);
+    },
+
+    /** The address a tab's snapshot image loads from; it changes with `version`, so a changed snapshot is never served from cache. */
+    snapshotUrl(id: string, version: number): string {
+      return `${transport.mediaUrl({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/snapshot` })}?v=${version}`;
+    },
+
+    /** POST /web/tabs/:id/input — a batch of input messages, in order, for the chunked transport. The answer may carry the last `ack_seq` applied. */
+    sendInput(id: string, messages: readonly unknown[]): Promise<{ ack_seq?: number } | undefined> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/input`, { events: messages });
+    },
+
+    /** GET /web/tabs/:id/stream — the tab's H.264 stream as a long-lived response. */
+    openStream(id: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+      return transport.openStream({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/stream`, signal });
     },
 
     /** DELETE /web/tabs/:id — close a tab. */

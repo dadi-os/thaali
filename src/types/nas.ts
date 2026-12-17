@@ -1,4 +1,5 @@
 import type { NasTask } from "../shared/api/nas";
+import type { ChaaviLastUsed } from "./chaavi";
 
 /** What an entry of the box's file tree is. */
 export type NasFileKind = "file" | "folder" | "symlink";
@@ -51,6 +52,8 @@ export type NasWebWorkspace = {
   /** Position inside its group (or among the top-level workspaces), ascending. */
   order: number;
   created_at: string;
+  /** What pages in this workspace may use, by CDP permission name; names not listed are denied. Omitted when empty. */
+  permissions?: Record<string, "granted" | "denied">;
 };
 
 /** Whether a tab holds a live page, is frozen to a snapshot, is being woken (set by Nas) or lost its page involuntarily. */
@@ -138,3 +141,74 @@ export type NasWebWorkspaceCreated = {
   workspace: NasWebWorkspace;
   tab?: NasWebTab;
 };
+
+/** The questions a tab can be waiting on (`tab_prompt`), as Nas names them. */
+export type NasWebPromptKind = "dialog" | "beforeunload" | "auth" | "file_chooser" | "passkey";
+
+/** A JavaScript alert, confirm or prompt. Answered with `{accept, text?}`. */
+export type NasWebDialogPayload = { type: "alert" | "confirm" | "prompt"; message: string; default?: string };
+
+/** A page asking whether to leave. Answered with `{accept}`; accepting leaves. */
+export type NasWebBeforeUnloadPayload = { message: string };
+
+/** An HTTP authentication challenge. Answered with `{username, password}` or `{cancel: true}`. */
+export type NasWebAuthPayload = { origin: string; scheme: string; realm: string; proxy: boolean };
+
+/** A page asking for files. Answered with `{paths: [box paths]}` or `{cancel: true}`. */
+export type NasWebFileChooserPayload = { multiple: boolean; accept: string[] };
+
+/** A stored passkey that could answer a passkey request. */
+export type NasWebPasskeyCandidate = { item: string; username: string; created: string };
+
+/** A page asking for a passkey. Answered with `{action: "use" | "password" | "cancel", item?}`; creating one is answered `cancel` until Chaavi can store it. */
+export type NasWebPasskeyPayload = { op: "get" | "create"; rp_id: string; origin: string; candidates: NasWebPasskeyCandidate[] };
+
+/** One question a tab is waiting on, with its payload narrowed by `kind`. */
+export type NasWebPrompt = { id: string; created_at: string } & (
+  | { kind: "dialog"; payload: NasWebDialogPayload }
+  | { kind: "beforeunload"; payload: NasWebBeforeUnloadPayload }
+  | { kind: "auth"; payload: NasWebAuthPayload }
+  | { kind: "file_chooser"; payload: NasWebFileChooserPayload }
+  | { kind: "passkey"; payload: NasWebPasskeyPayload }
+);
+
+/** Nas GET /web/tabs/:id: the tab and the prompts it is waiting on, which a client reads to reconcile after a missed event. */
+export type NasWebTabDetail = NasWebTab & { prompts: NasWebPrompt[] };
+
+/** What answers a prompt (`POST /web/tabs/:id/prompts/:prompt`): the shape depends on the prompt's kind. */
+export type NasWebPromptAnswer = { accept: boolean; text?: string } | { username: string; password: string } | { paths: string[] } | { action: "use" | "password" | "cancel"; item?: string } | { cancel: true };
+
+/** Nas event `tab_prompt`: a tab raised a prompt. */
+export type NasWebPromptEvent = { type: "tab_prompt"; tab: string; prompt: NasWebPrompt };
+
+/** Why a prompt went away. */
+export type NasWebPromptClosedBy = "user" | "task" | "page" | "frozen" | "navigation";
+
+/** Nas event `tab_prompt_closed`: the prompt is gone. */
+export type NasWebPromptClosed = { type: "tab_prompt_closed"; tab: string; id: string; by: NasWebPromptClosedBy };
+
+/** Nas event `tab_download`: a download a tab started; `path` is the box path of the finished file. */
+export type NasWebDownload = { type: "tab_download"; tab: string; id: string; name: string; state: "started" | "progress" | "done" | "failed"; progress?: number; path?: string };
+
+/** A rectangle in the tab's viewport, in CSS px. */
+export type NasWebRect = { x: number; y: number; width: number; height: number };
+
+/** Nas event `tab_field_focus` (chaavi-native.md): the user focused a form field; `gesture` is true when Thaali's own input caused it. */
+export type NasWebFieldFocus = { type: "tab_field_focus"; tab: string; form: string; field: string; rect: NasWebRect; gesture: boolean; kind: "login" | "signup" | "payment" | "otp" };
+
+/** What Nas offers to fill a field with: ids and non-secret facts only, never a value. */
+export type NasWebFillItem = {
+  id: string;
+  name: string;
+  username?: string;
+  folder?: string;
+  type: "login" | "card" | "totp";
+  match: "exact" | "parent" | "other";
+  /** Brand and last four for a card; nothing else. */
+  hint?: string;
+  last_used?: ChaaviLastUsed;
+  has_totp?: boolean;
+};
+
+/** The offer for one focused field: single-use, naming the logins that match the page's exact domain (`exact`), cards and one-time codes, and anything else the vault holds for other sites. There is no gate in v1; one can sit behind the same fill call later. */
+export type NasWebFillOffer = { offer: string; items: NasWebFillItem[] };
