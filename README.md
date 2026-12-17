@@ -540,6 +540,20 @@ The cause is read from the block's first entry only, and Ankur's message wins ov
 | `shared/interaction` | useContextActions, useShortcut, useDismiss, selection, modality, scrollEdges | right-click lists, key binding, overlay stack, select-all scope, focus-ring mode, scroll fades |
 | `shared/desktop` | clipboard, open, download, notify, owner, tray, updater, device remote, window, os | every operating-system call |
 
+## Browser viewer: contract guesses for Nas
+
+The tab modal (`src/features/web/viewer`) is built against `service/web/testdata/contract.md`. Where the contract reserves a shape without freezing it, Thaali sends or expects the following; Nas should match it or say what differs, and Thaali changes in one place (`src/shared/api/nas/web.ts`, `src/types/nas.ts`).
+
+- **Prompt answers** (`POST /web/tabs/{id}/prompts/{pid}`, 204, `prompt_closed` when gone): `dialog` `{accept, text?}`; `beforeunload` `{accept}` (accept leaves the page); `auth` `{username, password}` or `{cancel: true}`; `file_chooser` `{paths: [box paths]}` or `{cancel: true}`; `passkey` `{action: "use" | "password" | "cancel", item?}`. A prompt dismissed with Escape or an outside press sends the refusing answer (`accept: false`, `cancel`), never a confirming one.
+- **Prompt payloads** (`tab_prompt.prompt.payload`): `dialog` `{type: "alert" | "confirm" | "prompt", message, default?}`; `beforeunload` `{message}`; `auth` `{origin, scheme, realm, proxy}`; `file_chooser` `{multiple, accept: [..]}` (accept entries are extensions or MIME types); `passkey` `{op: "get" | "create", rp_id, origin, candidates: [{item, username, created}]}`.
+- **Input** (`POST /web/tabs/{id}/input`): body `{events: [InputMessage...]}` in order, one request in flight at a time; 2xx may answer `{ack_seq}` (the last `seq` applied). Messages are the data-channel `t`-tagged shapes, `x`/`y` as fractions of the viewport.
+- **Stream** (`GET /web/tabs/{id}/stream`): one long-lived response of Annex B H.264, an access unit delimiter before each frame, SPS and PPS before the first keyframe and again at each keyframe; 404 or 409 means the tab is gone or frozen (no retry).
+- **Wake** (`POST /web/tabs/{id}/wake`): Thaali ignores the returned `Tab` and waits for `tab_state`. `busy` is shown as "no memory to wake it".
+- **Snapshot** (`GET /web/tabs/{id}/snapshot?v={snapshot_version}`): the frozen tab's poster.
+- **Close**: the viewer closes with `DELETE /web/tabs/{id}`; the graceful `POST .../close` (202 on a beforeunload) is not used yet.
+- **Field focus** (`tab_field_focus`): `{tab, form, field, rect: {x, y, width, height} in viewport px, gesture, kind: "login" | "signup" | "payment" | "otp"}`, per chaavi-native.md.
+- **Fill** has no Nas route yet: `FillSource` (`viewer/fill.ts`) is installed only by the dev mock. Its offer is `{offer, items: [{id, name, username?, folder?, type, match: "exact" | "parent" | "other", hint?, last_used?}]}` with no secret and no lock state (no gate in v1).
+
 ## Design tokens
 
 Bone glass — field bloom, frosted veil panels, sage accent, in the light palette the design draws (the text-bearing inks are darkened to pass 4.5:1). Tokens in `src/shared/theme/tokens.css` are the one source of values and match the Thaali design's generator exactly; `src/shared/theme/primitives.css` holds the primitives' shared classes, under Tailwind's theme and utilities without its preflight, so the base is the design's own reset. Fonts under `src/assets/fonts/`.

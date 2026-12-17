@@ -8,9 +8,11 @@ import type { ViewerStatus } from "./status";
 /** A quiet pill at the page's foot: the page is still there, and this says what is happening to it. */
 function Pill({ children, pulse = false }: { children: ReactNode; pulse?: boolean }) {
   return (
-    <motion.div {...FADE} role="status" className="floating pointer-events-none absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-2 rounded-full px-4 py-2 text-[13px] text-ink">
-      <span className={`size-1.5 rounded-full bg-sage-deep ${pulse ? "dot-pulse" : ""}`} />
-      {children}
+    <motion.div {...FADE} role="status" className="floating pointer-events-none absolute bottom-4 left-1/2 w-max max-w-[90%] -translate-x-1/2 rounded-full px-4 py-2 text-[13px] text-ink">
+      <span className="flex items-center gap-2 whitespace-nowrap">
+        <span className={`size-1.5 flex-none rounded-full bg-sage-deep ${pulse ? "dot-pulse" : ""}`} />
+        {children}
+      </span>
     </motion.div>
   );
 }

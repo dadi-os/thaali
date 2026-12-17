@@ -20,11 +20,12 @@ export function installedFillSource(): FillSource | null {
   return source;
 }
 
-/** Splits an offer's items into those for this site and those for another, each most recently used first. */
+/** Splits an offer's items into those for this site (a card is offered anywhere) and those for another, each most recently used first. */
 export function groupItems(items: readonly NasWebFillItem[]): { here: NasWebFillItem[]; other: NasWebFillItem[] } {
   const latest = (item: NasWebFillItem) => (item.last_used === undefined ? 0 : Date.parse(item.last_used.at));
   const byUse = (a: NasWebFillItem, b: NasWebFillItem) => latest(b) - latest(a) || a.name.localeCompare(b.name);
-  return { here: items.filter((item) => item.match !== "other").sort(byUse), other: items.filter((item) => item.match === "other").sort(byUse) };
+  const forThisSite = (item: NasWebFillItem) => item.match !== "other" || item.type === "card";
+  return { here: items.filter(forThisSite).sort(byUse), other: items.filter((item) => !forThisSite(item)).sort(byUse) };
 }
 
 /** What a focused field does with its offer: fills the one exact login by itself, asks among several, offers cards at once, or says nothing. */

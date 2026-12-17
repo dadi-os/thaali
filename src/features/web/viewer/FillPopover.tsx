@@ -18,12 +18,12 @@ const GAP = 6;
 const EDGE = 8;
 const ICONS: Record<NasWebFillItem["type"], IconName> = { login: "key", card: "card", totp: "clock" };
 
-/** What one row says under the item's name: the username, or the card's brand and last four, then when it was last used and by whom. */
-function detailOf(item: NasWebFillItem, now: number): string {
-  const who = item.hint ?? item.username ?? "";
-  const used = item.last_used === undefined ? "" : usedLine(item.last_used, now);
-  return [who, used].filter(Boolean).join(" · ");
+/** What one row says under the item's name: the username, or the card's brand and last four, and on its own line when it was last used and by whom. */
+function detailOf(item: NasWebFillItem, now: number): { who: string; used: string } {
+  return { who: item.hint ?? item.username ?? "", used: item.last_used === undefined ? "" : usedLine(item.last_used, now) };
 }
+
+const rowHeight = (item: NasWebFillItem): number => (item.last_used === undefined ? 52 : 68);
 
 /** Props of {@link FillPopover}. */
 export type FillPopoverProps = {
@@ -57,8 +57,7 @@ export function FillPopover({ state, anchor, host, now, onFill, onDismiss }: Fil
 
   const offer = state.kind === "offer" ? state.offer : null;
   const groups = offer === null ? { here: [], other: [] } : groupItems(offer.items);
-  const rows = groups.here.length + groups.other.length;
-  const height = state.kind === "offer" ? 44 + rows * 52 + (groups.other.length > 0 ? 26 : 0) : 92;
+  const height = state.kind === "offer" ? 44 + [...groups.here, ...groups.other].reduce((sum, item) => sum + rowHeight(item), 0) + (groups.other.length > 0 ? 26 : 0) : 92;
   const flip = anchor.bottom + GAP + height > window.innerHeight - EDGE;
   const left = Math.max(EDGE, Math.min(anchor.left, window.innerWidth - WIDTH - EDGE));
   const top = flip ? Math.max(EDGE, anchor.top - GAP - height) : anchor.bottom + GAP;
@@ -89,13 +88,14 @@ export function FillPopover({ state, anchor, host, now, onFill, onDismiss }: Fil
   };
 
   const row = (item: NasWebFillItem) => (
-    <button key={item.id} type="button" role="menuitem" disabled={busy} data-nav="" onClick={() => void choose(item, false)} className="web-row ui-trans ui-hover-fill h-[52px] outline-none">
+    <button key={item.id} type="button" role="menuitem" disabled={busy} data-nav="" onClick={() => void choose(item, false)} style={{ height: rowHeight(item) }} className="web-row ui-trans ui-hover-fill outline-none">
       <span className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-sage-fill text-sage-text">
         <Icon name={ICONS[item.type]} size={16} />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <Truncate text={item.name} className="text-[14px] font-medium text-ink" />
-        <Truncate text={detailOf(item, now)} className="text-[12px] text-ink-muted" />
+        {detailOf(item, now).who === "" ? null : <Truncate text={detailOf(item, now).who} className="text-[12px] text-ink-muted" />}
+        {detailOf(item, now).used === "" ? null : <Truncate text={detailOf(item, now).used} className="text-[12px] text-ink-muted" />}
       </span>
     </button>
   );

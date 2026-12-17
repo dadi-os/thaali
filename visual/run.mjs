@@ -970,6 +970,7 @@ function hathSortJobs() {
  */
 function viewerJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
+  const inWorkspace = (text) => [{ wait: 1500 }, { eval: `[...document.querySelectorAll("button[aria-label]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 600 }];
   const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
   const emit = (event) => ({ eval: `window.__fixtures.emit("nas", "/events", ${JSON.stringify(event)}); 0` });
   const prompt = (tab, kind, payload) => emit({ type: "tab_prompt", tab, prompt: { id: `p-${kind}`, kind, created_at: new Date().toISOString(), payload } });
@@ -984,8 +985,8 @@ function viewerJobs() {
     ...each("waking", "web-states", [open("Waking page"), settle]),
     ...each("crashed", "web-states", [open("Crashed page"), settle]),
     ...each("busy", "web-busy", [open("Mitochondria"), settle, { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Wake")?.click(); 0` }, { wait: 800 }]),
-    ...each("agent", "web-viewer", [open("Careers at Northwind"), settle]),
-    ...each("driving", "web-viewer", [open("Statements"), settle]),
+    ...each("agent", "web-viewer", [...inWorkspace("Applications"), open("Careers at Northwind"), settle]),
+    ...each("driving", "web-viewer", [...inWorkspace("finance-specialist"), open("Statements"), settle]),
     ...each("reconnecting", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
     ...each("failed", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
     ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }]),

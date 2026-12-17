@@ -29,16 +29,42 @@ struct Plan: Decodable {
     var jobs: [Job]
 }
 
-/// Resumes the waiting capture once the page has loaded or failed to.
+/// How long one page load, evaluation or snapshot may take before the run gives up on it and says so, so a stuck page fails its capture instead of the whole run.
+let stepDeadlineSeconds = 45.0
+
+/// Resumes a continuation once, whichever of the answer or the deadline comes first.
+final class Once<T> {
+    private var continuation: CheckedContinuation<T, Never>?
+    init(_ continuation: CheckedContinuation<T, Never>, deadline: T, what: String) {
+        self.continuation = continuation
+        DispatchQueue.main.asyncAfter(deadline: .now() + stepDeadlineSeconds) { [weak self] in
+            if self?.continuation != nil {
+                FileHandle.standardError.write(Data("timed out after \(Int(stepDeadlineSeconds))s: \(what)\n".utf8))
+                self?.resume(deadline)
+            }
+        }
+    }
+    func resume(_ value: T) {
+        continuation?.resume(returning: value)
+        continuation = nil
+    }
+}
+
+/// Resumes the waiting capture once the page has loaded, failed to, or its web process died.
 final class Loader: NSObject, WKNavigationDelegate {
-    var finished: CheckedContinuation<Void, Never>?
+    var finished: (() -> Void)?
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        finished?.resume()
+        finished?()
         finished = nil
     }
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
         FileHandle.standardError.write(Data("navigation failed: \(error)\n".utf8))
-        finished?.resume()
+        finished?()
+        finished = nil
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        FileHandle.standardError.write(Data("web content process terminated\n".utf8))
+        finished?()
         finished = nil
     }
 }
@@ -46,9 +72,10 @@ final class Loader: NSObject, WKNavigationDelegate {
 /// Evaluates `code` in the page and returns its value, or an `ERR:` string when it throws.
 @MainActor
 func js(_ webView: WKWebView, _ code: String) async -> Any? {
-    await withCheckedContinuation { continuation in
+    await withCheckedContinuation { (continuation: CheckedContinuation<Any?, Never>) in
+        let once = Once<Any?>(continuation, deadline: "ERR: timed out", what: "evaluateJavaScript")
         webView.evaluateJavaScript(code) { value, error in
-            continuation.resume(returning: error == nil ? value : "ERR: \(error!)")
+            once.resume(error == nil ? value : "ERR: \(error!)")
         }
     }
 }
@@ -57,12 +84,13 @@ func js(_ webView: WKWebView, _ code: String) async -> Any? {
 @MainActor
 func png(_ webView: WKWebView, to path: String) async {
     await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+        let once = Once<Void>(continuation, deadline: (), what: "takeSnapshot \(path)")
         webView.takeSnapshot(with: WKSnapshotConfiguration()) { image, _ in
             if let tiff = image?.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff),
                let data = rep.representation(using: .png, properties: [:]) {
                 try? data.write(to: URL(fileURLWithPath: path))
             }
-            continuation.resume()
+            once.resume(())
         }
     }
 }
@@ -103,6 +131,7 @@ func run(_ plan: Plan) async -> [[String: Any]] {
             window.appearance = NSAppearance(named: .aqua)
             webView.appearance = NSAppearance(named: .aqua)
         }
+        window.isReleasedWhenClosed = false
         window.acceptsMouseMovedEvents = true
         window.alphaValue = 0.6
         window.ignoresMouseEvents = true
@@ -111,7 +140,8 @@ func run(_ plan: Plan) async -> [[String: Any]] {
         let loader = Loader()
         webView.navigationDelegate = loader
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            loader.finished = continuation
+            let once = Once<Void>(continuation, deadline: (), what: "load \(job.url)")
+            loader.finished = { once.resume(()) }
             webView.load(URLRequest(url: URL(string: job.url)!))
         }
         try? await Task.sleep(for: .milliseconds(job.settleMs))
@@ -148,8 +178,11 @@ func run(_ plan: Plan) async -> [[String: Any]] {
         result["evals"] = evals
         result["errors"] = (await js(webView, "window.__errs") as? [String]) ?? []
         results.append(result)
-        window.orderOut(nil)
+        webView.loadHTMLString("", baseURL: nil)
         webView.stopLoading()
+        window.contentView = nil
+        window.orderOut(nil)
+        window.close()
     }
     return results
 }

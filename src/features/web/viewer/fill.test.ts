@@ -29,11 +29,12 @@ describe("fill plan", () => {
 });
 
 describe("grouping", () => {
-  it("puts other sites apart, most recently used first", () => {
+  it("puts a login for another site apart and keeps cards with this site, most recently used first", () => {
     const old = { ...login("old"), last_used: { at: "2026-01-01T00:00:00Z", by: null, how: "login" as const } };
     const recent = { ...login("recent"), last_used: { at: "2026-12-01T00:00:00Z", by: null, how: "login" as const } };
     const groups = groupItems([old, card, recent]);
-    expect(groups.here.map((item) => item.id)).toEqual(["recent", "old"]);
-    expect(groups.other.map((item) => item.id)).toEqual(["card"]);
+    expect(groups.here.map((item) => item.id)).toEqual(["recent", "old", "card"]);
+    expect(groups.other.map((item) => item.id)).toEqual([]);
+    expect(groupItems([login("far", "other")]).other.map((item) => item.id)).toEqual(["far"]);
   });
 });
