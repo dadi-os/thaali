@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTree } from "../../../types/nas";
 import { workspacesOf } from "../tree";
 
 /** Where the chosen workspace is kept on this device between launches. */
@@ -11,15 +11,9 @@ export function selectedWorkspace(tree: NasWebTree, chosen: string | null): stri
   return mine.find((workspace) => workspace.id === chosen)?.id ?? mine[0]?.id ?? null;
 }
 
-/** The agent's workspace shown while the Agents list is open: the one picked if it is still live, else the first live one. */
-export function selectedAgentWorkspace(live: readonly NasWebWorkspace[], picked: string | null): string | null {
-  return live.find((workspace) => workspace.id === picked)?.id ?? live[0]?.id ?? null;
-}
-
-/** The chosen workspace, saved on this device when it changes; and whether the Agents list is open, which is a look at the moment and is not kept. */
+/** The chosen workspace, saved on this device when it changes; and whether the Agents area is open, which is a look at the moment and is not kept. */
 export function useSidebarChoices() {
   const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(SELECTED_KEY));
-  const [pickedAgent, pickAgent] = useState<string | null>(null);
   const [agents, setAgents] = useState(false);
   return {
     chosen,
@@ -27,8 +21,6 @@ export function useSidebarChoices() {
       setChosen(id);
       localStorage.setItem(SELECTED_KEY, id);
     },
-    pickedAgent,
-    pickAgent,
     agents,
     setAgents,
   };

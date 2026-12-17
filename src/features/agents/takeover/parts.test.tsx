@@ -23,9 +23,9 @@ afterEach(() => {
   host.remove();
 });
 
-/** Draws the header of a browser task in `status` with the control in `state`. */
+/** Draws the header of a terminal task in `status` with the control in `state`. */
 function render(status: TaskStatus, state: ControlState, handlers = { onTakeover: vi.fn(), onReturn: vi.fn(), onMenu: vi.fn() }) {
-  const task: TakeoverTask = { task: "task/browser/3f2a91", kind: "browser", owner: "finance-specialist", purpose: "Find the statement", status, resource: "3" };
+  const task: TakeoverTask = { task: "task/terminal/c5728f", kind: "terminal", owner: "finance-specialist", purpose: "Find the statement", status, resource: "3" };
   act(() => root.render(<PreviewModal scoped open label="Task" onClose={vi.fn()} {...taskHead(task, { state, ...handlers })}>body</PreviewModal>));
   return handlers;
 }

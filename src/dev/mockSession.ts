@@ -27,7 +27,8 @@ const FRAME_MS = 33;
 
 type Open = { setState: (state: SessionState) => void };
 const open = new Set<Open>();
-const size = { width: 960, height: 600 };
+/** Every tab is rendered at the browser-wide default, as Nas does. */
+const size = { width: 1920, height: 1080 };
 
 /** A session that paints the dev mock page and answers input after `window.__mock.latency`. */
 export function createMockSession(tab: string): Session {
@@ -78,7 +79,7 @@ export function createMockSession(tab: string): Session {
   };
   const controls: Open = { setState };
   return {
-    capabilities: { cursor: true, scrollBleed: 0 },
+    capabilities: { cursor: true },
     connect() {
       open.add(controls);
       const connected = setTimeout(() => {
@@ -89,12 +90,6 @@ export function createMockSession(tab: string): Session {
       pending.add(connected);
     },
     sendInput(message) {
-      if (message.t === "viewport") {
-        size.width = Math.max(320, Math.round(message.width));
-        size.height = Math.max(240, Math.round(message.height));
-        canvas.width = size.width;
-        canvas.height = size.height;
-      }
       if (phase.inputDown === true || phase.phase !== "live") {
         return;
       }

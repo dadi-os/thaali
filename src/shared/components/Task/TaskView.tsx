@@ -1,6 +1,6 @@
 import { TabPicture } from "../../../features/web/viewer/TabPicture";
 import { useTerminalCapture } from "../../../features/agents/terminalCapture";
-import { setTakeover } from "../../../contexts/takeover";
+import { useOpenTask } from "../../../features/agents/takeover/openTask";
 import { TaskPreview } from "./TaskPreview";
 
 /** Lines of a terminal's pane a preview reads: a few more than it shows so the newest line is always at the bottom. */
@@ -10,7 +10,7 @@ export type TaskViewProps = {
   /** The task's address, such as `task/browser/3f2a91`. */
   task: string;
   kind: "browser" | "terminal";
-  /** What the task holds in Nas: a browser's front tab id or a terminal id. */
+  /** What the task holds in Nas: the agent tab a browser run works in, or a terminal id. */
   resource: string;
   /** The address of the page in front in a browser, or the id and tmux session of a terminal; shown in the preview's bar. */
   caption: string;
@@ -28,16 +28,17 @@ function TerminalOutput({ terminalId }: { terminalId: string }) {
 }
 
 /**
- * A helper task's live screen as a preview: its browser's picture or its terminal's tail, in a frame whose click opens
- * the takeover (chat rail, agent sheet).
+ * A helper task's live screen as a preview: the agent tab its browser run works in (fitted, watch only) or its terminal's tail, in a frame whose click opens
+ * the tab in the page region or the terminal's takeover (chat rail, agent sheet).
  */
 export function TaskView({ task, kind, resource, caption }: TaskViewProps) {
   const shortId = task.replace(/^task\//, "");
+  const openTask = useOpenTask();
   return (
-    <TaskPreview kind={kind} caption={caption} label={`Open ${kind} task ${shortId}`} onOpen={() => setTakeover(task)}>
+    <TaskPreview kind={kind} caption={caption} label={`Open ${kind} task ${shortId}`} onOpen={() => openTask(task)}>
       {kind === "browser" ? (
         <div className="relative h-full">
-          <TabPicture tabId={resource} driving={false} />
+          <TabPicture tabId={resource} />
         </div>
       ) : (
         <TerminalOutput terminalId={resource} />

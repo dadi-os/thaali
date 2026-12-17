@@ -12,8 +12,8 @@ export type TaskStatusProps = {
 };
 
 /** The words of a status in plain type. */
-export const STATUS_WORD: Record<Status, string> = { working: "working", idle: "idle", asleep: "asleep", asking: "waiting on its agent", paused: "you are driving", stopped: "stopped" };
-export const STATUS_DOT: Record<Status, string> = { working: "bg-sage", idle: "bg-ink-ghost", asleep: "bg-ink-ghost", asking: "bg-tide", paused: "bg-[var(--due-ink)]", stopped: "bg-[var(--late-ink)]" };
+export const STATUS_WORD: Record<Status, string> = { working: "working", finished: "finished", idle: "idle", asleep: "asleep", asking: "waiting on its agent", paused: "you are driving", stopped: "stopped" };
+export const STATUS_DOT: Record<Status, string> = { working: "bg-sage", finished: "bg-ink-ghost", idle: "bg-ink-ghost", asleep: "bg-ink-ghost", asking: "bg-tide", paused: "bg-[var(--due-ink)]", stopped: "bg-[var(--late-ink)]" };
 
 /** A task's status badge and how long ago it was last active, as every task row and header shows them. */
 export function TaskStatus({ status, lastActivity, now = Date.now(), plain = false }: TaskStatusProps) {

@@ -102,12 +102,9 @@ export function StatusLayer({ status, onWake, onRetry }: { status: ViewerStatus;
   }
 }
 
-/** The pill for what keeps input from the page while it is still visible: a helper working in the tab, or input that is not getting through. */
-export function InputNotice({ reason, inputDown }: { reason: string | null; inputDown: boolean }) {
-  if (inputDown) {
-    return <Pill>Input is not reaching the page</Pill>;
-  }
-  return reason === null ? null : <Pill>{reason}</Pill>;
+/** The pill for input that is not getting through while the picture still is. */
+export function InputNotice({ inputDown }: { inputDown: boolean }) {
+  return inputDown ? <Pill>Input is not reaching the page</Pill> : null;
 }
 
 /** The quiet sign that Chaavi filled the field: a small key at its right edge that fades by itself. The value is never shown. */

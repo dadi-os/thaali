@@ -17,7 +17,7 @@ export type InputPipeOptions = {
 export type InputPipe = {
   /** A pointer move or wheel: held until the next frame. Moves keep only the latest position; wheel deltas add up. */
   pointer(message: Unstamped<PointerMessage>): void;
-  /** A button, key, text or viewport message: held moves go first, then this one, now. Returns the `seq` it carries. */
+  /** A button, key, text or composition message: held moves go first, then this one, now. Returns the `seq` it carries. */
   discrete(message: Unstamped): number;
   /** Sends what is held now. */
   flush(): void;

@@ -7,6 +7,11 @@ export type ViewerActionDeps = {
   blocked: string | null;
   navigate: (action: "back" | "forward" | "reload" | "stop") => void;
   copyAddress: () => void;
+  /** Zoom the picture a step; absent at the end of its range. */
+  zoomIn?: () => void;
+  zoomOut?: () => void;
+  /** Back to the fitted picture; absent while it is fitted. */
+  fit?: () => void;
   /** Absent for a tab of an agent's workspace, which cannot be pinned or closed from here. */
   pin?: (pinned: boolean) => void;
   close?: () => void;
@@ -37,6 +42,10 @@ export function pageActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
 export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList {
   return [
     ...pageActions(tab, deps),
+    "separator" as const,
+    { id: "zoom-in", label: "Zoom in", shortcut: "mod+=", disabledReason: deps.zoomIn === undefined ? "Already as close as it goes" : undefined, run: () => deps.zoomIn?.() },
+    { id: "zoom-out", label: "Zoom out", shortcut: "mod+-", disabledReason: deps.zoomOut === undefined ? "Already fitted to the width" : undefined, run: () => deps.zoomOut?.() },
+    { id: "zoom-fit", label: "Fit to width", shortcut: "mod+0", disabledReason: deps.fit === undefined ? "Already fitted" : undefined, run: () => deps.fit?.() },
     ...(deps.pin === undefined || deps.close === undefined
       ? []
       : [

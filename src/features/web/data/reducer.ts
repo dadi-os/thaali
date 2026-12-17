@@ -3,6 +3,9 @@ import type { NasWebChanged, NasWebTab, NasWebTabPatch, NasWebTree } from "../..
 /** The fields of a `tab_state` event that are not tab fields. */
 const ENVELOPE = ["type", "tab", "rev"];
 
+/** Fields whose absence from a `tab_state` event is itself the news: no `driving` means no helper is working. */
+const CLEARED_WHEN_ABSENT = ["driving"] as const;
+
 /** What a Nas event does to the tree held in the cache. */
 export type WebEventResult = {
   /** The tree after the event: the same object when nothing changed. */
@@ -37,6 +40,11 @@ export function applyWebEvent(tree: NasWebTree, event: NasWebChanged | NasWebTab
   for (const [field, value] of Object.entries(event)) {
     if (!ENVELOPE.includes(field)) {
       patched[field] = value;
+    }
+  }
+  for (const field of CLEARED_WHEN_ABSENT) {
+    if (!(field in event)) {
+      delete patched[field];
     }
   }
   const tabs = tree.tabs.map((tab, at) => (at === index ? (patched as NasWebTab) : tab));

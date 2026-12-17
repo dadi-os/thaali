@@ -1,33 +1,32 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { setOpenTab, type WebTabPresentation } from "../../../contexts/webTab";
+import { setOpenTab } from "../../../contexts/webTab";
+import { setOpenBoxPath } from "../../../contexts/files";
 import { pushToast } from "../../../contexts/toasts";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { webErrorType } from "../../../shared/api/nas/web";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { useConnection } from "../../../shared/hooks/useConnection";
-import { useDragReorder } from "../../../shared/interaction/useDragReorder";
+import { useSize } from "../../../shared/hooks/useSize";
 import { useShortcut } from "../../../shared/interaction/shortcuts";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
-import { DragGhost } from "../../../shared/ui/DragGhost";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { parseDrop, planDrop, type DropTarget } from "../sidebar/drag";
-import { isSystemOwned, tabsOf, tierOf } from "../tree";
-import { TabStrip, Toolbar } from "./chrome";
-import { useTabControl } from "./control";
+import { isSystemOwned, tabsOf } from "../tree";
+import { Toolbar } from "./chrome";
+import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, pictureRect, stepZoom, zoomTo, type Size, type View } from "./fit";
 import { FillPopover, type FillState } from "./FillPopover";
 import { installedFillSource, planFill } from "./fill";
+import { useInterrupt } from "./interrupt";
 import { FilledMark, InputNotice, StatusLayer } from "./notices";
 import { PromptSurface } from "./prompts";
 import { viewerStatus } from "./status";
 import { useDownloadToasts, useDownloads, useFieldFocus, usePrompts } from "./useTabData";
 import { useViewerSession } from "./useViewerSession";
-import { menuActions, pageActions } from "./viewerActions";
+import { menuActions, pageActions, type ViewerActionDeps } from "./viewerActions";
 import { Viewport } from "./Viewport";
-import { setOpenBoxPath } from "../../../contexts/files";
 
-/** `mod+1` to `mod+9` open the nth tab of the strip; nine hooks, one per digit, so the count never changes between renders. */
+/** `mod+1` to `mod+9` open the nth tab of the workspace; nine hooks, one per digit, so the count never changes between renders. */
 function NumberShortcut({ n, onOpen }: { n: number; onOpen: (n: number) => void }) {
   useShortcut(`mod+${n}`, () => onOpen(n - 1));
   return null;
@@ -36,15 +35,15 @@ function NumberShortcut({ n, onOpen }: { n: number; onOpen: (n: number) => void 
 type FillOpen = { state: FillState; anchor: DOMRect; focus: NasWebFieldFocus };
 
 /**
- * One tab, as the page region beside the sidebar or in the centred modal: a toolbar with the address bar on one line, the page's picture and the prompt it is waiting on, and
- * in the modal the workspace's tabs as a strip over it (the page region has the sidebar for that). Every
- * piece of browser chrome here is Thaali's; the page supplies pixels only. The reserved chords (`mod+l`, `mod+r`, `mod+w`, `mod+t`, `mod+[`, `mod+]`, `mod+1` to `9`, `mod+.`) stay the app's while the
- * page is driven, and are bound here so they exist only while the viewer does.
+ * One tab, whoever's it is, as the page region beside the sidebar: a toolbar with the address bar on one line, and the page's picture (fitted, with black bars, zoomable) with the prompt it is waiting on. Both
+ * the conversation rail and the sidebar stay usable around it. An agent's tab looks and works the same, with what only its owner may do (pin, close, move) left out; where a helper is working in it, hovering the page is how
+ * it is interrupted (`interrupt.ts`), and where none is it is simply interactive. Every piece of browser chrome here is Thaali's; the page supplies pixels only. The reserved chords (`mod+l`, `mod+r`, `mod+w`, `mod+t`,
+ * `mod+[`, `mod+]`, `mod+1` to `9`, `mod+=`, `mod+-`, `mod+0`) stay the app's while the page is driven, and are bound here so they exist only while the viewer does.
  */
-export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasWebTree; presentation: WebTabPresentation }) {
+export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const actions = useWebActions();
   const { state: connection } = useConnection();
-  const control = useTabControl(tab);
+  const interrupt = useInterrupt(tab);
   const prompts = usePrompts(tab.id);
   const downloads = useDownloads(tab.id);
   useDownloadToasts(downloads);
@@ -55,7 +54,14 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
   const [wakeRefused, setWakeRefused] = useState<{ code: string; message: string } | null>(null);
   useEffect(() => setWakeRefused(null), [tab.id, tab.state]);
   const status = viewerStatus({ tab, session: state, meshOnline: isMeshOnline(connection), wakeRefused });
-  const boxRef = useRef<HTMLDivElement>(null);
+  const [boxRef, region] = useSize<HTMLDivElement>();
+  const [page, setPage] = useState<Size>(PAGE_SIZE);
+  const [view, setView] = useState<View>(FITTED);
+  useEffect(() => {
+    setView(FITTED);
+    setPage(PAGE_SIZE);
+  }, [tab.id]);
+  const rect = pictureRect(region, page, view);
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const [list, setList] = useState<DOMRect | null>(null);
   const [editRequest, setEditRequest] = useState(0);
@@ -63,10 +69,11 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
   const source = installedFillSource();
   const prompt = prompts[0];
 
-  const blocked = control.reason ?? (prompt !== undefined ? "Answer the page’s question first" : tab.state !== "live" ? "Wake the tab first" : null);
-  const strip = (() => {
+  const working = tab.driving !== undefined;
+  const blocked = working ? "A helper is working in this tab" : prompt !== undefined ? "Answer the page’s question first" : tab.state !== "live" ? "Wake the tab first" : null;
+  const siblings = (() => {
     const sections = tabsOf(tree, tab.workspace_id);
-    return [...sections.pinned, ...sections.temporary];
+    return owned ? [] : [...sections.pinned, ...sections.temporary];
   })();
   const [openedAt] = useState(() => Date.now());
   const poster = !isMeshOnline(connection) ? null : tab.state === "live" ? nas.web.liveSnapshotUrl(tab.id, openedAt) : tab.snapshot_version > 0 ? nas.web.snapshotUrl(tab.id, tab.snapshot_version) : null;
@@ -86,14 +93,14 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
     }
   };
   const step = (action: "back" | "forward" | "reload" | "stop") => void navigate({ action });
-  const closeTab = async (id: string) => {
-    const at = strip.findIndex((other) => other.id === id);
-    const next = strip[at + 1] ?? strip[at - 1] ?? null;
-    const closed = await actions.closeTab(id).catch((error) => {
+  const closeTab = async () => {
+    const at = siblings.findIndex((other) => other.id === tab.id);
+    const next = siblings[at + 1] ?? siblings[at - 1] ?? null;
+    const closed = await actions.closeTab(tab.id).catch((error) => {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
       return false;
     });
-    if (closed && id === tab.id) {
+    if (closed) {
       setOpenTab(next?.id ?? null);
     }
   };
@@ -102,37 +109,40 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
       .createTab(tab.workspace_id, "about:blank")
       .then((created) => setOpenTab(created.id))
       .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
-  const deps = { blocked, navigate: step, copyAddress: () => void copyText(tab.url), ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab(tab.id) }), leave: presentation === "page" ? () => setOpenTab(null) : undefined };
 
-  useShortcut("mod+.", () => control.state === "in-control" && control.handBack());
+  const center = { x: region.width / 2, y: region.height / 2 };
+  const zoomBy = (direction: 1 | -1) => setView((held) => zoomTo(region, page, held, stepZoom(held.zoom, direction), center));
+  const fit = () => setView(FITTED);
+  const deps: ViewerActionDeps = {
+    blocked,
+    navigate: step,
+    copyAddress: () => void copyText(tab.url),
+    zoomIn: view.zoom >= ZOOM_MAX ? undefined : () => zoomBy(1),
+    zoomOut: view.zoom <= ZOOM_MIN ? undefined : () => zoomBy(-1),
+    fit: view.zoom === 1 ? undefined : fit,
+    ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
+    leave: () => setOpenTab(null),
+  };
+
   useShortcut("mod+l", () => setEditRequest((n) => n + 1));
   useShortcut("mod+r", () => blocked === null && step("reload"));
-  useShortcut("mod+w", () => !owned && void closeTab(tab.id));
+  useShortcut("mod+w", () => !owned && void closeTab());
   useShortcut("mod+t", () => !owned && newTab());
   useShortcut("mod+[", () => blocked === null && tab.can_back && step("back"));
   useShortcut("mod+]", () => blocked === null && tab.can_forward && step("forward"));
-
-  const plan = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge, tab.workspace_id);
-  const drag = useDragReorder<DropTarget>({
-    axis: "x",
-    parseTarget: parseDrop,
-    canDrop: (id, target, edge) => plan(id, target, edge)?.kind === "tab-place",
-    onDrop: (id, target, edge) => {
-      const placed = plan(id, target, edge);
-      if (placed?.kind === "tab-place") {
-        void actions.placeTab(placed.tab, placed.tier, placed.index);
-      }
-    },
-  });
-  const ghost = drag.ghost;
+  useShortcut("mod+=", () => zoomBy(1));
+  useShortcut("mod+-", () => zoomBy(-1));
+  useShortcut("mod+0", fit);
 
   const [filled, setFilled] = useState<NasWebRect | null>(null);
+  const toRegion = (box: NasWebRect): NasWebRect => ({ x: rect.x + box.x * rect.scale, y: rect.y + box.y * rect.scale, width: box.width * rect.scale, height: box.height * rect.scale });
   const raise = async (focused: NasWebFieldFocus, fromKey = false) => {
-    const box = boxRef.current?.getBoundingClientRect();
-    if (source === null || box === undefined) {
+    const bounds = boxRef.current?.getBoundingClientRect();
+    if (source === null || bounds === undefined) {
       return;
     }
-    const anchor = new DOMRect(box.left + focused.rect.x, box.top + focused.rect.y, focused.rect.width, focused.rect.height);
+    const at = toRegion(focused.rect);
+    const anchor = new DOMRect(bounds.left + at.x, bounds.top + at.y, at.width, at.height);
     try {
       const offer = await source.offer(focused);
       const plan = planFill(focused.kind, offer.items);
@@ -152,7 +162,7 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
   };
   useEffect(() => {
     setFilled(null);
-    if (focus !== null && status.kind === "live" && prompt === undefined) {
+    if (focus !== null && status.kind === "live" && prompt === undefined && !working) {
       void raise(focus);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -164,6 +174,7 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
     const timer = setTimeout(() => setFilled(null), 2400);
     return () => clearTimeout(timer);
   }, [filled]);
+  useEffect(() => setView((held) => clampView(region, page, held)), [region, page]);
 
   const finished = (download: NasWebDownload) => download.state === "done" && download.path !== undefined;
   const downloadActions = downloads.map((download) => ({
@@ -180,51 +191,43 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
   }));
 
   return (
-    <div className={`flex min-h-0 flex-1 flex-col ${presentation === "page" ? "web-page" : ""}`}>
+    <div className="web-page flex min-h-0 flex-1 flex-col">
       {Array.from({ length: 9 }, (_, i) => (
-        <NumberShortcut key={i} n={i + 1} onOpen={(at) => strip[at] !== undefined && setOpenTab(strip[at]!.id)} />
+        <NumberShortcut key={i} n={i + 1} onOpen={(at) => siblings[at] !== undefined && setOpenTab(siblings[at]!.id)} />
       ))}
-      {presentation === "page" ? null : (
-      <TabStrip
-        tabs={strip}
-        activeId={tab.id}
-        locked={owned}
-        onLeave={() => setOpenTab(null)}
-        handlers={{
-          open: (id) => setOpenTab(id),
-          close: (id) => void closeTab(id),
-          create: newTab,
-          press: drag.onPointerDown,
-          wasDragged: drag.wasDragged,
-          nudge: (id, delta) => {
-            const at = strip.findIndex((other) => other.id === id);
-            const over = strip[at + delta];
-            if (over !== undefined) {
-              void actions.placeTab(id, tierOf(over), tabsOf(tree, tab.workspace_id)[over.pinned ? "pinned" : "temporary"].findIndex((other) => other.id === over.id));
-            }
-          },
-          mark: (id) => ({ edge: ghost?.over?.kind === "tab" && ghost.over.id === id ? (ghost.edge ?? undefined) : undefined, lifted: ghost?.id === `tab:${id}` }),
-        }}
-      />
-      )}
       <Toolbar
-        layout={presentation}
         tab={tab}
-        control={control}
         downloads={downloads}
         blocked={blocked}
-        fillReady={source !== null && focus !== null && status.kind === "live"}
+        zoom={view.zoom}
+        fillReady={source !== null && focus !== null && status.kind === "live" && !working}
         editRequest={editRequest}
         onNavigate={step}
         onGo={(url) => navigate({ url })}
+        onFit={fit}
         onFill={() => focus !== null && void raise(focus, true)}
         onDownloads={setList}
         onMenu={setMenu}
       />
-      <Viewport tab={tab} session={session} status={status} driving={control.driving && prompt === undefined} boxRef={boxRef} poster={poster} pageActions={() => pageActions(tab, deps)} onWake={() => void wake()} onActivity={control.record}>
+      <Viewport
+        tab={tab}
+        session={session}
+        status={status}
+        input={!working && prompt === undefined}
+        boxRef={boxRef}
+        region={region}
+        page={page}
+        view={view}
+        onView={setView}
+        onPage={setPage}
+        poster={poster}
+        interrupt={interrupt}
+        pageActions={() => pageActions(tab, deps)}
+        onWake={() => void wake()}
+      >
         <StatusLayer status={status} onWake={() => void wake()} onRetry={() => session?.retry()} />
-        {filled === null ? null : <FilledMark rect={filled} />}
-        <InputNotice reason={control.driving ? null : control.reason} inputDown={state?.inputDown === true} />
+        {filled === null ? null : <FilledMark rect={toRegion(filled)} />}
+        <InputNotice inputDown={state?.inputDown === true} />
         <AnimatePresence>{prompt === undefined ? null : <PromptSurface key={prompt.id} tab={tab.id} prompt={prompt} />}</AnimatePresence>
       </Viewport>
       {fill === null ? null : (
@@ -243,7 +246,6 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
       )}
       <AnchoredMenu actions={menuActions(tab, deps)} anchor={menu} onClose={() => setMenu(null)} width={220} />
       <AnchoredMenu actions={downloadActions} anchor={list} onClose={() => setList(null)} width={260} />
-      {ghost === null ? null : <DragGhost label={ghost.label} x={ghost.x} y={ghost.y} blocked={ghost.target !== null && ghost.over === null} />}
     </div>
   );
 }

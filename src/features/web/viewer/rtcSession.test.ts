@@ -4,7 +4,7 @@ import type { NasWebRtcAnswer, NasWebRtcOffer } from "../../../types/nas";
 import type { H264Config, H264Frame } from "../../agents/h264";
 import { HEADER_BYTES } from "./accessUnits";
 import type { FrameDecoder } from "./chunkedSession";
-import type { InputMessage, MetaMessage, PointerMessage } from "./protocol";
+import type { MetaMessage, PointerMessage } from "./protocol";
 import { createRtcSession, type RtcDeps } from "./rtcSession";
 import type { SessionState } from "./session";
 
@@ -104,7 +104,7 @@ const down = (seq: number): PointerMessage => ({ t: "down", seq, ts: 0, x: 0.5, 
 const move = (seq: number): PointerMessage => ({ ...down(seq), t: "move", button: "none", buttons: 0, click_count: 0 });
 
 function harness(extra: Partial<RtcDeps> = {}, answer: (n: number) => Promise<NasWebRtcAnswer> = async () => ANSWER) {
-  const log = { peers: [] as FakePeer[], offers: [] as NasWebRtcOffer[], released: [] as string[], viewports: [] as unknown[], configured: [] as H264Config[], decoded: [] as H264Frame[], order: [] as string[] };
+  const log = { peers: [] as FakePeer[], offers: [] as NasWebRtcOffer[], released: [] as string[], configured: [] as H264Config[], decoded: [] as H264Frame[], order: [] as string[] };
   let now = 0;
   const session = createRtcSession({
     path: "datachannel",
@@ -114,10 +114,6 @@ function harness(extra: Partial<RtcDeps> = {}, answer: (n: number) => Promise<Na
       return answer(log.offers.length - 1);
     },
     release: async (id) => void log.released.push(id),
-    setViewport: async (viewport) => {
-      log.order.push("viewport");
-      log.viewports.push(viewport);
-    },
     createPeer: () => {
       const peer = new FakePeer();
       log.peers.push(peer);
@@ -136,7 +132,6 @@ function harness(extra: Partial<RtcDeps> = {}, answer: (n: number) => Promise<Na
     },
     now: () => (now += 600),
     retryMs: [5, 5],
-    viewportWaitMs: 0,
     iceWaitMs: 5,
     openMs: 80,
     stallMs: 200,
@@ -171,13 +166,11 @@ describe("rtc session", () => {
     session.close();
   });
 
-  it("sets the viewport before the offer", async () => {
-    const { session, log, peer } = harness({ viewportWaitMs: 200 });
+  it("offers at once: there is no viewport to set first", async () => {
+    const { session, log, peer } = harness();
     session.connect();
-    session.sendInput({ t: "viewport", seq: 1, ts: 0, width: 1280, height: 720, dpr: 2 });
     await peer();
-    expect(log.order).toEqual(["viewport", "offer"]);
-    expect(log.viewports).toEqual([{ width: 1280, height: 720, dpr: 2 }]);
+    expect(log.order).toEqual(["offer"]);
     session.close();
   });
 
@@ -309,17 +302,5 @@ describe("rtc session", () => {
     session.close();
     await until(() => log.released.length === 1);
     expect(connected.closed).toBe(true);
-  });
-
-  it("sends a viewport change that came after the offer once the channels open", async () => {
-    const { session, peer } = harness();
-    session.connect();
-    const connected = await peer();
-    const size: InputMessage = { t: "viewport", seq: 9, ts: 0, width: 900, height: 500, dpr: 1 };
-    session.sendInput(size);
-    connected.openAll();
-    await until(() => connected.channels.input!.sent.length === 1);
-    expect(connected.channels.input!.messages()[0]).toMatchObject({ t: "viewport", width: 900 });
-    session.close();
   });
 });

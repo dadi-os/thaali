@@ -15,8 +15,8 @@ export type KeyRoute = { kind: "page"; key: Omit<PageKey, "t"> } | { kind: "past
 /** Chords the operating system's menus own before the webview sees them; never forwarded and never intercepted. */
 const OS_CHORDS = ["q", "h", "m", "tab", " ", "`"];
 
-/** Chords that stay the app's while a viewer is driven: return control, the address bar, tabs and history. Their handlers are bound through `useShortcut`. */
-const RESERVED = [".", "l", "w", "t", "r", "[", "]"];
+/** Chords that stay the app's while a viewer is driven: the address bar, tabs, history and zoom. Their handlers are bound through `useShortcut`. */
+const RESERVED = [".", "l", "w", "t", "r", "[", "]", "=", "-", "0"];
 
 /** Whether the event is the platform's command chord: Command on a Mac, Control elsewhere. */
 function modOf(event: KeyFields, mac: boolean): boolean {
@@ -38,7 +38,7 @@ function textOf(event: KeyFields, mac: boolean): string {
 
 /**
  * Decides where one key press goes. While watching the app owns every key. While driving the page owns them all except: the chords the operating system keeps
- * (Command Q, H, M, Tab and Space), the reserved set (`mod+.`, `mod+l`, `mod+w`, `mod+t`, `mod+r`, `mod+[`, `mod+]`, `mod+1` to `mod+9`), Escape (the app's so a person can always leave; Shift
+ * (Command Q, H, M, Tab and Space), the reserved set (`mod+.`, `mod+l`, `mod+w`, `mod+t`, `mod+r`, `mod+[`, `mod+]`, `mod+1` to `mod+9`, and the zoom chords `mod+=`, `mod+-`, `mod+0`), Escape (the app's so a person can always leave; Shift
  * with Escape sends one to the page), and anything inside an input method's composition, which arrives as text. Paste is its own route: the clipboard's text is read from the `paste` event.
  */
 export function routeKey(event: KeyFields, { mac, driving }: { mac: boolean; driving: boolean }): KeyRoute {

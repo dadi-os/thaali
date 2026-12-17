@@ -6,7 +6,7 @@ import type { PinnedTask } from "../agents/sessions";
 export type HostPinProps = {
   /** The open agent: a different agent starts a fresh pin, so the old one is gone in that frame instead of leaving. */
   agentId: string | null;
-  /** The agent's newest live browser task, or null when it has none. */
+  /** The agent's newest working browser run, or null when it has none. */
   browser: PinnedTask | null;
   /** The agent's newest live terminal task, or null when it has none. */
   terminal: PinnedTask | null;
@@ -16,7 +16,7 @@ export type HostPinProps = {
 
 /**
  * The agent's live browser and live terminal floating over the top of its open thread, each drawn by the shared
- * {@link TaskView} so they look and open exactly as they do in the agent sheet and on the System page. A click opens the takeover.
+ * {@link TaskView} so they look and open exactly as they do in the agent sheet and on the System page. A click opens a browser run's tab in the page region, or a terminal's takeover.
  * It is an overlay, not part of the thread: appearing, leaving or changing size moves nothing in the messages, which pass under
  * it; only its cards take the pointer.
  */

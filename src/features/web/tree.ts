@@ -17,6 +17,13 @@ export function liveAgentWorkspaces(tree: NasWebTree): NasWebWorkspace[] {
   return tree.workspaces.filter((workspace) => isAgentWorkspace(workspace) && workspace.live === true).sort(byOrder);
 }
 
+/** The live agent tabs the Agents area lists, grouped under the workspace of the agent that owns them in the workspaces' order; an agent whose workspace holds no tab is not listed. */
+export function agentTabGroups(tree: NasWebTree): Array<{ workspace: NasWebWorkspace; tabs: NasWebTab[] }> {
+  return liveAgentWorkspaces(tree)
+    .map((workspace) => ({ workspace, tabs: tree.tabs.filter((tab) => tab.workspace_id === workspace.id).sort(byOrder) }))
+    .filter((group) => group.tabs.length > 0);
+}
+
 /** Whether the workspace `id` is system-owned (an agent's), so every change to it, and to the tabs in it, is one Nas refuses. */
 export function isSystemOwned(tree: NasWebTree, id: string): boolean {
   const found = tree.workspaces.find((workspace) => workspace.id === id);
@@ -104,6 +111,14 @@ export function leftWords(msLeft: number): string {
     return minutes % 60 === 0 ? `${hours} h` : `${hours} h ${minutes % 60} min`;
   }
   return `${Math.round(hours / 24)} days`;
+}
+
+/** What a tab is called where only its page's identity is wanted: the host of its address (`domain` from Nas, else read from the address), or "New tab" for a blank page. */
+export function tabDomain(tab: NasWebTab): string {
+  if (tab.domain !== undefined && tab.domain !== "") {
+    return tab.domain.replace(/^www\./, "");
+  }
+  return tab.url === "" || tab.url === "about:blank" ? "New tab" : tabHost(tab).replace(/^www\./, "");
 }
 
 /** What to call a tab: its title, else its address's host, else "New tab". */

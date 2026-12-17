@@ -10,8 +10,6 @@ export type LatencyRunOptions = {
   gapMs: number;
   /** Longest wait for the session to go live, and again for the last click's picture. */
   timeoutMs: number;
-  /** The size the page is asked to be, sent before the session connects. */
-  viewport: { width: number; height: number; dpr: number };
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 };
@@ -42,7 +40,6 @@ export async function measureSession(session: Session, options: LatencyRunOption
     tracker.shown(options.now());
   });
   try {
-    pipe.discrete({ t: "viewport", ...options.viewport });
     const live = new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("the session did not go live")), options.timeoutMs);
       session.onState((state) => {

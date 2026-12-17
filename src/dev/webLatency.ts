@@ -34,7 +34,6 @@ export function installWebLatency(): void {
             clicks: options.clicks ?? 20,
             gapMs: options.gapMs ?? 250,
             timeoutMs: 10_000,
-            viewport: { width: 1280, height: 720, dpr: window.devicePixelRatio || 1 },
             now: () => performance.now(),
             sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
           });

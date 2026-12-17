@@ -1,16 +1,7 @@
 /**
- * What Ankur did while he controlled a helper's browser or terminal, kept as the summary the helper is handed when he returns
- * it. A browser's summary holds counts only, never the text typed (it may be a password or a code); a terminal's holds the
- * commands he ran, which are the point of it.
+ * What Ankur did while he controlled a helper's terminal, kept as the summary the helper is handed when he returns
+ * it: the commands he ran, which are the point of it.
  */
-
-/** One thing Ankur did in a browser, as the page's input handlers see it. */
-export type BrowserActivity =
-  | { type: "click" }
-  | { type: "scroll" }
-  | { type: "type"; chars: number }
-  /** A key or chord by name, such as `Enter` or `Ctrl-A`, or a navigation button (`Back`, `Reload`). */
-  | { type: "key"; name: string };
 
 /** One thing Ankur did in a terminal, as the pane's key handler sees it. */
 export type TerminalActivity =
@@ -34,21 +25,6 @@ const COMMAND_CHARS = 200;
 /** Most commands and keys the terminal summary lists before it counts the rest. */
 const TERMINAL_ITEMS = 30;
 
-const MODIFIER_KEYS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
-
-/** A count as prose: once, twice, 3 times. */
-function times(count: number): string {
-  return count === 1 ? "once" : count === 2 ? "twice" : `${count} times`;
-}
-
-/** Items as one list: `a`, `a and b`, `a, b, and c`. */
-function listOf(items: string[]): string {
-  if (items.length < 3) {
-    return items.join(" and ");
-  }
-  return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
-}
-
 /** The fields of a keyboard event that name a key for a summary. */
 type KeyFields = { key: string; ctrlKey: boolean; altKey: boolean; metaKey: boolean };
 
@@ -57,66 +33,6 @@ export function keyName({ key, ctrlKey, altKey, metaKey }: KeyFields, shiftKey =
   const base = key.startsWith("Arrow") ? key.slice(5) : key === " " ? "Space" : key.length === 1 ? key.toUpperCase() : key;
   const prefix = `${ctrlKey ? "Ctrl-" : ""}${altKey ? "Alt-" : ""}${metaKey ? "Cmd-" : ""}${shiftKey && key.length > 1 ? "Shift-" : ""}`;
   return `${prefix}${base}`;
-}
-
-/**
- * What a browser key press counts as: characters typed, a key or chord by name, or nothing for a modifier on its own.
- * A character with Ctrl or Cmd held is a chord, named, not typed.
- */
-export function browserKeyActivity(e: KeyFields & { shiftKey: boolean }): BrowserActivity | null {
-  if (MODIFIER_KEYS.has(e.key)) {
-    return null;
-  }
-  if ([...e.key].length === 1 && !e.ctrlKey && !e.metaKey) {
-    return { type: "type", chars: 1 };
-  }
-  return { type: "key", name: keyName(e, e.shiftKey) };
-}
-
-/**
- * The record of a browser takeover: clicks, whether he scrolled, the characters typed and the keys pressed by name, in the
- * order each key was first pressed. The summary omits what is zero, and says he did nothing when it all is.
- */
-export function createBrowserActivity(): Activity<BrowserActivity> {
-  let clicks = 0;
-  let scrolled = false;
-  let typed = 0;
-  let keys = new Map<string, number>();
-  return {
-    record(event) {
-      if (event.type === "click") {
-        clicks += 1;
-      } else if (event.type === "scroll") {
-        scrolled = true;
-      } else if (event.type === "type") {
-        typed += event.chars;
-      } else {
-        keys.set(event.name, (keys.get(event.name) ?? 0) + 1);
-      }
-    },
-    summary() {
-      const did: string[] = [];
-      if (clicks > 0) {
-        did.push(`clicked ${times(clicks)}`);
-      }
-      if (scrolled) {
-        did.push("scrolled");
-      }
-      if (typed > 0) {
-        did.push(`typed ${typed} ${typed === 1 ? "character" : "characters"}`);
-      }
-      for (const [name, count] of keys) {
-        did.push(`pressed ${name} ${times(count)}`);
-      }
-      return did.length === 0 ? "Ankur took over this browser but did nothing." : `Ankur took over this browser. He ${listOf(did)}.`;
-    },
-    reset() {
-      clicks = 0;
-      scrolled = false;
-      typed = 0;
-      keys = new Map();
-    },
-  };
 }
 
 /** A command or a key, in the order Ankur did it. */

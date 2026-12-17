@@ -1,7 +1,14 @@
 import { ApiError } from "../../../shared/api/errors";
 import { logLine } from "../../../shared/lib/log";
-import type { SessionState } from "./session";
-import { refusalOf } from "./viewportGate";
+import type { SessionState, StreamRefusal } from "./session";
+
+/** The statuses that mean Nas will not stream this tab now, which a retry would only repeat (`stream_limit`, `encoder_unavailable`). */
+const REFUSALS: Readonly<Record<number, StreamRefusal>> = { 429: "stream_limit", 503: "encoder_unavailable" };
+
+/** Why Nas refused to stream, when `error` is its refusal. */
+export function refusalOf(error: unknown): StreamRefusal | undefined {
+  return error instanceof ApiError ? REFUSALS[error.status] : undefined;
+}
 
 /** Delays before each reconnect after a drop; a connection that delivers a picture starts the list over. */
 export const RETRY_MS = [1_000, 2_000, 4_000, 8_000] as const;

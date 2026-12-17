@@ -36,7 +36,7 @@ function fake(delay: number, { silent = false }: { silent?: boolean } = {}): Ses
   return session;
 }
 
-const options = { clicks: 4, gapMs: 5, timeoutMs: 400, viewport: { width: 800, height: 600, dpr: 1 }, now: () => performance.now(), sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
+const options = { clicks: 4, gapMs: 5, timeoutMs: 400, now: () => performance.now(), sleep: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)) };
 
 describe("measureSession", () => {
   it("measures each press and release through the ack and the next picture, then closes the session", async () => {
@@ -46,7 +46,7 @@ describe("measureSession", () => {
     expect(run.lost).toBe(0);
     expect(run.p50).toBeGreaterThanOrEqual(10);
     expect(run.p95).toBeLessThan(200);
-    expect(session.sent[0]).toMatchObject({ t: "viewport", width: 800 });
+    expect(session.sent[0]).toMatchObject({ t: "down" });
     expect(session.closed).toBe(true);
   });
 

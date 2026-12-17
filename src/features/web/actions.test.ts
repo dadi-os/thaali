@@ -4,7 +4,7 @@ import { webTree } from "../../dev/fixtures/web";
 import { tabActions, workspaceActions, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, placeWorkspace: noop, placeTab: noop, watchTab: noop } satisfies WebActionHandlers;
+const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, placeWorkspace: noop, placeTab: noop, openTab: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 
 describe("action lists", () => {
@@ -43,13 +43,13 @@ describe("action lists", () => {
     const lone = { ...tree, workspaces: tree.workspaces.filter((w) => w.owner !== undefined || w.id === "w-bio") };
     expect(find(tabActions(lone, lone.tabs.find((t) => t.id === "t3")!, handlers), "move-workspace").disabledReason).toBe("There is no other workspace");
   });
-  it("offers an agent's tab only watching and its address: nothing Nas would refuse as workspace_system_owned", () => {
+  it("offers an agent's tab only opening and its address: nothing Nas would refuse as workspace_system_owned", () => {
     const watched: unknown[] = [];
-    const record = { ...handlers, watchTab: (t: unknown) => watched.push(t) };
+    const record = { ...handlers, openTab: (t: unknown) => watched.push(t) };
     const agentTab = tree.tabs.find((t) => t.id === "t8")!;
     const list = tabActions(tree, agentTab, record);
-    expect(list.filter((a): a is Action => a !== "separator").map((a) => a.id)).toEqual(["watch", "copy-url"]);
-    void find(list, "watch").run();
+    expect(list.filter((a): a is Action => a !== "separator").map((a) => a.id)).toEqual(["open", "copy-url"]);
+    void find(list, "open").run();
     expect(watched).toEqual([agentTab]);
   });
 });

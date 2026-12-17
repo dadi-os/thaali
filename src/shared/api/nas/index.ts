@@ -2,10 +2,10 @@ import type { NasFileEntry, NasFileList, NasFilePath, NasUploaded } from "../../
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
-/** A tab a browser task holds, as its task view lists it. */
-export type NasTaskTab = { id: string; workspace_id: string; url: string; title: string; state: string };
-
-/** One helper task as Nas GET /tasks lists it. */
+/**
+ * One helper task as Nas GET /tasks lists it. A browser task is one atomic run on one agent tab: `working`, then `finished`. A terminal task keeps
+ * its longer life (`working`, `paused`, `idle`, `asking`, `asleep`, `stopped`).
+ */
 export type NasTask = {
   /** The task's address, such as `task/browser/3`. */
   task: string;
@@ -16,15 +16,15 @@ export type NasTask = {
   /** The agent whose steer the task last answered. */
   steered_by: string;
   purpose: string;
-  status: "working" | "paused" | "idle" | "asking" | "asleep" | "stopped";
-  /** What the task holds: the id of a browser task's front tab or a terminal's id; absent while it sleeps, is stopped, or has no tab in front. */
+  status: "working" | "finished" | "paused" | "idle" | "asking" | "asleep" | "stopped";
+  /** What a terminal task holds: its terminal id; absent while it sleeps or is stopped, and for a browser task. */
   resource?: string;
   /** The helper's state summary. */
   state: string;
-  /** A browser task's page in front, the one its screen shows; absent for terminals and while no page is in front. */
+  /** The id of the agent tab a browser run works on (the tab's own id in the web tree); absent for a terminal. */
+  tab?: string;
+  /** A browser run's page while it works; absent for terminals and otherwise. */
   active_url?: string;
-  /** The tabs a browser task holds, as Nas reports them; absent for terminals. */
-  tabs?: NasTaskTab[];
   created_at: string;
   last_activity: string;
 };
@@ -247,7 +247,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** POST /tasks/:kind/:id/pause — take an awake task over: its helper stops at the next step; pausing a paused task changes nothing. */
+    /** POST /tasks/:kind/:id/pause — take an awake terminal task over: its helper stops at the next step; pausing a paused task changes nothing. */
     pauseTask(task: Pick<NasTask, "kind" | "id">): Promise<NasTask> {
       return transport.request({
         baseUrl,

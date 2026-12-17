@@ -1,6 +1,6 @@
 /** Messages between the viewer and Nas about one tab, with the shapes and field names of the contract's data channels (`service/web/media.go`). */
 
-/** The size the viewer shows a tab at. */
+/** The size Nas renders a tab at, as `frame` metadata reports it: the browser-wide default, never the viewer's. */
 export type Viewport = { width: number; height: number; dpr: number };
 
 /** Which button a pointer message is about. */
@@ -30,11 +30,8 @@ export type TextMessage = { t: "text"; seq: number; ts: number; text: string };
 /** The uncommitted text of an input method, with the caret or selection inside it; empty text clears it. A commit follows as a `text` message. */
 export type CompositionMessage = { t: "composition"; seq: number; ts: number; text: string; selection_start: number; selection_end: number };
 
-/** The viewer's size changed. */
-export type ViewportMessage = { t: "viewport"; seq: number; ts: number } & Viewport;
-
 /** Anything the viewer sends to a tab. */
-export type InputMessage = PointerMessage | KeyMessage | TextMessage | CompositionMessage | ViewportMessage;
+export type InputMessage = PointerMessage | KeyMessage | TextMessage | CompositionMessage;
 
 /** What the viewer hands the pipe: a message without the `seq` and `ts` the pipe stamps. */
 export type Unstamped<T extends InputMessage = InputMessage> = T extends InputMessage ? Omit<T, "seq" | "ts"> : never;

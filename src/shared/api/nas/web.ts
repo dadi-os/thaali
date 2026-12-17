@@ -5,6 +5,11 @@ import type { Transport } from "../transport";
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 45_000;
 
+/** Every tab is rendered at the browser-wide 1920 by 1080; the stream is asked for at that width (Nas encodes at most this wide) so the client only ever scales. */
+const STREAM_WIDTH = 1920;
+/** A bitrate that keeps a full-width page readable; Nas's default (600) is for a 960 px picture. */
+const STREAM_KBPS = 3000;
+
 type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /** The `error.type` a Nas failure carried (`conflict`, `busy`, `not_found`, `invalid_request`, ...), or null for anything else. */
@@ -29,7 +34,7 @@ export type NasWebTabChange = {
 export type NasWebNavigation = { url: string } | { action: "back" | "forward" | "reload" | "stop" };
 
 /**
- * Nas browsing client (`/web/*`): the tree of workspaces and tabs and its mutations. Every call is bounded by a timeout. The viewer's calls (a tab's detail, navigation, waking, prompt answers, input and the stream) follow the tree's.
+ * Nas browsing client (`/web/*`): the tree of workspaces and tabs and its mutations. Every call is bounded by a timeout. The viewer's calls (a tab's detail, navigation, waking, prompt answers, input, the stream and a helper run's interrupt) follow the tree's.
  */
 export function createWebClient(transport: Transport, baseUrl: string) {
   const call = <T>(method: Method, path: string, body?: unknown): Promise<T> => {
@@ -116,23 +121,9 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("POST", `/web/tabs/${encodeURIComponent(id)}/input`, { events: messages });
     },
 
-    /**
-     * PUT /web/tabs/:id/viewport — the size the page is emulated at; it restarts a running stream, so it goes before the stream opens. A tab a working, idle or asking
-     * helper holds keeps its size (`conflict`, 409): that is the contract's answer, and the picture is then scaled to the viewer instead.
-     */
-    async setViewport(id: string, viewport: { width: number; height: number; dpr: number }): Promise<void> {
-      try {
-        await call("PUT", `/web/tabs/${encodeURIComponent(id)}/viewport`, viewport);
-      } catch (error) {
-        if (webErrorType(error) !== "conflict") {
-          throw error;
-        }
-      }
-    },
-
-    /** GET /web/tabs/:id/stream — the tab's H.264 stream as a long-lived response. */
+    /** GET /web/tabs/:id/stream — the tab's H.264 stream as a long-lived response, encoded at the browser-wide width the picture is then scaled from. */
     openStream(id: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
-      return transport.openStream({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/stream`, signal });
+      return transport.openStream({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/stream?width=${STREAM_WIDTH}&kbps=${STREAM_KBPS}`, signal });
     },
 
     /** POST /web/tabs/:id/rtc/offer — one WebRTC session on the tab; `stream_limit`, `encoder_unavailable` and `rtc_failed` are refusals. */
@@ -143,6 +134,11 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     /** DELETE /web/tabs/:id/rtc/:session — ends a session; 204 once its goroutines are gone. */
     rtcRelease(id: string, session: string): Promise<void> {
       return call("DELETE", `/web/tabs/${encodeURIComponent(id)}/rtc/${encodeURIComponent(session)}`);
+    },
+
+    /** POST /tasks/browser/:run/interrupt — stops the helper run working in an agent's tab after the action it is in; its agent hears `interrupted by Ankur`. `conflict` (409) when the run is no longer working. `driving` is the tab's `driving.task` address. */
+    interrupt(driving: string): Promise<void> {
+      return call("POST", `/tasks/browser/${encodeURIComponent(driving.replace(/^task\/browser\//, ""))}/interrupt`);
     },
 
     /** POST /web/tabs/:id/close — closes the tab as the page allows: resolves with null once it is closed, or with the tab when a beforeunload prompt (or a page that does not answer within 2 s) keeps it open. */

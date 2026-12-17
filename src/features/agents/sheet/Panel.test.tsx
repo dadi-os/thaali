@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { agents, reminders } from "../../../dev/fixtures/hath";
 import { nasTasks } from "../../../dev/fixtures/tasks";
 import { AgentSheetPanel } from "./Panel";
-import { getTakeover, setTakeover, subscribeTakeover } from "../../../contexts/takeover";
+import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
@@ -33,6 +33,7 @@ async function mount(agentId: string, onClose: () => void = () => undefined) {
   const agent = agents("normal").find((candidate) => candidate.id === agentId)!;
   const tasks = agent.sessions.tasks.map((task) => ({ task: { ...task, status: nasTasks("normal").find((candidate) => candidate.task === task.id)!.status }, question: "" }));
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(["nas", "tasks"], nasTasks("normal"));
   act(() =>
     root.render(
       <QueryClientProvider client={client}>
@@ -93,15 +94,15 @@ describe("AgentSheetPanel", () => {
     }
   });
 
-  it("closes itself before a helper task's live view opens, so the modal never stacks over it", async () => {
+  it("closes itself before a browser run's tab opens in the page region, and opens the tab its run works in", async () => {
     const order: string[] = [];
-    const unsubscribe = subscribeTakeover(() => order.push(`takeover ${getTakeover()}`));
+    const unsubscribe = subscribeOpenTab(() => order.push(`open ${getOpenTab()}`));
     await mount("finance-specialist", () => order.push("close"));
     const row = [...host.querySelectorAll<HTMLButtonElement>("button")].find((button) => button.textContent?.includes("Browser"))!;
-    act(() => row.click());
+    await act(async () => row.click());
     unsubscribe();
-    setTakeover(null);
-    expect(order).toEqual(["close", "takeover task/browser/3f2a91"]);
+    setOpenTab(null);
+    expect(order).toEqual(["close", "open t9"]);
   });
 
   it("shows reminders as cards: shut they say when and how they repeat, opened their note, with no Cancel button", async () => {

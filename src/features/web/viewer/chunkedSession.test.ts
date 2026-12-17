@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../shared/api/errors";
 import type { H264Config, H264Frame } from "../../agents/h264";
 import type { NasWebTabMeta } from "../../../types/nas";
-import type { InputMessage, PointerMessage, ViewportMessage } from "./protocol";
+import type { InputMessage, PointerMessage } from "./protocol";
 import { createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
 import type { SessionState } from "./session";
 
@@ -40,7 +40,7 @@ const streamOf =
 const slices = (bytes: Uint8Array, size: number) => Array.from({ length: Math.ceil(bytes.length / size) }, (_, i) => bytes.slice(i * size, (i + 1) * size));
 
 function harness(opened: (n: number) => Promise<(signal: AbortSignal) => ReadableStream<Uint8Array>>, extra: Partial<ChunkedDeps> = {}) {
-  const log = { configured: [] as H264Config[], decoded: [] as H264Frame[], opens: 0, order: [] as string[], viewports: [] as unknown[] };
+  const log = { configured: [] as H264Config[], decoded: [] as H264Frame[], opens: 0, order: [] as string[] };
   const metaListeners = new Set<(meta: NasWebTabMeta) => void>();
   const decoder = (output: (frame: DecodedFrame) => void): FrameDecoder => ({
     configure: (config) => log.configured.push(config),
@@ -57,10 +57,6 @@ function harness(opened: (n: number) => Promise<(signal: AbortSignal) => Readabl
       return (await opened(log.opens++))(signal);
     },
     sendInput: async (messages) => ({ ack_seq: last(messages)?.seq ?? 0 }),
-    setViewport: async (viewport) => {
-      log.order.push("viewport");
-      log.viewports.push(viewport);
-    },
     onTabMeta: (listener) => {
       metaListeners.add(listener);
       return () => metaListeners.delete(listener);
@@ -69,7 +65,6 @@ function harness(opened: (n: number) => Promise<(signal: AbortSignal) => Readabl
     now: () => 0,
     retryMs: [5, 5],
     stallMs: 60,
-    viewportWaitMs: 0,
     frameIdleMs: 10,
     ...extra,
   });
@@ -194,8 +189,6 @@ describe("chunked session input", () => {
   });
 });
 
-const sized = (seq: number, width: number): ViewportMessage => ({ t: "viewport", seq, ts: 0, width, height: 600, dpr: 2 });
-
 describe("chunked session contract", () => {
   it("ends as refused, without retrying, on 429 and 503", async () => {
     for (const [status, code] of [[429, "stream_limit"], [503, "encoder_unavailable"]] as const) {
@@ -211,36 +204,11 @@ describe("chunked session contract", () => {
     }
   });
 
-  it("sets the viewport before it opens the stream, and not through the input queue", async () => {
-    const posted: InputMessage[][] = [];
-    const { session, log } = harness(async () => streamOf([], { end: false }), { sendInput: async (messages) => (posted.push([...messages]), { ack_seq: 1 }), viewportWaitMs: 500 });
-    session.connect();
-    session.sendInput(sized(1, 1280));
-    session.sendInput(sized(2, 1440));
-    await until(() => log.opens === 1);
-    expect(log.order).toEqual(["viewport", "stream"]);
-    expect(log.viewports).toEqual([{ width: 1440, height: 600, dpr: 2 }]);
-    expect(posted).toEqual([]);
-    session.close();
-  });
-
-  it("opens the stream at the server's size when the viewer never reports one", async () => {
+  it("opens the stream at once: there is no viewport to set first", async () => {
     const { session, log } = harness(async () => streamOf([], { end: false }));
     session.connect();
     await until(() => log.opens === 1);
     expect(log.order).toEqual(["stream"]);
-    session.close();
-  });
-
-  it("sends a viewport change after the stream is open as input", async () => {
-    const posted: InputMessage[][] = [];
-    const { session, log } = harness(async () => streamOf([], { end: false }), { sendInput: async (messages) => (posted.push([...messages]), { ack_seq: 2 }) });
-    session.connect();
-    await until(() => log.opens === 1);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    session.sendInput(sized(2, 900));
-    await until(() => posted.length === 1);
-    expect(posted[0]![0]).toMatchObject({ t: "viewport", width: 900 });
     session.close();
   });
 

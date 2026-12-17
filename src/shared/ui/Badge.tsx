@@ -10,6 +10,7 @@ export type BadgeProps = {
 /** A task asking is waiting on its agent, never on Ankur, so it reads that way. */
 const WORD: Record<TaskStatus, string> = {
   working: "working",
+  finished: "finished",
   idle: "idle",
   asleep: "asleep",
   asking: "waiting on agent",

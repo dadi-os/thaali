@@ -752,7 +752,7 @@ describe("agent tasks", () => {
     steered_by: "planner",
     purpose: "p",
     status,
-    ...(resource === undefined ? {} : { resource }),
+    ...(resource === undefined ? {} : task.includes("/browser/") ? { tab: resource } : { resource }),
     ...(activeUrl === undefined ? {} : { active_url: activeUrl }),
     state: "s",
     created_at: "2026-10-29T10:00:00Z",
@@ -767,19 +767,20 @@ describe("agent tasks", () => {
     last_activity: "2026-10-29T10:05:00Z",
   });
 
-  it("maps a task to its live view and none while it sleeps", () => {
+  it("maps a task to its live view: a working run's tab, a terminal's id, and none for a finished run or a sleeping terminal", () => {
     expect(taskLiveView(nasTask("task/browser/3", "working", "t9"))).toEqual({ kind: "browser", tabId: "t9" });
     expect(taskLiveView(nasTask("task/terminal/1", "idle", "t9"))).toEqual({ kind: "terminal", terminalId: "t9" });
-    expect(taskLiveView(nasTask("task/browser/3", "asleep"))).toBeNull();
+    expect(taskLiveView(nasTask("task/browser/3", "finished", "t9"))).toBeNull();
+    expect(taskLiveView(nasTask("task/terminal/1", "asleep"))).toBeNull();
     expect(taskLiveView(undefined)).toBeNull();
   });
 
-  it("pins the newest active browser and terminal among an agent's tasks, never an idle or sleeping one", () => {
+  it("pins the newest active browser run and terminal among an agent's tasks, never a finished, idle or sleeping one", () => {
     const nas = [
       nasTask("task/browser/1", "working", "1"),
-      nasTask("task/browser/2", "idle", "2", "https://chase.com/accounts/"),
-      nasTask("task/browser/3", "asleep"),
-      nasTask("task/browser/5", "asking", "5", "https://chase.com/accounts/"),
+      nasTask("task/browser/2", "finished", "2", "https://chase.com/accounts/"),
+      nasTask("task/browser/3", "finished"),
+      nasTask("task/browser/5", "working", "5", "https://chase.com/accounts/"),
       nasTask("task/terminal/4", "paused", "tm"),
       nasTask("task/terminal/6", "idle", "t6"),
     ];

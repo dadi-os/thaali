@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "motion/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AgentTask } from "../../../types/hath";
 import { getToasts, resetToasts } from "../../../contexts/toasts";
@@ -41,7 +42,13 @@ afterEach(() => {
 
 /** Draws the tasks with `onHalt`. */
 function render(tasks: SheetTask[], onHalt: (id: string) => Promise<void>) {
-  act(() => root.render(<HelperTasks owner="finance-specialist" tasks={tasks} onHalt={onHalt} now={NOW} />));
+  act(() =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <HelperTasks owner="finance-specialist" tasks={tasks} onHalt={onHalt} now={NOW} />
+      </QueryClientProvider>,
+    ),
+  );
 }
 
 /** The button whose text is `text`. */

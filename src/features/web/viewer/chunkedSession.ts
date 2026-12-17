@@ -1,10 +1,9 @@
 import { logLine } from "../../../shared/lib/log";
 import { H264Splitter, type H264Config, type H264Frame } from "../../agents/h264";
 import type { NasWebInputAck, NasWebTabMeta } from "../../../types/nas";
-import type { InputMessage, MetaMessage, Viewport } from "./protocol";
+import type { InputMessage, MetaMessage } from "./protocol";
 import type { Session, SessionFrame, SessionState } from "./session";
 import { RETRY_MS, runAttempts } from "./sessionRun";
-import { createViewportGate, VIEWPORT_WAIT_MS } from "./viewportGate";
 
 /** Longest wait for the next frame before the stream counts as stalled. */
 export const STALL_MS = 6_000;
@@ -26,8 +25,6 @@ export interface FrameDecoder {
 export type ChunkedDeps = {
   openStream: (signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
   sendInput: (messages: readonly InputMessage[]) => Promise<NasWebInputAck>;
-  /** `PUT .../viewport`: the size the stream is encoded for, set before it opens. */
-  setViewport: (viewport: Viewport) => Promise<void>;
   /** Hears the tab's `tab_meta` events (cursor, scroll, acknowledged input); returns the unsubscribe. */
   onTabMeta: (listener: (meta: NasWebTabMeta) => void) => () => void;
   createDecoder: (output: (frame: DecodedFrame) => void, error: (error: Error) => void) => FrameDecoder;
@@ -35,7 +32,6 @@ export type ChunkedDeps = {
   retryMs?: readonly number[];
   stallMs?: number;
   frameIdleMs?: number;
-  viewportWaitMs?: number;
 };
 
 /** The decoder of this webview, which is WebCodecs; it is absent from webviews that cannot decode H.264. */
@@ -84,7 +80,7 @@ function merge(held: InputMessage, next: InputMessage): InputMessage | null {
 
 /**
  * The tab's live view over the contract's fallback transport: `GET /web/tabs/:id/stream` read as one H.264 response, and input posted to
- * `POST /web/tabs/:id/input` one request at a time, in order. The viewer's size goes to `PUT .../viewport` before each stream opens, and `tab_meta` supplies the cursor shape, scroll and acknowledged input. A 429 or 503 on the stream ends the session as refused rather than retrying. A frame is closed when its last slice has arrived and the stream has been quiet for {@link FRAME_IDLE_MS}, so it shows without waiting for the next frame's delimiter. While a post is in flight, later messages queue; a queued move or wheel
+ * `POST /web/tabs/:id/input` one request at a time, in order. `tab_meta` supplies the cursor shape, scroll and acknowledged input. A 429 or 503 on the stream ends the session as refused rather than retrying. A frame is closed when its last slice has arrived and the stream has been quiet for {@link FRAME_IDLE_MS}, so it shows without waiting for the next frame's delimiter. While a post is in flight, later messages queue; a queued move or wheel
  * folds into its neighbour, every other message keeps its place. A failed post drops its batch (it is not retried: a replayed click is a second click) and says input is down until one
  * succeeds. The stream reconnects on {@link RETRY_MS}, a stall counts as a drop, and a drop with no retries left fails the session.
  */
@@ -92,7 +88,6 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
   const retryMs = deps.retryMs ?? RETRY_MS;
   const stallMs = deps.stallMs ?? STALL_MS;
   const frameIdleMs = deps.frameIdleMs ?? FRAME_IDLE_MS;
-  const gate = createViewportGate(deps.viewportWaitMs ?? VIEWPORT_WAIT_MS);
   const frames = new Set<(frame: SessionFrame) => void>();
   const metas = new Set<(meta: MetaMessage) => void>();
   const states = new Set<(state: SessionState) => void>();
@@ -101,7 +96,6 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
   let running = false;
   let queue: InputMessage[] = [];
   let sending = false;
-  let streaming = false;
   let stopMeta: (() => void) | null = null;
 
   const setState = (next: SessionState): void => {
@@ -158,17 +152,7 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
     };
     arm();
     try {
-      await gate.known(connection.signal);
-      const sized = gate.latest;
-      if (sized !== null) {
-        await deps.setViewport({ width: sized.width, height: sized.height, dpr: sized.dpr });
-      }
       const reader = (await deps.openStream(connection.signal)).getReader();
-      streaming = true;
-      if (gate.latest !== sized && gate.latest !== null) {
-        queue.push(gate.latest);
-        void drain();
-      }
       decoder = deps.createDecoder(
         (frame) => {
           arm();
@@ -207,7 +191,6 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
       }
       throw error;
     } finally {
-      streaming = false;
       clearTimeout(idle);
       clearTimeout(watchdog);
       signal.removeEventListener("abort", abort);
@@ -244,7 +227,7 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
   }
 
   return {
-    capabilities: { cursor: true, scrollBleed: 0 },
+    capabilities: { cursor: true },
     connect() {
       stopMeta ??= hearTabMeta();
       if (!running) {
@@ -252,12 +235,6 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
       }
     },
     sendInput(message) {
-      if (message.t === "viewport") {
-        gate.set(message);
-        if (!streaming) {
-          return;
-        }
-      }
       const last = queue[queue.length - 1];
       const merged = last === undefined || !sending ? null : merge(last, message);
       if (merged !== null) {

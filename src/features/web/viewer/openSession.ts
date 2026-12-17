@@ -34,7 +34,7 @@ export function openTransport(tab: string, choice: WebTransportChoice): Session 
       path: choice === "rtc-video" ? "video" : "datachannel",
       offer: (request) => nas.web.rtcOffer(tab, request),
       release: (session) => nas.web.rtcRelease(tab, session),
-      setViewport: (viewport) => nas.web.setViewport(tab, viewport),
+      ceilings: { width_max: 1920 },
       createPeer: () => new RTCPeerConnection(),
       createDecoder: createWebCodecsDecoder,
       createVideo: createHiddenVideo,
@@ -44,7 +44,6 @@ export function openTransport(tab: string, choice: WebTransportChoice): Session 
   return createChunkedSession({
     openStream: (signal) => nas.web.openStream(tab, signal),
     sendInput: (messages) => nas.web.sendInput(tab, messages),
-    setViewport: (viewport) => nas.web.setViewport(tab, viewport),
     onTabMeta: (listener) => subscribeTabMeta(tab, listener),
     createDecoder: createWebCodecsDecoder,
     now: () => performance.now(),

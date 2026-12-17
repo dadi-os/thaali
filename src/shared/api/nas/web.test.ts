@@ -2,20 +2,37 @@ import { describe, expect, it } from "vitest";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
-const size = { width: 960, height: 540, dpr: 2 };
-
-/** A client whose transport answers every request with `failure`, or succeeds when there is none. */
-function clientFailing(failure?: Error) {
-  const transport = { request: async () => (failure === undefined ? undefined : Promise.reject(failure)) } as unknown as Transport;
-  return createWebClient(transport, "http://nas.dadi");
+/** A client over a transport that records each request and the stream it opens. */
+function recording() {
+  const requests: Array<{ path: string; method?: string }> = [];
+  const streams: string[] = [];
+  const transport = {
+    request: async (request: { path: string; method?: string }) => {
+      requests.push(request);
+      return undefined;
+    },
+    openStream: async (request: { path: string }) => {
+      streams.push(request.path);
+      return new ReadableStream<Uint8Array>();
+    },
+    mediaUrl: (request: { path: string }) => request.path,
+  } as unknown as Transport;
+  return { client: createWebClient(transport, "http://nas.dadi"), requests, streams };
 }
 
-describe("setViewport", () => {
-  it("accepts the 409 a helper-held tab answers, since it keeps its size and the picture is scaled instead", async () => {
-    await expect(clientFailing(new Error('409 {"error":{"type":"conflict","message":"a task holds the tab"}}')).setViewport("t1", size)).resolves.toBeUndefined();
+describe("interrupt", () => {
+  it("posts to the run's own route, taking the id from the tab's driving address", async () => {
+    const { client, requests } = recording();
+    await client.interrupt("task/browser/9d41c7a2");
+    expect(requests).toEqual([expect.objectContaining({ path: "/tasks/browser/9d41c7a2/interrupt", method: "POST" })]);
   });
+});
 
-  it("reports any other failure", async () => {
-    await expect(clientFailing(new Error('422 {"error":{"type":"invalid_request","message":"too small"}}')).setViewport("t1", size)).rejects.toThrow(/invalid_request/);
+describe("stream", () => {
+  it("asks for the browser-wide width, and there is no viewport call to make first", async () => {
+    const { client, streams } = recording();
+    await client.openStream("t1", new AbortController().signal);
+    expect(streams[0]).toMatch(/^\/web\/tabs\/t1\/stream\?width=1920&kbps=\d+$/);
+    expect("setViewport" in client).toBe(false);
   });
 });

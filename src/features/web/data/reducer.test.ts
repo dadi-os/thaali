@@ -44,4 +44,13 @@ describe("applyWebEvent", () => {
     expect(applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 6, title: "x" }).refetch).toBe(true);
     expect(applyWebEvent(tree, { type: "tab_state", tab: "nope", rev: 5, title: "x" }).refetch).toBe(true);
   });
+
+  it("sets driving from a tab_state that carries it and clears it when a later one does not", () => {
+    const driving = { task: "task/browser/9d41c7a2", since: "2026-12-16T13:58:30Z", instruction: "Fill in step 2" };
+    const on = applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 5, driving });
+    expect(on.tree.tabs[0]!.driving).toEqual(driving);
+    const off = applyWebEvent(on.tree, { type: "tab_state", tab: "t1", rev: 5, title: "Done" });
+    expect(off.tree.tabs[0]).not.toHaveProperty("driving");
+    expect(off.tree.tabs[0]!.title).toBe("Done");
+  });
 });

@@ -189,10 +189,12 @@ export class Fixtures {
     if (route === "POST /fs/mkdir") return this.files.mkdir((body as { path: string }).path);
     if (route === "POST /fs/move") return this.files.move((body as { from: string; to: string }).from, (body as { from: string; to: string }).to);
     if (route === "POST /fs/trash") return this.files.trash((body as { path: string }).path);
-    const tabInput = /^POST \/web\/tabs\/([^/]+)\/input$/.exec(route);
-    if (tabInput) {
-      const held = this.tasks.find((task) => task.kind === "browser" && task.resource === tabInput[1] && (task.status === "working" || task.status === "idle" || task.status === "asking"));
-      if (held !== undefined) held.status = "paused";
+    const interrupt = /^POST \/tasks\/browser\/([^/]+)\/interrupt$/.exec(route);
+    if (interrupt) {
+      this.web.interrupt(`task/browser/${interrupt[1]}`);
+      const run = this.tasks.find((task) => task.kind === "browser" && task.id === interrupt[1]);
+      if (run !== undefined) run.status = "finished";
+      return { task: `task/browser/${interrupt[1]}`, status: "finished" };
     }
     if (url.pathname.startsWith("/web/")) return this.web.respond(route, body, s);
     if (route === "GET /status") return nas.status(s);
@@ -203,7 +205,7 @@ export class Fixtures {
       this.typeInto(driven[1]!, body as { keys: string[]; literal: boolean });
       return { sent: true };
     }
-    const taskCall = /^POST \/tasks\/(browser|terminal)\/([^/]+)\/(pause|resume|stop)$/.exec(route);
+    const taskCall = /^POST \/tasks\/(terminal)\/([^/]+)\/(pause|resume|stop)$/.exec(route);
     if (taskCall) {
       const [, kind, id, call] = taskCall;
       if (call === "resume") {

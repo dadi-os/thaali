@@ -12,8 +12,8 @@ export type WebActionHandlers = {
   closeTab: (tab: NasWebTab) => void;
   placeWorkspace: (id: string, index: number) => void;
   placeTab: (id: string, tier: Tier, index: number) => void;
-  /** Opens an agent's tab in the viewer, where taking over and handing back live. */
-  watchTab: (tab: NasWebTab) => void;
+  /** Opens an agent's tab in the page region. */
+  openTab: (tab: NasWebTab) => void;
 };
 
 /** The reason a row cannot move one place `up` or `down` in a list of `size` from `at`, or undefined when it can. */
@@ -24,10 +24,10 @@ function stuck(at: number, size: number, direction: "up" | "down"): string | und
   return at >= size - 1 ? "Already last" : undefined;
 }
 
-/** What can be done to a tab of an agent's workspace: watch it (and take over from there) and copy its address. Nas refuses everything else with `workspace_system_owned`, so nothing else is offered. */
+/** What can be done to a tab of an agent's workspace: open it and copy its address. Nas refuses everything else with `workspace_system_owned` (and the tab ends by itself an hour after its last use), so nothing else is offered. */
 function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionList {
   return [
-    { id: "watch", label: "Watch or take over", detail: "Opens it; taking over pauses the helper", icon: "globe", run: () => handlers.watchTab(tab) },
+    { id: "open", label: "Open", icon: "globe", run: () => handlers.openTab(tab) },
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyText(tab.url) },
   ];
 }

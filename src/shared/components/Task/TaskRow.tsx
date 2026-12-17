@@ -6,7 +6,7 @@ import { formatClock, formatRelative } from "../../lib/ux/time";
 import { RISE } from "../../motion";
 import { Icon } from "../../ui/Icon";
 import { Clamp, Truncate } from "../../ui/Truncate";
-import { setTakeover } from "../../../contexts/takeover";
+import { useOpenTask } from "../../../features/agents/takeover/openTask";
 import { taskActions } from "./actions";
 import { TaskStatus } from "./TaskStatus";
 
@@ -23,7 +23,7 @@ export type TaskRowProps = {
   plain?: boolean;
   /** More actions for the row's right-click menu, after the task's own (the agent sheet adds Stop task). */
   actions?: ActionList;
-  /** Opens the task's live view; by default the takeover modal. A popover passes one that closes itself first. */
+  /** Opens the task's live view: a browser run's tab in the page region, a terminal's modal. A popover passes one that closes itself first. */
   onOpen?: () => void;
 };
 
@@ -41,7 +41,8 @@ function shortId(id: string): string {
 export function TaskRow({ task, owner, showOwner = false, question, now = Date.now(), plain = false, actions, onOpen }: TaskRowProps) {
   const waiting = task.status === "asking";
   const asleep = task.status === "asleep";
-  const open = onOpen ?? (() => setTakeover(task.id));
+  const openTask = useOpenTask();
+  const open = onOpen ?? (() => openTask(task.id));
   const context = useContextActions(() => [...taskActions({ id: task.id, live: !asleep, onOpen: open }), ...(actions === undefined || actions.length === 0 ? [] : ["separator" as const, ...actions])]);
   return (
     <motion.div {...RISE} {...context} className={`overflow-hidden rounded-[14px] border ${waiting ? "border-tide-line bg-tide-wash" : "border-transparent"}`}>

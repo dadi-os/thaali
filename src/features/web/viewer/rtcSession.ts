@@ -3,10 +3,9 @@ import { H264Splitter } from "../../agents/h264";
 import type { NasWebRtcAnswer, NasWebRtcOffer, NasWebRtcPath } from "../../../types/nas";
 import { createAssembler } from "./accessUnits";
 import type { FrameDecoder } from "./chunkedSession";
-import type { InputMessage, MetaMessage, Viewport } from "./protocol";
+import type { InputMessage, MetaMessage } from "./protocol";
 import type { Session, SessionFrame, SessionState } from "./session";
 import { RETRY_MS, runAttempts } from "./sessionRun";
-import { createViewportGate, VIEWPORT_WAIT_MS } from "./viewportGate";
 
 /** Longest the offer waits for the browser to finish gathering its candidates (the server takes no trickle). */
 export const ICE_WAIT_MS = 2_000;
@@ -43,8 +42,6 @@ export type RtcDeps = {
   path: NasWebRtcPath;
   offer: (request: NasWebRtcOffer) => Promise<NasWebRtcAnswer>;
   release: (session: string) => Promise<void>;
-  /** `PUT .../viewport`, so the encoder starts at the viewer's size. */
-  setViewport: (viewport: Viewport) => Promise<void>;
   createPeer: () => RTCPeerConnection;
   /** Decodes the `datachannel` path's pictures. */
   createDecoder: (output: (frame: { image: CanvasImageSource; width: number; height: number; close: () => void }) => void, error: (error: Error) => void) => FrameDecoder;
@@ -56,7 +53,6 @@ export type RtcDeps = {
   iceWaitMs?: number;
   openMs?: number;
   stallMs?: number;
-  viewportWaitMs?: number;
 };
 
 type Channels = { input: RTCDataChannel; move: RTCDataChannel; meta: RTCDataChannel; video: RTCDataChannel | null };
@@ -113,7 +109,6 @@ export function createRtcSession(deps: RtcDeps): Session {
   const frames = new Set<(frame: SessionFrame) => void>();
   const metas = new Set<(meta: MetaMessage) => void>();
   const states = new Set<(state: SessionState) => void>();
-  const gate = createViewportGate(deps.viewportWaitMs ?? VIEWPORT_WAIT_MS);
   let state: SessionState = { phase: "connecting" };
   let closed = new AbortController();
   let running = false;
@@ -181,11 +176,6 @@ export function createRtcSession(deps: RtcDeps): Session {
       shown.release();
     };
     try {
-      await gate.known(connection.signal);
-      const sized = gate.latest;
-      if (sized !== null) {
-        await deps.setViewport({ width: sized.width, height: sized.height, dpr: sized.dpr });
-      }
       const input = peer.createDataChannel("input", { negotiated: true, id: 0, ordered: true });
       const move = peer.createDataChannel("move", { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
       const meta = peer.createDataChannel("meta", { negotiated: true, id: 2, ordered: true });
@@ -330,9 +320,6 @@ export function createRtcSession(deps: RtcDeps): Session {
         send(move, heldMove);
         heldMove = null;
       }
-      if (gate.latest !== null && gate.latest !== sized) {
-        send(input, gate.latest);
-      }
       await Promise.race([ended, new Promise<void>((resolve) => connection.signal.addEventListener("abort", () => resolve()))]);
     } finally {
       channels = null;
@@ -357,19 +344,13 @@ export function createRtcSession(deps: RtcDeps): Session {
   }
 
   return {
-    capabilities: { cursor: true, scrollBleed: 0 },
+    capabilities: { cursor: true },
     connect() {
       if (!running) {
         void run();
       }
     },
     sendInput(message) {
-      if (message.t === "viewport") {
-        gate.set(message);
-        if (channels === null) {
-          return;
-        }
-      }
       if (channels === null) {
         if (message.t === "move") {
           heldMove = message;

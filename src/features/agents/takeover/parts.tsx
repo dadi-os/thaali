@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { FADE } from "../../../shared/motion";
 import { AgentName } from "../../../shared/ui/AgentName";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
-import { IconButton, SplitButton } from "../../../shared/ui/Button";
+import { SplitButton } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
 import { Clamp, Truncate } from "../../../shared/ui/Truncate";
 import type { TaskStatus } from "../../../types/hath";
@@ -13,12 +13,12 @@ import type { ControlState } from "./control";
 export type TakeoverTask = {
   /** The task's address, such as `task/browser/3f2a91`. */
   task: string;
-  kind: "browser" | "terminal";
+  kind: "terminal";
   /** The agent that started it. */
   owner: string;
   purpose: string;
   status: TaskStatus;
-  /** The browser's front tab id or the terminal id it holds; absent when it holds none. */
+  /** The terminal id it holds; absent when it holds none. */
   resource?: string;
 };
 
@@ -62,7 +62,7 @@ export function taskHead(task: TakeoverTask, { state, onTakeover, onReturn, onMe
   const busy = state === "pausing" || state === "returning";
   const dot = DOT[task.status];
   return {
-    mark: <Icon name={task.kind === "browser" ? "browser" : "terminal"} size={16} />,
+    mark: <Icon name="terminal" size={16} />,
     title: (
       <>
         {dot === undefined ? null : (
@@ -83,8 +83,8 @@ export function taskHead(task: TakeoverTask, { state, onTakeover, onReturn, onMe
   };
 }
 
-/** The footer a task's modal gives {@link PreviewModal}: the shortcut that leaves or returns, and where the task runs. */
-export function taskFooter(kind: "browser" | "terminal", resource: string | undefined, state: ControlState) {
+/** The footer a terminal's modal gives {@link PreviewModal}: the shortcut that leaves or returns, and where it runs. */
+export function taskFooter(resource: string | undefined, state: ControlState) {
   const controlling = isControlling(state);
   return (
     <>
@@ -93,50 +93,17 @@ export function taskFooter(kind: "browser" | "terminal", resource: string | unde
         {controlling ? "Return" : "Close"}
       </div>
       <div className="flex-1" />
-      {kind === "terminal" && resource !== undefined ? <Truncate text={`tmux ${resource}`} className="ui-mono" /> : null}
+      {resource !== undefined ? <Truncate text={`tmux ${resource}`} className="ui-mono" /> : null}
     </>
   );
 }
 
-/** The ring that marks the page or the pane Ankur controls; it lives inside the modal and nowhere else. */
+/** The ring that marks the pane Ankur controls; it lives inside the modal and nowhere else. */
 function ControlRing({ controlling }: { controlling: boolean }) {
   return (
     <AnimatePresence>
       {controlling ? <motion.span key="ring" {...FADE} className="pointer-events-none absolute inset-0 z-[3] shadow-[inset_0_0_0_2px_var(--sage-deep)]" /> : null}
     </AnimatePresence>
-  );
-}
-
-export type TakeoverBrowserProps = {
-  /** The address of the page in front, as the address pill shows it. */
-  url: string;
-  /** The task's id, for the page's accessible name. */
-  task: string;
-  /** Ankur controls the browser: Back and Reload work and a ring marks the page. */
-  controlling: boolean;
-  onBack: () => void;
-  onReload: () => void;
-  /** The page itself: the live picture, which sizes itself to the largest 16:9 the region allows. */
-  children: ReactNode;
-};
-
-/** The browser modal's body: the address bar with Back and Reload, and the page in a region the picture is centred in. */
-export function TakeoverBrowser({ url, task, controlling, onBack, onReload, children }: TakeoverBrowserProps) {
-  return (
-    <div className="relative flex min-h-0 flex-1 flex-col">
-      <div className="flex h-12 flex-none items-center gap-2 border-b border-rule bg-[var(--chrome)] px-3">
-        <IconButton icon="back" label="Back" size={32} disabled={!controlling} onClick={onBack} />
-        <IconButton icon="retry" label="Reload" size={32} disabled={!controlling} onClick={onReload} />
-        <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-2xl border border-rule bg-[var(--paper)] px-3 text-[13px] text-ink-muted">
-          <Icon name="lock" size={12} />
-          <Truncate text={url} className="min-w-0 flex-1 text-[13px]" />
-        </div>
-      </div>
-      <div role="application" aria-label={`Browser page for ${shortId(task)}`} className="relative min-h-0 flex-1 cursor-default [container-type:size] bg-[#ece9e1]">
-        {children}
-      </div>
-      <ControlRing controlling={controlling} />
-    </div>
   );
 }
 

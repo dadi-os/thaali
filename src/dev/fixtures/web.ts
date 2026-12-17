@@ -4,6 +4,15 @@ import { ago, DAY, HOUR, MIN } from "./time";
 
 const TIME_LEFT_MS = 36 * HOUR;
 
+/** The host of a fixture tab's address, as Nas's `domain` has it; absent for a blank page. */
+function domainOf(url: string): string | undefined {
+  try {
+    return new URL(url).host || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** A fixture tab: live, signed in nowhere, with 36 hours less two to live unless pinned. */
 export function fixtureTab(id: string, workspace: string, order: number, pinned: boolean, title: string, url: string, extra: Partial<NasWebTab> = {}): NasWebTab {
   return {
@@ -21,16 +30,26 @@ export function fixtureTab(id: string, workspace: string, order: number, pinned:
     can_back: false,
     can_forward: false,
     created_by: "user",
+    ...(domainOf(url) === undefined ? {} : { domain: domainOf(url) }),
     ...(pinned ? {} : { expires_at: ago(-(TIME_LEFT_MS - 2 * HOUR)) }),
     created_at: ago(3 * DAY),
-    last_active_at: ago(2 * HOUR),
-    attached: [],
+    last_used_at: ago(2 * HOUR),
     ...extra,
   };
 }
 
 /** A fixture workspace of the user's; `look` gives it the icon and colour Nas may send. */
 export const fixtureWorkspace = (id: string, name: string, order: number, look: { icon?: string; color?: string } = {}): NasWebWorkspace => ({ id, name, order, created_at: ago(5 * DAY), ...look });
+/** The fields of an agent's tab: it was last used `usedMin` minutes ago and so closes an hour after that, never while a helper works in it (`driving` carries the run). */
+export function agentTab(usedMin: number, agent: string, driving?: { task: string; instruction: string; sinceMin?: number }): Partial<NasWebTab> {
+  return {
+    created_by: `agent:${agent}`,
+    last_used_at: ago(usedMin * MIN),
+    expires_at: ago(-(60 - usedMin) * MIN),
+    ...(driving === undefined ? {} : { driving: { task: driving.task, since: ago((driving.sinceMin ?? 1) * MIN), instruction: driving.instruction } }),
+  };
+}
+
 /** A fixture agent workspace: system-owned, named for its agent as Nas names it, shown only while `live`. */
 export const fixtureAgentWorkspace = (id: string, agent: string, order: number, live: boolean): NasWebWorkspace => ({ id, name: agent, order, owner: { kind: "agent", agent_id: agent }, live, created_at: ago(3 * DAY) });
 /** A fixture tab as the scenarios draw them: with the icon Nas serves for it, unless the page is blank or the test says otherwise. */
@@ -64,13 +83,10 @@ function standard(): NasWebTree {
       tab("t6", "w-lit", 0, false, "The Waves, chapter 3", "https://archive.example/virginia-woolf/the-waves"),
       favorite(tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0")),
       favorite(tab("t11", "w-personal", 1, true, "Calendar", "https://calendar.example.com/week")),
-      tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", {
-        created_by: "agent:application-manager",
-        attached: [{ task: "task/browser/4b7c10", status: "working" }],
-      }),
+      tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", agentTab(1, "application-manager", { task: "task/browser/4b7c10", instruction: "Fill in the work history and education sections from the resume, then stop before the final submit and tell me which fields the form asked for." })),
       tab("t10", "w-scratch", 0, false, "New tab", "about:blank"),
-      tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", { created_by: "agent:finance-specialist", attached: [{ task: "task/browser/3f2a91", status: "paused" }] }),
-      tab("t13", "w-finance", 1, false, "Account activity", "https://chase.example.com/accounts/activity", { created_by: "agent:finance-specialist", opened_by: "t9", attached: [{ task: "task/browser/3f2a91", status: "paused" }] }),
+      tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", agentTab(0, "finance-specialist", { task: "task/browser/3f2a91", instruction: "Read only. Chase checking and Sapphire card: October statement, then the two pending charges and their merchants." })),
+      tab("t13", "w-finance", 1, false, "Account activity", "https://chase.example.com/accounts/activity", { ...agentTab(23, "finance-specialist"), opened_by: "t9" }),
     ],
   };
 }
@@ -86,9 +102,6 @@ function states(): NasWebTree {
     ["Loading page", { loading: true }],
     ["Closing in 12 minutes", { expires_at: ago(-12 * MIN) }],
     ["Just expired", { expires_at: ago(MIN) }],
-    ["A task working here", { attached: [{ task: "task/browser/aa11", status: "working" }] }],
-    ["A task asking its agent", { attached: [{ task: "task/browser/aa12", status: "asking" }] }],
-    ["A task you are driving", { attached: [{ task: "task/browser/aa13", status: "paused" }] }],
   ];
   return {
     ...base,
@@ -104,15 +117,14 @@ function many(): NasWebTree {
 
 function agents(): NasWebTree {
   const names = ["finance", "career", "health", "school", "home", "travel", "networking", "legal", "research", "writing"];
-  /** 56 agent workspaces; only the first 14 are live, as Nas marks them, so the list shows 14 and the other 42 are in the tree, unshown. */
+  /** 56 agent workspaces; only the first 14 are marked live (12 hold a tab), so the list shows the 12 and the others are in the tree, unshown. */
   const agentWorkspaces = Array.from({ length: 56 }, (_, i) => fixtureAgentWorkspace(`a${i}`, `${names[i % names.length]}-specialist${i >= names.length ? `-${Math.floor(i / names.length)}` : ""}`, i, i < 14));
-  const status = ["working", "paused", "idle", "asking", "asleep", "stopped"] as const;
   const base = standard();
   return {
     rev: 60,
     favorites: base.favorites,
     workspaces: [...base.workspaces.filter((w) => w.owner === undefined), ...agentWorkspaces],
-    tabs: [...base.tabs.filter((t) => t.workspace_id !== "w-finance" && t.workspace_id !== "w-appmgr"), ...agentWorkspaces.slice(0, 12).map((w, i) => tab(`at${i}`, w.id, 0, false, `Task ${i + 1} page`, `https://example.com/agent/${i}`, { created_by: `agent:${w.owner!.agent_id}`, attached: [{ task: `task/browser/${i}`, status: status[i % status.length]! }] }))],
+    tabs: [...base.tabs.filter((t) => t.workspace_id !== "w-finance" && t.workspace_id !== "w-appmgr"), ...agentWorkspaces.slice(0, 12).map((w, i) => tab(`at${i}`, w.id, 0, false, `Task ${i + 1} page`, `https://site${i}.example.com/agent/${i}`, agentTab((i * 5) % 55, w.owner!.agent_id, i % 3 === 0 ? { task: `task/browser/a${i}`, instruction: `Check page ${i + 1} and report what it says.` } : undefined)))],
   };
 }
 

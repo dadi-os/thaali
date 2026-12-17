@@ -21,11 +21,11 @@ export function failed(title: string, err: unknown): void {
   pushToast({ key: `takeover:${title}`, tone: "error", title, body: err instanceof Error ? err.message : String(err) });
 }
 
-/** What a task's modal is given: the Nas task and whether it is showing. */
+/** What a terminal's modal is given: the Nas task and whether it is showing. */
 export type TaskModalProps = {
   task: NasTask;
-  /** What the task holds in Nas: a browser task's front tab id or a terminal id; absent while a browser task holds no page in front (asleep, stopped). */
-  resource?: string;
+  /** The terminal id the task holds in Nas. */
+  resource: string;
   /** False while the modal plays its exit animation. */
   open: boolean;
 };
@@ -74,7 +74,7 @@ type TaskFrameProps = TaskModalProps & {
   children: ReactNode;
 };
 
-/** The frame both task modals share: a {@link PreviewModal} holding the header, the body, the footer, the overflow menu and the confirmation before Stop. */
+/** The frame of a terminal's modal: a {@link PreviewModal} holding the header, the body, the footer, the overflow menu and the confirmation before Stop. */
 export function TaskFrame({ task, resource, open, state, onTakeover, onReturn, onClose, children }: TaskFrameProps) {
   const queryClient = useQueryClient();
   const [menu, setMenu] = useState<DOMRect | null>(null);
@@ -120,15 +120,15 @@ export function TaskFrame({ task, resource, open, state, onTakeover, onReturn, o
     },
     onStop: () => setConfirmingStop(true),
   });
-  const info = { task: task.task, kind: task.kind, owner: task.owner, purpose: task.purpose, status: task.status, resource };
+  const info = { task: task.task, kind: "terminal" as const, owner: task.owner, purpose: task.purpose, status: task.status, resource };
   return (
     <PreviewModal
       open={open}
       onClose={onClose}
-      label={`${task.kind === "browser" ? "Browser" : "Terminal"} ${task.id}`}
+      label={`Terminal ${task.id}`}
       panelClassName={MODAL_HELPER}
       {...taskHead(info, { state, onTakeover, onReturn, onMenu: setMenu })}
-      footer={taskFooter(task.kind, resource, state)}
+      footer={taskFooter(resource, state)}
     >
       {children}
       <AnchoredMenu actions={actions} anchor={menu} onClose={() => setMenu(null)} width={180} />

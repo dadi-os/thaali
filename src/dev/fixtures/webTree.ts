@@ -16,6 +16,13 @@ export class FixtureWeb {
 
   constructor(private tree: NasWebTree) {}
 
+  /** Ends the helper run `task` (`task/browser/<id>`) as an interrupt does: the tab it worked in has no `driving` any more. Nothing structural changed, so `rev` stays. */
+  interrupt(task: string): void {
+    const held = this.tree.tabs.find((x) => x.driving?.task === task);
+    if (held === undefined) throw fail(409, "conflict", "the run is not working");
+    this.tree = { ...this.tree, tabs: this.tree.tabs.map((x) => (x.id === held.id ? { ...x, driving: undefined } : x)) };
+  }
+
   respond(route: string, body: unknown, scenario: Scenario): unknown {
     if (scenario === "web-unsupported") throw fail(404, "not_found", "no such route");
     if (scenario === "web-down") throw new ApiError("HTTP 502: nas.dadi is not answering", "http://nas.dadi", REQUEST_ID, 502);
@@ -46,7 +53,7 @@ export class FixtureWeb {
     if (scenario === "web-refused") throw fail(409, "conflict", "The tree changed under this request");
     const input = (body ?? {}) as Record<string, unknown>;
     const owned = (workspace: string | undefined) => {
-      if (workspace !== undefined && isSystemOwned(this.tree, workspace)) throw fail(403, "workspace_system_owned", `workspace ${workspace} belongs to an agent; take over its tabs from the tab viewer and hand them back instead`);
+      if (workspace !== undefined && isSystemOwned(this.tree, workspace)) throw fail(403, "workspace_system_owned", `workspace ${workspace} belongs to an agent; its tabs end by themselves an hour after last use`);
     };
     const bump = (tree: NasWebTree) => (this.tree = { ...tree, rev: tree.rev + 1 });
     const t = this.tree;
@@ -73,7 +80,7 @@ export class FixtureWeb {
     }
     if ((m = /^POST \/web\/workspaces\/([^/]+)\/tabs$/.exec(route))) {
       owned(m[1]);
-      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, pinned: false, favorite: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_active_at: new Date().toISOString(), attached: [] };
+      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, pinned: false, favorite: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
       bump({ ...t, tabs: [...t.tabs, created] });
       return created;
     }

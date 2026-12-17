@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -10,7 +10,6 @@ import { formatAge } from "../../../shared/lib/ux/time";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { FADE, listSwitchMotion } from "../../../shared/motion";
-import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { Button, IconButton } from "../../../shared/ui/Button";
 import { DragGhost } from "../../../shared/ui/DragGhost";
@@ -21,14 +20,14 @@ import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas"
 import { tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { tabTip, workspaceTip } from "../tips";
-import { favoritesOf, isSystemOwned, liveAgentWorkspaces, tabName, tabsOf, workspacesOf, type Tier } from "../tree";
+import { agentTabTip, tabTip, workspaceTip } from "../tips";
+import { agentTabGroups, favoritesOf, tabsOf, workspacesOf, type Tier } from "../tree";
 import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
-import { COLLAPSE_BELOW_PX, RAIL_PX, SIDEBAR_MIN_PX, SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, hasRoom, sidebarBounds, workspacesBounds } from "./layout";
-import { AgentWorkspaceRow, FavoriteTile, TabMark, TabRow, TipBody, WorkspaceMark, WorkspaceRow, type RowDrag } from "./rows";
-import { selectedAgentWorkspace, selectedWorkspace, useSidebarChoices } from "./state";
+import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
+import { AgentGroupHeading, AgentTabRow, FavoriteTile, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { selectedWorkspace, useSidebarChoices } from "./state";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [], favorites: [] };
 /** How often the expiry words are re-read, in ms. */
@@ -68,12 +67,12 @@ function dragHint(ghostId: string, plan: DropPlan | null): string {
   return kind === "tab" ? "Drop in the favorites, between tabs, or on a workspace to move it" : "Drop between workspaces";
 }
 
-/** The workspace on show, as the sidebar's one line of heading: its name, and the control that folds the sidebar to its rail when the pointer is near. */
-function Header({ title, onCollapse }: { title: string; onCollapse: () => void }) {
+/** The sidebar's one line of heading: the workspace on show (or Agents), and the button that switches between Ankur's workspaces and the agents' live tabs. */
+function Header({ title, agentMode, onToggle }: { title: string; agentMode: boolean; onToggle: () => void }) {
   return (
     <div className="web-section flex h-10 flex-none items-center gap-1 pr-2 pl-4">
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
-      <IconButton icon="chevron" label="Collapse to a rail" className="web-quiet" onClick={onCollapse} />
+      <IconButton icon="sparkles" label={agentMode ? "Back to your workspaces" : "Agents’ tabs"} selected={agentMode} onClick={onToggle} />
     </div>
   );
 }
@@ -81,9 +80,9 @@ function Header({ title, onCollapse }: { title: string; onCollapse: () => void }
 /**
  * The browsing sidebar, on the right of the app: the chosen workspace's tabs (pinned above a line, temporary below it) over the flat list of
  * the user's workspaces. Every row can be dragged (to reorder, pin, move a tab to another workspace) and every drag has a menu or key path; deleting
- * and moving across profiles go through dialogs that say what they cost. The Agents button in the workspace section's heading swaps that list for the
- * agents' live workspaces, grayed: their tabs open in the viewer to watch, take over and hand back, and nothing else can be done to them. It collapses to a rail
- * by choice or when the window leaves no room, and shows a state of its own while loading, offline, unsupported or failed.
+ * and moving across profiles go through dialogs that say what they cost. The Agents button in its heading swaps the whole body for the agents' live tabs, grouped under
+ * the agent, grayed and tinted: each is a page icon and a domain that opens in the page region like any tab, with the rest in its tooltip, and nothing can be done to it. It shows a state of its own while loading,
+ * offline, unsupported or failed.
  */
 export function WebSidebar() {
   const { query, state } = useWebTree();
@@ -92,7 +91,7 @@ export function WebSidebar() {
   const windowWidth = useWindowWidth();
   const railWidth = useSyncExternalStore(subscribePanes, () => getPaneWidth("rail"));
   const room = windowWidth - railWidth;
-  const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end", collapse: { below: COLLAPSE_BELOW_PX }, noRoom: !hasRoom(room) });
+  const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end" });
   const [bodyRef, body] = useSize<HTMLDivElement>();
   const lists = useSplit({ storageKey: WORKSPACES_HEIGHT_KEY, container: body.height, bounds: workspacesBounds, side: "end", axis: "y" });
   const [now, setNow] = useState(() => Date.now());
@@ -104,21 +103,19 @@ export function WebSidebar() {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
     return () => clearInterval(timer);
   }, []);
-  const collapsed = split.collapsed;
   useEffect(() => {
-    setPaneWidth("web", collapsed ? RAIL_PX : SIDEBAR_MIN_PX);
-  }, [collapsed]);
+    setPaneWidth("web", split.width);
+  }, [split.width]);
   useEffect(() => () => setPaneWidth("web", 0), []);
 
   const tree = state.kind === "ready" ? state.data : NO_TREE;
   const mine = workspacesOf(tree);
-  const agentsLive = liveAgentWorkspaces(tree);
+  const groups = agentTabGroups(tree);
   const agentMode = choices.agents;
-  const ownId = selectedWorkspace(tree, choices.chosen);
-  const workspaceId = agentMode ? selectedAgentWorkspace(agentsLive, choices.pickedAgent) : ownId;
+  const workspaceId = selectedWorkspace(tree, choices.chosen);
   const workspace = tree.workspaces.find((candidate) => candidate.id === workspaceId) ?? null;
   const tabs = workspace === null ? { pinned: [], temporary: [] } : tabsOf(tree, workspace.id);
-  const flat = useMemo(() => [...mine, ...agentsLive].map((candidate) => candidate.id), [mine, agentsLive]);
+  const flat = mine.map((candidate) => candidate.id);
   const previous = useRef(workspaceId);
   const direction: 1 | -1 = previous.current !== null && workspaceId !== null && flat.indexOf(workspaceId) < flat.indexOf(previous.current) ? -1 : 1;
   useEffect(() => {
@@ -168,7 +165,7 @@ export function WebSidebar() {
         .catch(failed("Couldn’t close the tab")),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index) => void web.placeTab(id, tier, index),
-    watchTab: (tab) => setOpenTab(tab.id, "modal"),
+    openTab: (tab) => setOpenTab(tab.id),
   };
 
   const dialogs = (
@@ -194,42 +191,10 @@ export function WebSidebar() {
 
   const workspaceOf = (tab: NasWebTab) => tree.workspaces.find((candidate) => candidate.id === tab.workspace_id) ?? null;
   const tipOf = (tab: NasWebTab) => tabTip(tab, { now, workspace: workspaceOf(tab), shownWorkspace: workspaceId });
-  const tint = tintOf(workspace?.color);
+  const agentTipOf = (tab: NasWebTab) => agentTabTip(tab, { now, owner: workspaceOf(tab)?.name ?? "An agent" });
+  const tint = tintOf(agentMode ? "gray" : workspace?.color);
   const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
   const favorites = favoritesOf(tree);
-
-  if (collapsed) {
-    const rule = (key: string) => <span key={key} className="my-1 h-px w-6 flex-none bg-rule" />;
-    const tabButton = (tab: NasWebTab) => (
-      <Tooltip key={tab.id} content={<TipBody lines={tipOf(tab)} />} className="flex-none">
-        <button type="button" data-nav="" aria-label={tabName(tab)} data-agent={isSystemOwned(tree, tab.workspace_id) ? "" : undefined} onClick={() => setOpenTab(tab.id, isSystemOwned(tree, tab.workspace_id) ? "modal" : "page")} className="ui-trans ui-hover-fill flex size-10 flex-none items-center justify-center rounded-[10px] outline-none">
-          <TabMark tab={tab} size={20} />
-        </button>
-      </Tooltip>
-    );
-    return (
-      <aside className="web-side items-center gap-1 py-2" style={{ width: RAIL_PX, ...tintStyle }} aria-label="Browser workspaces">
-        <IconButton icon="chevron" label="Show the browser sidebar" disabled={!hasRoom(room)} title={hasRoom(room) ? "Show the browser sidebar" : "The window is too narrow for the sidebar"} style={{ rotate: "180deg" }} onClick={() => split.setCollapsed(false)} />
-        <div className="scroll flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-1" onKeyDown={navigate}>
-          {[
-            ...(agentMode ? agentsLive : mine).map((candidate) => (
-              <Tooltip key={candidate.id} content={<TipBody lines={workspaceTip(tree, candidate)} />} className="flex-none">
-                <button type="button" data-nav="" aria-label={candidate.name} data-agent={agentMode ? "" : undefined} aria-current={candidate.id === workspaceId ? "true" : undefined} onClick={() => (agentMode ? choices.pickAgent(candidate.id) : choices.choose(candidate.id))} className={`ui-trans ui-hover-fill flex size-10 flex-none items-center justify-center rounded-[12px] outline-none ${candidate.id === workspaceId ? "hl-on" : ""}`}>
-                  <WorkspaceMark workspace={candidate} size={26} />
-                </button>
-              </Tooltip>
-            )),
-          ]}
-          {favorites.length + tabs.pinned.length + tabs.temporary.length === 0 ? null : rule("rule-tabs")}
-          {favorites.map(tabButton)}
-          {favorites.length === 0 || tabs.pinned.length + tabs.temporary.length === 0 ? null : rule("rule-favorites")}
-          {[...tabs.pinned, ...tabs.temporary].map(tabButton)}
-        </div>
-        <IconButton icon="sparkles" label={agentMode ? "Back to your workspaces" : "Agents’ workspaces"} selected={agentMode} onClick={() => choices.setAgents(!agentMode)} />
-        {dialogs}
-      </aside>
-    );
-  }
 
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind;
   let content: React.ReactNode;
@@ -276,7 +241,7 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
-    return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} agent={agentMode} onClose={() => handlers.closeTab(tab)} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const tile = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
@@ -290,17 +255,32 @@ export function WebSidebar() {
     const memberList = () => workspaceActions(tree, member, handlers);
     return <WorkspaceRow key={member.id} workspace={member} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
   };
-  const agentRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} onChoose={() => choices.pickAgent(member.id)} />;
+  const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={agentTipOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
   const newWorkspace = () => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) });
 
   return (
-    <aside className="web-side" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
+    <aside className="web-side" data-agents={agentMode ? "" : undefined} style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={workspace?.name ?? "Browser"} onCollapse={() => split.setCollapsed(true)} />
+      <Header title={agentMode ? "Agents" : (workspace?.name ?? "Browser")} agentMode={agentMode} onToggle={() => choices.setAgents(!agentMode)} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">{content}</div>
+        ) : agentMode ? (
+          <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="list" aria-label="Agents’ tabs" onKeyDown={navigate}>
+            {groups.length === 0 ? (
+              <div className="px-1 pt-1">
+                <StateView dense kind="empty" title="No agent is browsing" detail="Pages they open show here" />
+              </div>
+            ) : (
+              groups.map((group) => (
+                <div key={group.workspace.id} role="group" aria-label={group.workspace.name} className="flex flex-none flex-col">
+                  <AgentGroupHeading workspace={group.workspace} />
+                  {group.tabs.map(agentRow)}
+                </div>
+              ))
+            )}
+          </div>
         ) : (
           <>
             {favorites.length === 0 && !dragsTab ? null : favorites.length === 0 ? (
@@ -314,13 +294,8 @@ export function WebSidebar() {
             )}
             <div className="relative min-h-0 flex-1 overflow-hidden">
               <AnimatePresence initial={false} mode="popLayout">
-                <motion.div key={`${agentMode ? "agent" : "own"}:${workspaceId ?? "none"}`} {...listSwitchMotion(direction)} className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>
-                  {agentMode ? (
-                    <>
-                      {[...tabs.pinned, ...tabs.temporary].map(tabRow)}
-                      {workspace === null ? null : emptyTabs ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No tabs open for this agent</span> : null}
-                    </>
-                  ) : (
+                <motion.div key={workspaceId ?? "none"} {...listSwitchMotion(direction)} className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>
+                  {(
                     <>
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:pinned" data-hot={zoneMark("pinned")} style={{ minHeight: keepRoom }}>
                         {tabs.pinned.map(tabRow)}
@@ -345,28 +320,15 @@ export function WebSidebar() {
               <Splitter split={lists} label="Resize workspace list" />
               <div className="flex h-9 flex-none items-center gap-1 pr-2 pl-4">
                 <AnimatePresence initial={false} mode="wait">
-                  <motion.span key={ghost === null ? (agentMode ? "agents" : "label") : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-muted" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
-                    {ghost === null ? (agentMode ? "Agents" : "Workspaces") : dragHint(ghost.id, plan)}
+                  <motion.span key={ghost === null ? "label" : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-muted" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
+                    {ghost === null ? "Workspaces" : dragHint(ghost.id, plan)}
                   </motion.span>
                 </AnimatePresence>
-                {agentMode ? null : <IconButton icon="plus" label="New workspace" className="web-quiet" onClick={newWorkspace} />}
-                <IconButton icon="sparkles" label={agentMode ? "Back to your workspaces" : "Agents’ workspaces"} selected={agentMode} onClick={() => choices.setAgents(!agentMode)} />
+                <IconButton icon="plus" label="New workspace" className="web-quiet" onClick={newWorkspace} />
               </div>
-              <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="tree" aria-label={agentMode ? "Agents’ workspaces" : "Workspaces"} onKeyDown={navigate}>
-                {agentMode ? (
-                  agentsLive.length === 0 ? (
-                    <div className="px-1 pt-1">
-                      <StateView dense kind="empty" title="No agent is browsing" detail="Pages they open show here" />
-                    </div>
-                  ) : (
-                    agentsLive.map(agentRow)
-                  )
-                ) : (
-                  <>
-                    {mine.map(workspaceRow)}
-                    {mine.length === 0 ? <span className="px-2 py-2 text-[12px] text-ink-muted">No workspaces yet</span> : null}
-                  </>
-                )}
+              <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
+                {mine.map(workspaceRow)}
+                {mine.length === 0 ? <span className="px-2 py-2 text-[12px] text-ink-muted">No workspaces yet</span> : null}
               </div>
             </div>
           </>

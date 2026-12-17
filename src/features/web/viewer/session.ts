@@ -17,8 +17,8 @@ export type SessionFrame = { image: CanvasImageSource; width: number; height: nu
  * its chrome do not change when the transport does. A session is created idle; `connect` opens it, and it reconnects itself on a bounded backoff until it fails.
  */
 export interface Session {
-  /** What this transport gives the viewer: whether it reports the page's cursor shape (so the viewer draws it locally), and how many px of picture it keeps beyond the viewport for scroll prediction (0 for none, which is all the contract offers today). The chunked stream reports the cursor from `tab_meta` and keeps no bleed. */
-  readonly capabilities: { cursor: boolean; scrollBleed: number };
+  /** What this transport gives the viewer: whether it reports the page's cursor shape (so the viewer draws it locally). The chunked stream reports it from `tab_meta`. */
+  readonly capabilities: { cursor: boolean };
   /** Opens the stream and starts delivering frames, meta and state. Resolves once the first attempt has started, not when a frame arrives. */
   connect(): void;
   /** Sends input: stamped with `seq` and `ts` by the caller. Moves may be dropped in favour of a newer one; every other message arrives, in order. */

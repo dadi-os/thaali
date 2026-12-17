@@ -405,7 +405,7 @@ function disclosureJobs() {
 }
 
 /**
- * The helper modal (`--flow helper-modal`): a browser task and a terminal task opened from System in a 1440 by 900 window
+ * The helper modal (`--flow helper-modal`): a terminal task opened from System in a 1440 by 900 window
  * and a small 1024 by 680 one, with the panel's size read back.
  */
 function helperModalJobs() {
@@ -417,7 +417,7 @@ function helperModalJobs() {
     width,
     height,
     settleMs: 2500,
-    steps: [...open("3f2a91"), { shot: `flow-helper-modal-${tag}~browser.png` }, { eval: size }, { eval: '[...document.querySelectorAll("button[aria-label=Close]")][0]?.click(); 0' }, { wait: 700 }, ...open("b7710c"), { shot: `flow-helper-modal-${tag}~terminal.png` }, { eval: size }],
+    steps: [...open("b7710c"), { shot: `flow-helper-modal-${tag}~terminal.png` }, { eval: size }],
   });
   return [job("normal", 1440, 900), job("small", 1024, 680)];
 }
@@ -969,13 +969,14 @@ function hathSortJobs() {
 }
 
 /**
- * The browser tab modal (`--flow viewer`): each state of the picture, each prompt and the fill popover at 1280, 1440 and 1920 wide, the chrome's menu, and
+ * The browser tab in the page region (`--flow viewer`): each state of the picture, each prompt and the fill popover at 1280, 1440 and 1920 wide, the chrome's menu, and
  * the mock's reconnect, failure and input-down states. The pages are the dev mock's painted stand-ins.
  */
 function viewerJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
-  const inWorkspace = (text) => [{ wait: 1500 }, { eval: `[...document.querySelectorAll(".web-side button[aria-label]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 600 }];
-  /** Opens the sidebar's Agents list, where an agent's workspaces and tabs are. */
+  /** The pointer over the open tab's page, as a person's would be. */
+  const hover = { eval: `document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerId: 1 })); document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerenter", { pointerId: 1 })); 0` };
+  /** Opens the sidebar's Agents list, where an agent's tabs are, grouped under their agent. */
   const agents = () => [{ wait: 1500 }, { eval: 'document.querySelector(".web-side button[aria-pressed]")?.click(); 0' }, { wait: 500 }];
   /** The harness window is hidden, which stops a viewer's session by design; these captures show live pages, so the page is told its window shows. */
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
@@ -993,8 +994,9 @@ function viewerJobs() {
     ...each("waking", "web-states", [open("Waking page"), settle]),
     ...each("crashed", "web-states", [open("Crashed page"), settle]),
     ...each("busy", "web-busy", [open("Mitochondria"), settle, { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Wake")?.click(); 0` }, { wait: 800 }]),
-    ...each("agent", "web-viewer", [...agents(), ...inWorkspace("application-manager"), open("Careers at Northwind"), settle]),
-    ...each("driving", "web-viewer", [...agents(), ...inWorkspace("finance-specialist"), open("Statements"), settle]),
+    ...each("agent-idle", "web-viewer", [...agents(), open("chase.example.com"), settle]),
+    ...each("agent-driving", "web-viewer", [...agents(), open("careers.northwind.example"), settle]),
+    ...each("agent-interrupt", "web-viewer", [...agents(), open("careers.northwind.example"), settle, hover, { wait: 500 }]),
     ...each("reconnecting", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
     ...each("failed", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
     ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }, { eval: `document.body.innerText.includes("Input is not reaching the page") ? "input-down notice shown" : "input-down notice MISSING"` }]),
@@ -1014,9 +1016,9 @@ function viewerJobs() {
 }
 
 /**
- * The browsing sidebar (`--flow web`): every state it has at 1280, 1440 and 1920 wide, then at 1440 the collapsed rail, a tab's and a workspace's menu, the delete
+ * The browsing sidebar (`--flow web`): every state it has at 1280, 1440 and 1920 wide, then at 1440 a tab's and a workspace's menu, the delete
  * dialog, the move-and-reopen dialog, and drags read back mid-motion (a tab over a workspace, over the pinned section, a workspace reordered). `--flow web-agents` is the
- * Agents area: the grayed list of live agent workspaces, its tab menu, an agent's tab opened in the viewer without lifecycle controls, and the empty list.
+ * Agents area: the grayed list of live agent tabs grouped under their agent, a tab's menu, an agent's tab opened in the page region (no modal, no lifecycle controls), the hover interrupt over a helper at work, and the empty list.
  */
 function webJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
@@ -1034,8 +1036,6 @@ function webJobs() {
   return [
     ...["normal", "loading", "offline", "web-empty", "web-fresh", "web-down", "web-unsupported", "errors", "web-stale", "web-states", "web-many", "web-agents", "web-no-agents"].flatMap((scenario) => [1280, 1440, 1920].map((width) => state(scenario, width, width === 1920 ? 1080 : 900))),
     { name: "flow-web-stale-after", url: home("web-stale"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'window.__fixtures.emit("nas", "/events", { type: "web_changed", rev: 99 }); 0' }, { wait: 1500 }, { shot: "flow-web-stale-after.png" }] },
-    { name: "flow-web-rail", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("button[aria-label=\'Collapse to a rail\']").click(); 0' }, { wait: 700 }, { shot: "flow-web-rail.png" }, { checks: "rail" }] },
-    { name: "flow-web-rail-narrow", url: home("normal"), width: 1000, height: 700, settleMs: 2500, steps: [{ shot: "flow-web-rail-narrow.png" }, { checks: "rail-narrow" }] },
     menu("tab", "[role=listitem]", "Lab 4"),
     menu("workspace", "button[aria-label]", "Literature"),
     { name: "flow-web-delete-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Biology 201")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' }, { wait: 600 }, { shot: "flow-web-delete-workspace.png" }, { checks: "dialog" }] },
@@ -1056,15 +1056,19 @@ function webJobs() {
 function webAgentsJobs(home, row) {
   const toggle = { eval: 'document.querySelector(".web-side button[aria-pressed]")?.click(); 0' };
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
-  const readList = `JSON.stringify({ pressed: document.querySelector(".web-side button[aria-pressed]")?.getAttribute("aria-pressed"), workspaces: [...document.querySelectorAll("[role=tree] [data-agent]")].map((r) => r.getAttribute("aria-label")), tabs: [...document.querySelectorAll("[aria-label=Tabs] [data-agent]")].map((r) => r.getAttribute("aria-label")), draggable: document.querySelectorAll("[data-agent][data-drop]").length, closeButtons: document.querySelectorAll("[aria-label=Tabs] [data-agent] .web-close").length, plus: [...document.querySelectorAll(".web-side button")].filter((b) => b.getAttribute("aria-label") === "New workspace" || b.textContent.trim() === "New tab").length })`;
+  const tabRow = (text) => row("[aria-label=\"Agents’ tabs\"] [role=listitem]", text);
+  const readList = `JSON.stringify({ pressed: document.querySelector(".web-side button[aria-pressed]")?.getAttribute("aria-pressed"), agents: document.querySelectorAll(".web-side[data-agents]").length, groups: [...document.querySelectorAll("[role=group]")].map((g) => g.getAttribute("aria-label")), tabs: [...document.querySelectorAll("[role=listitem][data-agent]")].map((r) => r.getAttribute("aria-label")), draggable: document.querySelectorAll("[data-agent][data-drop]").length, closeButtons: document.querySelectorAll("[data-agent] .web-close").length, empty: document.body.innerText.includes("No agent is browsing") })`;
+  const readOpen = `JSON.stringify({ modal: !!document.querySelector("[role=dialog]"), region: !!document.querySelector(".web-region[data-agent]"), regionBox: (() => { const r = document.querySelector(".web-region")?.getBoundingClientRect(); return r && [Math.round(r.left), Math.round(r.width)]; })(), interrupt: document.querySelector(".web-interrupt")?.hasAttribute("data-shown") ?? null, scrimOpacity: (() => { const e = document.querySelector(".web-interrupt"); return e ? getComputedStyle(e).opacity : null; })(), takeover: [...document.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => /take over|return|hand back/i.test(t)) })`;
+  const hover = { eval: `document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerId: 1 })); document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerenter", { pointerId: 1 })); 0` };
   const job = (name, scenario, width, steps) => ({ name: `flow-web-agents-${name}`, url: home(scenario), width, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-agents-${name}.png` }] });
   return [
     job("list", "normal", 1440, [toggle, { wait: 700 }, { eval: readList }]),
-    job("menu", "normal", 1440, [toggle, { wait: 700 }, { eval: `(() => { const r = ${row("[aria-label=Tabs] [role=listitem]", "Careers")}; r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.getBoundingClientRect().left + 40, clientY: r.getBoundingClientRect().top + 12, button: 2 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ")` }]),
-    job("open", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${row("[aria-label=Tabs] [role=listitem]", "Careers")}.click(); 0` }, { wait: 1800 }, { eval: `JSON.stringify({ modal: !!document.querySelector("[role=dialog]"), newTab: !![...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "New tab"), closeTab: !![...document.querySelectorAll("[role=tab] button")].length, takeover: [...document.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => /take over/i.test(t)) })` }]),
+    job("menu", "normal", 1440, [toggle, { wait: 700 }, { eval: `(() => { const r = ${tabRow("northwind")}; r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.getBoundingClientRect().left + 40, clientY: r.getBoundingClientRect().top + 12, button: 2 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ")` }]),
+    job("open", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${tabRow("chase")}.click(); 0` }, { wait: 1800 }, { eval: readOpen }]),
+    job("interrupt", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${tabRow("northwind")}.click(); 0` }, { wait: 1800 }, hover, { wait: 500 }, { eval: 'document.querySelector(".web-interrupt").style.transition = "none"; 0' }, { wait: 300 }, { eval: readOpen }]),
+    job("interrupted", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${tabRow("northwind")}.click(); 0` }, { wait: 1800 }, hover, { wait: 400 }, { eval: 'document.querySelector(".web-interrupt")?.click(); 0' }, { wait: 1200 }, { eval: readOpen }]),
     job("empty", "web-no-agents", 1440, [toggle, { wait: 700 }, { eval: readList }]),
     job("many", "web-agents", 1440, [toggle, { wait: 700 }, { eval: readList }]),
-    job("rail", "normal", 1440, [{ eval: 'document.querySelector("button[aria-label=\'Collapse to a rail\']").click(); 0' }, { wait: 700 }, { eval: 'document.querySelector(".web-side button[aria-pressed]")?.click(); 0' }, { wait: 700 }, { eval: `JSON.stringify({ pressed: document.querySelector(".web-side button[aria-pressed]")?.getAttribute("aria-pressed"), marks: [...document.querySelectorAll(".web-side [data-agent]")].map((b) => b.getAttribute("aria-label")) })` }]),
   ];
 }
 
@@ -1223,20 +1227,6 @@ function flowJobs(scenario) {
       { checks: "takeover-open" },
     ]),
     job("takeover", "/system", [
-      { eval: '[...document.querySelectorAll("button")].find((b) => b.textContent.includes("3f2a91"))?.scrollIntoView({ block: "center" }); 0' },
-      { wait: 300 },
-      { eval: clickText("button", "3f2a91") },
-      ...frames("takeover-browser-watching", [1200]),
-      { eval: expectText("Takeover") },
-      { eval: clickText("button", "Takeover") },
-      ...frames("takeover-browser-in-control", [900]),
-      { eval: expectText("Return") },
-      { eval: clickText("button", "Return") },
-      ...frames("takeover-browser-returned", [900]),
-      { eval: expectText("Takeover") },
-      { eval: `(() => { const note = window.__fixtures.resumeNotes().at(-1)?.note ?? ""; if (!note.startsWith("Ankur took over this browser")) console.error("flow expected a browser summary note, got " + note); })(); 0` },
-      { eval: '[...document.querySelectorAll("button[aria-label=Close]")].at(-2)?.click(); 0' },
-      { wait: 700 },
       { eval: '[...document.querySelectorAll("button")].find((b) => b.textContent.includes("b7710c"))?.scrollIntoView({ block: "center" }); 0' },
       { wait: 300 },
       { eval: clickText("button", "b7710c") },

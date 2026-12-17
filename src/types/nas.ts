@@ -1,4 +1,3 @@
-import type { NasTask } from "../shared/api/nas";
 import type { ChaaviLastUsed } from "./chaavi";
 
 /** What an entry of the box's file tree is. */
@@ -49,7 +48,7 @@ export type NasWebWorkspace = {
   order: number;
   /** Present only on an agent's workspace. */
   owner?: NasWebOwner;
-  /** Present only on an agent's workspace: it holds a tab or its agent has a browser task that is working, paused, idle or asking. The rest stay in the tree, unshown. */
+  /** Present only on an agent's workspace: it holds at least one tab. The rest stay in the tree, unshown. */
   live?: boolean;
   created_at: string;
   /** What marks the workspace: an emoji, or the name of a Thaali icon. Absent until one is chosen. */
@@ -63,11 +62,14 @@ export type NasWebWorkspace = {
 /** Whether a tab holds a live page, is frozen to a snapshot, is being woken (set by Nas) or lost its page involuntarily. */
 export type NasWebTabState = "live" | "frozen" | "waking" | "crashed";
 
-/** A helper task working in a tab, with the task's own status. */
-export type NasWebAttachment = {
-  /** The task's address, such as `task/browser/3`. */
+/** The helper run working in an agent's tab; present only while it works, and never stored. */
+export type NasWebDriving = {
+  /** The run's address, `task/browser/<run id>`; the id is what the interrupt route takes. */
   task: string;
-  status: NasTask["status"];
+  /** RFC 3339: when the run started. */
+  since: string;
+  /** The steer, cut to 500 characters. */
+  instruction: string;
 };
 
 /** A Nas tab (`/web/tabs`). Pinned tabs never expire; the others do at `expires_at`. */
@@ -94,17 +96,19 @@ export type NasWebTab = {
   can_forward: boolean;
   /** Why a crashed tab lost its page. */
   crash_reason?: string;
+  /** The host name of `url`; absent for `about:blank`. */
+  domain?: string;
   /** `user` or `agent:<id>`. */
   created_by: string;
-  /** RFC 3339 of the last time a person drove the tab (a click, key, navigation or prompt answer); absent until one has. */
-  user_touched_at?: string;
   /** The tab that opened this one as a popup. */
   opened_by?: string;
-  /** RFC 3339 when an unpinned tab will be closed; absent for a pinned tab. */
+  /** RFC 3339 when the tab will be closed: 36 h after last use for Ankur's unpinned tabs, one hour for an agent's; absent for a pinned tab. */
   expires_at?: string;
   created_at: string;
-  last_active_at: string;
-  attached: NasWebAttachment[];
+  /** RFC 3339 of the tab's last use: for an agent's tab the start or end of a steer or any input of Ankur's (a pointer move does not count). */
+  last_used_at: string;
+  /** The helper run working on the tab now; absent when none is. */
+  driving?: NasWebDriving;
 };
 
 /** Nas GET /web/tree: everything the sidebar draws, at one `rev`. */
@@ -140,7 +144,11 @@ export type NasWebTabPatch = {
   crash_reason?: string;
   favicon_url?: string;
   snapshot_version?: number;
+  domain?: string;
+  last_used_at?: string;
   expires_at?: string;
+  /** Absent (the key missing from the event) means no helper is working. */
+  driving?: NasWebDriving;
 };
 
 /** Nas PATCH /web/tabs/:id: the tab after the change. With a `workspace_id` it was closed in its profile and reopened in the destination's under a new id (`reopened`, with the old id as `previous_id`). */

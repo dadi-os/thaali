@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { webTree } from "../../../dev/fixtures/web";
-import { liveAgentWorkspaces } from "../tree";
-import { selectedAgentWorkspace, selectedWorkspace } from "./state";
+import { agentTabGroups } from "../tree";
+import { selectedWorkspace } from "./state";
 
 describe("which workspace the sidebar shows", () => {
   const tree = webTree("normal");
@@ -11,12 +11,13 @@ describe("which workspace the sidebar shows", () => {
     expect(selectedWorkspace(tree, "w-appmgr")).toBe("w-bio");
     expect(selectedWorkspace({ ...tree, workspaces: tree.workspaces.filter((w) => w.owner !== undefined) }, null)).toBeNull();
   });
-  it("shows the agent picked while it is live, else the first live one, and nothing when none is", () => {
-    const live = liveAgentWorkspaces(tree);
-    expect(live.map((w) => w.id)).toEqual(["w-appmgr", "w-finance"]);
-    expect(selectedAgentWorkspace(live, "w-finance")).toBe("w-finance");
-    expect(selectedAgentWorkspace(live, "w-research")).toBe("w-appmgr");
-    expect(selectedAgentWorkspace([], "w-finance")).toBeNull();
-    expect(liveAgentWorkspaces(webTree("web-no-agents"))).toEqual([]);
+  it("lists the agents' live tabs grouped under their workspace, and nothing when none is browsing", () => {
+    expect(agentTabGroups(tree).map((group) => [group.workspace.id, group.tabs.map((tab) => tab.id)])).toEqual([
+      ["w-appmgr", ["t8"]],
+      ["w-finance", ["t9", "t13"]],
+    ]);
+    expect(agentTabGroups(webTree("web-no-agents"))).toEqual([]);
+    const idle = { ...tree, workspaces: tree.workspaces.map((w) => (w.id === "w-research" ? { ...w, live: true } : w)) };
+    expect(agentTabGroups(idle).map((group) => group.workspace.id)).not.toContain("w-research");
   });
 });

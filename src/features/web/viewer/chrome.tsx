@@ -1,15 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { motion } from "motion/react";
 import { useDismiss } from "../../../shared/interaction/dismiss";
-import { REORDER } from "../../../shared/motion";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
-import { Button, IconButton } from "../../../shared/ui/Button";
+import { IconButton } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
 import { Truncate } from "../../../shared/ui/Truncate";
 import type { NasWebDownload, NasWebTab } from "../../../types/nas";
-import { tabName } from "../tree";
-import { TabMark } from "../sidebar/rows";
-import type { TabControl } from "./control";
 
 /** What the address bar says about where the page came from. */
 export type Identity = { kind: "secure" | "insecure" | "local" | "none"; host: string; rest: string; words: string };
@@ -45,69 +40,8 @@ export function addressFrom(text: string): string | null {
   return /^[^\s/]+\.[^\s/]+|^localhost(:\d+)?(\/|$)/i.test(typed) ? `https://${typed}` : null;
 }
 
-/** What the strip does with its tabs. */
-export type StripHandlers = {
-  open: (id: string) => void;
-  close: (id: string) => void;
-  create: () => void;
-  /** The press that may start a drag of a tab. */
-  press: (event: React.PointerEvent<HTMLElement>, id: string, label: string) => void;
-  wasDragged: () => boolean;
-  /** Moves a tab one place along the strip from the keyboard (Alt with an arrow). */
-  nudge: (id: string, delta: -1 | 1) => void;
-  mark: (id: string) => { edge?: "before" | "after"; lifted: boolean };
-};
-
-/** The workspace's tabs as a strip: pinned first, the open one raised. Tabs reorder by dragging along it; the page's mark shows loading, frozen and crashed. `locked`, for an agent's workspace, takes away reordering, closing and the new-tab control, which Nas would refuse. */
-export function TabStrip({ tabs, activeId, handlers, onLeave, locked = false }: { tabs: NasWebTab[]; activeId: string; handlers: StripHandlers; onLeave: () => void; locked?: boolean }) {
-  return (
-    <div className="flex h-11 flex-none items-center gap-1 border-b border-rule pr-2 pl-3" role="tablist" aria-label="Tabs in this workspace">
-      <div className="scroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-        {tabs.map((tab) => {
-          const mark = handlers.mark(tab.id);
-          const name = tabName(tab);
-          return (
-            <motion.div
-              key={tab.id}
-              {...REORDER}
-              role="tab"
-              tabIndex={0}
-              aria-selected={tab.id === activeId}
-              aria-label={name}
-              data-nav=""
-              data-drop={`tab:${tab.id}`}
-              data-edge={mark.edge}
-              data-lifted={mark.lifted ? "" : undefined}
-              className={`web-vtab ui-trans ui-hover-fill outline-none ${tab.id === activeId ? "hl-on" : ""} ${tab.pinned ? "web-vtab-pinned" : ""}`}
-              onPointerDown={(event) => !locked && handlers.press(event, `tab:${tab.id}`, name)}
-              onClick={() => !handlers.wasDragged() && handlers.open(tab.id)}
-              onKeyDown={(event) => {
-                if (!locked && event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
-                  event.preventDefault();
-                  handlers.nudge(tab.id, event.key === "ArrowLeft" ? -1 : 1);
-                } else if (event.key === "Enter" || event.key === " ") {
-                  event.preventDefault();
-                  handlers.open(tab.id);
-                }
-              }}
-            >
-              <span className={`flex size-[18px] flex-none items-center justify-center ${tab.loading || tab.state === "waking" ? "dot-pulse" : ""}`}>
-                <TabMark tab={tab} />
-              </span>
-              {tab.pinned ? null : <Truncate text={name} className={`min-w-0 flex-1 text-[13px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"}`} />}
-              {tab.pinned || locked ? null : <IconButton icon="close" label={`Close ${name}`} size={22} iconSize={12} className="web-vtab-close" onClick={(event) => { event.stopPropagation(); handlers.close(tab.id); }} onPointerDown={(event) => event.stopPropagation()} />}
-            </motion.div>
-          );
-        })}
-        {locked ? null : <IconButton icon="plus" label="New tab" size={30} onClick={handlers.create} />}
-      </div>
-      <IconButton icon="close" label="Close the browser" size={32} onClick={onLeave} />
-    </div>
-  );
-}
-
 /** The address bar: the identity of the page (a lock for an encrypted connection, a warning for one that is not) and its address, editable in place. Enter goes there, Escape puts the old address back. */
-export function AddressBar({ tab, editable, reason, editRequest, onGo, bare = false }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; bare?: boolean }) {
+export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void> }) {
   const identity = identityOf(tab.url);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +73,7 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo, bare = fa
   };
   const tone = identity.kind === "insecure" ? "var(--due-ink)" : identity.kind === "secure" ? "var(--sage-text)" : "var(--ink-muted)";
   return (
-    <form onSubmit={submit} className="web-address ui-trans" data-bare={bare ? "" : undefined} data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
+    <form onSubmit={submit} className="web-address ui-trans" data-bare="" data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
       <Tooltip content={identity.words} className="flex-none">
         <span className="flex size-[22px] items-center justify-center" style={{ color: tone }} aria-label={identity.words}>
           <Icon name={identity.kind === "secure" ? "lock" : identity.kind === "insecure" ? "alert" : "globe"} size={14} />
@@ -167,18 +101,18 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo, bare = fa
 
 /** What the toolbar needs from the viewer. */
 export type ToolbarProps = {
-  /** `page` is one quiet line over the page region; `modal` the fuller bar under the strip. */
-  layout: "page" | "modal";
   tab: NasWebTab;
-  control: TabControl;
   downloads: NasWebDownload[];
   /** Why navigation is off (a helper is working in the tab, it is frozen), or null while it works. */
   blocked: string | null;
+  /** How far the picture is zoomed, as a multiple of the fitted size. */
+  zoom: number;
   fillReady: boolean;
   /** Counts requests to start typing an address (`mod+l`). */
   editRequest: number;
   onNavigate: (action: "back" | "forward" | "reload" | "stop") => void;
   onGo: (url: string) => Promise<void>;
+  onFit: () => void;
   onFill: () => void;
   onDownloads: (anchor: DOMRect) => void;
   onMenu: (anchor: DOMRect) => void;
@@ -200,23 +134,22 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
   );
 }
 
-/** Back, forward and reload (stop while loading), the address bar, and on its right the fill key, downloads, takeover and the menu. A thin bar under it runs while the page loads. */
-export function Toolbar({ layout, tab, control, downloads, blocked, fillReady, editRequest, onNavigate, onGo, onFill, onDownloads, onMenu }: ToolbarProps) {
-  const page = layout === "page";
+/** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads and the menu. A thin bar under it runs while the page loads. */
+export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu }: ToolbarProps) {
   return (
-    <div className={page ? "relative flex h-11 flex-none items-center gap-0.5 px-2" : "relative flex h-[52px] flex-none items-center gap-1.5 border-b border-rule px-3"}>
+    <div className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />
-      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} bare={page} />
+      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} />
+      {zoom === 1 ? null : (
+        <button type="button" aria-label={`Zoom ${Math.round(zoom * 100)} percent: fit to width`} title="Fit to width" onClick={onFit} className="ui-trans ui-hover-fill h-8 flex-none rounded-[8px] px-2 font-numeric text-[12.5px] text-ink-muted outline-none">
+          {`${Math.round(zoom * 100)}%`}
+        </button>
+      )}
       {fillReady ? <IconButton icon="key" label="Fill from Chaavi" onClick={onFill} /> : null}
       {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
-      {control.state === "free" ? null : control.state === "in-control" ? (
-        <Button tone="quiet" size="md" onClick={control.handBack}>Return</Button>
-      ) : (
-        <Button tone="fill" size="md" disabled={control.state !== "watching"} onClick={control.takeOver}>{control.state === "pausing" ? "Pausing" : control.state === "returning" ? "Returning" : "Take over"}</Button>
-      )}
-      <IconButton icon="dots" label="Page menu" iconSize={page ? 20 : undefined} className={page ? "bg-[var(--hl-hover)] text-ink" : undefined} onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
+      <IconButton icon="dots" label="Page menu" iconSize={20} className="bg-[var(--hl-hover)] text-ink" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
       {tab.loading ? <span className="web-loadbar" aria-hidden /> : null}
     </div>
   );

@@ -12,7 +12,7 @@ import { HelperTasks, type SheetTask } from "./HelperTasks";
 import { agentFacts, type LatestThreadFeed } from "./facts";
 import { ReminderRow } from "./ReminderRow";
 import { activeReminders } from "./reminders";
-import { setTakeover } from "../../../contexts/takeover";
+import { useOpenTask } from "../takeover/openTask";
 
 /** What a section that is read on its own can be showing. */
 export type SheetFeed<T> = { kind: "ready"; items: T } | { kind: "loading" } | { kind: "error"; message: string };
@@ -64,6 +64,7 @@ const REMINDERS_SHOWN = 5;
  * the agent where agents are listed, never here. It draws what it is given; {@link AgentSheet} reads the agent, its reminders and tasks.
  */
 export function AgentSheetPanel({ agent, latest, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, onOpenThread, onClose, now }: AgentSheetPanelProps) {
+  const openTask = useOpenTask();
   const [allReminders, setAllReminders] = useState(false);
   const facts = agentFacts({ agent, latest, now, parent });
   const known = reminders.kind === "ready" ? reminders.items : [];
@@ -105,7 +106,7 @@ export function AgentSheetPanel({ agent, latest, tasks, onHaltTask, reminders, o
           now={now}
           onOpenTask={(taskId) => {
             onClose?.();
-            setTakeover(taskId);
+            openTask(taskId);
           }}
         />
         {reminders.kind === "ready" && active.length === 0 ? null : (

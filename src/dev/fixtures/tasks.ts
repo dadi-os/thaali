@@ -45,7 +45,7 @@ const NORMAL: TaskSeed[] = [
     hex: "8ecaaf",
     kind: "browser",
     owner: "resume-specialist",
-    status: "asleep",
+    status: "finished",
     purpose: "Read only. Outlook web: newest message from the recruiter at Northwind, with any attachment.",
     current: "",
     state: "",
@@ -75,12 +75,12 @@ const NORMAL: TaskSeed[] = [
 
 const ASKING: TaskSeed = {
   hex: "d41e07",
-  kind: "browser",
+  kind: "terminal",
   owner: "networking-specialist",
   status: "asking",
-  purpose: "Sign in to LinkedIn and open the connection requests page; pass the Okta verification with the passkey if listed.",
-  current: "linkedin.com/checkpoint/challenge",
-  state: "Okta Verify push sent; waiting for Ankur to tap it",
+  purpose: "Run the nas migration dry run against the staging copy and report which tables it would touch.",
+  current: "~/projects/nas · ./migrate --dry-run",
+  state: "The dry run needs the staging password; waiting for its agent to say where it is kept",
   idleMin: 1,
 };
 
@@ -111,12 +111,9 @@ const LONG: TaskSeed[] = [
   },
 ];
 
-/** The tab each fixture browser task holds in front: the web fixtures' tabs, with their workspace. Tasks not listed hold the Biology tab. */
-const FRONT_TAB: Record<string, { id: string; workspace: string }> = {
-  "3f2a91": { id: "t9", workspace: "w-finance" },
-  d41e07: { id: "t8", workspace: "w-applications" },
-};
-const DEFAULT_TAB = { id: "t3", workspace: "w-bio" };
+/** The agent tab each fixture browser run works in: the web fixtures' agent tabs. Runs not listed work in the application manager's tab. */
+const RUN_TAB: Record<string, string> = { "3f2a91": "t9" };
+const DEFAULT_TAB = "t8";
 
 /** The helper tasks a scenario holds. */
 function seeds(scenario: Scenario): TaskSeed[] {
@@ -152,12 +149,10 @@ export function nasTasks(scenario: Scenario): NasTask[] {
       steered_by: seed.owner,
       purpose: seed.purpose,
       status: seed.status,
-      ...(seed.status === "asleep" || seed.status === "stopped" ? {} : { resource: seed.kind === "browser" ? (FRONT_TAB[seed.hex] ?? DEFAULT_TAB).id : `t${i + 1}` }),
+      ...(seed.kind === "terminal" && seed.status !== "asleep" && seed.status !== "stopped" ? { resource: `t${i + 1}` } : {}),
       state: seed.state,
-      ...(seed.kind === "browser" && seed.status !== "asleep" && seed.current !== "" ? { active_url: `https://${seed.current}` } : {}),
-      ...(seed.kind === "browser" && seed.status !== "asleep" && seed.status !== "stopped"
-        ? { tabs: [{ id: (FRONT_TAB[seed.hex] ?? DEFAULT_TAB).id, workspace_id: (FRONT_TAB[seed.hex] ?? DEFAULT_TAB).workspace, url: `https://${seed.current}`, title: seed.current, state: "live" }] }
-        : {}),
+      ...(seed.kind === "browser" ? { tab: RUN_TAB[seed.hex] ?? DEFAULT_TAB } : {}),
+      ...(seed.kind === "browser" && seed.status === "working" && seed.current !== "" ? { active_url: `https://${seed.current}` } : {}),
       created_at: agoNanos((seed.idleMin + 20) * MIN),
       last_activity: agoNanos(seed.idleMin * MIN),
     }))
