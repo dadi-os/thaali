@@ -140,7 +140,7 @@ export function FavoriteTile({ tab, tip, actions, drag, onNudge }: { tab: NasWeb
         data-nav=""
         data-tile=""
         data-open={open ? "" : undefined}
-        className="web-tile ui-trans outline-none focus-visible:outline-2 focus-visible:outline-sage-line"
+        className="web-tile ui-trans w-full outline-none focus-visible:outline-2 focus-visible:outline-sage-line"
         onClick={() => !drag.wasDragged() && setOpenTab(open ? null : tab.id)}
         onKeyDown={(event) => {
           nudgeOnKey(onNudge)(event);

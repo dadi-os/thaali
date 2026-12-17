@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
 import { pushToast } from "../../../contexts/toasts";
 import { webErrorType } from "../../../shared/api/nas/web";
-import type { NasWebTab, NasWebTree } from "../../../types/nas";
+import type { NasWebDeleteResult, NasWebTab, NasWebTree } from "../../../types/nas";
 import { afterOf, favoritesOf, tabsOf, withGroupAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { findOpenTab } from "../resolveOpen";
 import { WEB_TREE_KEY } from "./keys";
@@ -13,6 +13,14 @@ export function failureWords(error: unknown): string {
   const message = error instanceof Error ? error.message.replace(/^HTTP \d+: /, "") : String(error);
   const text = /"message"\s*:\s*"([^"]*)"/.exec(message)?.[1] ?? message;
   return code === null ? text : `${text} (${code})`;
+}
+
+/** Says how many favorites a delete took with it, when it took any: the confirm named them, and this is Nas's count of what went. */
+function toldOfFavorites(result: NasWebDeleteResult): NasWebDeleteResult {
+  if (result.favorites_removed > 0) {
+    pushToast({ key: "web-favorites-removed", tone: "info", title: `${result.favorites_removed} ${result.favorites_removed === 1 ? "favorite" : "favorites"} removed` });
+  }
+  return result;
 }
 
 /**
@@ -62,14 +70,15 @@ export function useWebActions() {
       const section = tree === undefined || tab === undefined ? [] : (tier === "favorites" ? favoritesOf(tree) : tabsOf(tree, tab.workspace_id)[tier]).map((other) => other.id);
       const after = afterOf(section, id, index) ?? "";
       const title = tier === "favorites" ? "Couldn’t favorite the tab" : tier === "pinned" ? "Couldn’t pin the tab" : "Couldn’t place the tab";
-      return optimistic(title, (current) => withTabIn(current, id, tier, index), () => nas.web.patchTab(id, tier === "favorites" ? { favorite: true, favorite_after: after } : { pinned: tier === "pinned", favorite: false, after }));
+      const change = tier === "favorites" ? { favorite: true, favorite_after: after === "" ? null : after } : tab?.favorite === true && tier === "pinned" ? { favorite: false } : { pinned: tier === "pinned", favorite: false, after };
+      return optimistic(title, (current) => withTabIn(current, id, tier, index), () => nas.web.patchTab(id, change));
     },
     createGroup: (name: string) => waited(() => nas.web.createGroup(name)),
     renameGroup: (id: string, name: string) => waited(() => nas.web.patchGroup(id, { name })),
-    deleteGroup: (id: string) => waited(() => nas.web.deleteGroup(id)),
+    deleteGroup: (id: string) => waited(() => nas.web.deleteGroup(id)).then(toldOfFavorites),
     createWorkspace: (body: { name: string; group_id?: string | null; url?: string }) => waited(() => nas.web.createWorkspace(body)),
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
-    deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)),
+    deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)).then(toldOfFavorites),
     moveWorkspaceToGroup: (id: string, group: string | null) => waited(() => nas.web.patchWorkspace(id, { group_id: group })),
     createTab: (workspace: string, url: string) => waited(() => nas.web.createTab(workspace, { url })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */

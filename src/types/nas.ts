@@ -115,6 +115,9 @@ export type NasWebTree = {
   favorites: string[];
 };
 
+/** Nas DELETE /web/groups/:id and /web/workspaces/:id: how many favorites went with what was deleted. */
+export type NasWebDeleteResult = { favorites_removed: number };
+
 /** Nas event `web_changed`: the tree changed in structure; read it again when `rev` is ahead of the one held. */
 export type NasWebChanged = {
   type: "web_changed";

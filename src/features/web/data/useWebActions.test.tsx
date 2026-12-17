@@ -66,7 +66,7 @@ describe("useWebActions", () => {
     expect(row()).toEqual(["a"]);
     patchTab.mockResolvedValue({});
     await actions.placeTab("b", "favorites", 0);
-    expect(patchTab).toHaveBeenLastCalledWith("b", { favorite: true, favorite_after: "" });
+    expect(patchTab).toHaveBeenLastCalledWith("b", { favorite: true, favorite_after: null });
   });
 
   it("opens a page by switching to the tab that already shows it, and makes a tab only when none does", async () => {

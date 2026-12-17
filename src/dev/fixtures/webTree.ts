@@ -57,8 +57,9 @@ export class FixtureWeb {
       if (m[1] === "DELETE") {
         const gone = new Set(t.workspaces.filter((w) => w.group_id === m![2]).map((w) => w.id));
         const tabs = t.tabs.filter((x) => !gone.has(x.workspace_id));
-        bump({ ...t, groups: t.groups.filter((g) => g.id !== m![2]), workspaces: t.workspaces.filter((w) => !gone.has(w.id)), tabs, favorites: t.favorites.filter((id) => tabs.some((x) => x.id === id)) });
-        return undefined;
+        const favorites = t.favorites.filter((id) => tabs.some((x) => x.id === id));
+        bump({ ...t, groups: t.groups.filter((g) => g.id !== m![2]), workspaces: t.workspaces.filter((w) => !gone.has(w.id)), tabs, favorites });
+        return { favorites_removed: t.favorites.length - favorites.length };
       }
       if (typeof input.order === "number") bump(withGroupAt(t, m[2]!, input.order));
       if (typeof input.name === "string") bump({ ...this.tree, groups: this.tree.groups.map((g) => (g.id === m![2] ? { ...g, name: input.name as string } : g)) });
@@ -74,8 +75,9 @@ export class FixtureWeb {
     if ((m = /^(PATCH|DELETE) \/web\/workspaces\/([^/]+)$/.exec(route))) {
       if (m[1] === "DELETE") {
         const tabs = t.tabs.filter((x) => x.workspace_id !== m![2]);
-        bump({ ...t, workspaces: t.workspaces.filter((w) => w.id !== m![2]), tabs, favorites: t.favorites.filter((id) => tabs.some((x) => x.id === id)) });
-        return undefined;
+        const favorites = t.favorites.filter((id) => tabs.some((x) => x.id === id));
+        bump({ ...t, workspaces: t.workspaces.filter((w) => w.id !== m![2]), tabs, favorites });
+        return { favorites_removed: t.favorites.length - favorites.length };
       }
       if (typeof input.group_id === "string" || typeof input.order === "number") {
         const current = t.workspaces.find((w) => w.id === m![2])!;
@@ -102,7 +104,7 @@ export class FixtureWeb {
         return { tab: moved, reopened: true, previous_id: tab.id };
       }
       const tier: Tier = input.favorite === true ? "favorites" : ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
-      const after = (input.favorite_after ?? input.after) as string | undefined;
+      const after = (input.favorite_after === null ? "" : (input.favorite_after ?? input.after)) as string | undefined;
       const section = tier === "favorites" ? t.favorites.filter((id) => id !== tab.id) : t.tabs.filter((x) => x.workspace_id === tab.workspace_id && x.pinned === (tier === "pinned") && !x.favorite && x.id !== tab.id).sort((a, b) => a.order - b.order).map((x) => x.id);
       const index = after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1;
       bump(withTabIn(t, tab.id, tier, index));

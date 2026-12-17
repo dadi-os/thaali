@@ -1053,7 +1053,7 @@ function webJobs() {
 
 /**
  * The browsing sidebar as Arc draws it and the page region beside it (`--flow web-look`): the sidebar at rest at 1280, 1440 and 1920, a tab open as the page region at
- * 1280 and 1440, a favorite of another workspace opened without the sidebar jumping, a tab dragged over the Favorites row, and the delete confirm that lists the favorites that go. Reads back the page
+ * 1280 and 1440, a favorite of another workspace opened without the sidebar jumping and a tab dragged over the Favorites row. Reads back the page
  * region's and the sidebar's widths so the 720 px minimum is seen holding.
  */
 function webLookJobs() {
@@ -1073,13 +1073,6 @@ function webLookJobs() {
       { eval: `(() => { const a = ${rect(row("[role=listitem]", "Syllabus"))}; const b = ${rect(row("[role=listitem][data-tile]", "Calendar"))}; const fire = (type, x, y, target) => (target ?? window).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true })); fire("pointerdown", a.x, a.y, ${row("[role=listitem]", "Syllabus")}); for (const f of [0.25, 0.6, 1]) { window.__drag = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; fire("pointermove", window.__drag.x, window.__drag.y); } })(); 0` },
       { wait: 500 },
     ]),
-    job("delete", 1440, [
-      { wait: 600 },
-      { eval: `${row("button[aria-label]", "Personal")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 700, button: 2 })); 0` },
-      { wait: 400 },
-      { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' },
-      { wait: 600 },
-    ], "normal"),
   ];
 }
 

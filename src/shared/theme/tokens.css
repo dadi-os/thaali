@@ -47,6 +47,7 @@
   --tide-wash: rgba(125, 154, 166, 0.08);
 
   /* Workspace hues beyond sage, tide and clay: a workspace's colour tints the browsing sidebar and its page region at --web-tint-share. */
+  --web-teal: #6fae9f;
   --web-purple: #a08aa8;
   --web-pink: #c79aa0;
   --web-tint-share: 9%;
@@ -188,6 +189,7 @@
     --tide-line: rgba(157, 184, 194, 0.36);
     --tide-wash: rgba(157, 184, 194, 0.08);
 
+    --web-teal: #8fc6b8;
     --web-purple: #b9a3c0;
     --web-pink: #d2a9ae;
 

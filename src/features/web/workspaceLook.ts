@@ -3,6 +3,7 @@ import { ICON_NAMES, AGENT_GLYPH_NAMES, type IconName } from "../../shared/ui/Ic
 /** The CSS colour each palette name Nas may give a workspace draws in; the hues are Thaali's own, so a tint never leaves the palette. */
 const TINTS: Record<string, string> = {
   blue: "var(--tide)",
+  teal: "var(--web-teal)",
   gray: "var(--ink-faint)",
   green: "var(--sage)",
   red: "var(--late)",

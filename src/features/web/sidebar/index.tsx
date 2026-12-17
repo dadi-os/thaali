@@ -350,7 +350,7 @@ export function WebSidebar() {
               <Splitter split={lists} label="Resize workspace list" />
               <div className="flex h-9 flex-none items-center gap-1 pr-2 pl-4">
                 <AnimatePresence initial={false} mode="wait">
-                  <motion.span key={ghost === null ? "label" : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-faint" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
+                  <motion.span key={ghost === null ? "label" : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-muted" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
                     {ghost === null ? "Workspaces" : dragHint(ghost.id, plan)}
                   </motion.span>
                 </AnimatePresence>

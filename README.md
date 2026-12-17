@@ -60,6 +60,8 @@ thaali/
 
 Mesh addresses are **constants** in `shared/api/constants.ts` — no URL env fallbacks. The desktop OS (window chrome) comes from `@tauri-apps/plugin-os`. Optional `THAALI_LOG_FILE` appends Rust JSON logs for Alloy (Tauri only).
 
+Browser picture transport is an explicit per-device setting, `thaali.webTransport` in localStorage (`features/web/viewer/openSession.ts`): absent or `chunked` uses the chunked H.264 stream (measured best in-app, p50 24-27 ms) and `rtc-video` or `rtc-datachannel` selects WebRTC. There is no fallback between them and no settings screen for it yet; set it with `localStorage.setItem("thaali.webTransport", "rtc-video")` and reopen the tab.
+
 Signing / release secrets live in `.env.github` for CI only — not application runtime.
 
 ## Local run

@@ -216,7 +216,7 @@ export function Toolbar({ layout, tab, control, downloads, blocked, fillReady, e
       ) : (
         <Button tone="fill" size="md" disabled={control.state !== "watching"} onClick={control.takeOver}>{control.state === "pausing" ? "Pausing" : control.state === "returning" ? "Returning" : "Take over"}</Button>
       )}
-      <IconButton icon="dots" label="Page menu" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
+      <IconButton icon="dots" label="Page menu" iconSize={page ? 20 : undefined} className={page ? "bg-[var(--hl-hover)] text-ink" : undefined} onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
       {tab.loading ? <span className="web-loadbar" aria-hidden /> : null}
     </div>
   );

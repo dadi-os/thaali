@@ -1,4 +1,4 @@
-import type { NasWebGroup, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebDeleteResult, NasWebGroup, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
@@ -18,8 +18,8 @@ export type NasWebTabChange = {
   pinned?: boolean;
   /** Joins (true) or leaves (false) the Favorites row; Nas pins the tab when it favorites it and un-favorites it when it is unpinned. */
   favorite?: boolean;
-  /** The favorite to sit after in the Favorites row; `""` puts it first. */
-  favorite_after?: string;
+  /** The favorite to sit after in the Favorites row; null puts it first, absent last. */
+  favorite_after?: string | null;
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */
   after?: string;
   workspace_id?: string;
@@ -57,7 +57,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     },
 
     /** DELETE /web/groups/:id — deletes every workspace in the group, with their tabs, cookies, sign-ins and profile folders. */
-    deleteGroup(id: string): Promise<void> {
+    deleteGroup(id: string): Promise<NasWebDeleteResult> {
       return call("DELETE", `/web/groups/${encodeURIComponent(id)}`);
     },
 
@@ -72,7 +72,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     },
 
     /** DELETE /web/workspaces/:id — deletes the workspace with its tabs, cookies, sign-ins and profile folder. */
-    deleteWorkspace(id: string): Promise<void> {
+    deleteWorkspace(id: string): Promise<NasWebDeleteResult> {
       return call("DELETE", `/web/workspaces/${encodeURIComponent(id)}`);
     },
 
