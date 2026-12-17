@@ -13,7 +13,7 @@ describe("how a workspace looks", () => {
   it("marks it with an emoji, an icon of the set, or the first letter of its name", () => {
     expect(glyphOf("🧬", "Biology")).toEqual({ kind: "emoji", text: "🧬" });
     expect(glyphOf("book", "Literature")).toEqual({ kind: "icon", name: "book" });
-    expect(glyphOf("bot", "application-manager")).toEqual({ kind: "icon", name: "bot" });
+    expect(glyphOf("bot", "application-manager")).toEqual({ kind: "icon", name: "agent" });
     expect(glyphOf("unheard-of", "Zed")).toEqual({ kind: "letter", text: "Z" });
     expect(glyphOf(undefined, "  scratch")).toEqual({ kind: "letter", text: "S" });
     expect(glyphOf("", "")).toEqual({ kind: "letter", text: "?" });

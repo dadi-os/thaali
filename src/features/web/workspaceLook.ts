@@ -25,6 +25,9 @@ const KNOWN = new Set<string>([...ICON_NAMES, ...AGENT_GLYPH_NAMES]);
 
 /** The glyph for a workspace's `icon` field: a name in Thaali's icon set draws as that icon, any other non-ASCII text as an emoji, and anything else as the name's first letter. */
 export function glyphOf(icon: string | undefined, name: string): WorkspaceGlyph {
+  if (icon === "bot") {
+    return { kind: "icon", name: "agent" };
+  }
   if (icon !== undefined && KNOWN.has(icon)) {
     return { kind: "icon", name: icon as IconName };
   }
