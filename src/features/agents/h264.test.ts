@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { H264Splitter, takeNalus } from "./h264";
+import { H264Splitter, takeNalus, type H264Frame } from "./h264";
 
 const AUD = [0x09, 0xf0];
 const SPS = [0x67, 0x42, 0xc0, 0x1f, 0xaa, 0xbb];
@@ -58,5 +58,40 @@ describe("H264Splitter", () => {
     splitter.push(stream);
     const again = splitter.push(annexB(SPS, PPS, IDR, AUD));
     expect(again.filter((e) => e.kind === "config")).toEqual([]);
+  });
+
+  it("closes the frame at the end of its last slice when flushed, without the next delimiter", () => {
+    const splitter = new H264Splitter();
+    const first = splitter.push(annexB(AUD, SPS, PPS, IDR));
+    expect(first.map((e) => e.kind)).toEqual(["config"]);
+    expect(splitter.open).toBe(true);
+    const flushed = splitter.flush();
+    expect(flushed).toHaveLength(1);
+    expect(flushed[0]).toMatchObject({ kind: "frame", frame: { key: true } });
+    expect([...(flushed[0] as { frame: H264Frame }).frame.data]).toEqual([0, 0, 0, IDR.length, ...IDR]);
+    expect(splitter.open).toBe(false);
+  });
+
+  it("does not repeat a flushed frame when the next delimiter comes", () => {
+    const splitter = new H264Splitter();
+    splitter.push(annexB(AUD, SPS, PPS, IDR));
+    splitter.flush();
+    const next = splitter.push(annexB(AUD, P_FRAME));
+    expect(next).toEqual([]);
+    expect(splitter.flush().map((e) => e.kind)).toEqual(["frame"]);
+  });
+
+  it("flushes nothing when no slice is waiting, and ignores a half-arrived start code", () => {
+    const splitter = new H264Splitter();
+    expect(splitter.flush()).toEqual([]);
+    splitter.push(Uint8Array.from([0, 0, 0, 1, ...AUD, 0, 0]));
+    expect(splitter.open).toBe(false);
+    expect(splitter.flush()).toEqual([]);
+  });
+
+  it("keeps a parameter set that is still arriving out of the flushed frame", () => {
+    const splitter = new H264Splitter();
+    splitter.push(annexB(AUD, SPS));
+    expect(splitter.open).toBe(false);
   });
 });

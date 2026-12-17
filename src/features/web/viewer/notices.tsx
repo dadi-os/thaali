@@ -63,6 +63,14 @@ export function StatusLayer({ status, onWake, onRetry }: { status: ViewerStatus;
           </Button>
         </Card>
       );
+    case "refused":
+      return (
+        <Card icon="alert" title={status.code === "stream_limit" ? "Two pages are already streaming" : "The box cannot stream video now"} detail={status.code === "stream_limit" ? "Freeze or close one of them, then try again." : "Its video encoder is not available. Try again in a moment."}>
+          <Button tone="fill" size="md" icon="retry" onClick={onRetry}>
+            Try again
+          </Button>
+        </Card>
+      );
     case "frozen":
       return (
         <Card icon="snow" title="Frozen to save memory" detail="This is its last picture. Press anywhere to wake it.">

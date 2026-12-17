@@ -168,7 +168,11 @@ export function WebSidebar() {
     remove: setRemoval,
     moveWorkspace: (target) => setMoving({ kind: "workspace", workspace: target }),
     moveTab: (tab) => setMoving({ kind: "tab", tab }),
-    closeTab: (tab) => void web.closeTab(tab.id).catch(failed("Couldn’t close the tab")),
+    closeTab: (tab) =>
+      void web
+        .closeTab(tab.id)
+        .then((closed) => closed || pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." }))
+        .catch(failed("Couldn’t close the tab")),
     placeGroup: (id, index) => void web.placeGroup(id, index),
     placeWorkspace: (id, group, index) => void web.placeWorkspace(id, group, index),
     placeTab: (id, pinned, index) => void web.placeTab(id, pinned, index),

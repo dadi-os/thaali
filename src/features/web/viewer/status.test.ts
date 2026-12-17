@@ -31,6 +31,11 @@ describe("viewer status", () => {
     expect(kind({ session: { phase: "failed", error: "gone" } })).toBe("failed");
   });
 
+  it("names a stream Nas refused, apart from one that failed", () => {
+    expect(viewerStatus({ ...base, session: { phase: "failed", error: "HTTP 429", refused: "stream_limit" } })).toEqual({ kind: "refused", code: "stream_limit" });
+    expect(viewerStatus({ ...base, session: { phase: "failed", error: "HTTP 503", refused: "encoder_unavailable" } })).toEqual({ kind: "refused", code: "encoder_unavailable" });
+  });
+
   it("takes input only while live", () => {
     expect(acceptsInput(viewerStatus({ ...base, session: { phase: "failed", error: "x" } }))).toBe(false);
     expect(acceptsInput(viewerStatus({ ...base, tab: { state: "frozen" } }))).toBe(false);

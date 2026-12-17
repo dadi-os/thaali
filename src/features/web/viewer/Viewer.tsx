@@ -66,7 +66,8 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     const sections = tabsOf(tree, tab.workspace_id);
     return [...sections.pinned, ...sections.temporary];
   })();
-  const poster = isMeshOnline(connection) && tab.snapshot_version > 0 ? nas.web.snapshotUrl(tab.id, tab.snapshot_version) : null;
+  const [openedAt] = useState(() => Date.now());
+  const poster = !isMeshOnline(connection) ? null : tab.state === "live" ? nas.web.liveSnapshotUrl(tab.id, openedAt) : tab.snapshot_version > 0 ? nas.web.snapshotUrl(tab.id, tab.snapshot_version) : null;
 
   const wake = async () => {
     try {
@@ -86,8 +87,11 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const closeTab = async (id: string) => {
     const at = strip.findIndex((other) => other.id === id);
     const next = strip[at + 1] ?? strip[at - 1] ?? null;
-    await actions.closeTab(id).catch((error) => pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) }));
-    if (id === tab.id) {
+    const closed = await actions.closeTab(id).catch((error) => {
+      pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
+      return false;
+    });
+    if (closed && id === tab.id) {
       setOpenTab(next?.id ?? null);
     }
   };

@@ -72,6 +72,8 @@ export type KeyCaptureOptions = {
   onKey: (key: PageKey) => void;
   /** Text to insert whole: a committed composition or a paste. */
   onText: (text: string) => void;
+  /** The uncommitted text of an input method as it changes, with its caret or selection, so the page shows it; empty when it ends. Optional: without it only the committed text reaches the page. */
+  onComposition?: (composition: { text: string; selection_start: number; selection_end: number }) => void;
 };
 
 /**
@@ -108,9 +110,17 @@ export function useKeyCapture(field: RefObject<HTMLTextAreaElement | null>, opti
         latest.current.onKey({ t: "key_up", ...route.key });
       }
     };
+    const composing = (): void => {
+      if (latest.current.driving) {
+        latest.current.onComposition?.({ text: element.value, selection_start: element.selectionStart, selection_end: element.selectionEnd });
+      }
+    };
     const composed = (event: CompositionEvent): void => {
-      if (latest.current.driving && event.data) {
-        latest.current.onText(event.data);
+      if (latest.current.driving) {
+        latest.current.onComposition?.({ text: "", selection_start: 0, selection_end: 0 });
+        if (event.data) {
+          latest.current.onText(event.data);
+        }
       }
       element.value = "";
     };
@@ -123,11 +133,13 @@ export function useKeyCapture(field: RefObject<HTMLTextAreaElement | null>, opti
     };
     element.addEventListener("keydown", down);
     element.addEventListener("keyup", up);
+    element.addEventListener("compositionupdate", composing);
     element.addEventListener("compositionend", composed);
     element.addEventListener("paste", pasted);
     return () => {
       element.removeEventListener("keydown", down);
       element.removeEventListener("keyup", up);
+      element.removeEventListener("compositionupdate", composing);
       element.removeEventListener("compositionend", composed);
       element.removeEventListener("paste", pasted);
     };

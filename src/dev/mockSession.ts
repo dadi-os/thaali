@@ -29,7 +29,8 @@ type Open = { setState: (state: SessionState) => void };
 const open = new Set<Open>();
 const size = { width: 960, height: 600 };
 
-function createMockSession(tab: string): Session {
+/** A session that paints the dev mock page and answers input after `window.__mock.latency`. */
+export function createMockSession(tab: string): Session {
   const frames = new Set<(frame: SessionFrame) => void>();
   const metas = new Set<(meta: MetaMessage) => void>();
   const states = new Set<(state: SessionState) => void>();

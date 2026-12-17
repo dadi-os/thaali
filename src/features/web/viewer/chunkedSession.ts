@@ -1,14 +1,16 @@
-import { ApiError } from "../../../shared/api/errors";
 import { logLine } from "../../../shared/lib/log";
 import { H264Splitter, type H264Config, type H264Frame } from "../../agents/h264";
-import type { InputMessage, MetaMessage } from "./protocol";
+import type { NasWebInputAck, NasWebTabMeta } from "../../../types/nas";
+import type { InputMessage, MetaMessage, Viewport } from "./protocol";
 import type { Session, SessionFrame, SessionState } from "./session";
-
-/** Delays before each reconnect after a drop; a received frame starts the list over. */
-export const RETRY_MS = [1_000, 2_000, 4_000, 8_000] as const;
+import { RETRY_MS, runAttempts } from "./sessionRun";
+import { createViewportGate, VIEWPORT_WAIT_MS } from "./viewportGate";
 
 /** Longest wait for the next frame before the stream counts as stalled. */
 export const STALL_MS = 6_000;
+
+/** How long a picture may sit unfinished before the quiet stream is taken to have ended it: Nas writes a whole access unit at once, so a longer silence is the end of the frame and not a slow network. */
+export const FRAME_IDLE_MS = 25;
 
 /** One decoded picture and its release. */
 export type DecodedFrame = { image: CanvasImageSource; width: number; height: number; close: () => void };
@@ -23,11 +25,17 @@ export interface FrameDecoder {
 /** What the chunked session needs of Nas, the clock and the decoder. */
 export type ChunkedDeps = {
   openStream: (signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
-  sendInput: (messages: readonly InputMessage[]) => Promise<{ ack_seq?: number } | undefined>;
+  sendInput: (messages: readonly InputMessage[]) => Promise<NasWebInputAck>;
+  /** `PUT .../viewport`: the size the stream is encoded for, set before it opens. */
+  setViewport: (viewport: Viewport) => Promise<void>;
+  /** Hears the tab's `tab_meta` events (cursor, scroll, acknowledged input); returns the unsubscribe. */
+  onTabMeta: (listener: (meta: NasWebTabMeta) => void) => () => void;
   createDecoder: (output: (frame: DecodedFrame) => void, error: (error: Error) => void) => FrameDecoder;
   now: () => number;
   retryMs?: readonly number[];
   stallMs?: number;
+  frameIdleMs?: number;
+  viewportWaitMs?: number;
 };
 
 /** The decoder of this webview, which is WebCodecs; it is absent from webviews that cannot decode H.264. */
@@ -76,13 +84,15 @@ function merge(held: InputMessage, next: InputMessage): InputMessage | null {
 
 /**
  * The tab's live view over the contract's fallback transport: `GET /web/tabs/:id/stream` read as one H.264 response, and input posted to
- * `POST /web/tabs/:id/input` one request at a time, in order. While a post is in flight, later messages queue; a queued move or wheel
+ * `POST /web/tabs/:id/input` one request at a time, in order. The viewer's size goes to `PUT .../viewport` before each stream opens, and `tab_meta` supplies the cursor shape, scroll and acknowledged input. A 429 or 503 on the stream ends the session as refused rather than retrying. A frame is closed when its last slice has arrived and the stream has been quiet for {@link FRAME_IDLE_MS}, so it shows without waiting for the next frame's delimiter. While a post is in flight, later messages queue; a queued move or wheel
  * folds into its neighbour, every other message keeps its place. A failed post drops its batch (it is not retried: a replayed click is a second click) and says input is down until one
  * succeeds. The stream reconnects on {@link RETRY_MS}, a stall counts as a drop, and a drop with no retries left fails the session.
  */
 export function createChunkedSession(deps: ChunkedDeps): Session {
   const retryMs = deps.retryMs ?? RETRY_MS;
   const stallMs = deps.stallMs ?? STALL_MS;
+  const frameIdleMs = deps.frameIdleMs ?? FRAME_IDLE_MS;
+  const gate = createViewportGate(deps.viewportWaitMs ?? VIEWPORT_WAIT_MS);
   const frames = new Set<(frame: SessionFrame) => void>();
   const metas = new Set<(meta: MetaMessage) => void>();
   const states = new Set<(state: SessionState) => void>();
@@ -91,6 +101,8 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
   let running = false;
   let queue: InputMessage[] = [];
   let sending = false;
+  let streaming = false;
+  let stopMeta: (() => void) | null = null;
 
   const setState = (next: SessionState): void => {
     state = next;
@@ -99,14 +111,22 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
     }
   };
 
-  const pause = (ms: number, signal: AbortSignal) =>
-    new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, ms);
-      signal.addEventListener("abort", () => {
-        clearTimeout(timer);
-        resolve();
-      });
+  const tell = (meta: MetaMessage): void => {
+    for (const listener of metas) {
+      listener(meta);
+    }
+  };
+
+  const hearTabMeta = (): (() => void) => {
+    let cursor = "";
+    return deps.onTabMeta((meta) => {
+      if (meta.cursor !== cursor) {
+        cursor = meta.cursor;
+        tell({ t: "cursor", cursor });
+      }
+      tell({ t: "frame", seq: meta.frame_seq, ack_seq: meta.ack_seq, scroll_x: meta.scroll_x, scroll_y: meta.scroll_y, scale: meta.scale, viewport: meta.viewport, server_ts: meta.server_ts });
     });
+  };
 
   async function pump(signal: AbortSignal, onFrame: () => void): Promise<void> {
     const connection = new AbortController();
@@ -125,9 +145,30 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
     const splitter = new H264Splitter();
     let decoder: FrameDecoder | null = null;
     let timestamp = 0;
+    let idle: ReturnType<typeof setTimeout> | undefined;
+    const decodeAll = (events: ReturnType<H264Splitter["push"]>): void => {
+      for (const event of events) {
+        if (event.kind === "config") {
+          decoder?.configure(event.config);
+        } else {
+          decoder?.decode(event.frame, timestamp);
+          timestamp += 33_333;
+        }
+      }
+    };
     arm();
     try {
+      await gate.known(connection.signal);
+      const sized = gate.latest;
+      if (sized !== null) {
+        await deps.setViewport({ width: sized.width, height: sized.height, dpr: sized.dpr });
+      }
       const reader = (await deps.openStream(connection.signal)).getReader();
+      streaming = true;
+      if (gate.latest !== sized && gate.latest !== null) {
+        queue.push(gate.latest);
+        void drain();
+      }
       decoder = deps.createDecoder(
         (frame) => {
           arm();
@@ -151,13 +192,10 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
         if (done) {
           throw new Error("Nas ended the stream");
         }
-        for (const event of splitter.push(value)) {
-          if (event.kind === "config") {
-            decoder.configure(event.config);
-          } else {
-            decoder.decode(event.frame, timestamp);
-            timestamp += 33_333;
-          }
+        clearTimeout(idle);
+        decodeAll(splitter.push(value));
+        if (splitter.open) {
+          idle = setTimeout(() => decodeAll(splitter.flush()), frameIdleMs);
         }
       }
     } catch (error) {
@@ -169,6 +207,8 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
       }
       throw error;
     } finally {
+      streaming = false;
+      clearTimeout(idle);
       clearTimeout(watchdog);
       signal.removeEventListener("abort", abort);
       connection.abort();
@@ -178,36 +218,7 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
 
   async function run(): Promise<void> {
     running = true;
-    const signal = closed.signal;
-    let attempt = 0;
-    while (!signal.aborted) {
-      let message: string;
-      try {
-        await pump(signal, () => {
-          attempt = 0;
-        });
-        return;
-      } catch (error) {
-        if (signal.aborted) {
-          return;
-        }
-        message = error instanceof Error ? error.message : String(error);
-        if (error instanceof ApiError && (error.status === 404 || error.status === 409)) {
-          setState({ phase: "failed", error: message, inputDown: state.inputDown });
-          return;
-        }
-      }
-      const delay = retryMs[attempt];
-      if (delay === undefined) {
-        logLine("error", `tab stream failed: ${message}`, "web_stream_failed");
-        setState({ phase: "failed", error: message, inputDown: state.inputDown });
-        return;
-      }
-      logLine("warn", `tab stream dropped: ${message}; retrying in ${delay}ms`, "web_stream_retry");
-      setState({ phase: "reconnecting", error: message, inputDown: state.inputDown });
-      attempt += 1;
-      await pause(delay, signal);
-    }
+    await runAttempts({ signal: closed.signal, retryMs, attempt: (delivered) => pump(closed.signal, delivered), state: () => state, setState, transport: "stream" });
   }
 
   async function drain(): Promise<void> {
@@ -223,11 +234,7 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
         if (state.inputDown === true) {
           setState({ ...state, inputDown: false });
         }
-        if (answer?.ack_seq !== undefined) {
-          for (const listener of metas) {
-            listener({ t: "ack", ack_seq: answer.ack_seq });
-          }
-        }
+        tell({ t: "ack", ack_seq: answer.ack_seq });
       } catch (error) {
         logLine("warn", `tab input failed: ${error instanceof Error ? error.message : String(error)}`, "web_input_failed");
         setState({ ...state, inputDown: true });
@@ -237,13 +244,20 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
   }
 
   return {
-    capabilities: { cursor: false, scrollBleed: 0 },
+    capabilities: { cursor: true, scrollBleed: 0 },
     connect() {
+      stopMeta ??= hearTabMeta();
       if (!running) {
         void run();
       }
     },
     sendInput(message) {
+      if (message.t === "viewport") {
+        gate.set(message);
+        if (!streaming) {
+          return;
+        }
+      }
       const last = queue[queue.length - 1];
       const merged = last === undefined || !sending ? null : merge(last, message);
       if (merged !== null) {
@@ -274,6 +288,8 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
       void run();
     },
     close() {
+      stopMeta?.();
+      stopMeta = null;
       closed.abort();
       queue = [];
       frames.clear();

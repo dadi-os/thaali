@@ -3,8 +3,11 @@ import type { InputMessage, MetaMessage } from "./protocol";
 /** Whether the viewer is connected to a tab's picture. */
 export type ConnectionPhase = "connecting" | "live" | "reconnecting" | "failed";
 
-/** What a session says about itself; `error` is why it is reconnecting or failed, and `inputDown` that input is not getting through while the picture still is. */
-export type SessionState = { phase: ConnectionPhase; error?: string; inputDown?: boolean };
+/** Why Nas will not stream a tab at all, so retrying on a timer would only repeat it: `stream_limit` (two tabs are already streamed) or `encoder_unavailable` (the box cannot encode video). */
+export type StreamRefusal = "stream_limit" | "encoder_unavailable";
+
+/** What a session says about itself; `error` is why it is reconnecting or failed, `refused` that it failed because Nas refused the stream (it is not retried), and `inputDown` that input is not getting through while the picture still is. */
+export type SessionState = { phase: ConnectionPhase; error?: string; refused?: StreamRefusal; inputDown?: boolean };
 
 /** A picture to draw and the clock time (`performance.now()`) it was ready, for the latency hook. */
 export type SessionFrame = { image: CanvasImageSource; width: number; height: number; at: number; release: () => void };
@@ -14,7 +17,7 @@ export type SessionFrame = { image: CanvasImageSource; width: number; height: nu
  * its chrome do not change when the transport does. A session is created idle; `connect` opens it, and it reconnects itself on a bounded backoff until it fails.
  */
 export interface Session {
-  /** What this transport gives the viewer: whether it reports the page's cursor shape, and how many px of picture it keeps beyond the viewport for scroll prediction (0 for none, which is all the contract offers today). The chunked stream has neither. */
+  /** What this transport gives the viewer: whether it reports the page's cursor shape (so the viewer draws it locally), and how many px of picture it keeps beyond the viewport for scroll prediction (0 for none, which is all the contract offers today). The chunked stream reports the cursor from `tab_meta` and keeps no bleed. */
   readonly capabilities: { cursor: boolean; scrollBleed: number };
   /** Opens the stream and starts delivering frames, meta and state. Resolves once the first attempt has started, not when a frame arrives. */
   connect(): void;

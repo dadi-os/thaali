@@ -175,6 +175,7 @@ export function Viewport({ tab, session, status, driving, onWake, onActivity, po
       onActivity({ type: "type", chars: [...text].length });
       pipe.current?.discrete({ t: "text", text });
     },
+    onComposition: (composition) => pipe.current?.discrete({ t: "composition", ...composition }),
   });
 
   const pointer = (event: React.PointerEvent<HTMLCanvasElement>, kind: PointerMessage["t"]): Unstamped<PointerMessage> => {

@@ -190,6 +190,44 @@ export type NasWebPromptClosed = { type: "tab_prompt_closed"; tab: string; id: s
 /** Nas event `tab_download`: a download a tab started; `path` is the box path of the finished file. */
 export type NasWebDownload = { type: "tab_download"; tab: string; id: string; name: string; state: "started" | "progress" | "done" | "failed"; progress?: number; path?: string };
 
+/** Nas event `tab_meta`: what the RTC `meta` channel carries, sent over SSE while a stream viewer watches. A hint, not state: the picture is the truth, and nothing replays it. */
+export type NasWebTabMeta = {
+  type: "tab_meta";
+  tab: string;
+  /** The CSS cursor name under the pointer; a `url()` cursor arrives as its fallback keyword. */
+  cursor: string;
+  scroll_x: number;
+  scroll_y: number;
+  scale: number;
+  viewport: { width: number; height: number; dpr: number };
+  /** The highest input `seq` Chromium has applied. */
+  ack_seq: number;
+  frame_seq: number;
+  server_ts: number;
+};
+
+/** How a WebRTC session carries the picture: an RTP H.264 track the webview plays, or length-prefixed access units on a data channel for WebCodecs. */
+export type NasWebRtcPath = "video" | "datachannel";
+
+/** Nas `POST /web/tabs/:id/rtc/offer` body: a complete offer with its candidates gathered, and the viewer's ceilings (absent: 2500 kbps, 30 fps, 1280 px). `codecs`, when given, must include `H264`. */
+export type NasWebRtcOffer = { sdp: string; kbps_max?: number; fps_max?: number; width_max?: number; codecs?: string[]; path?: NasWebRtcPath };
+
+/** A data channel the answer names; both sides create it negotiated at this id, so the offer carries the application section. */
+export type NasWebRtcChannel = { label: "input" | "move" | "meta" | "video"; id: number; ordered: boolean; max_retransmits?: number };
+
+/** Nas answer to the offer: the session, the SDP answer, the server's fixed host candidates (it is ICE-lite), the channels and the ceilings applied. */
+export type NasWebRtcAnswer = {
+  session: string;
+  path: NasWebRtcPath;
+  sdp: string;
+  ice: { candidates: string[] };
+  data_channels: NasWebRtcChannel[];
+  limits: { kbps_max: number; fps_max: number; width_max: number };
+};
+
+/** Nas answer to `POST /web/tabs/:id/input`: the highest `seq` of the batch, once Chromium applied it. */
+export type NasWebInputAck = { ack_seq: number };
+
 /** A rectangle in the tab's viewport, in CSS px. */
 export type NasWebRect = { x: number; y: number; width: number; height: number };
 

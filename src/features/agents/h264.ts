@@ -5,6 +5,7 @@
  */
 
 /** NAL unit types the splitter acts on. */
+const NAL_SLICE = 1;
 const NAL_IDR = 5;
 const NAL_SPS = 7;
 const NAL_PPS = 8;
@@ -75,7 +76,7 @@ function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
  * Stateful splitter for one stream. `push` takes the next network chunk and returns what it
  * completed: a config when the SPS and PPS first arrive or change, and a frame each time the
  * next delimiter closes the one before it, so a frame appears one frame period after it was
- * encoded.
+ * encoded. A stream that sends nothing after a frame ends it with `flush`.
  */
 export class H264Splitter {
   private rest: Uint8Array<ArrayBuffer> = new Uint8Array(0);
@@ -109,6 +110,43 @@ export class H264Splitter {
       }
     }
     return events;
+  }
+
+  /** Whether a frame is waiting for its closing delimiter: slice units are gathered, or one is still arriving. */
+  get open(): boolean {
+    return this.pending.length > 0 || this.tailSlice() !== null;
+  }
+
+  /**
+   * Closes the frame being gathered without waiting for the next delimiter, taking the unit still arriving as complete when it is a slice. The caller
+   * decides the stream has gone quiet (a source that writes a whole access unit at once is quiet after it), so a unit cut short by a stalled
+   * network would be decoded cut short: give the quiet period room for that.
+   */
+  flush(): H264Event[] {
+    const tail = this.tailSlice();
+    if (tail !== null) {
+      this.pending.push(tail);
+      this.key ||= (tail[0] & 0x1f) === NAL_IDR;
+      this.rest = new Uint8Array(0);
+    }
+    const frame = this.closeFrame();
+    return frame ? [{ kind: "frame", frame }] : [];
+  }
+
+  /** The unfinished unit at the end of the buffer when it is a slice (start code and trailing zeros stripped), else null. */
+  private tailSlice(): Uint8Array | null {
+    if (startCode(this.rest, 0) !== 0 || this.rest.length < 5) {
+      return null;
+    }
+    const type = this.rest[3] & 0x1f;
+    if (type !== NAL_SLICE && type !== NAL_IDR) {
+      return null;
+    }
+    let end = this.rest.length;
+    while (end > 4 && this.rest[end - 1] === 0) {
+      end--;
+    }
+    return this.rest.slice(3, end);
   }
 
   /** The frame gathered since the last delimiter, or null when there is none. */

@@ -27,11 +27,14 @@ export type KeyMessage = { t: "key_down" | "key_up"; seq: number; ts: number; ke
 /** Text inserted whole: an input method's committed composition, or a paste. */
 export type TextMessage = { t: "text"; seq: number; ts: number; text: string };
 
+/** The uncommitted text of an input method, with the caret or selection inside it; empty text clears it. A commit follows as a `text` message. */
+export type CompositionMessage = { t: "composition"; seq: number; ts: number; text: string; selection_start: number; selection_end: number };
+
 /** The viewer's size changed. */
 export type ViewportMessage = { t: "viewport"; seq: number; ts: number } & Viewport;
 
 /** Anything the viewer sends to a tab. */
-export type InputMessage = PointerMessage | KeyMessage | TextMessage | ViewportMessage;
+export type InputMessage = PointerMessage | KeyMessage | TextMessage | CompositionMessage | ViewportMessage;
 
 /** What the viewer hands the pipe: a message without the `seq` and `ts` the pipe stamps. */
 export type Unstamped<T extends InputMessage = InputMessage> = T extends InputMessage ? Omit<T, "seq" | "ts"> : never;

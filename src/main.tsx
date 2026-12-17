@@ -25,6 +25,9 @@ async function boot(): Promise<void> {
     );
     return;
   }
+  if (import.meta.env.DEV) {
+    (await import("./dev/webLatency")).installWebLatency();
+  }
   const { default: App } = await import("./App");
   root.render(
     <React.StrictMode>

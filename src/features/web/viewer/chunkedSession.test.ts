@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../shared/api/errors";
 import type { H264Config, H264Frame } from "../../agents/h264";
-import type { InputMessage, PointerMessage } from "./protocol";
+import type { NasWebTabMeta } from "../../../types/nas";
+import type { InputMessage, PointerMessage, ViewportMessage } from "./protocol";
 import { createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
 import type { SessionState } from "./session";
 
@@ -39,7 +40,8 @@ const streamOf =
 const slices = (bytes: Uint8Array, size: number) => Array.from({ length: Math.ceil(bytes.length / size) }, (_, i) => bytes.slice(i * size, (i + 1) * size));
 
 function harness(opened: (n: number) => Promise<(signal: AbortSignal) => ReadableStream<Uint8Array>>, extra: Partial<ChunkedDeps> = {}) {
-  const log = { configured: [] as H264Config[], decoded: [] as H264Frame[], opens: 0 };
+  const log = { configured: [] as H264Config[], decoded: [] as H264Frame[], opens: 0, order: [] as string[], viewports: [] as unknown[] };
+  const metaListeners = new Set<(meta: NasWebTabMeta) => void>();
   const decoder = (output: (frame: DecodedFrame) => void): FrameDecoder => ({
     configure: (config) => log.configured.push(config),
     decode: (frame) => {
@@ -50,16 +52,30 @@ function harness(opened: (n: number) => Promise<(signal: AbortSignal) => Readabl
   });
   const states: SessionState[] = [];
   const session = createChunkedSession({
-    openStream: async (signal) => (await opened(log.opens++))(signal),
-    sendInput: async () => undefined,
+    openStream: async (signal) => {
+      log.order.push("stream");
+      return (await opened(log.opens++))(signal);
+    },
+    sendInput: async (messages) => ({ ack_seq: last(messages)?.seq ?? 0 }),
+    setViewport: async (viewport) => {
+      log.order.push("viewport");
+      log.viewports.push(viewport);
+    },
+    onTabMeta: (listener) => {
+      metaListeners.add(listener);
+      return () => metaListeners.delete(listener);
+    },
     createDecoder: (output) => decoder(output),
     now: () => 0,
     retryMs: [5, 5],
     stallMs: 60,
+    viewportWaitMs: 0,
+    frameIdleMs: 10,
     ...extra,
   });
   session.onState((state) => states.push(state));
-  return { session, log, states };
+  const emitMeta = (meta: NasWebTabMeta) => metaListeners.forEach((listener) => listener(meta));
+  return { session, log, states, emitMeta };
 }
 
 const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
@@ -174,6 +190,92 @@ describe("chunked session input", () => {
     await until(() => acks.length === 1);
     expect(acks).toEqual([2]);
     expect(last(states)?.inputDown).toBe(false);
+    session.close();
+  });
+});
+
+const sized = (seq: number, width: number): ViewportMessage => ({ t: "viewport", seq, ts: 0, width, height: 600, dpr: 2 });
+
+describe("chunked session contract", () => {
+  it("ends as refused, without retrying, on 429 and 503", async () => {
+    for (const [status, code] of [[429, "stream_limit"], [503, "encoder_unavailable"]] as const) {
+      const { session, states, log } = harness(async () => {
+        throw new ApiError(`HTTP ${status}`, "http://nas.dadi", "req", status);
+      });
+      session.connect();
+      await until(() => last(states)?.phase === "failed");
+      expect(last(states)?.refused).toBe(code);
+      expect(states.some((state) => state.phase === "reconnecting")).toBe(false);
+      expect(log.opens).toBe(1);
+      session.close();
+    }
+  });
+
+  it("sets the viewport before it opens the stream, and not through the input queue", async () => {
+    const posted: InputMessage[][] = [];
+    const { session, log } = harness(async () => streamOf([], { end: false }), { sendInput: async (messages) => (posted.push([...messages]), { ack_seq: 1 }), viewportWaitMs: 500 });
+    session.connect();
+    session.sendInput(sized(1, 1280));
+    session.sendInput(sized(2, 1440));
+    await until(() => log.opens === 1);
+    expect(log.order).toEqual(["viewport", "stream"]);
+    expect(log.viewports).toEqual([{ width: 1440, height: 600, dpr: 2 }]);
+    expect(posted).toEqual([]);
+    session.close();
+  });
+
+  it("opens the stream at the server's size when the viewer never reports one", async () => {
+    const { session, log } = harness(async () => streamOf([], { end: false }));
+    session.connect();
+    await until(() => log.opens === 1);
+    expect(log.order).toEqual(["stream"]);
+    session.close();
+  });
+
+  it("sends a viewport change after the stream is open as input", async () => {
+    const posted: InputMessage[][] = [];
+    const { session, log } = harness(async () => streamOf([], { end: false }), { sendInput: async (messages) => (posted.push([...messages]), { ack_seq: 2 }) });
+    session.connect();
+    await until(() => log.opens === 1);
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    session.sendInput(sized(2, 900));
+    await until(() => posted.length === 1);
+    expect(posted[0]![0]).toMatchObject({ t: "viewport", width: 900 });
+    session.close();
+  });
+
+  it("turns tab_meta into cursor, frame and acknowledged-input meta", async () => {
+    const { session, emitMeta } = harness(async () => streamOf([], { end: false }));
+    const heard: string[] = [];
+    session.onMeta((meta) => heard.push(meta.t === "frame" ? `frame ${meta.ack_seq} ${meta.scroll_y}` : meta.t === "cursor" ? `cursor ${meta.cursor}` : meta.t));
+    session.connect();
+    const event = (cursor: string, ack: number): NasWebTabMeta => ({ type: "tab_meta", tab: "t", cursor, scroll_x: 0, scroll_y: 40, scale: 1, viewport: { width: 1, height: 1, dpr: 1 }, ack_seq: ack, frame_seq: ack, server_ts: 0 });
+    emitMeta(event("pointer", 3));
+    emitMeta(event("pointer", 4));
+    emitMeta(event("text", 5));
+    expect(heard).toEqual(["cursor pointer", "frame 3 40", "frame 4 40", "cursor text", "frame 5 40"]);
+    expect(session.capabilities.cursor).toBe(true);
+    session.close();
+    emitMeta(event("default", 6));
+    expect(heard).toHaveLength(5);
+  });
+
+  it("answers a posted batch with the server's ack_seq", async () => {
+    const { session } = harness(async () => streamOf([], { end: false }), { sendInput: async () => ({ ack_seq: 9 }) });
+    const acks: number[] = [];
+    session.onMeta((meta) => meta.t === "ack" && acks.push(meta.ack_seq));
+    session.sendInput(down(9));
+    await until(() => acks.length === 1);
+    expect(acks).toEqual([9]);
+    session.close();
+  });
+
+  it("shows a frame when the stream goes quiet after it, without waiting for the next delimiter", async () => {
+    const lone = Uint8Array.from([...AUD, ...SPS, ...PPS, ...IDR]);
+    const { session, log } = harness(async () => streamOf([lone], { end: false }));
+    session.connect();
+    await until(() => log.decoded.length === 1);
+    expect(log.decoded[0]!.key).toBe(true);
     session.close();
   });
 });

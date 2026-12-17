@@ -1,11 +1,11 @@
-import type { NasWebGroup, NasWebPromptAnswer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebGroup, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
 const READ_TIMEOUT_MS = 15_000;
 const WRITE_TIMEOUT_MS = 45_000;
 
-type Method = "GET" | "POST" | "PATCH" | "DELETE";
+type Method = "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
 
 /** The `error.type` a Nas failure carried (`conflict`, `busy`, `not_found`, `invalid_request`, ...), or null for anything else. */
 export function webErrorType(error: unknown): string | null {
@@ -112,9 +112,19 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return `${transport.mediaUrl({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/snapshot` })}?v=${version}`;
     },
 
-    /** POST /web/tabs/:id/input — a batch of input messages, in order, for the chunked transport. The answer may carry the last `ack_seq` applied. */
-    sendInput(id: string, messages: readonly unknown[]): Promise<{ ack_seq?: number } | undefined> {
+    /** The address of a live tab's picture as it is now (`snapshot?live=1`, never cached, `frozen` when the tab is not live); `at` makes each request its own. */
+    liveSnapshotUrl(id: string, at: number): string {
+      return `${transport.mediaUrl({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/snapshot` })}?live=1&at=${at}`;
+    },
+
+    /** POST /web/tabs/:id/input — 1 to 256 input messages, applied in order. The answer names the highest `seq` Chromium applied. */
+    sendInput(id: string, messages: readonly unknown[]): Promise<NasWebInputAck> {
       return call("POST", `/web/tabs/${encodeURIComponent(id)}/input`, { events: messages });
+    },
+
+    /** PUT /web/tabs/:id/viewport — the size the page is emulated at; it counts as a takeover and restarts a running stream, so it goes before the stream opens. */
+    setViewport(id: string, viewport: { width: number; height: number; dpr: number }): Promise<void> {
+      return call("PUT", `/web/tabs/${encodeURIComponent(id)}/viewport`, viewport);
     },
 
     /** GET /web/tabs/:id/stream — the tab's H.264 stream as a long-lived response. */
@@ -122,9 +132,20 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return transport.openStream({ baseUrl, path: `/web/tabs/${encodeURIComponent(id)}/stream`, signal });
     },
 
-    /** DELETE /web/tabs/:id — close a tab. */
-    closeTab(id: string): Promise<void> {
-      return call("DELETE", `/web/tabs/${encodeURIComponent(id)}`);
+    /** POST /web/tabs/:id/rtc/offer — one WebRTC session on the tab; `stream_limit`, `encoder_unavailable` and `rtc_failed` are refusals. */
+    rtcOffer(id: string, offer: NasWebRtcOffer): Promise<NasWebRtcAnswer> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/rtc/offer`, offer);
+    },
+
+    /** DELETE /web/tabs/:id/rtc/:session — ends a session; 204 once its goroutines are gone. */
+    rtcRelease(id: string, session: string): Promise<void> {
+      return call("DELETE", `/web/tabs/${encodeURIComponent(id)}/rtc/${encodeURIComponent(session)}`);
+    },
+
+    /** POST /web/tabs/:id/close — closes the tab as the page allows: resolves with null once it is closed, or with the tab when a beforeunload prompt (or a page that does not answer within 2 s) keeps it open. */
+    async closeTab(id: string): Promise<NasWebTabDetail | null> {
+      const kept = await call<NasWebTabDetail | undefined>("POST", `/web/tabs/${encodeURIComponent(id)}/close`);
+      return kept ?? null;
     },
   };
 }

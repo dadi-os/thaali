@@ -53,8 +53,9 @@ function mount(driving: boolean) {
   const field = createRef<HTMLTextAreaElement>();
   const onKey = vi.fn();
   const onText = vi.fn();
+  const onComposition = vi.fn();
   function Capture() {
-    useKeyCapture(field, { driving, onKey, onText });
+    useKeyCapture(field, { driving, onKey, onText, onComposition });
     return <textarea ref={field} />;
   }
   const host = document.createElement("div");
@@ -63,7 +64,7 @@ function mount(driving: boolean) {
   act(() => root!.render(<Capture />));
   const outside = vi.fn();
   window.addEventListener("keydown", outside);
-  return { textarea: field.current!, onKey, onText, outside, stop: () => window.removeEventListener("keydown", outside) };
+  return { textarea: field.current!, onKey, onText, onComposition, outside, stop: () => window.removeEventListener("keydown", outside) };
 }
 
 describe("key capture", () => {
@@ -95,6 +96,20 @@ describe("key capture", () => {
     const event = new Event("compositionend", { bubbles: true });
     Object.defineProperty(event, "data", { value: "日本" });
     textarea.dispatchEvent(event);
+    expect(onText).toHaveBeenCalledWith("日本");
+    stop();
+  });
+
+  it("reports the uncommitted text of a composition, then clears it before the commit", () => {
+    const { textarea, onText, onComposition, stop } = mount(true);
+    textarea.value = "にほ";
+    textarea.setSelectionRange(2, 2);
+    textarea.dispatchEvent(new Event("compositionupdate", { bubbles: true }));
+    expect(onComposition).toHaveBeenLastCalledWith({ text: "にほ", selection_start: 2, selection_end: 2 });
+    const end = new Event("compositionend", { bubbles: true });
+    Object.defineProperty(end, "data", { value: "日本" });
+    textarea.dispatchEvent(end);
+    expect(onComposition).toHaveBeenLastCalledWith({ text: "", selection_start: 0, selection_end: 0 });
     expect(onText).toHaveBeenCalledWith("日本");
     stop();
   });

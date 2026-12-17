@@ -69,7 +69,8 @@ export function useWebActions() {
     deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)),
     moveWorkspaceToGroup: (id: string, group: string | null) => waited(() => nas.web.patchWorkspace(id, { group_id: group })),
     createTab: (workspace: string, url: string) => waited(() => nas.web.createTab(workspace, { url })),
-    closeTab: (id: string) => waited(() => nas.web.closeTab(id)),
+    /** Closes a tab as its page allows; resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab). */
+    closeTab: async (id: string): Promise<boolean> => (await waited(() => nas.web.closeTab(id))) === null,
     /** Reopens a tab in another workspace; resolves with the tab's new id. */
     moveTab: (id: string, workspace: string) => waited(() => nas.web.moveTab(id, { workspace_id: workspace })),
   };
