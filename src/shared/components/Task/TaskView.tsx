@@ -1,4 +1,4 @@
-import { BrowserFrame } from "../../../features/agents/BrowserFrame";
+import { TabPicture } from "../../../features/web/viewer/TabPicture";
 import { useTerminalCapture } from "../../../features/agents/terminalCapture";
 import { setTakeover } from "../../../contexts/takeover";
 import { TaskPreview } from "./TaskPreview";
@@ -10,9 +10,9 @@ export type TaskViewProps = {
   /** The task's address, such as `task/browser/3f2a91`. */
   task: string;
   kind: "browser" | "terminal";
-  /** What the task holds in Nas: a browser slot or a terminal id. */
+  /** What the task holds in Nas: a browser's front tab id or a terminal id. */
   resource: string;
-  /** The address of the page in front in a browser, or the id and slot of a terminal; shown in the preview's bar. */
+  /** The address of the page in front in a browser, or the id and tmux session of a terminal; shown in the preview's bar. */
   caption: string;
 };
 
@@ -37,7 +37,7 @@ export function TaskView({ task, kind, resource, caption }: TaskViewProps) {
     <TaskPreview kind={kind} caption={caption} label={`Open ${kind} task ${shortId}`} onOpen={() => setTakeover(task)}>
       {kind === "browser" ? (
         <div className="relative h-full">
-          <BrowserFrame browserId={Number(resource)} variant="fill" />
+          <TabPicture tabId={resource} driving={false} />
         </div>
       ) : (
         <TerminalOutput terminalId={resource} />

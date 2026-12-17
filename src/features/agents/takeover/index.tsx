@@ -23,7 +23,7 @@ export function TakeoverModal() {
     refetchInterval: (query) => tasksRefetchInterval(query.state.data),
   });
   const found = address === null ? undefined : tasks.data?.find((candidate) => candidate.task === address);
-  const live = found !== undefined && found.resource !== undefined ? found : null;
+  const live = found !== undefined && (found.kind === "browser" || found.resource !== undefined) ? found : null;
   const shown = useRetained(live);
   const wasOpen = useRef(false);
   const session = useRef(0);
@@ -31,10 +31,10 @@ export function TakeoverModal() {
     session.current += 1;
   }
   wasOpen.current = live !== null;
-  if (shown === null || shown.resource === undefined) {
+  if (shown === null) {
     return null;
   }
   const props = { task: shown, resource: shown.resource, open: live !== null };
   const key = `${shown.task}:${session.current}`;
-  return shown.kind === "browser" ? <BrowserModal key={key} {...props} /> : <TerminalModal key={key} {...props} />;
+  return shown.kind === "browser" || shown.resource === undefined ? <BrowserModal key={key} {...props} /> : <TerminalModal key={key} {...props} resource={shown.resource} />;
 }

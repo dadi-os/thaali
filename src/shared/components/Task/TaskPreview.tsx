@@ -11,7 +11,7 @@ export const PREVIEW_SOURCE: Record<"browser" | "terminal", SourceSize> = {
 
 export type TaskPreviewProps = {
   kind: "browser" | "terminal";
-  /** The page address of a browser, or the id and slot of a terminal. */
+  /** The page address of a browser, or the id and tmux session of a terminal. */
   caption: string;
   /** The accessible name, such as "Open browser task 3f2a91". */
   label: string;

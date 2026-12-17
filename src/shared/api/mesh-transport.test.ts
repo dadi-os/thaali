@@ -186,11 +186,11 @@ describe("MeshTransport.mediaUrl", () => {
     });
 
     const transport = new MeshTransport();
-    const opts = { baseUrl: NAS, path: "/browsers/10/stream" };
+    const opts = { baseUrl: NAS, path: "/web/tabs/t10/stream" };
     expect(() => transport.mediaUrl(opts)).toThrow(/Not connected/);
 
     await transport.connect(creds);
-    expect(transport.mediaUrl(opts)).toBe("http://127.0.0.1:4242/@nas.dadi/browsers/10/stream");
+    expect(transport.mediaUrl(opts)).toBe("http://127.0.0.1:4242/@nas.dadi/web/tabs/t10/stream");
 
     await transport.disconnect();
     expect(() => transport.mediaUrl(opts)).toThrow(/Not connected/);

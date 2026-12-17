@@ -18,8 +18,8 @@ export type TakeoverTask = {
   owner: string;
   purpose: string;
   status: TaskStatus;
-  /** The browser slot or terminal id it holds. */
-  resource: string;
+  /** The browser's front tab id or the terminal id it holds; absent when it holds none. */
+  resource?: string;
 };
 
 /** A task's id without its `task/` prefix. */
@@ -84,7 +84,7 @@ export function taskHead(task: TakeoverTask, { state, onTakeover, onReturn, onMe
 }
 
 /** The footer a task's modal gives {@link PreviewModal}: the shortcut that leaves or returns, and where the task runs. */
-export function taskFooter(kind: "browser" | "terminal", resource: string, state: ControlState) {
+export function taskFooter(kind: "browser" | "terminal", resource: string | undefined, state: ControlState) {
   const controlling = isControlling(state);
   return (
     <>
@@ -93,7 +93,7 @@ export function taskFooter(kind: "browser" | "terminal", resource: string, state
         {controlling ? "Return" : "Close"}
       </div>
       <div className="flex-1" />
-      <Truncate text={kind === "browser" ? `slot ${resource}` : `tmux ${resource}`} className="ui-mono" />
+      {kind === "terminal" && resource !== undefined ? <Truncate text={`tmux ${resource}`} className="ui-mono" /> : null}
     </>
   );
 }

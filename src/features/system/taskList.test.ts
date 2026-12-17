@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NasTask } from "../../shared/api/nas";
-import { filterCounts, listedTasks, slotLabel, tileTasks } from "./taskList";
+import { filterCounts, listedTasks, tileTasks } from "./taskList";
 
 const task = (id: string, status: NasTask["status"], lastActivity: string, resource?: string, kind: NasTask["kind"] = "browser"): NasTask => ({
   task: `task/${kind}/${id}`,
@@ -33,12 +33,6 @@ describe("task list", () => {
   it("lists a task waiting on its agent first, then the newest activity", () => {
     expect(listedTasks(tasks, "All").map((t) => t.id)).toEqual(["b", "a", "c", "d", "f"]);
     expect(listedTasks(tasks, "Working").map((t) => t.id)).toEqual(["a", "c"]);
-  });
-
-  it("names the slot a browser holds and nothing for a terminal or a sleeping task", () => {
-    expect(slotLabel(tasks[0]!)).toBe("slot 1");
-    expect(slotLabel(tasks[3]!)).toBeNull();
-    expect(slotLabel(tasks[4]!)).toBeNull();
   });
 
   it("shows only active tasks on the tile while any exist, working before asking", () => {

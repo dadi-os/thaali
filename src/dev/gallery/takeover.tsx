@@ -44,7 +44,7 @@ type TakeoverCase = {
 /** The takeover modal for a fixture task, over a window of `width` x `height`, with stand-ins for the live page and pane. */
 function takeover({ task, driving = false, width = 1440, height = 900 }: TakeoverCase) {
   const nas = nasTasks("normal").find((candidate) => candidate.task === task);
-  if (nas === undefined || nas.resource === undefined) {
+  if (nas === undefined) {
     throw new Error(`no fixture task ${task}`);
   }
   const state = driving ? "in-control" : "watching";

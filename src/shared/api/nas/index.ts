@@ -2,38 +2,8 @@ import type { NasFileEntry, NasFileList, NasFilePath, NasUploaded } from "../../
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
-/** One pointer or key event for Nas POST /browsers/:id/input; `x`/`y` are fractions (0 to 1) of the display. */
-export type NasBrowserInputEvent =
-  | {
-      type: "move" | "down" | "up";
-      x: number;
-      y: number;
-      button: "none" | "left" | "middle" | "right";
-      /** Held-button bitmask: left 1, right 2, middle 4. */
-      buttons: number;
-      click_count: number;
-      modifiers: number;
-    }
-  | {
-      type: "wheel";
-      x: number;
-      y: number;
-      button: "none";
-      buttons: number;
-      delta_x: number;
-      delta_y: number;
-      modifiers: number;
-    }
-  | {
-      type: "key_down" | "key_up";
-      key: string;
-      code: string;
-      key_code: number;
-      /** The character the key types, empty for keys that type none. */
-      text: string;
-      /** Held-modifier bitmask: alt 1, ctrl 2, meta 4, shift 8. */
-      modifiers: number;
-    };
+/** A tab a browser task holds, as its task view lists it. */
+export type NasTaskTab = { id: string; workspace_id: string; url: string; title: string; state: string };
 
 /** One helper task as Nas GET /tasks lists it. */
 export type NasTask = {
@@ -47,12 +17,14 @@ export type NasTask = {
   steered_by: string;
   purpose: string;
   status: "working" | "paused" | "idle" | "asking" | "asleep" | "stopped";
-  /** The live thing the task holds: a browser slot or a terminal id; absent while it sleeps. */
+  /** What the task holds: the id of a browser task's front tab or a terminal's id; absent while it sleeps, is stopped, or has no tab in front. */
   resource?: string;
   /** The helper's state summary. */
   state: string;
   /** A browser task's page in front, the one its screen shows; absent for terminals and while no page is in front. */
   active_url?: string;
+  /** The tabs a browser task holds, as Nas reports them; absent for terminals. */
+  tabs?: NasTaskTab[];
   created_at: string;
   last_activity: string;
 };
@@ -275,29 +247,6 @@ export function createNasClient(transport: Transport, baseUrl: string) {
       });
     },
 
-    /** GET /browsers/:id/stream — the virtual monitor as a raw H.264 (Annex B) body at the given frame rate, pixel width and bitrate. */
-    browserStream(
-      id: number,
-      { fps, width, kbps }: { fps: number; width: number; kbps: number },
-      signal: AbortSignal,
-    ): Promise<ReadableStream<Uint8Array>> {
-      return transport.openStream({
-        baseUrl,
-        path: `/browsers/${id}/stream?fps=${fps}&width=${width}&kbps=${kbps}`,
-        signal,
-      });
-    },
-
-    /** POST /browsers/:id/input — replay pointer and key events on the browser's page, in order. */
-    browserInput(id: number, events: NasBrowserInputEvent[]): Promise<void> {
-      return transport.request({
-        baseUrl,
-        path: `/browsers/${id}/input`,
-        method: "POST",
-        body: { events },
-      });
-    },
-
     /** POST /tasks/:kind/:id/pause — take an awake task over: its helper stops at the next step; pausing a paused task changes nothing. */
     pauseTask(task: Pick<NasTask, "kind" | "id">): Promise<NasTask> {
       return transport.request({
@@ -323,16 +272,6 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         baseUrl,
         path: `/tasks/${task.kind}/${task.id}/stop`,
         method: "POST",
-      });
-    },
-
-    /** POST /browsers/:id/navigate — go back one page in the browser's history, or reload the page. */
-    navigateBrowser(id: number, action: "back" | "reload"): Promise<void> {
-      return transport.request({
-        baseUrl,
-        path: `/browsers/${id}/navigate`,
-        method: "POST",
-        body: { action },
       });
     },
 

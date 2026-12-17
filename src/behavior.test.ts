@@ -768,7 +768,7 @@ describe("agent tasks", () => {
   });
 
   it("maps a task to its live view and none while it sleeps", () => {
-    expect(taskLiveView(nasTask("task/browser/3", "working", "2"))).toEqual({ kind: "browser", browserId: 2 });
+    expect(taskLiveView(nasTask("task/browser/3", "working", "t9"))).toEqual({ kind: "browser", tabId: "t9" });
     expect(taskLiveView(nasTask("task/terminal/1", "idle", "t9"))).toEqual({ kind: "terminal", terminalId: "t9" });
     expect(taskLiveView(nasTask("task/browser/3", "asleep"))).toBeNull();
     expect(taskLiveView(undefined)).toBeNull();

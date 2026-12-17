@@ -131,9 +131,18 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("POST", `/web/tabs/${encodeURIComponent(id)}/input`, { events: messages });
     },
 
-    /** PUT /web/tabs/:id/viewport — the size the page is emulated at; it counts as a takeover and restarts a running stream, so it goes before the stream opens. */
-    setViewport(id: string, viewport: { width: number; height: number; dpr: number }): Promise<void> {
-      return call("PUT", `/web/tabs/${encodeURIComponent(id)}/viewport`, viewport);
+    /**
+     * PUT /web/tabs/:id/viewport — the size the page is emulated at; it restarts a running stream, so it goes before the stream opens. A tab a working, idle or asking
+     * helper holds keeps its size (`conflict`, 409): that is the contract's answer, and the picture is then scaled to the viewer instead.
+     */
+    async setViewport(id: string, viewport: { width: number; height: number; dpr: number }): Promise<void> {
+      try {
+        await call("PUT", `/web/tabs/${encodeURIComponent(id)}/viewport`, viewport);
+      } catch (error) {
+        if (webErrorType(error) !== "conflict") {
+          throw error;
+        }
+      }
     },
 
     /** GET /web/tabs/:id/stream — the tab's H.264 stream as a long-lived response. */

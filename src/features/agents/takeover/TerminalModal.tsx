@@ -5,7 +5,7 @@ import { TaskFrame, type TaskModalProps, useTakeover } from "./TaskFrame";
 import { TerminalPane } from "./TerminalPane";
 
 /** The terminal's modal: its output pane, which Ankur types into directly once he takes over. */
-export function TerminalModal(props: TaskModalProps) {
+export function TerminalModal(props: TaskModalProps & { resource: string }) {
   const { task, resource } = props;
   const { control, state, requestClose } = useTakeover(task, createTerminalActivity);
   const controlling = state === "in-control";

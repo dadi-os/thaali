@@ -31,11 +31,6 @@ export function listedTasks(tasks: NasTask[], filter: TaskFilter): NasTask[] {
     .sort((a, b) => Number(b.status === "asking") - Number(a.status === "asking") || Date.parse(b.last_activity) - Date.parse(a.last_activity));
 }
 
-/** The browser slot a task holds, such as `slot 2`; null for a terminal and for a task that holds nothing. */
-export function slotLabel(task: NasTask): string | null {
-  return task.kind === "browser" && task.resource !== undefined ? `slot ${task.resource}` : null;
-}
-
 /** The tasks a tile's task region shows, and what the header should call them. */
 export type TileTasks = {
   /** The header over the list, naming which tasks it counts. */

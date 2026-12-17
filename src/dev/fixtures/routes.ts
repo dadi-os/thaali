@@ -189,17 +189,19 @@ export class Fixtures {
     if (route === "POST /fs/mkdir") return this.files.mkdir((body as { path: string }).path);
     if (route === "POST /fs/move") return this.files.move((body as { from: string; to: string }).from, (body as { from: string; to: string }).to);
     if (route === "POST /fs/trash") return this.files.trash((body as { path: string }).path);
+    const tabInput = /^POST \/web\/tabs\/([^/]+)\/input$/.exec(route);
+    if (tabInput) {
+      const held = this.tasks.find((task) => task.kind === "browser" && task.resource === tabInput[1] && (task.status === "working" || task.status === "idle" || task.status === "asking"));
+      if (held !== undefined) held.status = "paused";
+    }
     if (url.pathname.startsWith("/web/")) return this.web.respond(route, body, s);
     if (route === "GET /status") return nas.status(s);
     if (route === "GET /tasks") return this.tasks.map((task) => ({ ...task }));
-    const driven = /^POST \/(browsers|terminals)\/([^/]+)\/(input|keys)$/.exec(route);
+    const driven = /^POST \/terminals\/([^/]+)\/keys$/.exec(route);
     if (driven) {
-      this.settleTask((task) => task.resource === driven[2] && task.kind === (driven[1] === "browsers" ? "browser" : "terminal"), "paused");
-      if (driven[1] === "terminals") {
-        this.typeInto(driven[2]!, body as { keys: string[]; literal: boolean });
-        return { sent: true };
-      }
-      return undefined;
+      this.settleTask((task) => task.resource === driven[1] && task.kind === "terminal", "paused");
+      this.typeInto(driven[1]!, body as { keys: string[]; literal: boolean });
+      return { sent: true };
     }
     const taskCall = /^POST \/tasks\/(browser|terminal)\/([^/]+)\/(pause|resume|stop)$/.exec(route);
     if (taskCall) {

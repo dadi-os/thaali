@@ -24,7 +24,7 @@ async function mount(element: React.ReactElement): Promise<HTMLElement> {
 describe("PreviewModal", () => {
   it("draws a head with its title, subtitle and actions over the body, and a footer under it", async () => {
     await mount(
-      <PreviewModal open onClose={vi.fn()} label="Task" title="task/browser/3f2a91" subtitle="Find the statement" actions={<button type="button">Takeover</button>} footer="slot 3">
+      <PreviewModal open onClose={vi.fn()} label="Task" title="task/browser/3f2a91" subtitle="Find the statement" actions={<button type="button">Takeover</button>} footer="tmux t3">
         <p>body</p>
       </PreviewModal>,
     );
@@ -32,7 +32,7 @@ describe("PreviewModal", () => {
     const text = panel.textContent ?? "";
     expect(text.indexOf("task/browser/3f2a91")).toBeLessThan(text.indexOf("Find the statement"));
     expect(text.indexOf("Takeover")).toBeLessThan(text.indexOf("body"));
-    expect(text.indexOf("body")).toBeLessThan(text.indexOf("slot 3"));
+    expect(text.indexOf("body")).toBeLessThan(text.indexOf("tmux t3"));
   });
 
   it("closes from its close button, and not while locked", async () => {

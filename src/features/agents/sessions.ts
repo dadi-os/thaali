@@ -4,11 +4,11 @@ import { POLL_MS } from "../../shared/lib/ux/poll";
 
 /** The live thing a task holds in Nas, which a view can show. */
 export type TaskLiveView =
-  | { kind: "browser"; browserId: number }
+  | { kind: "browser"; tabId: string }
   | { kind: "terminal"; terminalId: string };
 
 /**
- * The live view of a task: its browser slot or terminal. A sleeping task holds no
+ * The live view of a task: its browser's front tab or terminal. A sleeping task holds no
  * resource, so it has none and shows its state summary instead.
  */
 export function taskLiveView(task: NasTask | undefined): TaskLiveView | null {
@@ -16,7 +16,7 @@ export function taskLiveView(task: NasTask | undefined): TaskLiveView | null {
     return null;
   }
   return task.kind === "browser"
-    ? { kind: "browser", browserId: Number(task.resource) }
+    ? { kind: "browser", tabId: task.resource }
     : { kind: "terminal", terminalId: task.resource };
 }
 
@@ -32,9 +32,9 @@ export function tasksRefetchInterval(tasks: NasTask[] | undefined): number | fal
 export type PinnedTask = {
   /** The task's address, such as `task/browser/3`. */
   task: string;
-  /** The browser slot or terminal id it holds in Nas. */
+  /** The browser's front tab id or the terminal id it holds in Nas. */
   resource: string;
-  /** What the preview's bar says: the address of the page in front in a browser, or a terminal's id and slot. */
+  /** What the preview's bar says: the address of the page in front in a browser, or a terminal's id and tmux session. */
   caption: string;
 };
 
@@ -82,7 +82,7 @@ export function pickLiveTasks(
     }
     const candidate: PinnedTask =
       view.kind === "browser"
-        ? { task: row.id, resource: String(view.browserId), caption: pageAddress(nasTask.active_url) }
+        ? { task: row.id, resource: view.tabId, caption: pageAddress(nasTask.active_url) }
         : { task: row.id, resource: view.terminalId, caption: `${row.id.replace(/^task\//, "")} · ${view.terminalId}` };
     const current = best[view.kind];
     if (current === null || (pinned.has(candidate.task) && !pinned.has(current.task))) {

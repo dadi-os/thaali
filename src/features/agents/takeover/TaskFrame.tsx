@@ -24,8 +24,8 @@ export function failed(title: string, err: unknown): void {
 /** What a task's modal is given: the Nas task and whether it is showing. */
 export type TaskModalProps = {
   task: NasTask;
-  /** What the task holds in Nas: a browser slot or a terminal id. */
-  resource: string;
+  /** What the task holds in Nas: a browser task's front tab id or a terminal id; absent while a browser task holds no page in front (asleep, stopped). */
+  resource?: string;
   /** False while the modal plays its exit animation. */
   open: boolean;
 };
