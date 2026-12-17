@@ -50,7 +50,7 @@ function standard(): NasWebTree {
       tab("t2", "w-bio", 1, true, "Gradebook", "https://canvas.example.edu/courses/201/grades"),
       tab("t3", "w-bio", 0, false, "Cell respiration, a worked example", "https://khanacademy.example/bio/respiration"),
       tab("t4", "w-bio", 1, false, "Lab 4 handout (PDF)", "https://canvas.example.edu/files/lab4.pdf", { expires_at: ago(-(40 * MIN)) }),
-      tab("t5", "w-bio", 2, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen" }),
+      tab("t5", "w-bio", 2, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen", snapshot_version: 3 }),
       tab("t6", "w-lit", 0, false, "The Waves, chapter 3", "https://archive.example/virginia-woolf/the-waves"),
       tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0"),
       tab("t8", "w-applications", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", {
@@ -116,6 +116,9 @@ export function webTree(scenario: Scenario): NasWebTree {
     case "many":
     case "web-many":
       return many();
+    case "web-viewer":
+    case "web-busy":
+      return standard();
     case "web-agents":
       return agents();
     default:

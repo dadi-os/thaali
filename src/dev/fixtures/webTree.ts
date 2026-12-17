@@ -24,6 +24,25 @@ export class FixtureWeb {
       if (scenario === "web-stale" && this.reads > 1) throw fail(500, "internal_error", "tree unreadable");
       return structuredClone(this.tree);
     }
+    let n: RegExpExecArray | null;
+    if ((n = /^GET \/web\/tabs\/([^/]+)$/.exec(route))) {
+      const found = this.tree.tabs.find((x) => x.id === n![1]);
+      if (found === undefined) throw fail(404, "not_found", "no such tab");
+      return { ...structuredClone(found), prompts: [] };
+    }
+    if ((n = /^POST \/web\/tabs\/([^/]+)\/navigate$/.exec(route))) {
+      const found = this.tree.tabs.find((x) => x.id === n![1]);
+      if (found === undefined) throw fail(404, "not_found", "no such tab");
+      const url = (body as { url?: string } | undefined)?.url;
+      this.tree = { ...this.tree, rev: this.tree.rev + 1, tabs: this.tree.tabs.map((x) => (x.id === found.id && url !== undefined ? { ...x, url, title: url, can_back: true } : x)) };
+      return undefined;
+    }
+    if ((n = /^POST \/web\/tabs\/([^/]+)\/wake$/.exec(route))) {
+      if (scenario === "web-busy") throw fail(409, "busy", "No memory for another workspace");
+      this.tree = { ...this.tree, rev: this.tree.rev + 1, tabs: this.tree.tabs.map((x) => (x.id === n![1] ? { ...x, state: "live" as const } : x)) };
+      return undefined;
+    }
+    if (/^POST \/web\/tabs\/[^/]+\/prompts\/[^/]+$/.test(route)) return undefined;
     if (scenario === "web-refused") throw fail(409, "conflict", "The tree changed under this request");
     const input = (body ?? {}) as Record<string, unknown>;
     const bump = (tree: NasWebTree) => (this.tree = { ...tree, rev: tree.rev + 1 });

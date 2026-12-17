@@ -43,6 +43,8 @@ export const SCENARIOS = [
   "web-unsupported",
   "web-stale",
   "web-refused",
+  "web-viewer",
+  "web-busy",
 ] as const;
 
 /** One of {@link SCENARIOS}. */

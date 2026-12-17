@@ -965,6 +965,46 @@ function hathSortJobs() {
 }
 
 /**
+ * The browser tab modal (`--flow viewer`): each state of the picture, each prompt and the fill popover at 1280, 1440 and 1920 wide, the chrome's menu, and
+ * the mock's reconnect, failure and input-down states. The pages are the dev mock's painted stand-ins.
+ */
+function viewerJobs() {
+  const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
+  const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
+  const emit = (event) => ({ eval: `window.__fixtures.emit("nas", "/events", ${JSON.stringify(event)}); 0` });
+  const prompt = (tab, kind, payload) => emit({ type: "tab_prompt", tab, prompt: { id: `p-${kind}`, kind, created_at: new Date().toISOString(), payload } });
+  const WIDTHS = [1280, 1440, 1920];
+  const job = (name, scenario, width, steps, extra = {}) => ({ name: `flow-viewer-${name}-${width}`, url: home(scenario), width, height: width === 1920 ? 1080 : 900, settleMs: 2500, steps: [...steps, { shot: `flow-viewer-${name}-${width}.png` }], ...extra });
+  const settle = { wait: 1500 };
+  const each = (name, scenario, steps) => WIDTHS.map((width) => job(name, scenario, width, steps));
+  return [
+    ...each("live", "web-viewer", [open("Lab 4"), settle]),
+    ...each("loading", "web-states", [open("Loading page"), settle]),
+    ...each("frozen", "web-viewer", [open("Mitochondria"), settle]),
+    ...each("waking", "web-states", [open("Waking page"), settle]),
+    ...each("crashed", "web-states", [open("Crashed page"), settle]),
+    ...each("busy", "web-busy", [open("Mitochondria"), settle, { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Wake")?.click(); 0` }, { wait: 800 }]),
+    ...each("agent", "web-viewer", [open("Careers at Northwind"), settle]),
+    ...each("driving", "web-viewer", [open("Statements"), settle]),
+    ...each("reconnecting", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
+    ...each("failed", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
+    ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }]),
+    ...each("menu", "web-viewer", [open("Lab 4"), settle, { eval: `document.querySelector("button[aria-label='Page menu']").click(); 0` }, { wait: 500 }]),
+    ...each("downloads", "web-viewer", [open("Lab 4"), settle, emit({ type: "tab_download", tab: "t4", id: "d1", name: "lab4-handout.pdf", state: "progress", progress: 0.4 }), { wait: 400 }, { eval: `document.querySelector("button[title='Downloads'], button[aria-label^='Downloading']").click(); 0` }, { wait: 500 }]),
+    ...each("prompt-alert", "web-viewer", [open("Lab 4"), settle, prompt("t4", "dialog", { type: "confirm", message: "Delete this draft?" }), { wait: 600 }]),
+    ...each("prompt-prompt", "web-viewer", [open("Lab 4"), settle, prompt("t4", "dialog", { type: "prompt", message: "Name this copy", default: "Lab 4 copy" }), { wait: 600 }]),
+    ...each("prompt-leave", "web-viewer", [open("Lab 4"), settle, prompt("t4", "beforeunload", { message: "" }), { wait: 600 }]),
+    ...each("prompt-auth", "web-viewer", [open("Lab 4"), settle, prompt("t4", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }), { wait: 600 }]),
+    ...each("prompt-files", "web-viewer", [open("Lab 4"), settle, prompt("t4", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }), { wait: 900 }]),
+    ...each("prompt-passkey", "web-viewer", [open("Lab 4"), settle, prompt("t4", "passkey", { op: "get", rp_id: "canvas.example.edu", origin: "https://canvas.example.edu", candidates: [{ item: "pk1", username: "ankur@example.com", created: new Date(Date.now() - 20 * 86400000).toISOString() }] }), { wait: 600 }]),
+    ...each("fill-one", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "single", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 700 }]),
+    ...each("fill-many", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "many", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
+    ...each("fill-card", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "pay", field: "password", rect: window.__mock.field(), gesture: true, kind: "payment" }); 0` }, { wait: 900 }]),
+    ...each("fill-none", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "none", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
+  ];
+}
+
+/**
  * The browsing sidebar (`--flow web`): every state it has at 1280, 1440 and 1920 wide, then at 1440 the collapsed rail, a tab's, a workspace's and a group's menu, the delete
  * dialogs, the move-and-reopen dialog, and drags read back mid-motion (a tab over a workspace, over the pinned section, a workspace over a group, a group reordered).
  */
@@ -1585,7 +1625,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

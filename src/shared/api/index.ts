@@ -63,6 +63,7 @@ export async function initApi(): Promise<void> {
     (await import("../../dev/clock")).installClock(window.location.search);
     const { FixtureTransport } = await import("../../dev/fixtureTransport");
     transport = new FixtureTransport(fixtures);
+    (await import("../../dev/mockSession")).installMockSessions();
     usingMesh = false;
   } else if (isTauriRuntime()) {
     const { MeshTransport } = await import("./mesh-transport");
