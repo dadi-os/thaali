@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../shared/api/errors";
 import type { H264Config, H264Frame } from "../../agents/h264";
-import type { InputMessage } from "./protocol";
+import type { InputMessage, PointerMessage } from "./protocol";
 import { createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
 import type { SessionState } from "./session";
 
@@ -62,6 +62,8 @@ function harness(opened: (n: number) => Promise<(signal: AbortSignal) => Readabl
   return { session, log, states };
 }
 
+const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
+
 const until = async (check: () => boolean, ms = 1000) => {
   const end = Date.now() + ms;
   while (!check()) {
@@ -83,7 +85,7 @@ describe("chunked session stream", () => {
       expect(log.configured).toHaveLength(1);
       expect(log.decoded.map((frame) => frame.key)).toEqual([true, false]);
       expect(frames).toHaveLength(2);
-      expect(states.at(-1)?.phase).toBe("live");
+      expect(last(states)?.phase).toBe("live");
       session.close();
     }
   });
@@ -93,14 +95,14 @@ describe("chunked session stream", () => {
     session.connect();
     await until(() => log.opens >= 2 && log.decoded.length >= 4);
     expect(states.map((state) => state.phase)).toContain("reconnecting");
-    expect(states.at(-1)?.phase).toBe("live");
+    expect(last(states)?.phase).toBe("live");
     session.close();
   });
 
   it("fails once its retries are spent", async () => {
     const { session, states } = harness(async () => streamOf([]));
     session.connect();
-    await until(() => states.at(-1)?.phase === "failed");
+    await until(() => last(states)?.phase === "failed");
     expect(states.filter((state) => state.phase === "reconnecting")).toHaveLength(2);
     session.close();
   });
@@ -110,7 +112,7 @@ describe("chunked session stream", () => {
       throw new ApiError("HTTP 404: no such tab", "http://nas.dadi", "req", 404);
     });
     session.connect();
-    await until(() => states.at(-1)?.phase === "failed");
+    await until(() => last(states)?.phase === "failed");
     expect(states.some((state) => state.phase === "reconnecting")).toBe(false);
     session.close();
   });
@@ -124,8 +126,8 @@ describe("chunked session stream", () => {
   });
 });
 
-const move = (seq: number, x: number): InputMessage => ({ t: "move", seq, ts: 0, x, y: 0, button: "none", buttons: 0, click_count: 0, delta_x: 0, delta_y: 0, modifiers: 0 });
-const down = (seq: number): InputMessage => ({ ...move(seq, 0), t: "down", button: "left", buttons: 1, click_count: 1 });
+const move = (seq: number, x: number): PointerMessage => ({ t: "move", seq, ts: 0, x, y: 0, button: "none", buttons: 0, click_count: 0, delta_x: 0, delta_y: 0, modifiers: 0 });
+const down = (seq: number): PointerMessage => ({ ...move(seq, 0), t: "down", button: "left", buttons: 1, click_count: 1 });
 
 describe("chunked session input", () => {
   it("posts one batch at a time, merges moves queued behind it and keeps every click in order", async () => {
@@ -138,7 +140,7 @@ describe("chunked session input", () => {
         if (batches.length === 1) {
           await first;
         }
-        return { ack_seq: messages.at(-1)!.seq };
+        return { ack_seq: last(messages)!.seq };
       },
     });
     session.sendInput(move(1, 0.1));
@@ -161,7 +163,7 @@ describe("chunked session input", () => {
         if (fail) {
           throw new Error("offline");
         }
-        return { ack_seq: messages.at(-1)!.seq };
+        return { ack_seq: last(messages)!.seq };
       },
     });
     session.onMeta((meta) => meta.t === "ack" && acks.push(meta.ack_seq));
@@ -171,7 +173,7 @@ describe("chunked session input", () => {
     session.sendInput(down(2));
     await until(() => acks.length === 1);
     expect(acks).toEqual([2]);
-    expect(states.at(-1)?.inputDown).toBe(false);
+    expect(last(states)?.inputDown).toBe(false);
     session.close();
   });
 });
