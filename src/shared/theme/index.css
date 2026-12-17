@@ -238,6 +238,11 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* The corner mark hangs off its icon, so the capsule's max-width of 100% (the icon's width) must not squeeze it: that clipped its right padding and left the parked dots off-centre. */
+.work-pill:is(.row-mark, .now-mark) {
+  max-width: none;
+}
+
 .work-pill[data-open] {
   background: var(--glass-solid);
 }
