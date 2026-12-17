@@ -208,6 +208,20 @@
     opacity: 0.4;
   }
 
+  /* An agent's workspace or tab: the agent's, not the user's. Grayed and quiet until the pointer or the keyboard is on it. */
+  .web-row[data-agent] > :not(.web-close) {
+    opacity: 0.62;
+    filter: saturate(0.2);
+    transition: opacity var(--fast) var(--ease), filter var(--fast) var(--ease);
+  }
+
+  .web-row[data-agent]:hover > :not(.web-close),
+  .web-row[data-agent]:focus-visible > :not(.web-close),
+  .web-row[data-agent][aria-current] > :not(.web-close) {
+    opacity: 0.9;
+    filter: saturate(0.5);
+  }
+
   .web-zone,
   .web-tiles {
     border-radius: 10px;

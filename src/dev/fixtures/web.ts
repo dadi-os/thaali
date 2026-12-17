@@ -1,4 +1,4 @@
-import type { NasWebGroup, NasWebTab, NasWebTabState, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import type { NasWebTab, NasWebTabState, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import type { Scenario } from "../scenario";
 import { ago, DAY, HOUR, MIN } from "./time";
 
@@ -29,9 +29,10 @@ export function fixtureTab(id: string, workspace: string, order: number, pinned:
   };
 }
 
-const group = (id: string, name: string, order: number): NasWebGroup => ({ id, name, order });
-/** A fixture workspace; `look` gives it the icon and colour Nas may send. */
-export const fixtureWorkspace = (id: string, group_id: string | null, name: string, order: number, look: { icon?: string; color?: string } = {}): NasWebWorkspace => ({ id, group_id, name, order, created_at: ago(5 * DAY), ...look });
+/** A fixture workspace of the user's; `look` gives it the icon and colour Nas may send. */
+export const fixtureWorkspace = (id: string, name: string, order: number, look: { icon?: string; color?: string } = {}): NasWebWorkspace => ({ id, name, order, created_at: ago(5 * DAY), ...look });
+/** A fixture agent workspace: system-owned, named for its agent as Nas names it, shown only while `live`. */
+export const fixtureAgentWorkspace = (id: string, agent: string, order: number, live: boolean): NasWebWorkspace => ({ id, name: agent, order, owner: { kind: "agent", agent_id: agent }, live, created_at: ago(3 * DAY) });
 /** A fixture tab as the scenarios draw them: with the icon Nas serves for it, unless the page is blank or the test says otherwise. */
 const tab = (id: string, workspace: string, order: number, pinned: boolean, title: string, url: string, extra: Partial<NasWebTab> = {}): NasWebTab =>
   fixtureTab(id, workspace, order, pinned, title, url, url === "about:blank" ? extra : { favicon_url: `/web/tabs/${id}/favicon?v=1`, ...extra });
@@ -42,14 +43,15 @@ const favorite = (made: NasWebTab): NasWebTab => ({ ...made, pinned: true, favor
 function standard(): NasWebTree {
   return {
     rev: 12,
-    groups: [group("g-school", "School", 0), group("g-work", "Work", 1), group("g-agents", "Agents", 2)],
     workspaces: [
-      workspace("w-bio", "g-school", "Biology 201", 0, { icon: "🧬", color: "green" }),
-      workspace("w-lit", "g-school", "Literature", 1, { icon: "book", color: "orange" }),
-      workspace("w-personal", "g-work", "Personal", 0, { icon: "home", color: "blue" }),
-      workspace("w-applications", "g-work", "Applications", 1, { icon: "briefcase", color: "purple" }),
-      workspace("w-finance", "g-agents", "finance-specialist", 0, { icon: "bot", color: "gray" }),
-      workspace("w-scratch", null, "Scratch", 0),
+      workspace("w-bio", "Biology 201", 0, { icon: "🧬", color: "green" }),
+      workspace("w-lit", "Literature", 1, { icon: "book", color: "orange" }),
+      workspace("w-personal", "Personal", 2, { icon: "home", color: "blue" }),
+      workspace("w-applications", "Applications", 3, { icon: "briefcase", color: "purple" }),
+      workspace("w-scratch", "Scratch", 4),
+      fixtureAgentWorkspace("w-appmgr", "application-manager", 0, true),
+      fixtureAgentWorkspace("w-finance", "finance-specialist", 1, true),
+      fixtureAgentWorkspace("w-research", "research-specialist", 2, false),
     ],
     favorites: ["t1", "t7", "t11"],
     tabs: [
@@ -62,11 +64,13 @@ function standard(): NasWebTree {
       tab("t6", "w-lit", 0, false, "The Waves, chapter 3", "https://archive.example/virginia-woolf/the-waves"),
       favorite(tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0")),
       favorite(tab("t11", "w-personal", 1, true, "Calendar", "https://calendar.example.com/week")),
-      tab("t8", "w-applications", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", {
-        attached: [{ task: "task/browser/3f2a91", status: "working" }],
+      tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", {
+        created_by: "agent:application-manager",
+        attached: [{ task: "task/browser/4b7c10", status: "working" }],
       }),
       tab("t10", "w-scratch", 0, false, "New tab", "about:blank"),
-      tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", { attached: [{ task: "task/browser/3f2a91", status: "paused" }] }),
+      tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", { created_by: "agent:finance-specialist", attached: [{ task: "task/browser/3f2a91", status: "paused" }] }),
+      tab("t13", "w-finance", 1, false, "Account activity", "https://chase.example.com/accounts/activity", { created_by: "agent:finance-specialist", opened_by: "t9", attached: [{ task: "task/browser/3f2a91", status: "paused" }] }),
     ],
   };
 }
@@ -93,23 +97,22 @@ function states(): NasWebTree {
 }
 
 function many(): NasWebTree {
-  const groups = Array.from({ length: 10 }, (_, i) => group(`g${i}`, i === 3 ? "A group with a name long enough that it cannot possibly fit the sidebar" : `Group ${i + 1}`, i));
-  const workspaces = Array.from({ length: 50 }, (_, i) => workspace(`w${i}`, `g${i % 10}`, i === 7 ? "A workspace named in a very long and unreasonable way for testing" : `Workspace ${i + 1}`, Math.floor(i / 10)));
+  const workspaces = Array.from({ length: 50 }, (_, i) => workspace(`w${i}`, i === 7 ? "A workspace named in a very long and unreasonable way for testing" : `Workspace ${i + 1}`, i));
   const tabs = workspaces.flatMap((w, i) => (i % 4 === 0 ? [tab(`m${i}a`, w.id, 0, true, `Pinned ${i}`, `https://site${i}.example.com`), tab(`m${i}b`, w.id, 0, false, `Page ${i}`, `https://site${i}.example.com/page`)] : []));
-  return { rev: 40, groups, workspaces, tabs, favorites: [] };
+  return { rev: 40, workspaces, tabs, favorites: [] };
 }
 
 function agents(): NasWebTree {
   const names = ["finance", "career", "health", "school", "home", "travel", "networking", "legal", "research", "writing"];
-  const agentWorkspaces = Array.from({ length: 56 }, (_, i) => workspace(`a${i}`, "g-agents", `${names[i % names.length]}-specialist${i >= names.length ? `-${Math.floor(i / names.length)}` : ""}`, i));
+  /** 56 agent workspaces; only the first 14 are live, as Nas marks them, so the list shows 14 and the other 42 are in the tree, unshown. */
+  const agentWorkspaces = Array.from({ length: 56 }, (_, i) => fixtureAgentWorkspace(`a${i}`, `${names[i % names.length]}-specialist${i >= names.length ? `-${Math.floor(i / names.length)}` : ""}`, i, i < 14));
   const status = ["working", "paused", "idle", "asking", "asleep", "stopped"] as const;
   const base = standard();
   return {
     rev: 60,
     favorites: base.favorites,
-    groups: base.groups,
-    workspaces: [...base.workspaces.filter((w) => w.group_id !== "g-agents"), ...agentWorkspaces],
-    tabs: [...base.tabs.filter((t) => t.workspace_id !== "w-finance"), ...agentWorkspaces.slice(0, 12).map((w, i) => tab(`at${i}`, w.id, 0, false, `Task ${i + 1} page`, `https://example.com/agent/${i}`, { attached: [{ task: `task/browser/${i}`, status: status[i % status.length]! }] }))],
+    workspaces: [...base.workspaces.filter((w) => w.owner === undefined), ...agentWorkspaces],
+    tabs: [...base.tabs.filter((t) => t.workspace_id !== "w-finance" && t.workspace_id !== "w-appmgr"), ...agentWorkspaces.slice(0, 12).map((w, i) => tab(`at${i}`, w.id, 0, false, `Task ${i + 1} page`, `https://example.com/agent/${i}`, { created_by: `agent:${w.owner!.agent_id}`, attached: [{ task: `task/browser/${i}`, status: status[i % status.length]! }] }))],
   };
 }
 
@@ -118,9 +121,13 @@ export function webTree(scenario: Scenario): NasWebTree {
   switch (scenario) {
     case "empty":
     case "web-empty":
-      return { rev: 1, groups: [], workspaces: [], tabs: [], favorites: [] };
+      return { rev: 1, workspaces: [], tabs: [], favorites: [] };
     case "web-fresh":
-      return { rev: 3, groups: [group("g1", "Browsing", 0)], workspaces: [workspace("w1", "g1", "New workspace", 0)], tabs: [], favorites: [] };
+      return { rev: 3, workspaces: [workspace("w1", "New workspace", 0)], tabs: [], favorites: [] };
+    case "web-no-agents": {
+      const base = standard();
+      return { ...base, workspaces: base.workspaces.map((w) => (w.owner === undefined ? w : { ...w, live: false })), tabs: base.tabs.filter((t) => t.workspace_id !== "w-appmgr" && t.workspace_id !== "w-finance") };
+    }
     case "web-states":
       return states();
     case "many":

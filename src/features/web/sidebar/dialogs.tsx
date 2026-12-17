@@ -6,14 +6,14 @@ import { Icon } from "../../../shared/ui/Icon";
 import { TextField } from "../../../shared/ui/Field";
 import { Truncate } from "../../../shared/ui/Truncate";
 import { failureWords } from "../data/useWebActions";
-import type { NasWebGroup, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { favoritesLost } from "../tips";
-import { groupsOf, tabHost, tabName, workspacesOf } from "../tree";
+import { tabHost, tabName, workspacesOf } from "../tree";
 
 /** What the field dialog is asking for. */
 export type FieldAsk = { title: string; label: string; initial: string; confirm: string; submit: (value: string) => Promise<unknown>; placeholder?: string };
 
-/** One field, one verb: the name of a new workspace or group, a rename, or the address of a new tab. It stays open with the reason when Nas refuses. */
+/** One field, one verb: the name of a new workspace, a rename, or the address of a new tab. It stays open with the reason when Nas refuses. */
 export function FieldDialog({ ask, onClose }: { ask: FieldAsk | null; onClose: () => void }) {
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
@@ -58,9 +58,6 @@ export function FieldDialog({ ask, onClose }: { ask: FieldAsk | null; onClose: (
   );
 }
 
-/** What is to be deleted. */
-export type DeleteAsk = { kind: "workspace"; workspace: NasWebWorkspace } | { kind: "group"; group: NasWebGroup };
-
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
 /** The sentence that names the favorites a delete takes with it: "Its 2 favorites go with it: Inbox and Canvas."; empty when it takes none. */
@@ -74,30 +71,18 @@ function favoritesSentence(tree: NasWebTree, workspaces: readonly string[], owne
   return `${owner} ${plural(lost.length, "favorite")} go${lost.length === 1 ? "es" : ""} with it: ${listed}. `;
 }
 
-/** What a delete names that is lost, from the tree as it stands: its tabs, its sign-ins and profile, and the favorites that live in it. */
-export function deleteWords(tree: NasWebTree, ask: DeleteAsk): { title: string; detail: string; confirm: string } {
-  if (ask.kind === "workspace") {
-    const tabs = tree.tabs.filter((tab) => tab.workspace_id === ask.workspace.id).length;
-    return {
-      title: `Delete ${ask.workspace.name}?`,
-      detail: `${tabs === 0 ? "It has no tabs open" : `Its ${plural(tabs, "tab")} will close`}, and its cookies, sign-ins and saved profile are erased from the box. ${favoritesSentence(tree, [ask.workspace.id], "Its")}This cannot be undone.`,
-      confirm: "Delete workspace",
-    };
-  }
-  const inside = workspacesOf(tree, ask.group.id);
-  const tabs = tree.tabs.filter((tab) => inside.some((workspace) => workspace.id === tab.workspace_id)).length;
+/** What deleting a workspace names that is lost, from the tree as it stands: its tabs, its sign-ins and profile, and the favorites that live in it. */
+export function deleteWords(tree: NasWebTree, workspace: NasWebWorkspace): { title: string; detail: string; confirm: string } {
+  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
   return {
-    title: `Delete ${ask.group.name}?`,
-    detail:
-      inside.length === 0
-        ? "The group is empty; only the group goes."
-        : `Every workspace in it is deleted too: ${plural(inside.length, "workspace")} and ${plural(tabs, "open tab")}, with all their cookies, sign-ins and saved profiles. ${favoritesSentence(tree, inside.map((workspace) => workspace.id), "Their")}This cannot be undone.`,
-    confirm: inside.length === 0 ? "Delete group" : `Delete group and ${plural(inside.length, "workspace")}`,
+    title: `Delete ${workspace.name}?`,
+    detail: `${tabs === 0 ? "It has no tabs open" : `Its ${plural(tabs, "tab")} will close`}, and its cookies, sign-ins and saved profile are erased from the box. ${favoritesSentence(tree, [workspace.id], "Its")}This cannot be undone.`,
+    confirm: "Delete workspace",
   };
 }
 
-/** The destructive confirmation for a workspace or a group: names what is lost, waits for Nas, and keeps the reason if Nas refuses. */
-export function DeleteDialog({ tree, ask, onClose, onDelete }: { tree: NasWebTree; ask: DeleteAsk | null; onClose: () => void; onDelete: (ask: DeleteAsk) => Promise<unknown> }) {
+/** The destructive confirmation for a workspace: names what is lost, waits for Nas, and keeps the reason if Nas refuses. */
+export function DeleteDialog({ tree, ask, onClose, onDelete }: { tree: NasWebTree; ask: NasWebWorkspace | null; onClose: () => void; onDelete: (workspace: NasWebWorkspace) => Promise<unknown> }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [kept, setKept] = useState(ask);
@@ -133,17 +118,14 @@ export function DeleteDialog({ tree, ask, onClose, onDelete }: { tree: NasWebTre
   );
 }
 
-/** The option that files a workspace outside every group. */
-const TOP_LEVEL = "";
-
-/** What is being moved, and where it can go. */
-export type MoveAsk = { kind: "tab"; tab: NasWebTab; to?: string } | { kind: "workspace"; workspace: NasWebWorkspace; to?: string };
+/** The tab being moved, and the workspace chosen so far. */
+export type MoveAsk = { tab: NasWebTab; to?: string };
 
 /**
- * Choose where a tab or a workspace goes. A tab moved to another workspace is reopened there, so the dialog says in plain words, before the confirm button, that
- * the page will be signed out and loses its form data and back history. A workspace moved to another group keeps its profile and says so.
+ * Choose which of the user's workspaces a tab goes to. A tab moved to another workspace is reopened there, so the dialog says in plain words, before the confirm button, that
+ * the page will be signed out and loses its form data and back history.
  */
-export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; ask: MoveAsk | null; onClose: () => void; onMove: (ask: MoveAsk, to: string) => Promise<unknown> }) {
+export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; ask: MoveAsk | null; onClose: () => void; onMove: (tab: NasWebTab, to: string) => Promise<unknown> }) {
   const [to, setTo] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -154,15 +136,9 @@ export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; a
     setPending(false);
     setError(null);
   }, [ask]);
-  const subject = kept;
-  const tab = subject?.kind === "tab" ? subject.tab : null;
-  const options =
-    subject === null
-      ? []
-      : subject.kind === "tab"
-        ? groupsOf(tree).flatMap((group) => workspacesOf(tree, group.id).filter((workspace) => workspace.id !== subject.tab.workspace_id).map((workspace) => ({ id: workspace.id, name: workspace.name, group: group.name })))
-        : [...groupsOf(tree).map((group) => ({ id: group.id, name: group.name, group: "" })), { id: TOP_LEVEL, name: "No group", group: "" }].filter((option) => option.id !== (subject.workspace.group_id ?? TOP_LEVEL));
-  const title = subject === null ? "" : subject.kind === "tab" ? "Move to which workspace?" : `Move ${subject.workspace.name} to which group?`;
+  const tab = kept?.tab ?? null;
+  const options = tab === null ? [] : workspacesOf(tree).filter((workspace) => workspace.id !== tab.workspace_id);
+  const title = "Move to which workspace?";
   return (
     <Dialog scoped={false} open={ask !== null} onClose={onClose} title={title} locked={pending} width={420}>
       <div className="scroll flex max-h-[260px] flex-col gap-1" role="radiogroup" aria-label={title}>
@@ -177,16 +153,15 @@ export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; a
             className={`ui-trans ui-hover-fill flex h-10 w-full min-w-0 items-center gap-3 rounded-[12px] px-3 text-left ${to === option.id ? "hl-on" : ""}`}
           >
             <Truncate text={option.name} className="min-w-0 flex-1 text-[14px] font-medium" />
-            {option.group === "" ? null : <Truncate text={option.group} className="max-w-[40%] text-[12px] text-ink-muted" />}
             {to === option.id ? <Icon name="check" size={15} /> : null}
           </button>
         ))}
       </div>
       <div className="flex items-start gap-2.5 rounded-[12px] bg-sage-fill p-3 text-[13px] leading-[19px] text-ink-muted">
-        <Icon name={tab === null ? "info" : "alert"} size={15} style={{ marginTop: 2 }} />
+        <Icon name="alert" size={15} style={{ marginTop: 2 }} />
         <span>
           {tab === null
-            ? "Its tabs, sign-ins and cookies go with it."
+            ? ""
             : `It reopens in the other workspace, which has its own profile: you will be signed out of ${tabHost(tab)}, and the page loses its form data and back history.${tab.favorite ? " It stays a favorite, and the tile now opens that workspace's profile." : ""}`}
         </span>
       </div>
@@ -204,11 +179,11 @@ export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; a
           size="xl"
           disabled={pending || to === null}
           onClick={async () => {
-            if (subject === null || to === null) return;
+            if (tab === null || to === null) return;
             setPending(true);
             setError(null);
             try {
-              await onMove(subject, to);
+              await onMove(tab, to);
               onClose();
             } catch (failure) {
               setError(failureWords(failure));
@@ -216,7 +191,7 @@ export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; a
             }
           }}
         >
-          {tab === null ? "Move" : "Move and reopen"}
+          Move and reopen
         </Button>
       </ButtonGroup>
     </Dialog>

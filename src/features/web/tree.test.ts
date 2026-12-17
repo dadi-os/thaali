@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
-import { fixtureTab, fixtureWorkspace } from "../../dev/fixtures/web";
-import { afterOf, expiryOf, insertIndex, leftWords, placed, favoritesOf, tabsOf, tierOf, withGroupAt, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
+import { fixtureAgentWorkspace, fixtureTab, fixtureWorkspace } from "../../dev/fixtures/web";
+import { afterOf, insertIndex, isSystemOwned, leftWords, liveAgentWorkspaces, placed, favoritesOf, tabsOf, tierOf, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
 
 const tab = (id: string, workspace: string, pinned: boolean, order: number, expires?: string): NasWebTab => ({ ...fixtureTab(id, workspace, order, pinned, id, "https://a.example"), ...(expires === undefined ? {} : { expires_at: expires }) });
 const tree: NasWebTree = {
   rev: 1,
-  groups: [{ id: "g1", name: "One", order: 0 }, { id: "g2", name: "Two", order: 1 }],
-  workspaces: [fixtureWorkspace("a", "g1", "A", 0), fixtureWorkspace("b", "g1", "B", 1), fixtureWorkspace("c", "g2", "C", 0)],
+  workspaces: [fixtureWorkspace("a", "A", 0), fixtureWorkspace("b", "B", 1), fixtureWorkspace("c", "C", 2), fixtureAgentWorkspace("x", "finance-specialist", 0, true), fixtureAgentWorkspace("y", "career-specialist", 1, false)],
   tabs: [tab("p1", "a", true, 0), tab("p2", "a", true, 1), tab("t1", "a", false, 0), tab("t2", "a", false, 1), tab("t3", "a", false, 2), { ...tab("f1", "b", true, 0), favorite: true }, { ...tab("f2", "a", true, 2), favorite: true }],
   favorites: ["f1", "f2"],
 };
@@ -20,12 +19,21 @@ describe("ordering", () => {
     expect(placed(["x", "y", "z"], "x", 2)).toEqual(["y", "z", "x"]);
   });
 
-  it("reorders groups and workspaces, moving a workspace between groups renumbers both", () => {
-    expect(ids([...withGroupAt(tree, "g2", 0).groups].sort((a, b) => a.order - b.order))).toEqual(["g2", "g1"]);
-    const moved = withWorkspaceAt(tree, "a", "g2", 0);
-    expect(ids(workspacesOf(moved, "g2"))).toEqual(["a", "c"]);
-    expect(ids(workspacesOf(moved, "g1"))).toEqual(["b"]);
-    expect(workspacesOf(moved, "g1")[0]!.order).toBe(0);
+  it("keeps the user's workspaces in one flat list apart from the agents', and reorders them", () => {
+    expect(ids(workspacesOf(tree))).toEqual(["a", "b", "c"]);
+    const moved = withWorkspaceAt(tree, "c", 0);
+    expect(ids(workspacesOf(moved))).toEqual(["c", "a", "b"]);
+    expect(workspacesOf(moved).map((w) => w.order)).toEqual([0, 1, 2]);
+    expect(moved.workspaces.find((w) => w.id === "x")!.order).toBe(0);
+  });
+
+  it("shows only the agents' workspaces Nas marks live, and knows which are system-owned", () => {
+    expect(ids(liveAgentWorkspaces(tree))).toEqual(["x"]);
+    expect(ids(liveAgentWorkspaces({ ...tree, workspaces: tree.workspaces.map((w) => (w.id === "y" ? { ...w, live: true } : w)) }))).toEqual(["x", "y"]);
+    expect(isSystemOwned(tree, "x")).toBe(true);
+    expect(isSystemOwned(tree, "y")).toBe(true);
+    expect(isSystemOwned(tree, "a")).toBe(false);
+    expect(isSystemOwned(tree, "missing")).toBe(false);
   });
 
   it("pins, unpins and reorders tabs within a workspace", () => {
@@ -68,14 +76,7 @@ describe("ordering", () => {
   });
 });
 
-describe("expiry", () => {
-  const now = Date.parse("2026-12-16T12:00:00Z");
-  it("is silent for pinned and far-off tabs, speaks inside the hour and past due", () => {
-    expect(expiryOf(tab("p", "a", true, 0), now)).toEqual({ kind: "none" });
-    expect(expiryOf(tab("t", "a", false, 0, "2026-12-17T12:00:00Z"), now)).toEqual({ kind: "none" });
-    expect(expiryOf(tab("t", "a", false, 0, "2026-12-16T12:40:00Z"), now)).toEqual({ kind: "soon", msLeft: 2_400_000 });
-    expect(expiryOf(tab("t", "a", false, 0, "2026-12-16T11:59:00Z"), now)).toEqual({ kind: "due" });
-  });
+describe("expiry words", () => {
   it("words the time left", () => {
     expect(leftWords(40 * 60_000)).toBe("40 min");
     expect(leftWords(190 * 60_000)).toBe("3 h 10 min");

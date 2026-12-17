@@ -1,9 +1,9 @@
 import type { DropEdge } from "../../../shared/interaction/useDragReorder";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { favoritesOf, groupsOf, insertIndex, tabHost, tabsOf, tierOf, workspacesOf, type Tier } from "../tree";
+import { favoritesOf, insertIndex, isSystemOwned, tabHost, tabsOf, tierOf, workspacesOf, type Tier } from "../tree";
 
 /** The kinds of thing the sidebar drags and drops onto. A `zone` is a tier of tabs: the Favorites row, or the selected workspace's `pinned` or `temporary` list. */
-export type DragKind = "tab" | "workspace" | "group";
+export type DragKind = "tab" | "workspace";
 export type DropKind = DragKind | "zone";
 
 /** A target named by a row's `data-drop`. */
@@ -16,15 +16,14 @@ export const dropKey = (kind: DropKind, id: string): string => `${kind}:${id}`;
 export function parseDrop(key: string): DropTarget | null {
   const at = key.indexOf(":");
   const kind = key.slice(0, at);
-  return at > 0 && (kind === "tab" || kind === "workspace" || kind === "group" || kind === "zone") ? { kind, id: key.slice(at + 1) } : null;
+  return at > 0 && (kind === "tab" || kind === "workspace" || kind === "zone") ? { kind, id: key.slice(at + 1) } : null;
 }
 
 /** What releasing a drag over a target would do. */
 export type DropPlan =
   | { kind: "tab-place"; tab: string; tier: Tier; index: number; hint: string }
   | { kind: "tab-move"; tab: string; workspace: string; hint: string }
-  | { kind: "workspace-place"; workspace: string; group: string | null; index: number; hint: string }
-  | { kind: "group-place"; group: string; index: number; hint: string }
+  | { kind: "workspace-place"; workspace: string; index: number; hint: string }
   | { kind: "blocked"; hint: string };
 
 /** The words for putting a tab in `tier`, from where it is now. */
@@ -59,6 +58,9 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
     if (tab === undefined) {
       return null;
     }
+    if (isSystemOwned(tree, tab.workspace_id)) {
+      return { kind: "blocked", hint: "An agent's tabs stay where the agent keeps them" };
+    }
     const strayHint = () => `It belongs to ${tree.workspaces.find((workspace) => workspace.id === tab.workspace_id)?.name ?? "another workspace"}: open that workspace to move it`;
     if (target.kind === "tab") {
       const over = tree.tabs.find((candidate) => candidate.id === target.id);
@@ -83,39 +85,24 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
       if (destination === undefined) {
         return null;
       }
+      if (isSystemOwned(tree, destination.id)) {
+        return { kind: "blocked", hint: "Agents' workspaces are theirs; tabs can't be moved into them" };
+      }
       return destination.id === tab.workspace_id
         ? { kind: "blocked", hint: "It is already in this workspace" }
         : { kind: "tab-move", tab: tab.id, workspace: destination.id, hint: `Reopens in ${destination.name}, signed out of ${tabHost(tab)}` };
     }
     return { kind: "blocked", hint: "Drop a tab on a workspace to move it there" };
   }
-  if (item.kind === "workspace") {
-    const workspace = tree.workspaces.find((candidate) => candidate.id === item.id);
-    if (workspace === undefined) {
-      return null;
-    }
-    if (target.kind === "workspace") {
-      const over = tree.workspaces.find((candidate) => candidate.id === target.id);
-      if (over === undefined || over.id === workspace.id) {
-        return null;
-      }
-      const ids = workspacesOf(tree, over.group_id).map((other) => other.id);
-      return { kind: "workspace-place", workspace: workspace.id, group: over.group_id, index: insertIndex(ids, workspace.id, over.id, edge), hint: over.group_id === workspace.group_id ? "Put it here" : "Move it to this group" };
-    }
-    if (target.kind === "group") {
-      const group = tree.groups.find((candidate) => candidate.id === target.id);
-      if (group === undefined) {
-        return null;
-      }
-      const count = workspacesOf(tree, group.id).filter((other) => other.id !== workspace.id).length;
-      return { kind: "workspace-place", workspace: workspace.id, group: group.id, index: count, hint: `Move it to ${group.name}` };
-    }
+  const moving = tree.workspaces.find((candidate) => candidate.id === item.id);
+  if (moving === undefined || target.kind !== "workspace" || isSystemOwned(tree, moving.id)) {
     return null;
   }
-  if (target.kind !== "group" || target.id === item.id) {
+  const over = tree.workspaces.find((candidate) => candidate.id === target.id);
+  if (over === undefined || over.id === moving.id || isSystemOwned(tree, over.id)) {
     return null;
   }
-  return { kind: "group-place", group: item.id, index: insertIndex(groupsOf(tree).map((group) => group.id), item.id, target.id, edge), hint: "Put the group here" };
+  return { kind: "workspace-place", workspace: moving.id, index: insertIndex(workspacesOf(tree).map((other) => other.id), moving.id, over.id, edge), hint: "Put it here" };
 }
 
 /** Whether a plan can be carried out on release. */
@@ -131,6 +118,6 @@ export function markOf(over: DropTarget | null, edge: DropEdge | null, plan: Dro
   if (over === null || over.kind !== kind || over.id !== id || !isDroppable(plan)) {
     return {};
   }
-  const reorders = (plan.kind === "tab-place" && kind === "tab") || (plan.kind === "workspace-place" && kind === "workspace") || (plan.kind === "group-place" && kind === "group");
+  const reorders = (plan.kind === "tab-place" && kind === "tab") || (plan.kind === "workspace-place" && kind === "workspace");
   return reorders && edge !== null ? { edge } : { hot: true };
 }

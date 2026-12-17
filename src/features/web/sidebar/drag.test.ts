@@ -1,15 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTree } from "../../../types/nas";
-import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
+import { fixtureAgentWorkspace, fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 
 const t = (id: string, workspace: string, pinned: boolean, order: number) => fixtureTab(id, workspace, order, pinned, "t", "https://site.example/x");
 import { isDroppable, markOf, parseDrop, planDrop } from "./drag";
 
 const tree: NasWebTree = {
   rev: 1,
-  groups: [{ id: "g1", name: "One", order: 0 }, { id: "g2", name: "Two", order: 1 }],
-  workspaces: [fixtureWorkspace("a", "g1", "A", 0), fixtureWorkspace("b", "g1", "B", 1), fixtureWorkspace("c", "g2", "C", 0)],
-  tabs: [t("p1", "a", true, 0), t("t1", "a", false, 0), t("t2", "a", false, 1), { ...t("f1", "a", true, 1), favorite: true }, { ...t("f2", "b", true, 0), favorite: true }],
+  workspaces: [fixtureWorkspace("a", "A", 0), fixtureWorkspace("b", "B", 1), fixtureWorkspace("c", "C", 2), fixtureAgentWorkspace("x", "finance-specialist", 0, true)],
+  tabs: [t("g1", "x", false, 0), t("p1", "a", true, 0), t("t1", "a", false, 0), t("t2", "a", false, 1), { ...t("f1", "a", true, 1), favorite: true }, { ...t("f2", "b", true, 0), favorite: true }],
   favorites: ["f1", "f2"],
 };
 
@@ -42,14 +41,20 @@ describe("planDrop", () => {
     expect(move).toMatchObject({ kind: "tab-move", workspace: "b" });
     expect(move?.hint).toContain("signed out of site.example");
     expect(planDrop(tree, "tab:t1", { kind: "workspace", id: "a" }, "after", "a")).toMatchObject({ kind: "blocked" });
-    expect(isDroppable(planDrop(tree, "tab:t1", { kind: "group", id: "g1" }, "after", "a"))).toBe(false);
+    expect(parseDrop("group:g1")).toBeNull();
   });
 
-  it("places workspaces among others and onto a group, and groups among groups", () => {
-    expect(planDrop(tree, "workspace:a", { kind: "workspace", id: "c" }, "before", "a")).toMatchObject({ kind: "workspace-place", group: "g2", index: 0 });
-    expect(planDrop(tree, "workspace:a", { kind: "group", id: "g2" }, "after", "a")).toMatchObject({ kind: "workspace-place", group: "g2", index: 1 });
-    expect(planDrop(tree, "group:g1", { kind: "group", id: "g2" }, "after", "a")).toMatchObject({ kind: "group-place", index: 1 });
-    expect(planDrop(tree, "group:g1", { kind: "workspace", id: "c" }, "after", "a")).toBeNull();
+  it("places workspaces among the user's others, and refuses everything that touches an agent's workspace", () => {
+    expect(planDrop(tree, "workspace:a", { kind: "workspace", id: "c" }, "before", "a")).toMatchObject({ kind: "workspace-place", index: 1 });
+    expect(planDrop(tree, "workspace:c", { kind: "workspace", id: "a" }, "before", "a")).toMatchObject({ kind: "workspace-place", index: 0 });
+    expect(planDrop(tree, "workspace:x", { kind: "workspace", id: "a" }, "before", "a")).toBeNull();
+    expect(planDrop(tree, "workspace:a", { kind: "workspace", id: "x" }, "after", "a")).toBeNull();
+    const intoAgent = planDrop(tree, "tab:t1", { kind: "workspace", id: "x" }, "after", "a");
+    expect(intoAgent).toMatchObject({ kind: "blocked" });
+    expect(isDroppable(intoAgent)).toBe(false);
+    const fromAgent = planDrop(tree, "tab:g1", { kind: "zone", id: "pinned" }, "after", "x");
+    expect(fromAgent).toMatchObject({ kind: "blocked" });
+    expect(fromAgent?.hint).toContain("agent");
   });
 
   it("parses drop keys and marks rows by what release would do", () => {

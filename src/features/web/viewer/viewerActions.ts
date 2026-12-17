@@ -7,8 +7,9 @@ export type ViewerActionDeps = {
   blocked: string | null;
   navigate: (action: "back" | "forward" | "reload" | "stop") => void;
   copyAddress: () => void;
-  pin: (pinned: boolean) => void;
-  close: () => void;
+  /** Absent for a tab of an agent's workspace, which cannot be pinned or closed from here. */
+  pin?: (pinned: boolean) => void;
+  close?: () => void;
   /** Leaves the page region for what was behind it; absent where the tab is not a page region. */
   leave?: () => void;
 };
@@ -36,11 +37,15 @@ export function pageActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
 export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList {
   return [
     ...pageActions(tab, deps),
-    "separator",
-    tab.pinned
-      ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => deps.pin(false) }
-      : { id: "pin", label: "Pin tab", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => deps.pin(true) },
-    { id: "close", label: "Close tab", icon: "close", shortcut: "mod+w", destructive: true, run: deps.close },
+    ...(deps.pin === undefined || deps.close === undefined
+      ? []
+      : [
+          "separator" as const,
+          tab.pinned
+            ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack" as const, run: () => deps.pin?.(false) }
+            : { id: "pin", label: "Pin tab", detail: "A pinned tab never closes on its own", icon: "thumbtack" as const, run: () => deps.pin?.(true) },
+          { id: "close", label: "Close tab", icon: "close" as const, shortcut: "mod+w", destructive: true, run: deps.close },
+        ]),
     ...(deps.leave === undefined ? [] : ["separator" as const, { id: "leave", label: "Back to Dadi", detail: "The tab stays open in the sidebar", icon: "home" as const, run: deps.leave }]),
   ];
 }

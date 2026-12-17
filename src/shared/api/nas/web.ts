@@ -1,4 +1,4 @@
-import type { NasWebDeleteResult, NasWebGroup, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebDeleteResult, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
@@ -29,7 +29,7 @@ export type NasWebTabChange = {
 export type NasWebNavigation = { url: string } | { action: "back" | "forward" | "reload" | "stop" };
 
 /**
- * Nas browsing client (`/web/*`): the tree of groups, workspaces and tabs and its mutations. Every call is bounded by a timeout. The viewer's calls (a tab's detail, navigation, waking, prompt answers, input and the stream) follow the tree's.
+ * Nas browsing client (`/web/*`): the tree of workspaces and tabs and its mutations. Every call is bounded by a timeout. The viewer's calls (a tab's detail, navigation, waking, prompt answers, input and the stream) follow the tree's.
  */
 export function createWebClient(transport: Transport, baseUrl: string) {
   const call = <T>(method: Method, path: string, body?: unknown): Promise<T> => {
@@ -41,33 +41,18 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     return Promise.race([transport.request<T>({ baseUrl, path, method, body }), timeout]).finally(() => clearTimeout(timer));
   };
   return {
-    /** GET /web/tree — groups, workspaces and tabs at one `rev`. A Nas without browsing answers 404. */
+    /** GET /web/tree — workspaces (the user's, then the agents') and tabs at one `rev`. A Nas without browsing answers 404. */
     tree(): Promise<NasWebTree> {
       return call("GET", "/web/tree");
     },
 
-    /** POST /web/groups — a new, empty group. */
-    createGroup(name: string): Promise<NasWebGroup> {
-      return call("POST", "/web/groups", { name });
-    },
-
-    /** PATCH /web/groups/:id — rename, or move to position `order` among the groups. */
-    patchGroup(id: string, change: { name?: string; order?: number }): Promise<NasWebGroup> {
-      return call("PATCH", `/web/groups/${encodeURIComponent(id)}`, change);
-    },
-
-    /** DELETE /web/groups/:id — deletes every workspace in the group, with their tabs, cookies, sign-ins and profile folders. */
-    deleteGroup(id: string): Promise<NasWebDeleteResult> {
-      return call("DELETE", `/web/groups/${encodeURIComponent(id)}`);
-    },
-
     /** POST /web/workspaces — a new workspace with a fresh, signed-out profile and a first tab. */
-    createWorkspace(body: { name: string; group_id?: string | null; url?: string }): Promise<NasWebWorkspaceCreated> {
+    createWorkspace(body: { name: string; url?: string }): Promise<NasWebWorkspaceCreated> {
       return call("POST", "/web/workspaces", body);
     },
 
-    /** PATCH /web/workspaces/:id — rename, move to another group (null for the top level), or to position `order` in the destination. */
-    patchWorkspace(id: string, change: { name?: string; group_id?: string | null; order?: number }): Promise<NasWebWorkspace> {
+    /** PATCH /web/workspaces/:id — rename, or move to position `order` among the user workspaces. An agent's workspace answers `workspace_system_owned`. */
+    patchWorkspace(id: string, change: { name?: string; order?: number }): Promise<NasWebWorkspace> {
       return call("PATCH", `/web/workspaces/${encodeURIComponent(id)}`, change);
     },
 

@@ -35,22 +35,22 @@ export type NasFilePath = {
   path: string;
 };
 
-/** A Nas workspace group (`/web/groups`): a flat, user-made folder of workspaces. Any group, including the one agents' workspaces are filed in, can be renamed, moved and deleted. */
-export type NasWebGroup = {
-  id: string;
-  name: string;
-  /** Position among the groups, ascending. */
-  order: number;
-};
+/** The agent a system-owned workspace belongs to. */
+export type NasWebOwner = { kind: "agent"; agent_id: string };
 
-/** A Nas workspace (`/web/workspaces`): one browser profile with its own cookies, sign-ins and tabs. */
+/**
+ * A Nas workspace (`/web/workspaces`): one browser profile with its own cookies, sign-ins and tabs. A user workspace is ordinary and flat; an agent's
+ * workspace carries `owner`, is system-owned (Nas refuses every change to it with `workspace_system_owned`) and is shown only while `live`.
+ */
 export type NasWebWorkspace = {
   id: string;
-  /** The group it is filed in; null for a workspace at the top level, outside every group. */
-  group_id: string | null;
   name: string;
-  /** Position inside its group (or among the top-level workspaces), ascending. */
+  /** Position among the user workspaces, or among the agent workspaces when `owner` is present; ascending. */
   order: number;
+  /** Present only on an agent's workspace. */
+  owner?: NasWebOwner;
+  /** Present only on an agent's workspace: it holds a tab or its agent has a browser task that is working, paused, idle or asking. The rest stay in the tree, unshown. */
+  live?: boolean;
   created_at: string;
   /** What marks the workspace: an emoji, or the name of a Thaali icon. Absent until one is chosen. */
   icon?: string;
@@ -96,6 +96,8 @@ export type NasWebTab = {
   crash_reason?: string;
   /** `user` or `agent:<id>`. */
   created_by: string;
+  /** RFC 3339 of the last time a person drove the tab (a click, key, navigation or prompt answer); absent until one has. */
+  user_touched_at?: string;
   /** The tab that opened this one as a popup. */
   opened_by?: string;
   /** RFC 3339 when an unpinned tab will be closed; absent for a pinned tab. */
@@ -108,14 +110,13 @@ export type NasWebTab = {
 /** Nas GET /web/tree: everything the sidebar draws, at one `rev`. */
 export type NasWebTree = {
   rev: number;
-  groups: NasWebGroup[];
   workspaces: NasWebWorkspace[];
   tabs: NasWebTab[];
   /** The favorite tabs in display order, across every workspace. */
   favorites: string[];
 };
 
-/** Nas DELETE /web/groups/:id and /web/workspaces/:id: how many favorites went with what was deleted. */
+/** Nas DELETE /web/workspaces/:id: how many favorites went with the workspace. */
 export type NasWebDeleteResult = { favorites_removed: number };
 
 /** Nas event `web_changed`: the tree changed in structure; read it again when `rev` is ahead of the one held. */
@@ -133,7 +134,6 @@ export type NasWebTabPatch = {
   state?: NasWebTabState;
   url?: string;
   title?: string;
-  favorite?: boolean;
   loading?: boolean;
   can_back?: boolean;
   can_forward?: boolean;

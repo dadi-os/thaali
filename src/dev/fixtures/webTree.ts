@@ -1,7 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import type { Scenario } from "../scenario";
-import { withGroupAt, withTabIn, withWorkspaceAt, type Tier } from "../../features/web/tree";
+import { isSystemOwned, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
 
 const REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 
@@ -45,48 +45,34 @@ export class FixtureWeb {
     if (/^POST \/web\/tabs\/[^/]+\/prompts\/[^/]+$/.test(route)) return undefined;
     if (scenario === "web-refused") throw fail(409, "conflict", "The tree changed under this request");
     const input = (body ?? {}) as Record<string, unknown>;
+    const owned = (workspace: string | undefined) => {
+      if (workspace !== undefined && isSystemOwned(this.tree, workspace)) throw fail(403, "workspace_system_owned", `workspace ${workspace} belongs to an agent; take over its tabs from the tab viewer and hand them back instead`);
+    };
     const bump = (tree: NasWebTree) => (this.tree = { ...tree, rev: tree.rev + 1 });
     const t = this.tree;
     let m: RegExpExecArray | null;
-    if (route === "POST /web/groups") {
-      const group = { id: `g${this.next++}`, name: String(input.name), order: t.groups.length };
-      bump({ ...t, groups: [...t.groups, group] });
-      return group;
-    }
-    if ((m = /^(PATCH|DELETE) \/web\/groups\/([^/]+)$/.exec(route))) {
-      if (m[1] === "DELETE") {
-        const gone = new Set(t.workspaces.filter((w) => w.group_id === m![2]).map((w) => w.id));
-        const tabs = t.tabs.filter((x) => !gone.has(x.workspace_id));
-        const favorites = t.favorites.filter((id) => tabs.some((x) => x.id === id));
-        bump({ ...t, groups: t.groups.filter((g) => g.id !== m![2]), workspaces: t.workspaces.filter((w) => !gone.has(w.id)), tabs, favorites });
-        return { favorites_removed: t.favorites.length - favorites.length };
-      }
-      if (typeof input.order === "number") bump(withGroupAt(t, m[2]!, input.order));
-      if (typeof input.name === "string") bump({ ...this.tree, groups: this.tree.groups.map((g) => (g.id === m![2] ? { ...g, name: input.name as string } : g)) });
-      return this.tree.groups.find((g) => g.id === m![2]);
-    }
     if (route === "POST /web/workspaces") {
-      const groupId = (input.group_id as string | undefined) ?? t.groups[0]?.id ?? "g-new";
-      const created = { id: `w${this.next++}`, group_id: groupId, name: String(input.name ?? "Workspace"), order: t.workspaces.length, created_at: new Date().toISOString() };
-      const groups = t.groups.some((g) => g.id === groupId) ? t.groups : [...t.groups, { id: groupId, name: "Browsing", order: 0 }];
-      bump({ ...t, groups, workspaces: [...t.workspaces, created] });
+      if ("group_id" in input) throw fail(400, "invalid_request", "unknown field group_id");
+      const created = { id: `w${this.next++}`, name: String(input.name ?? "Workspace"), order: workspacesOf(t).length, created_at: new Date().toISOString() };
+      bump({ ...t, workspaces: [...t.workspaces, created] });
       return { workspace: created };
     }
     if ((m = /^(PATCH|DELETE) \/web\/workspaces\/([^/]+)$/.exec(route))) {
+      if (!t.workspaces.some((w) => w.id === m![2])) throw fail(404, "not_found", `workspace ${m[2]} not found`);
+      owned(m[2]);
       if (m[1] === "DELETE") {
         const tabs = t.tabs.filter((x) => x.workspace_id !== m![2]);
         const favorites = t.favorites.filter((id) => tabs.some((x) => x.id === id));
         bump({ ...t, workspaces: t.workspaces.filter((w) => w.id !== m![2]), tabs, favorites });
         return { favorites_removed: t.favorites.length - favorites.length };
       }
-      if (typeof input.group_id === "string" || typeof input.order === "number") {
-        const current = t.workspaces.find((w) => w.id === m![2])!;
-        bump(withWorkspaceAt(t, m[2]!, (input.group_id as string | undefined) ?? current.group_id, (input.order as number | undefined) ?? 0));
-      }
+      if ("group_id" in input) throw fail(400, "invalid_request", "unknown field group_id");
+      if (typeof input.order === "number") bump(withWorkspaceAt(t, m[2]!, input.order));
       if (typeof input.name === "string") bump({ ...this.tree, workspaces: this.tree.workspaces.map((w) => (w.id === m![2] ? { ...w, name: input.name as string } : w)) });
       return this.tree.workspaces.find((w) => w.id === m![2]);
     }
     if ((m = /^POST \/web\/workspaces\/([^/]+)\/tabs$/.exec(route))) {
+      owned(m[1]);
       const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, pinned: false, favorite: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_active_at: new Date().toISOString(), attached: [] };
       bump({ ...t, tabs: [...t.tabs, created] });
       return created;
@@ -94,11 +80,13 @@ export class FixtureWeb {
     if ((m = /^(PATCH|DELETE) \/web\/tabs\/([^/]+)$/.exec(route))) {
       const tab = t.tabs.find((x) => x.id === m![2]);
       if (tab === undefined) throw fail(404, "not_found", "no such tab");
+      if (m[1] === "PATCH") owned(tab.workspace_id);
       if (m[1] === "DELETE") {
         bump({ ...t, tabs: t.tabs.filter((x) => x.id !== tab.id), favorites: t.favorites.filter((id) => id !== tab.id) });
         return undefined;
       }
       if (typeof input.workspace_id === "string") {
+        owned(input.workspace_id);
         const moved = { ...tab, id: `t${this.next++}`, workspace_id: input.workspace_id, state: "live" as const };
         bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved], favorites: t.favorites.map((id) => (id === tab.id ? moved.id : id)) });
         return { tab: moved, reopened: true, previous_id: tab.id };

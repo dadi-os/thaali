@@ -1,18 +1,26 @@
-import type { NasWebGroup, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-
-/** A temporary tab is called out as closing soon when it has this long left, in ms. */
-export const EXPIRING_SOON_MS = 60 * 60 * 1000;
+import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
-/** The groups in order. */
-export function groupsOf(tree: NasWebTree): NasWebGroup[] {
-  return [...tree.groups].sort(byOrder);
+/** Whether a workspace is an agent's: system-owned, never part of the user's list, and refused every change by Nas. */
+export function isAgentWorkspace(workspace: NasWebWorkspace): boolean {
+  return workspace.owner !== undefined;
 }
 
-/** A group's workspaces in order; with null, those at the top level. */
-export function workspacesOf(tree: NasWebTree, groupId: string | null): NasWebWorkspace[] {
-  return tree.workspaces.filter((workspace) => workspace.group_id === groupId).sort(byOrder);
+/** The user's own workspaces in order: the flat list he creates, renames, moves and deletes. */
+export function workspacesOf(tree: NasWebTree): NasWebWorkspace[] {
+  return tree.workspaces.filter((workspace) => !isAgentWorkspace(workspace)).sort(byOrder);
+}
+
+/** The agents' workspaces worth showing, in order: only those Nas marks live. The rest are in the tree but hidden. */
+export function liveAgentWorkspaces(tree: NasWebTree): NasWebWorkspace[] {
+  return tree.workspaces.filter((workspace) => isAgentWorkspace(workspace) && workspace.live === true).sort(byOrder);
+}
+
+/** Whether the workspace `id` is system-owned (an agent's), so every change to it, and to the tabs in it, is one Nas refuses. */
+export function isSystemOwned(tree: NasWebTree, id: string): boolean {
+  const found = tree.workspaces.find((workspace) => workspace.id === id);
+  return found !== undefined && isAgentWorkspace(found);
 }
 
 /** A workspace's tabs in order, the pinned ones above the divider and the temporary ones below it. Its favorites sit in the Favorites row, not here. */
@@ -56,21 +64,9 @@ function renumbered<T extends { id: string; order: number }>(entries: readonly T
   });
 }
 
-/** The tree with a group at position `index` among the groups. */
-export function withGroupAt(tree: NasWebTree, id: string, index: number): NasWebTree {
-  return { ...tree, groups: renumbered(tree.groups, placed(groupsOf(tree).map((group) => group.id), id, index)) };
-}
-
-/** The tree with a workspace in `groupId` at position `index` among that group's workspaces. */
-export function withWorkspaceAt(tree: NasWebTree, id: string, groupId: string | null, index: number): NasWebTree {
-  const moving = tree.workspaces.find((workspace) => workspace.id === id);
-  if (moving === undefined) {
-    return tree;
-  }
-  const home = tree.workspaces.map((workspace) => (workspace.id === id ? { ...workspace, group_id: groupId } : workspace));
-  const ids = placed(workspacesOf({ ...tree, workspaces: home }, groupId).map((workspace) => workspace.id), id, index);
-  const left = workspacesOf(tree, moving.group_id).filter((workspace) => workspace.id !== id).map((workspace) => workspace.id);
-  return { ...tree, workspaces: renumbered(renumbered(home, ids), moving.group_id === groupId ? [] : left) };
+/** The tree with a user workspace at position `index` among the user workspaces. */
+export function withWorkspaceAt(tree: NasWebTree, id: string, index: number): NasWebTree {
+  return { ...tree, workspaces: renumbered(tree.workspaces, placed(workspacesOf(tree).map((workspace) => workspace.id), id, index)) };
 }
 
 /** The tree with a tab in `tier` at position `index` among that tier's tabs (a workspace's own, except for the Favorites row, which is shared by every workspace). */
@@ -95,21 +91,6 @@ export function afterOf(section: readonly string[], id: string, index: number): 
   const ids = placed(section, id, index);
   const at = ids.indexOf(id);
   return at <= 0 ? null : ids[at - 1]!;
-}
-
-/** What a temporary tab's clock says: nothing worth saying, closing within the hour, or past due and about to be swept. */
-export type Expiry = { kind: "none" } | { kind: "soon"; msLeft: number } | { kind: "due" };
-
-/** A tab's expiry at `now` (ms). Pinned tabs and tabs far from their end say nothing. */
-export function expiryOf(tab: NasWebTab, now: number): Expiry {
-  if (tab.pinned || tab.expires_at === undefined) {
-    return { kind: "none" };
-  }
-  const msLeft = Date.parse(tab.expires_at) - now;
-  if (msLeft <= 0) {
-    return { kind: "due" };
-  }
-  return msLeft < EXPIRING_SOON_MS ? { kind: "soon", msLeft } : { kind: "none" };
 }
 
 /** The words for time left: "42 min", "3 h 10 min", "2 days". */

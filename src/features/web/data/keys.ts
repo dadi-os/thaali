@@ -1,4 +1,4 @@
-/** The React Query key of Nas's browsing tree: groups, workspaces and tabs at one `rev`. */
+/** The React Query key of Nas's browsing tree: workspaces and tabs at one `rev`. */
 export const WEB_TREE_KEY = ["nas", "web", "tree"] as const;
 
 /** The prompts a tab is waiting on, oldest first. */

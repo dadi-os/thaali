@@ -58,8 +58,8 @@ export type StripHandlers = {
   mark: (id: string) => { edge?: "before" | "after"; lifted: boolean };
 };
 
-/** The workspace's tabs as a strip: pinned first, the open one raised. Tabs reorder by dragging along it; the page's mark shows loading, frozen and crashed. */
-export function TabStrip({ tabs, activeId, handlers, onLeave }: { tabs: NasWebTab[]; activeId: string; handlers: StripHandlers; onLeave: () => void }) {
+/** The workspace's tabs as a strip: pinned first, the open one raised. Tabs reorder by dragging along it; the page's mark shows loading, frozen and crashed. `locked`, for an agent's workspace, takes away reordering, closing and the new-tab control, which Nas would refuse. */
+export function TabStrip({ tabs, activeId, handlers, onLeave, locked = false }: { tabs: NasWebTab[]; activeId: string; handlers: StripHandlers; onLeave: () => void; locked?: boolean }) {
   return (
     <div className="flex h-11 flex-none items-center gap-1 border-b border-rule pr-2 pl-3" role="tablist" aria-label="Tabs in this workspace">
       <div className="scroll flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
@@ -79,10 +79,10 @@ export function TabStrip({ tabs, activeId, handlers, onLeave }: { tabs: NasWebTa
               data-edge={mark.edge}
               data-lifted={mark.lifted ? "" : undefined}
               className={`web-vtab ui-trans ui-hover-fill outline-none ${tab.id === activeId ? "hl-on" : ""} ${tab.pinned ? "web-vtab-pinned" : ""}`}
-              onPointerDown={(event) => handlers.press(event, `tab:${tab.id}`, name)}
+              onPointerDown={(event) => !locked && handlers.press(event, `tab:${tab.id}`, name)}
               onClick={() => !handlers.wasDragged() && handlers.open(tab.id)}
               onKeyDown={(event) => {
-                if (event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+                if (!locked && event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
                   event.preventDefault();
                   handlers.nudge(tab.id, event.key === "ArrowLeft" ? -1 : 1);
                 } else if (event.key === "Enter" || event.key === " ") {
@@ -95,11 +95,11 @@ export function TabStrip({ tabs, activeId, handlers, onLeave }: { tabs: NasWebTa
                 <TabMark tab={tab} />
               </span>
               {tab.pinned ? null : <Truncate text={name} className={`min-w-0 flex-1 text-[13px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"}`} />}
-              {tab.pinned ? null : <IconButton icon="close" label={`Close ${name}`} size={22} iconSize={12} className="web-vtab-close" onClick={(event) => { event.stopPropagation(); handlers.close(tab.id); }} onPointerDown={(event) => event.stopPropagation()} />}
+              {tab.pinned || locked ? null : <IconButton icon="close" label={`Close ${name}`} size={22} iconSize={12} className="web-vtab-close" onClick={(event) => { event.stopPropagation(); handlers.close(tab.id); }} onPointerDown={(event) => event.stopPropagation()} />}
             </motion.div>
           );
         })}
-        <IconButton icon="plus" label="New tab" size={30} onClick={handlers.create} />
+        {locked ? null : <IconButton icon="plus" label="New tab" size={30} onClick={handlers.create} />}
       </div>
       <IconButton icon="close" label="Close the browser" size={32} onClick={onLeave} />
     </div>

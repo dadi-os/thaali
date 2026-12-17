@@ -3,7 +3,7 @@ import { nas } from "../../../shared/api";
 import { pushToast } from "../../../contexts/toasts";
 import { webErrorType } from "../../../shared/api/nas/web";
 import type { NasWebDeleteResult, NasWebTab, NasWebTree } from "../../../types/nas";
-import { afterOf, favoritesOf, tabsOf, withGroupAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { afterOf, favoritesOf, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { findOpenTab } from "../resolveOpen";
 import { WEB_TREE_KEY } from "./keys";
 
@@ -61,9 +61,7 @@ export function useWebActions() {
   };
 
   return {
-    placeGroup: (id: string, index: number) => optimistic("Couldn’t move the group", (tree) => withGroupAt(tree, id, index), () => nas.web.patchGroup(id, { order: index })),
-    placeWorkspace: (id: string, group: string | null, index: number) =>
-      optimistic("Couldn’t move the workspace", (tree) => withWorkspaceAt(tree, id, group, index), () => nas.web.patchWorkspace(id, { group_id: group, order: index })),
+    placeWorkspace: (id: string, index: number) => optimistic("Couldn’t move the workspace", (tree) => withWorkspaceAt(tree, id, index), () => nas.web.patchWorkspace(id, { order: index })),
     placeTab: (id: string, tier: Tier, index: number) => {
       const tree = held();
       const tab = tree?.tabs.find((candidate) => candidate.id === id);
@@ -73,13 +71,9 @@ export function useWebActions() {
       const change = tier === "favorites" ? { favorite: true, favorite_after: after === "" ? null : after } : tab?.favorite === true && tier === "pinned" ? { favorite: false } : { pinned: tier === "pinned", favorite: false, after };
       return optimistic(title, (current) => withTabIn(current, id, tier, index), () => nas.web.patchTab(id, change));
     },
-    createGroup: (name: string) => waited(() => nas.web.createGroup(name)),
-    renameGroup: (id: string, name: string) => waited(() => nas.web.patchGroup(id, { name })),
-    deleteGroup: (id: string) => waited(() => nas.web.deleteGroup(id)).then(toldOfFavorites),
-    createWorkspace: (body: { name: string; group_id?: string | null; url?: string }) => waited(() => nas.web.createWorkspace(body)),
+    createWorkspace: (body: { name: string; url?: string }) => waited(() => nas.web.createWorkspace(body)),
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
     deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)).then(toldOfFavorites),
-    moveWorkspaceToGroup: (id: string, group: string | null) => waited(() => nas.web.patchWorkspace(id, { group_id: group })),
     createTab: (workspace: string, url: string) => waited(() => nas.web.createTab(workspace, { url })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {

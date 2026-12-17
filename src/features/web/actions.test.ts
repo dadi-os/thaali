@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Action } from "../../shared/interaction/actions";
 import { webTree } from "../../dev/fixtures/web";
-import { groupActions, tabActions, workspaceActions, type WebActionHandlers } from "./actions";
+import { tabActions, workspaceActions, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { newTab: noop, newWorkspace: noop, rename: noop, remove: noop, moveWorkspace: noop, moveTab: noop, closeTab: noop, placeGroup: noop, placeWorkspace: noop, placeTab: noop, toggleGroup: noop } satisfies WebActionHandlers;
+const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, placeWorkspace: noop, placeTab: noop, watchTab: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 
 describe("action lists", () => {
@@ -35,10 +35,21 @@ describe("action lists", () => {
     void later.run();
     expect(placed[placed.length - 1]).toEqual(["t1", "favorites", 1]);
   });
-  it("marks delete destructive on workspaces and groups, and moves need somewhere to go", () => {
+  it("marks delete destructive on a workspace, and a move needs somewhere to go", () => {
     expect(find(workspaceActions(tree, tree.workspaces[0]!, handlers), "delete").destructive).toBe(true);
-    expect(find(groupActions(tree, tree.groups[2]!, false, handlers), "move-down").disabledReason).toBe("Already last");
-    const lone = { ...tree, groups: tree.groups.slice(0, 1) };
-    expect(find(workspaceActions(lone, tree.workspaces[0]!, handlers), "move-group").disabledReason).toBe("There is no other group");
+    expect(find(workspaceActions(tree, tree.workspaces[4]!, handlers), "move-down").disabledReason).toBe("Already last");
+    expect(find(workspaceActions(tree, tree.workspaces[0]!, handlers), "move-up").disabledReason).toBe("Already first");
+    expect(workspaceActions(tree, tree.workspaces[0]!, handlers).some((a) => a !== "separator" && a.id.includes("group"))).toBe(false);
+    const lone = { ...tree, workspaces: tree.workspaces.filter((w) => w.owner !== undefined || w.id === "w-bio") };
+    expect(find(tabActions(lone, lone.tabs.find((t) => t.id === "t3")!, handlers), "move-workspace").disabledReason).toBe("There is no other workspace");
+  });
+  it("offers an agent's tab only watching and its address: nothing Nas would refuse as workspace_system_owned", () => {
+    const watched: unknown[] = [];
+    const record = { ...handlers, watchTab: (t: unknown) => watched.push(t) };
+    const agentTab = tree.tabs.find((t) => t.id === "t8")!;
+    const list = tabActions(tree, agentTab, record);
+    expect(list.filter((a): a is Action => a !== "separator").map((a) => a.id)).toEqual(["watch", "copy-url"]);
+    void find(list, "watch").run();
+    expect(watched).toEqual([agentTab]);
   });
 });

@@ -3,7 +3,7 @@ import type { NasWebTree } from "../../types/nas";
 import { fixtureTab } from "../../dev/fixtures/web";
 import { findOpenTab, pageAddress } from "./resolveOpen";
 
-const tree = (urls: Array<[string, string]>): NasWebTree => ({ rev: 1, groups: [], workspaces: [], favorites: [], tabs: urls.map(([workspace, url], at) => fixtureTab(`t${at}`, workspace, at, false, "t", url)) });
+const tree = (urls: Array<[string, string]>): NasWebTree => ({ rev: 1, workspaces: [], favorites: [], tabs: urls.map(([workspace, url], at) => fixtureTab(`t${at}`, workspace, at, false, "t", url)) });
 
 describe("the open-or-switch rule", () => {
   it("ignores the fragment and tracking parameters, and keeps what makes a page its own", () => {

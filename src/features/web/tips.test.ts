@@ -30,8 +30,15 @@ describe("tooltip content", () => {
   });
 
   it("says what a workspace holds without a count on its row", () => {
-    expect(workspaceTip(tree, workspace("w-bio"))).toEqual(["Biology 201", "School · 6 tabs", "2 pinned"]);
+    expect(workspaceTip(tree, workspace("w-bio"))).toEqual(["Biology 201", "6 tabs", "2 pinned"]);
     expect(workspaceTip(tree, workspace("w-scratch"))).toEqual(["Scratch", "1 tab"]);
+  });
+
+  it("says an agent's workspace is the agent's, and promises its tabs no expiry sentence about pinning", () => {
+    expect(workspaceTip(tree, workspace("w-appmgr"))).toEqual(["application-manager", "1 tab", "Run by an agent; take over a tab to use it"]);
+    const lines = tabTip(tab("t8"), { now, workspace: workspace("w-appmgr"), shownWorkspace: "w-appmgr" });
+    expect(lines).toContain("A task is working here");
+    expect(lines.some((line) => line.includes("pin it"))).toBe(false);
   });
 
   it("lists the favorites a delete takes, in the row's order", () => {

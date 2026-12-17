@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { fixtureTab } from "../../../dev/fixtures/web";
+import { fixtureAgentWorkspace, fixtureTab } from "../../../dev/fixtures/web";
 import { applyWebEvent, isWebEvent } from "./reducer";
 
 const tab = (id: string): NasWebTab => fixtureTab(id, "w", 0, true, "A", "https://a.example");
-const tree: NasWebTree = { rev: 5, groups: [], workspaces: [], tabs: [tab("t1"), tab("t2")], favorites: [] };
+const tree: NasWebTree = { rev: 5, workspaces: [], tabs: [tab("t1"), tab("t2")], favorites: [] };
 
 describe("applyWebEvent", () => {
   it("recognises only browsing events", () => {
@@ -29,11 +29,10 @@ describe("applyWebEvent", () => {
     expect(result.tree.tabs[0]).not.toHaveProperty("type");
   });
 
-  it("applies a favorite flag and reads the tree again for the row's order", () => {
-    const result = applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 5, favorite: true });
-    expect(result.tree.tabs[0]!.favorite).toBe(true);
-    expect(result.refetch).toBe(true);
-    expect(applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 5, favorite: false }).refetch).toBe(false);
+  it("leaves what is structural, such as an agent workspace turning live, to web_changed's refetch", () => {
+    const live: NasWebTree = { ...tree, workspaces: [fixtureAgentWorkspace("x", "finance-specialist", 0, false)] };
+    expect(applyWebEvent(live, { type: "web_changed", rev: 6 })).toEqual({ tree: live, refetch: true });
+    expect(applyWebEvent(live, { type: "tab_state", tab: "t1", rev: 5, url: "https://b.example" }).tree.workspaces).toBe(live.workspaces);
   });
 
   it("drops a patch from before the held tree", () => {

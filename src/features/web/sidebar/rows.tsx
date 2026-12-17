@@ -7,10 +7,9 @@ import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { REORDER } from "../../../shared/motion";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
-import { Caret } from "../../../shared/ui/Caret";
 import { Icon } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
-import type { NasWebGroup, NasWebTab, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { tabHost, tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { glyphOf, tintOf } from "../workspaceLook";
@@ -87,12 +86,15 @@ export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
 /** What a tab row's mark does while the tab is busy: it breathes while the page loads or the tab wakes. */
 const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 
-/** One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, favorite, or onto a workspace. */
-export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge }) {
+/**
+ * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, favorite, or onto a workspace.
+ * A tab of an agent's workspace (`agent`) is grayed and opens in the modal, where watching, taking over and handing back are; it has no close control and cannot be dragged, because Nas refuses every change to it.
+ */
+export function TabRow({ tab, tip, actions, drag, onClose, onNudge, agent = false }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge; agent?: boolean }) {
   const context = useContextActions(actions);
   const name = tabName(tab);
   const open = useOpenTabId() === tab.id;
-  const toggle = () => setOpenTab(open ? null : tab.id);
+  const toggle = () => (agent ? setOpenTab(tab.id, "modal") : setOpenTab(open ? null : tab.id));
   return (
     <Tooltip content={<TipBody lines={tip} />} className="block w-full">
       <motion.div
@@ -103,22 +105,23 @@ export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: Nas
         aria-current={open ? "true" : undefined}
         data-nav=""
         data-open={open ? "" : undefined}
+        data-agent={agent ? "" : undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
         onClick={() => !drag.wasDragged() && toggle()}
         onKeyDown={(event) => {
-          nudgeOnKey(onNudge)(event);
+          if (!agent) nudgeOnKey(onNudge)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
             toggle();
           }
         }}
-        {...dragAttrs(drag, "tab", tab.id, name)}
+        {...(agent ? {} : dragAttrs(drag, "tab", tab.id, name))}
         {...context}
       >
         <span className={`flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
         </span>
         <span className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
-        <IconButton icon="close" label={`Close ${name}`} size={24} iconSize={12} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
+        {agent ? null : <IconButton icon="close" label={`Close ${name}`} size={24} iconSize={12} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />}
       </motion.div>
     </Tooltip>
   );
@@ -161,7 +164,7 @@ export function FavoriteTile({ tab, tip, actions, drag, onNudge }: { tab: NasWeb
 
 /** A workspace's mark: its icon (an emoji, or a glyph of Thaali's set) or the first letter of its name on a soft square in its own tint. */
 export function WorkspaceMark({ workspace, size = 22 }: { workspace: NasWebWorkspace; size?: number }) {
-  const glyph = glyphOf(workspace.icon, workspace.name);
+  const glyph = glyphOf(workspace.icon ?? (workspace.owner === undefined ? undefined : "bot"), workspace.name);
   const tint = tintOf(workspace.color);
   return (
     <span className="web-ws-mark" style={{ width: size, height: size, fontSize: Math.round(size * 0.52), ...(tint === null ? {} : ({ "--web-ws": tint } as CSSProperties)) }} aria-hidden>
@@ -170,7 +173,7 @@ export function WorkspaceMark({ workspace, size = 22 }: { workspace: NasWebWorks
   );
 }
 
-/** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place or group; it takes a dropped tab (which reopens there). */
+/** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place; it takes a dropped tab (which reopens there). */
 export function WorkspaceRow({ workspace, tip, selected, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   return (
@@ -195,35 +198,16 @@ export function WorkspaceRow({ workspace, tip, selected, actions, drag, onChoose
   );
 }
 
-/** A group's header: a caret and its name, quieter than the workspaces under it. Draggable to reorder the groups; it takes a dropped workspace. */
-export function GroupRow({ group, open, actions, drag, onToggle, onNudge }: { group: NasWebGroup; open: boolean; actions: () => ActionList; drag: RowDrag; onToggle: (to?: boolean) => void; onNudge: Nudge }) {
-  const context = useContextActions(actions);
+/** One agent's workspace in the Agents list: grayed, with the agent's mark and name. Choosing it shows its tabs. It has no menu and cannot be dragged, renamed, moved or deleted, because it is the agent's. */
+export function AgentWorkspaceRow({ workspace, tip, selected, onChoose }: { workspace: NasWebWorkspace; tip: TipLines; selected: boolean; onChoose: () => void }) {
   return (
-    <motion.div {...REORDER}>
-      <button
-        type="button"
-        data-nav=""
-        data-group={group.id}
-        aria-expanded={open}
-        aria-label={group.name}
-        onClick={() => !drag.wasDragged() && onToggle()}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-            event.preventDefault();
-            onToggle(event.key === "ArrowRight");
-          } else {
-            nudgeOnKey(onNudge)(event);
-          }
-        }}
-        className="web-row ui-trans ui-hover-fill outline-none"
-        {...dragAttrs(drag, "group", group.id, group.name)}
-        {...context}
-      >
-        <span className="flex size-4 flex-none items-center justify-center text-ink-faint">
-          <Caret points={open ? "down" : "right"} line="folder" />
-        </span>
-        <span className="web-title text-[12.5px] font-semibold text-ink-muted">{group.name}</span>
-      </button>
+    <motion.div {...REORDER} className="relative">
+      <Tooltip content={<TipBody lines={tip} />} className="block w-full">
+        <button type="button" data-nav="" data-agent="" aria-current={selected ? "true" : undefined} aria-label={workspace.name} onClick={onChoose} className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}>
+          <WorkspaceMark workspace={workspace} />
+          <span className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
+        </button>
+      </Tooltip>
     </motion.div>
   );
 }

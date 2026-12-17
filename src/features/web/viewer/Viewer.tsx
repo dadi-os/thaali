@@ -13,7 +13,7 @@ import { DragGhost } from "../../../shared/ui/DragGhost";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { parseDrop, planDrop, type DropTarget } from "../sidebar/drag";
-import { tabsOf, tierOf } from "../tree";
+import { isSystemOwned, tabsOf, tierOf } from "../tree";
 import { TabStrip, Toolbar } from "./chrome";
 import { useTabControl } from "./control";
 import { FillPopover, type FillState } from "./FillPopover";
@@ -49,6 +49,7 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
   const downloads = useDownloads(tab.id);
   useDownloadToasts(downloads);
   const focus = useFieldFocus(tab.id);
+  const owned = isSystemOwned(tree, tab.workspace_id);
   const live = tab.state === "live";
   const { session, state } = useViewerSession(tab.id, live);
   const [wakeRefused, setWakeRefused] = useState<{ code: string; message: string } | null>(null);
@@ -101,13 +102,13 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
       .createTab(tab.workspace_id, "about:blank")
       .then((created) => setOpenTab(created.id))
       .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
-  const deps = { blocked, navigate: step, copyAddress: () => void copyText(tab.url), pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab(tab.id), leave: presentation === "page" ? () => setOpenTab(null) : undefined };
+  const deps = { blocked, navigate: step, copyAddress: () => void copyText(tab.url), ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab(tab.id) }), leave: presentation === "page" ? () => setOpenTab(null) : undefined };
 
   useShortcut("mod+.", () => control.state === "in-control" && control.handBack());
   useShortcut("mod+l", () => setEditRequest((n) => n + 1));
   useShortcut("mod+r", () => blocked === null && step("reload"));
-  useShortcut("mod+w", () => void closeTab(tab.id));
-  useShortcut("mod+t", newTab);
+  useShortcut("mod+w", () => !owned && void closeTab(tab.id));
+  useShortcut("mod+t", () => !owned && newTab());
   useShortcut("mod+[", () => blocked === null && tab.can_back && step("back"));
   useShortcut("mod+]", () => blocked === null && tab.can_forward && step("forward"));
 
@@ -187,6 +188,7 @@ export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasW
       <TabStrip
         tabs={strip}
         activeId={tab.id}
+        locked={owned}
         onLeave={() => setOpenTab(null)}
         handlers={{
           open: (id) => setOpenTab(id),

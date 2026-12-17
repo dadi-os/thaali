@@ -1,6 +1,6 @@
 import { STATUS_WORD } from "../../shared/components/Task/TaskStatus";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { favoritesOf, groupsOf, leftWords, tabName, tabsOf, tierOf } from "./tree";
+import { favoritesOf, isAgentWorkspace, leftWords, tabName, tabsOf, tierOf } from "./tree";
 
 /** The lines a tooltip shows: the first is the name, the rest are details in the order they matter. */
 export type TipLines = string[];
@@ -32,7 +32,8 @@ export function tabTip(tab: NasWebTab, context: { now: number; workspace: NasWeb
   if (task !== undefined) {
     lines.push(`A task is ${STATUS_WORD[task.status]} here`);
   }
-  if (tierOf(tab) === "temporary" && tab.expires_at !== undefined) {
+  const agentTab = context.workspace !== null && isAgentWorkspace(context.workspace);
+  if (!agentTab && tierOf(tab) === "temporary" && tab.expires_at !== undefined) {
     const left = Date.parse(tab.expires_at) - context.now;
     lines.push(left > 0 ? `Closes in ${leftWords(left)} unless you pin it` : "Closing now");
   }
@@ -41,14 +42,15 @@ export function tabTip(tab: NasWebTab, context: { now: number; workspace: NasWeb
   return lines;
 }
 
-/** What a workspace's tooltip says: its name, where it is filed and how many tabs it holds, with its favorites. */
+/** What a workspace's tooltip says: its name, how many tabs it holds and how many are pinned; for an agent's workspace, whose it is and that it is the agent's to run. */
 export function workspaceTip(tree: NasWebTree, workspace: NasWebWorkspace): TipLines {
   const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
-  const group = groupsOf(tree).find((candidate) => candidate.id === workspace.group_id);
+  const lines = [workspace.name, tabs === 0 ? "No tabs" : `${tabs} ${tabs === 1 ? "tab" : "tabs"}`];
+  if (workspace.owner !== undefined) {
+    lines.push("Run by an agent; take over a tab to use it");
+    return lines;
+  }
   const kept = tabsOf(tree, workspace.id).pinned.length;
-  const lines = [workspace.name];
-  const where = [group?.name, tabs === 0 ? "No tabs" : `${tabs} ${tabs === 1 ? "tab" : "tabs"}`].filter((part): part is string => part !== undefined);
-  lines.push(where.join(" · "));
   if (kept > 0) {
     lines.push(`${kept} pinned`);
   }
