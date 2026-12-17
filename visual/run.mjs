@@ -971,11 +971,13 @@ function hathSortJobs() {
 function viewerJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
   const inWorkspace = (text) => [{ wait: 1500 }, { eval: `[...document.querySelectorAll("button[aria-label]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 600 }];
-  const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
+  /** The harness window is hidden, which stops a viewer's session by design; these captures show live pages, so the page is told its window shows. */
+  const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
+  const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
   const emit = (event) => ({ eval: `window.__fixtures.emit("nas", "/events", ${JSON.stringify(event)}); 0` });
   const prompt = (tab, kind, payload) => emit({ type: "tab_prompt", tab, prompt: { id: `p-${kind}`, kind, created_at: new Date().toISOString(), payload } });
   const WIDTHS = [1280, 1440, 1920];
-  const job = (name, scenario, width, steps, extra = {}) => ({ name: `flow-viewer-${name}-${width}`, url: home(scenario), width, height: width === 1920 ? 1080 : 900, settleMs: 2500, steps: [...steps, { shot: `flow-viewer-${name}-${width}.png` }], ...extra });
+  const job = (name, scenario, width, steps, extra = {}) => ({ name: `flow-viewer-${name}-${width}`, url: home(scenario), width, height: width === 1920 ? 1080 : 900, settleMs: 4000, steps: [...steps, { shot: `flow-viewer-${name}-${width}.png` }], ...extra });
   const settle = { wait: 1500 };
   const each = (name, scenario, steps) => WIDTHS.map((width) => job(name, scenario, width, steps));
   return [
