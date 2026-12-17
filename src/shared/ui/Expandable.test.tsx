@@ -147,4 +147,25 @@ describe("Expandable folder look", () => {
     const paths = [...host.querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
     expect(paths.some((d) => d !== before && d?.includes("L5.4 11"))).toBe(true);
   });
+
+  it("opens a whole-row folder with Right and closes it with Left, and is a data-nav stop", async () => {
+    function Whole() {
+      const [open, setOpen] = useState(false);
+      return (
+        <Expandable look="folder" title="Agents" open={open} onToggle={() => setOpen(!open)}>
+          <span>inside</span>
+        </Expandable>
+      );
+    }
+    act(() => root.render(<Whole />));
+    const toggle = host.querySelector("button[data-nav]") as HTMLButtonElement;
+    const press = (key: string) => act(() => void toggle.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+    press("ArrowLeft");
+    expect(host.textContent).not.toContain("inside");
+    press("ArrowRight");
+    expect(host.textContent).toContain("inside");
+    press("ArrowLeft");
+    await settle();
+    expect(host.textContent).not.toContain("inside");
+  });
 });

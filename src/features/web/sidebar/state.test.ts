@@ -20,4 +20,11 @@ describe("which workspace the sidebar shows", () => {
     const idle = { ...tree, workspaces: tree.workspaces.map((w) => (w.id === "w-research" ? { ...w, live: true } : w)) };
     expect(agentTabGroups(idle).map((group) => group.workspace.id)).not.toContain("w-research");
   });
+  it("shows a live agent workspace while it has tabs, and falls back to the user's choice in the same pass when it goes", () => {
+    expect(selectedWorkspace(tree, "w-personal", "w-finance")).toBe("w-finance");
+    const retired = { ...tree, workspaces: tree.workspaces.map((w) => (w.id === "w-finance" ? { ...w, live: false } : w)) };
+    expect(selectedWorkspace(retired, "w-personal", "w-finance")).toBe("w-personal");
+    expect(selectedWorkspace({ ...tree, tabs: tree.tabs.filter((t) => t.workspace_id !== "w-finance") }, "w-personal", "w-finance")).toBe("w-personal");
+    expect(selectedWorkspace(tree, "w-personal", "w-research")).toBe("w-personal");
+  });
 });

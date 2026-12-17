@@ -10,7 +10,7 @@ import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { Icon } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
-import { tabDomain, tabHost, tabName } from "../tree";
+import { tabHost, tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { glyphOf, tintOf } from "../workspaceLook";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
@@ -195,59 +195,25 @@ export function WorkspaceRow({ workspace, tip, selected, actions, drag, onChoose
   );
 }
 
-/**
- * The Agents folder: the last row of the workspaces list, grayed because the system owns it. It has no menu, rename, colour or delete; it only opens in place to the agents' live
- * tabs (Enter, Space or a click toggles it; Right opens and Left closes it from the keyboard), and its tooltip says what is in it.
- */
-export function AgentsFolder({ open, tip, onToggle, children }: { open: boolean; tip: TipLines; onToggle: () => void; children: React.ReactNode }) {
+/** One agent's workspace inside the Agents folder: its mark and name, grayed because the system owns it, a row like a user's workspace. Choosing it shows its live tabs in the tab list; it has no menu, rename, colour, delete or drag. */
+export function AgentWorkspaceRow({ workspace, tip, selected, onChoose }: { workspace: NasWebWorkspace; tip: TipLines; selected: boolean; onChoose: () => void }) {
   return (
-    <div role="group" aria-label="Agents" className="flex flex-none flex-col">
-      <Tooltip content={<TipBody lines={tip} />} className="block w-full">
-        <button
-          type="button"
-          data-nav=""
-          data-agent=""
-          aria-expanded={open}
-          onClick={onToggle}
-          onKeyDown={(event) => {
-            if ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open)) {
-              event.preventDefault();
-              onToggle();
-            }
-          }}
-          className="web-row ui-trans ui-hover-fill outline-none"
-        >
-          <span className="flex size-[22px] flex-none items-center justify-center">
-            <Icon name="folder" size={16} />
-          </span>
-          <span className="web-title text-[13.5px] text-ink">Agents</span>
-          <span className="flex flex-none text-ink-faint ui-trans" style={{ transform: open ? "rotate(90deg)" : undefined }} aria-hidden>
-            <Icon name="chevron" size={13} />
-          </span>
-        </button>
-      </Tooltip>
-      {open ? <div className="flex flex-col pb-1">{children}</div> : null}
-    </div>
-  );
-}
-
-/** An agent's name over its tabs inside the Agents folder: quiet type with the agent's mark, not a row; the workspace it names cannot be chosen, changed or dragged, because it is the agent's. */
-export function AgentGroupHeading({ workspace }: { workspace: NasWebWorkspace }) {
-  return (
-    <div role="presentation" data-agent="" className="flex h-7 flex-none items-center gap-2 pt-1 pr-3 pl-5">
-      <WorkspaceMark workspace={workspace} size={16} />
-      <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-ink-muted">{workspace.name}</span>
-    </div>
+    <Tooltip content={<TipBody lines={tip} />} className="block w-full">
+      <button type="button" data-nav="" data-agent="" aria-current={selected ? "true" : undefined} aria-label={workspace.name} onClick={onChoose} className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}>
+        <WorkspaceMark workspace={workspace} />
+        <span className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
+      </button>
+    </Tooltip>
   );
 }
 
 /**
- * One live tab of an agent, in the Agents folder: its page's icon and its domain, grayed, and nothing else. It opens in the page region like any other tab. A quiet pulse on the mark says a helper is working in it; whose
+ * One live tab of the agent workspace on show: its page's icon and title, as a user's tab reads, grayed, with nothing that changes it. It opens in the page region like any other tab. A quiet pulse on the mark says a helper is working in it; whose
  * it is, the instruction, how long since it was used and when it will close are in its tooltip. It cannot be closed, pinned, moved or dragged: it ends by itself an hour after its last use.
  */
 export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList }) {
   const context = useContextActions(actions);
-  const domain = tabDomain(tab);
+  const domain = tabName(tab);
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
   return (

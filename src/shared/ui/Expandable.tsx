@@ -52,7 +52,7 @@ const STAGGER_S = 0.035;
 /**
  * The one expander family of the app. All looks share the behaviour: a real button underneath (Enter and Space work,
  * `aria-expanded`, the title as its name), hover and press washes, the focus ring, and content that eases open inline with the
- * REVEAL preset and is mounted only while open. The `folder` look adds a tree: a folder glyph that crossfades to its open form, a
+ * REVEAL preset and is mounted only while open (motion's reduced-motion setting, on at the app root, makes it instant; the chevron turns on the fast ease). In the whole-row `folder` look Right opens and Left closes from the keyboard, and the row is a `data-nav` stop of lists that arrow between rows. The `folder` look adds a tree: a folder glyph that crossfades to its open form, a
  * count, and the children under a connector line with an elbow to each, entering one after another; a leaf `folder` row has no
  * chevron and lines up with its siblings. The `card` look is the run row: title over a facts line, a trailing outcome, and a
  * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
@@ -73,7 +73,20 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
           style={{ ...rowStyle, ...rowProps?.style }}
         >
           {onSelect === undefined ? (
-            <button type="button" aria-expanded={branch ? open : undefined} aria-labelledby={id} onClick={onToggle} className="absolute inset-0 rounded-[12px]" />
+            <button
+              type="button"
+              data-nav=""
+              aria-expanded={branch ? open : undefined}
+              aria-labelledby={id}
+              onClick={onToggle}
+              onKeyDown={(event) => {
+                if (branch && ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open))) {
+                  event.preventDefault();
+                  onToggle();
+                }
+              }}
+              className="absolute inset-0 rounded-[12px]"
+            />
           ) : null}
           {branch ? (
             <button

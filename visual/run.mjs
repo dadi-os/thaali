@@ -977,7 +977,7 @@ function viewerJobs() {
   /** The pointer over the open tab's page, as a person's would be. */
   const hover = { eval: `document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerId: 1 })); document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerenter", { pointerId: 1 })); 0` };
   /** Opens the sidebar's Agents list, where an agent's tabs are, grouped under their agent. */
-  const agents = () => [{ wait: 1500 }, { eval: 'document.querySelector(".web-side button[aria-expanded]")?.click(); 0' }, { wait: 500 }];
+  const agents = (agent) => [{ wait: 1500 }, { eval: 'document.querySelector(".web-side button[aria-expanded]")?.click(); 0' }, { wait: 500 }, { eval: `[...document.querySelectorAll("button[data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(agent)}))?.click(); 0` }, { wait: 500 }];
   /** The harness window is hidden, which stops a viewer's session by design; these captures show live pages, so the page is told its window shows. */
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
   const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
@@ -994,9 +994,9 @@ function viewerJobs() {
     ...each("waking", "web-states", [open("Waking page"), settle]),
     ...each("crashed", "web-states", [open("Crashed page"), settle]),
     ...each("busy", "web-busy", [open("Mitochondria"), settle, { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Wake")?.click(); 0` }, { wait: 800 }]),
-    ...each("agent-idle", "web-viewer", [...agents(), open("chase.example.com"), settle]),
-    ...each("agent-driving", "web-viewer", [...agents(), open("careers.northwind.example"), settle]),
-    ...each("agent-interrupt", "web-viewer", [...agents(), open("careers.northwind.example"), settle, hover, { wait: 500 }]),
+    ...each("agent-idle", "web-viewer", [...agents("finance"), open("Statements"), settle]),
+    ...each("agent-driving", "web-viewer", [...agents("application"), open("Careers at Northwind"), settle]),
+    ...each("agent-interrupt", "web-viewer", [...agents("application"), open("Careers at Northwind"), settle, hover, { wait: 500 }]),
     ...each("reconnecting", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
     ...each("failed", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
     ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }, { eval: `document.body.innerText.includes("Input is not reaching the page") ? "input-down notice shown" : "input-down notice MISSING"` }]),
@@ -1057,17 +1057,19 @@ function webAgentsJobs(home, row) {
   const toggle = { eval: 'document.querySelector(".web-side button[aria-expanded]")?.click(); 0' };
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
   const tabRow = (text) => row("[role=listitem][data-agent]", text);
-  const readList = `JSON.stringify({ expanded: document.querySelector(".web-side button[aria-expanded]")?.getAttribute("aria-expanded"), agentsButton: document.querySelectorAll(".web-side button[aria-label=\\"Agents’ tabs\\"]").length, groups: [...document.querySelectorAll("[role=group]")].map((g) => g.getAttribute("aria-label")), tabs: [...document.querySelectorAll("[role=listitem][data-agent]")].map((r) => r.getAttribute("aria-label")), draggable: document.querySelectorAll("[data-agent][data-drop]").length, closeButtons: document.querySelectorAll("[data-agent] .web-close").length, empty: document.body.innerText.includes("No agent is browsing") })`;
+  const pick = (text) => ({ eval: `${row("button[data-agent]", text)}?.click(); 0` });
+  const readList = `JSON.stringify({ expanded: document.querySelector(".web-side button[aria-expanded]")?.getAttribute("aria-expanded"), agentWorkspaces: [...document.querySelectorAll(".web-side button[data-agent]")].map((r) => r.getAttribute("aria-label") + (r.hasAttribute("aria-current") ? "*" : "")), tabs: [...document.querySelectorAll("[role=listitem][data-agent]")].map((r) => r.getAttribute("aria-label")), draggable: document.querySelectorAll("[data-agent][data-drop]").length, closeButtons: document.querySelectorAll("[data-agent] .web-close").length, empty: document.body.innerText.includes("No agent is browsing"), noTabs: document.body.innerText.includes("No live tabs") })`;
   const readOpen = `JSON.stringify({ modal: !!document.querySelector("[role=dialog]"), region: !!document.querySelector(".web-region[data-agent]"), regionBox: (() => { const r = document.querySelector(".web-region")?.getBoundingClientRect(); return r && [Math.round(r.left), Math.round(r.width)]; })(), interrupt: document.querySelector(".web-interrupt")?.hasAttribute("data-shown") ?? null, scrimOpacity: (() => { const e = document.querySelector(".web-interrupt"); return e ? getComputedStyle(e).opacity : null; })(), takeover: [...document.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => /take over|return|hand back/i.test(t)) })`;
   const hover = { eval: `document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerId: 1 })); document.querySelector("[data-viewport]").dispatchEvent(new PointerEvent("pointerenter", { pointerId: 1 })); 0` };
   const job = (name, scenario, width, steps) => ({ name: `flow-web-agents-${name}`, url: home(scenario), width, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-agents-${name}.png` }] });
   return [
     job("collapsed", "normal", 1440, [{ wait: 500 }, { eval: readList }]),
     job("list", "normal", 1440, [toggle, { wait: 700 }, { eval: readList }]),
-    job("menu", "normal", 1440, [toggle, { wait: 700 }, { eval: `(() => { const r = ${tabRow("northwind")}; r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.getBoundingClientRect().left + 40, clientY: r.getBoundingClientRect().top + 12, button: 2 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ")` }]),
-    job("open", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${tabRow("chase")}.click(); 0` }, { wait: 1800 }, { eval: readOpen }]),
-    job("interrupt", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${tabRow("northwind")}.click(); 0` }, { wait: 1800 }, hover, { wait: 500 }, { eval: 'document.querySelector(".web-interrupt").style.transition = "none"; 0' }, { wait: 300 }, { eval: readOpen }]),
-    job("interrupted", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${tabRow("northwind")}.click(); 0` }, { wait: 1800 }, hover, { wait: 400 }, { eval: 'document.querySelector(".web-interrupt")?.click(); 0' }, { wait: 1200 }, { eval: readOpen }]),
+    job("select", "normal", 1440, [toggle, { wait: 700 }, pick("finance"), { wait: 700 }, { eval: readList }]),
+    job("menu", "normal", 1440, [toggle, { wait: 700 }, pick("finance"), { wait: 600 }, { eval: `(() => { const r = ${tabRow("")}; r.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: r.getBoundingClientRect().left + 40, clientY: r.getBoundingClientRect().top + 12, button: 2 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ")` }]),
+    job("open", "web-viewer", 1440, [toggle, { wait: 700 }, pick("finance"), { wait: 500 }, { eval: `${shown} ${tabRow("")}.click(); 0` }, { wait: 1800 }, { eval: readOpen }]),
+    job("interrupt", "web-viewer", 1440, [toggle, { wait: 700 }, pick("application"), { wait: 500 }, { eval: `${shown} ${tabRow("")}.click(); 0` }, { wait: 1800 }, hover, { wait: 500 }, { eval: 'document.querySelector(".web-interrupt").style.transition = "none"; 0' }, { wait: 300 }, { eval: readOpen }]),
+    job("interrupted", "web-viewer", 1440, [toggle, { wait: 700 }, pick("application"), { wait: 500 }, { eval: `${shown} ${tabRow("")}.click(); 0` }, { wait: 1800 }, hover, { wait: 400 }, { eval: 'document.querySelector(".web-interrupt")?.click(); 0' }, { wait: 1200 }, { eval: readOpen }]),
     job("empty", "web-no-agents", 1440, [toggle, { wait: 700 }, { eval: readList }]),
     job("many", "web-agents", 1440, [toggle, { wait: 700 }, { eval: readList }]),
   ];

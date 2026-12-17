@@ -22,11 +22,12 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { agentTabTip, tabTip, workspaceTip } from "../tips";
 import { agentTabGroups, favoritesOf, tabsOf, workspacesOf, type Tier } from "../tree";
+import { Expandable } from "../../../shared/ui/Expandable";
 import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
-import { AgentGroupHeading, AgentsFolder, AgentTabRow, FavoriteTile, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { AgentTabRow, AgentWorkspaceRow, FavoriteTile, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [], favorites: [] };
@@ -79,8 +80,7 @@ function Header({ title }: { title: string }) {
 /**
  * The browsing sidebar, on the right of the app: the chosen workspace's tabs (pinned above a line, temporary below it) over the flat list of
  * the user's workspaces. Every row can be dragged (to reorder, pin, move a tab to another workspace) and every drag has a menu or key path; deleting
- * and moving across profiles go through dialogs that say what they cost. The last row of the workspaces list is the grayed, system-owned Agents folder; it opens in place to the agents' live tabs, grouped under
- * the agent: each is a page icon and a domain that opens in the page region like any tab, with the rest in its tooltip, and nothing can be done to it. The sidebar shows a state of its own while loading,
+ * and moving across profiles go through dialogs that say what they cost. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
 export function WebSidebar() {
@@ -111,10 +111,12 @@ export function WebSidebar() {
   const tree = state.kind === "ready" ? state.data : NO_TREE;
   const mine = workspacesOf(tree);
   const groups = agentTabGroups(tree);
-  const workspaceId = selectedWorkspace(tree, choices.chosen);
+  const workspaceId = selectedWorkspace(tree, choices.chosen, choices.agentChosen);
   const workspace = tree.workspaces.find((candidate) => candidate.id === workspaceId) ?? null;
   const tabs = workspace === null ? { pinned: [], temporary: [] } : tabsOf(tree, workspace.id);
-  const flat = mine.map((candidate) => candidate.id);
+  const agentMode = workspace !== null && groups.some((group) => group.workspace.id === workspace.id);
+  const agentTabs = agentMode ? [...tabs.pinned, ...tabs.temporary] : [];
+  const flat = [...mine, ...groups.map((group) => group.workspace)].map((candidate) => candidate.id);
   const previous = useRef(workspaceId);
   const direction: 1 | -1 = previous.current !== null && workspaceId !== null && flat.indexOf(workspaceId) < flat.indexOf(previous.current) ? -1 : 1;
   useEffect(() => {
@@ -194,8 +196,7 @@ export function WebSidebar() {
   const tint = tintOf(workspace?.color);
   const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
   const favorites = favoritesOf(tree);
-  const agentsTip = ["Agents", "Pages their helpers have open", "Tabs close an hour after their last use"];
-
+  
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind;
   let content: React.ReactNode;
   switch (kindOfFailure) {
@@ -255,6 +256,7 @@ export function WebSidebar() {
     const memberList = () => workspaceActions(tree, member, handlers);
     return <WorkspaceRow key={member.id} workspace={member} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
   };
+  const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={agentTipOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
   const newWorkspace = () => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) });
 
@@ -280,7 +282,12 @@ export function WebSidebar() {
             <div className="relative min-h-0 flex-1 overflow-hidden">
               <AnimatePresence initial={false} mode="popLayout">
                 <motion.div key={workspaceId ?? "none"} {...listSwitchMotion(direction)} className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>
-                  {(
+                  {agentMode ? (
+                    <>
+                      <div className="flex flex-none flex-col">{agentTabs.map(agentRow)}</div>
+                      {agentTabs.length === 0 ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No live tabs</span> : null}
+                    </>
+                  ) : (
                     <>
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:pinned" data-hot={zoneMark("pinned")} style={{ minHeight: keepRoom }}>
                         {tabs.pinned.map(tabRow)}
@@ -315,18 +322,11 @@ export function WebSidebar() {
               </div>
               <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 {mine.map(workspaceRow)}
-                <AgentsFolder open={agentsOpen} tip={agentsTip} onToggle={() => setAgentsOpen((held) => !held)}>
-                  {groups.length === 0 ? (
-                    <span className="px-5 py-1.5 text-[12.5px] text-ink-faint">No agent is browsing</span>
-                  ) : (
-                    groups.map((group) => (
-                      <div key={group.workspace.id} role="group" aria-label={group.workspace.name} className="flex flex-none flex-col">
-                        <AgentGroupHeading workspace={group.workspace} />
-                        {group.tabs.map(agentRow)}
-                      </div>
-                    ))
-                  )}
-                </AgentsFolder>
+                <div data-agent-folder="" className="flex flex-none flex-col">
+                  <Expandable look="folder" title="Agents" open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
+                    {groups.length === 0 ? <span className="px-3 py-2.5 text-[12.5px] text-ink-faint">No agent is browsing</span> : groups.map((group) => agentWorkspaceRow(group.workspace))}
+                  </Expandable>
+                </div>
               </div>
             </div>
           </>
