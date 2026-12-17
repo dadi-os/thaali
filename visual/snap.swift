@@ -5,6 +5,9 @@ import WebKit
 struct Step: Decodable {
     var eval: String?
     var wait: Int?
+    /// A JavaScript expression polled every 50 ms until it is truthy, for at most `waitMs` (5000): a step that needs the page to have rendered something waits for it rather than guessing a delay.
+    var waitFor: String?
+    var waitMs: Int?
     var shot: String?
     var click: String?
     var hover: String?
@@ -152,6 +155,14 @@ func run(_ plan: Plan) async -> [[String: Any]] {
         for step in job.steps {
             if let ms = step.wait {
                 try? await Task.sleep(for: .milliseconds(ms))
+            } else if let condition = step.waitFor {
+                let end = Date().addingTimeInterval(Double(step.waitMs ?? 5000) / 1000)
+                var met = false
+                while !met && Date() < end {
+                    met = (await js(webView, "Boolean(\(condition))") as? Bool) ?? false
+                    if !met { try? await Task.sleep(for: .milliseconds(50)) }
+                }
+                evals.append(met ? "waited" : "timed out waiting for \(condition)")
             } else if let code = step.eval {
                 evals.append(await js(webView, code) ?? NSNull())
             } else if let selector = step.click {

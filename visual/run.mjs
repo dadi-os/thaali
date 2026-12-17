@@ -65,7 +65,11 @@ function interactionSteps(tag) {
 
 /** Clicks the expandable whose title starts with `prefix`: its button holds no text, so it is found through the title it is named by. */
 const toggleTitled = (prefix) => `(() => { const b = [...document.querySelectorAll("button[aria-expanded][aria-labelledby]")].find((x) => document.getElementById(x.getAttribute("aria-labelledby"))?.textContent.startsWith(${JSON.stringify(prefix)})); b?.click(); })(); 0`;
+/** Waits (up to 5 s) for the page to show `selector`, so a step does not run before the app has rendered what it presses. */
+const waitForSelector = (selector) => ({ waitFor: `document.querySelector(${JSON.stringify(selector)})` });
 const sidebarRow = (agent) => `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("${agent}"))?.click()`;
+/** Opens `agent`'s thread from the rail once its row has rendered, and waits for the thread's header, so what follows never runs against a page still loading. */
+const openThread = (agent) => [{ waitFor: `[...document.querySelectorAll("button")].some((b) => b.textContent.includes("${agent}"))` }, { eval: sidebarRow(agent) }, waitForSelector('button[aria-label="Back to conversations"]')];
 /** Clicks the first element matching `selector` whose text holds `text`. */
 const clickText = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((b) => b.textContent.includes(${JSON.stringify(text)}))?.click(); 0`;
 /** Types `value` into the first input matching `selector` the way a person does, so React sees it. */
@@ -342,8 +346,8 @@ function tooltipJobs() {
       height: 900,
       settleMs: 2500,
       steps: [
-        { eval: sidebarRow("schedule-specialist") },
-        { wait: 1500 },
+        ...openThread("schedule-specialist"),
+        { wait: 800 },
         { eval: move('button[aria-label="Back to conversations"]') },
         { wait: 300 },
         { eval: read },
@@ -721,7 +725,7 @@ function hostPinJobs() {
       width: 1440,
       height: 900,
       settleMs: 2500,
-      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "${rail}"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, { eval: sidebarRow("finance-specialist") }, { wait: 2500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: `flow-host-pin${tag}-shown.png` }, { eval: `(() => { const pin = document.querySelector(".host-pin")?.getBoundingClientRect(); const bubble = document.querySelector(".pane-bubble")?.getBoundingClientRect(); return pin && bubble ? "gap from name pill to preview " + Math.round(pin.top - bubble.bottom) + "px, side inset " + Math.round(pin.left - document.querySelector(".host-pin").closest("[class*=absolute]").getBoundingClientRect().left) : "no pin"; })()` }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: `flow-host-pin${tag}-none.png` }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
+      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "${rail}"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, ...openThread("finance-specialist"), { wait: 1500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: `flow-host-pin${tag}-shown.png` }, { eval: `(() => { const pin = document.querySelector(".host-pin")?.getBoundingClientRect(); const bubble = document.querySelector(".pane-bubble")?.getBoundingClientRect(); return pin && bubble ? "gap from name pill to preview " + Math.round(pin.top - bubble.bottom) + "px, side inset " + Math.round(pin.left - document.querySelector(".host-pin").closest("[class*=absolute]").getBoundingClientRect().left) : "no pin"; })()` }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: `flow-host-pin${tag}-none.png` }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
     }
   );
   return [
@@ -970,7 +974,7 @@ function hathSortJobs() {
  */
 function viewerJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
-  const inWorkspace = (text) => [{ wait: 1500 }, { eval: `[...document.querySelectorAll("button[aria-label]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 600 }];
+  const inWorkspace = (text) => [{ wait: 1500 }, { eval: `[...document.querySelectorAll(".web-side button[aria-label]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 600 }];
   /** The harness window is hidden, which stops a viewer's session by design; these captures show live pages, so the page is told its window shows. */
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
   const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
@@ -991,7 +995,7 @@ function viewerJobs() {
     ...each("driving", "web-viewer", [...inWorkspace("finance-specialist"), open("Statements"), settle]),
     ...each("reconnecting", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
     ...each("failed", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
-    ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }]),
+    ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }, { eval: `document.body.innerText.includes("Input is not reaching the page") ? "input-down notice shown" : "input-down notice MISSING"` }]),
     ...each("menu", "web-viewer", [open("Lab 4"), settle, { eval: `document.querySelector("button[aria-label='Page menu']").click(); 0` }, { wait: 500 }]),
     ...each("downloads", "web-viewer", [open("Lab 4"), settle, emit({ type: "tab_download", tab: "t4", id: "d1", name: "lab4-handout.pdf", state: "progress", progress: 0.4 }), { wait: 400 }, { eval: `document.querySelector("button[title='Downloads'], button[aria-label^='Downloading']").click(); 0` }, { wait: 500 }]),
     ...each("prompt-alert", "web-viewer", [open("Lab 4"), settle, prompt("t4", "dialog", { type: "confirm", message: "Delete this draft?" }), { wait: 600 }]),
