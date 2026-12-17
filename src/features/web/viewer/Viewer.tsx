@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { setOpenTab } from "../../../contexts/webTab";
+import { setOpenTab, type WebTabPresentation } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { webErrorType } from "../../../shared/api/nas/web";
@@ -13,7 +13,7 @@ import { DragGhost } from "../../../shared/ui/DragGhost";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { parseDrop, planDrop, type DropTarget } from "../sidebar/drag";
-import { tabsOf } from "../tree";
+import { tabsOf, tierOf } from "../tree";
 import { TabStrip, Toolbar } from "./chrome";
 import { useTabControl } from "./control";
 import { FillPopover, type FillState } from "./FillPopover";
@@ -36,11 +36,12 @@ function NumberShortcut({ n, onOpen }: { n: number; onOpen: (n: number) => void 
 type FillOpen = { state: FillState; anchor: DOMRect; focus: NasWebFieldFocus };
 
 /**
- * One tab in the modal: the workspace's tabs as a strip, a toolbar with the address bar, the page's picture and the prompt it is waiting on. Every
+ * One tab, as the page region beside the sidebar or in the centred modal: a toolbar with the address bar on one line, the page's picture and the prompt it is waiting on, and
+ * in the modal the workspace's tabs as a strip over it (the page region has the sidebar for that). Every
  * piece of browser chrome here is Thaali's; the page supplies pixels only. The reserved chords (`mod+l`, `mod+r`, `mod+w`, `mod+t`, `mod+[`, `mod+]`, `mod+1` to `9`, `mod+.`) stay the app's while the
  * page is driven, and are bound here so they exist only while the viewer does.
  */
-export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
+export function Viewer({ tab, tree, presentation }: { tab: NasWebTab; tree: NasWebTree; presentation: WebTabPresentation }) {
   const actions = useWebActions();
   const { state: connection } = useConnection();
   const control = useTabControl(tab);
@@ -100,7 +101,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
       .createTab(tab.workspace_id, "about:blank")
       .then((created) => setOpenTab(created.id))
       .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
-  const deps = { blocked, navigate: step, copyAddress: () => void copyText(tab.url), pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned, tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab(tab.id) };
+  const deps = { blocked, navigate: step, copyAddress: () => void copyText(tab.url), pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab(tab.id), leave: presentation === "page" ? () => setOpenTab(null) : undefined };
 
   useShortcut("mod+.", () => control.state === "in-control" && control.handBack());
   useShortcut("mod+l", () => setEditRequest((n) => n + 1));
@@ -110,7 +111,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   useShortcut("mod+[", () => blocked === null && tab.can_back && step("back"));
   useShortcut("mod+]", () => blocked === null && tab.can_forward && step("forward"));
 
-  const plan = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge);
+  const plan = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge, tab.workspace_id);
   const drag = useDragReorder<DropTarget>({
     axis: "x",
     parseTarget: parseDrop,
@@ -118,7 +119,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     onDrop: (id, target, edge) => {
       const placed = plan(id, target, edge);
       if (placed?.kind === "tab-place") {
-        void actions.placeTab(placed.tab, placed.pinned, placed.index);
+        void actions.placeTab(placed.tab, placed.tier, placed.index);
       }
     },
   });
@@ -178,10 +179,11 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   }));
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className={`flex min-h-0 flex-1 flex-col ${presentation === "page" ? "web-page" : ""}`}>
       {Array.from({ length: 9 }, (_, i) => (
         <NumberShortcut key={i} n={i + 1} onOpen={(at) => strip[at] !== undefined && setOpenTab(strip[at]!.id)} />
       ))}
+      {presentation === "page" ? null : (
       <TabStrip
         tabs={strip}
         activeId={tab.id}
@@ -196,13 +198,15 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
             const at = strip.findIndex((other) => other.id === id);
             const over = strip[at + delta];
             if (over !== undefined) {
-              void actions.placeTab(id, over.pinned, tabsOf(tree, tab.workspace_id)[over.pinned ? "pinned" : "temporary"].findIndex((other) => other.id === over.id));
+              void actions.placeTab(id, tierOf(over), tabsOf(tree, tab.workspace_id)[over.pinned ? "pinned" : "temporary"].findIndex((other) => other.id === over.id));
             }
           },
           mark: (id) => ({ edge: ghost?.over?.kind === "tab" && ghost.over.id === id ? (ghost.edge ?? undefined) : undefined, lifted: ghost?.id === `tab:${id}` }),
         }}
       />
+      )}
       <Toolbar
+        layout={presentation}
         tab={tab}
         control={control}
         downloads={downloads}

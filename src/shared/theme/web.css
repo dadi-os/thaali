@@ -1,4 +1,4 @@
-/* The browsing sidebar (features/web): its pane, rows and the marks a drag leaves on them. */
+/* The browsing sidebar (features/web): its pane, rows and the marks a drag leaves on them. Arc's restraint: an icon and a title per row, hover that arrives at once, the workspace's tint. */
 @layer components {
   .web-side {
     display: flex;
@@ -7,7 +7,8 @@
     position: relative;
     min-height: 0;
     border-left: 1px solid var(--glass-border);
-    background: var(--rail-ground);
+    background: color-mix(in srgb, var(--web-tint, var(--rail-ground)) var(--web-tint-share), var(--rail-ground));
+    transition: background-color var(--slow) var(--ease);
   }
 
   .web-row {
@@ -15,15 +16,164 @@
     display: flex;
     width: 100%;
     min-width: 0;
-    height: 36px;
+    height: 32px;
     flex: none;
     align-items: center;
     gap: 8px;
     padding: 0 6px 0 8px;
-    border-radius: 11px;
+    border-radius: 8px;
     text-align: left;
     touch-action: none;
     user-select: none;
+    transition-duration: var(--hover-out);
+  }
+
+  .web-row:hover,
+  .web-tile:hover {
+    transition-duration: 0ms;
+  }
+
+  /* The tab that is open is raised on the ground, as Arc's selected tab is. */
+  .web-row[data-open],
+  .web-row[data-open]:hover {
+    background-color: color-mix(in srgb, var(--paper) 72%, transparent) !important;
+    box-shadow: var(--shadow);
+  }
+
+  /* A long title fades at its end instead of ending in an ellipsis. */
+  .web-title {
+    display: block;
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    white-space: nowrap;
+    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+  }
+
+  /* A page's mark: its icon over a placeholder that shows while the icon loads and when it never does. */
+  .web-mark {
+    position: relative;
+    display: flex;
+    width: 16px;
+    height: 16px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+  }
+
+  .web-mark img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border-radius: 4px;
+    object-fit: contain;
+  }
+
+  .web-mark-ph {
+    display: flex;
+    width: 100%;
+    height: 100%;
+    align-items: center;
+    justify-content: center;
+    border-radius: 4px;
+    background: var(--hl-press);
+    color: var(--ink-muted);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* The Favorites row: icon tiles of one size that wrap, the open one ringed. */
+  .web-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+    gap: 6px;
+    padding: 0 8px;
+  }
+
+  .web-tile {
+    position: relative;
+    display: flex;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--paper) 60%, transparent);
+    box-shadow: inset 0 0 0 1px var(--rule);
+    touch-action: none;
+    user-select: none;
+    transition-duration: var(--hover-out);
+  }
+
+  .web-tile:hover {
+    background: var(--paper);
+  }
+
+  .web-tile[data-open] {
+    box-shadow: inset 0 0 0 2px var(--sage-deep);
+  }
+
+  .web-tile[data-edge="before"]::before,
+  .web-tile[data-edge="after"]::after {
+    content: "";
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 2px;
+    border-radius: 1px;
+    background: var(--sage-deep);
+    pointer-events: none;
+  }
+
+  .web-tile[data-edge="before"]::before {
+    left: -4px;
+  }
+
+  .web-tile[data-edge="after"]::after {
+    right: -4px;
+  }
+
+  .web-tile[data-lifted] {
+    opacity: 0.4;
+  }
+
+  /* Nothing to say yet: the row an empty Favorites shows only while a tab is dragged, as the place to drop it. */
+  .web-tiles-empty {
+    display: flex;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    margin: 0 8px;
+    border: 1px dashed var(--sage-line);
+    border-radius: 10px;
+    color: var(--ink-faint);
+  }
+
+  /* The workspace tile: a soft square in the workspace's own tint. */
+  .web-ws-mark {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--web-ws, var(--sage)) 24%, transparent);
+    color: color-mix(in srgb, var(--web-ws, var(--sage-text)) 62%, var(--ink));
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  /* The sidebar's section controls are there when the pointer or the keyboard is. */
+  .web-quiet {
+    opacity: 0;
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .web-section:hover .web-quiet,
+  .web-section:focus-within .web-quiet {
+    opacity: 1;
   }
 
   /* A drag over a row says where the item would land: a sage line along the row's top or bottom edge. */
@@ -49,7 +199,8 @@
 
   /* A row that takes the item as a whole (a workspace, a group, a section of tabs) washes sage with a soft ring. */
   .web-row[data-hot],
-  .web-zone[data-hot] {
+  .web-zone[data-hot],
+  .web-tiles[data-hot] {
     background-color: var(--sage-active);
     box-shadow: 0 0 0 3px var(--sage-faint);
   }
@@ -58,24 +209,16 @@
     opacity: 0.4;
   }
 
-  .web-zone {
-    border-radius: 11px;
+  .web-zone,
+  .web-tiles {
+    border-radius: 10px;
     transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
   }
 
-  /* The close control of a tab row replaces its right-hand words while the row is hovered or focused. */
-  .web-row .web-aside {
-    transition: opacity var(--fast) var(--ease);
-  }
-
-  .web-row:hover .web-aside,
-  .web-row:focus-within .web-aside {
-    opacity: 0;
-  }
-
+  /* The close control of a tab row appears over its right end while the row is hovered or focused. */
   .web-row .web-close {
     position: absolute;
-    right: 4px;
+    right: 3px;
     opacity: 0;
     pointer-events: none;
   }
@@ -88,7 +231,9 @@
 
   @media (prefers-reduced-motion: reduce) {
     .web-zone,
-    .web-row .web-aside {
+    .web-tiles,
+    .web-side,
+    .web-quiet {
       transition: none;
     }
   }
@@ -169,6 +314,41 @@
 
   .web-address[data-editing] {
     border-color: var(--sage-deep);
+  }
+
+  /* In the page region the address is a quiet pill with no border, centred in the bar, until it is edited. */
+  .web-address[data-bare] {
+    max-width: 640px;
+    height: 32px;
+    margin-inline: auto;
+    border-color: transparent;
+    border-radius: 10px;
+    background: var(--hl-hover);
+  }
+
+  .web-address[data-bare]:hover:not([data-editing]) {
+    background: var(--hl-press);
+  }
+
+  .web-address[data-bare][data-editing] {
+    background: var(--paper);
+  }
+
+  /* The user's open tab: a region of the main area over the page the app is on, tinted by its workspace; the page sits in a framed, rounded inset like Arc's. */
+  .web-region {
+    position: absolute;
+    inset: 0;
+    z-index: var(--z-sticky);
+    display: flex;
+    flex-direction: column;
+    background: color-mix(in srgb, var(--web-tint, var(--rail-ground)) var(--web-tint-share), var(--rail-ground));
+  }
+
+  .web-page [data-viewport] {
+    margin: 0 8px 8px;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
   }
 
   .web-address[data-invalid] {

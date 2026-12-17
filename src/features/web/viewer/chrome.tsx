@@ -107,7 +107,7 @@ export function TabStrip({ tabs, activeId, handlers, onLeave }: { tabs: NasWebTa
 }
 
 /** The address bar: the identity of the page (a lock for an encrypted connection, a warning for one that is not) and its address, editable in place. Enter goes there, Escape puts the old address back. */
-export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void> }) {
+export function AddressBar({ tab, editable, reason, editRequest, onGo, bare = false }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; bare?: boolean }) {
   const identity = identityOf(tab.url);
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -139,7 +139,7 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   };
   const tone = identity.kind === "insecure" ? "var(--due-ink)" : identity.kind === "secure" ? "var(--sage-text)" : "var(--ink-muted)";
   return (
-    <form onSubmit={submit} className="web-address ui-trans" data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
+    <form onSubmit={submit} className="web-address ui-trans" data-bare={bare ? "" : undefined} data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
       <Tooltip content={identity.words} className="flex-none">
         <span className="flex size-[22px] items-center justify-center" style={{ color: tone }} aria-label={identity.words}>
           <Icon name={identity.kind === "secure" ? "lock" : identity.kind === "insecure" ? "alert" : "globe"} size={14} />
@@ -167,6 +167,8 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
 
 /** What the toolbar needs from the viewer. */
 export type ToolbarProps = {
+  /** `page` is one quiet line over the page region; `modal` the fuller bar under the strip. */
+  layout: "page" | "modal";
   tab: NasWebTab;
   control: TabControl;
   downloads: NasWebDownload[];
@@ -199,13 +201,14 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 }
 
 /** Back, forward and reload (stop while loading), the address bar, and on its right the fill key, downloads, takeover and the menu. A thin bar under it runs while the page loads. */
-export function Toolbar({ tab, control, downloads, blocked, fillReady, editRequest, onNavigate, onGo, onFill, onDownloads, onMenu }: ToolbarProps) {
+export function Toolbar({ layout, tab, control, downloads, blocked, fillReady, editRequest, onNavigate, onGo, onFill, onDownloads, onMenu }: ToolbarProps) {
+  const page = layout === "page";
   return (
-    <div className="relative flex h-[52px] flex-none items-center gap-1.5 border-b border-rule px-3">
+    <div className={page ? "relative flex h-11 flex-none items-center gap-0.5 px-2" : "relative flex h-[52px] flex-none items-center gap-1.5 border-b border-rule px-3"}>
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />
-      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} />
+      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} bare={page} />
       {fillReady ? <IconButton icon="key" label="Fill from Chaavi" onClick={onFill} /> : null}
       {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
       {control.state === "free" ? null : control.state === "in-control" ? (

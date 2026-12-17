@@ -9,6 +9,8 @@ export type ViewerActionDeps = {
   copyAddress: () => void;
   pin: (pinned: boolean) => void;
   close: () => void;
+  /** Leaves the page region for what was behind it; absent where the tab is not a page region. */
+  leave?: () => void;
 };
 
 /** The few things a right click over the page offers: history, reload and the address. The page keeps the rest; a richer menu waits for Nas to describe the page's own. */
@@ -39,5 +41,6 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
       ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => deps.pin(false) }
       : { id: "pin", label: "Pin tab", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => deps.pin(true) },
     { id: "close", label: "Close tab", icon: "close", shortcut: "mod+w", destructive: true, run: deps.close },
+    ...(deps.leave === undefined ? [] : ["separator" as const, { id: "leave", label: "Back to Dadi", detail: "The tab stays open in the sidebar", icon: "home" as const, run: deps.leave }]),
   ];
 }

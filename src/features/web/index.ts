@@ -1,2 +1,2 @@
 export { WebSidebar } from "./sidebar";
-export { TabModal } from "./viewer";
+export { PageRegion, TabModal } from "./viewer";

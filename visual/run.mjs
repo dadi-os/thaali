@@ -1052,6 +1052,38 @@ function webJobs() {
 }
 
 /**
+ * The browsing sidebar as Arc draws it and the page region beside it (`--flow web-look`): the sidebar at rest at 1280, 1440 and 1920, a tab open as the page region at
+ * 1280 and 1440, a favorite of another workspace opened without the sidebar jumping, a tab dragged over the Favorites row, and the delete confirm that lists the favorites that go. Reads back the page
+ * region's and the sidebar's widths so the 720 px minimum is seen holding.
+ */
+function webLookJobs() {
+  const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
+  const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
+  const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => (el.getAttribute("aria-label") ?? "").includes(${JSON.stringify(text)}))?.click(); 0` });
+  const widths = `JSON.stringify({ side: document.querySelector(".web-side")?.getBoundingClientRect().width, region: document.querySelector(".web-region")?.getBoundingClientRect().width ?? null, rail: document.querySelector(".rail")?.getBoundingClientRect().width })`;
+  const row = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.textContent.includes(${JSON.stringify(text)}) || (el.getAttribute("aria-label") ?? "").includes(${JSON.stringify(text)}))`;
+  const rect = (el) => `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+  const job = (name, width, steps, scenario = "web-viewer", height = width === 1920 ? 1080 : 900) => ({ name: `flow-web-look-${name}-${width}`, url: home(scenario), width, height, settleMs: 4000, steps: [...steps, { shot: `flow-web-look-${name}-${width}.png` }] });
+  return [
+    ...[1280, 1440, 1920].map((width) => job("rest", width, [{ wait: 800 }, { eval: widths }])),
+    ...[1280, 1440].map((width) => job("page", width, [open("Gradebook"), { wait: 1800 }, { eval: widths }])),
+    job("favorite", 1440, [{ wait: 600 }, open("Inbox"), { wait: 1800 }, { eval: widths }]),
+    job("drag-favorite", 1440, [
+      { wait: 600 },
+      { eval: `(() => { const a = ${rect(row("[role=listitem]", "Syllabus"))}; const b = ${rect(row("[role=listitem][data-tile]", "Calendar"))}; const fire = (type, x, y, target) => (target ?? window).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true })); fire("pointerdown", a.x, a.y, ${row("[role=listitem]", "Syllabus")}); for (const f of [0.25, 0.6, 1]) { window.__drag = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; fire("pointermove", window.__drag.x, window.__drag.y); } })(); 0` },
+      { wait: 500 },
+    ]),
+    job("delete", 1440, [
+      { wait: 600 },
+      { eval: `${row("button[aria-label]", "Personal")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 700, button: 2 })); 0` },
+      { wait: 400 },
+      { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' },
+      { wait: 600 },
+    ], "normal"),
+  ];
+}
+
+/**
  * The composers' + menu and the camera (`--flow plus`): the thread composer's menu and Talk to Dadi's, open; the camera
  * modal with a painted stream (live, then the shot) and with the camera refused. Each reads back the menu's rows.
  */
@@ -1632,7 +1664,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

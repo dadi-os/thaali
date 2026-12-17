@@ -3,7 +3,7 @@ import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { RISE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
-import { TabModal, WebSidebar } from "../../../features/web";
+import { PageRegion, TabModal, WebSidebar } from "../../../features/web";
 import { TakeoverModal } from "../../../features/agents/takeover";
 import { FileModalHost } from "../../components/Files";
 import { ForgetDeviceDialog } from "../../../features/onboarding/ForgetDevice";
@@ -87,6 +87,7 @@ export function AppShell() {
               <Outlet />
             </motion.div>
           </ErrorBoundary>
+          <PageRegion />
         </div>
         <WebSidebar />
         </div>

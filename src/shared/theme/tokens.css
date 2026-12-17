@@ -46,6 +46,11 @@
   --tide-line: rgba(125, 154, 166, 0.38);
   --tide-wash: rgba(125, 154, 166, 0.08);
 
+  /* Workspace hues beyond sage, tide and clay: a workspace's colour tints the browsing sidebar and its page region at --web-tint-share. */
+  --web-purple: #a08aa8;
+  --web-pink: #c79aa0;
+  --web-tint-share: 9%;
+
   /* Ink */
   --ink: #2c302a;
   --ink-muted: #5d6457;
@@ -142,6 +147,8 @@
   --slower: 550ms;
   --fast: 180ms;
   --breath: 2400ms;
+  /* A row's hover wash arrives at once and leaves over this. */
+  --hover-out: 120ms;
 }
 
 /* Dark: the same tokens on a deep sage-black ground, picked by the OS scheme. */
@@ -180,6 +187,9 @@
     --tide-fill: rgba(157, 184, 194, 0.16);
     --tide-line: rgba(157, 184, 194, 0.36);
     --tide-wash: rgba(157, 184, 194, 0.08);
+
+    --web-purple: #b9a3c0;
+    --web-pink: #d2a9ae;
 
     --ink: #e6ebe0;
     --ink-muted: #a3ab98;

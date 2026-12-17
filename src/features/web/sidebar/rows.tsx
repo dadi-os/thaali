@@ -1,18 +1,19 @@
-import { setOpenTab } from "../../../contexts/webTab";
-import { type ReactNode } from "react";
+import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import { motion } from "motion/react";
+import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
+import { nas } from "../../../shared/api";
 import type { DragGhost } from "../../../shared/interaction/useDragReorder";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { STATUS_DOT, STATUS_WORD } from "../../../shared/components/Task/TaskStatus";
 import { REORDER } from "../../../shared/motion";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { Caret } from "../../../shared/ui/Caret";
 import { Icon } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
-import { Truncate } from "../../../shared/ui/Truncate";
 import type { NasWebGroup, NasWebTab, NasWebWorkspace } from "../../../types/nas";
-import { expiryOf, leftWords, tabName } from "../tree";
+import { tabHost, tabName } from "../tree";
+import type { TipLines } from "../tips";
+import { glyphOf, tintOf } from "../workspaceLook";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
 
 /** What a row needs of the drag in progress. */
@@ -43,125 +44,159 @@ const dragAttrs = (drag: RowDrag, kind: DropKind, id: string, label: string) => 
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => drag.onPointerDown(event, dropKey(kind, id), label),
 });
 
-/** A page's mark: its favicon, or a globe while it has none (or none loads); a frozen, waking or crashed tab says so in the mark itself. */
-export function TabMark({ tab, size = 18 }: { tab: NasWebTab; size?: number }) {
-  const state = tab.state;
-  if (state === "crashed") {
-    return <Icon name="alert" size={size - 2} style={{ color: "var(--error)" }} />;
-  }
-  if (tab.favicon_url !== undefined && state !== "frozen") {
-    return <img src={tab.favicon_url} alt="" width={size - 2} height={size - 2} draggable={false} className="flex-none rounded-[4px]" />;
-  }
-  return <Icon name={state === "frozen" ? "snow" : "globe"} size={size - 2} style={{ color: "var(--ink-muted)" }} />;
+/** The id of the tab open in the page region, so its row can be raised. */
+function useOpenTabId(): string | null {
+  const open = useSyncExternalStore(subscribeOpenTab, getOpenTab);
+  return open?.presentation === "page" ? open.id : null;
 }
 
-/** The calm word at a tab row's end: the task working in it, or how long it has left when that is under an hour, or nothing. */
-function Aside({ tab, now }: { tab: NasWebTab; now: number }) {
-  const task = tab.attached[0];
-  if (task !== undefined) {
-    return (
-      <span className="web-aside flex flex-none items-center gap-1.5 text-[12px] text-ink-muted">
-        <span className={`size-1.5 rounded-full ${STATUS_DOT[task.status]} ${task.status === "working" ? "dot-pulse" : ""}`} />
-        {STATUS_WORD[task.status]}
-      </span>
-    );
-  }
-  const expiry = expiryOf(tab, now);
-  if (expiry.kind === "none") {
-    return tab.state === "waking" ? <span className="web-aside flex-none text-[12px] text-ink-muted">waking</span> : null;
-  }
-  return <span className="web-aside flex-none text-[12px] text-[var(--due-ink)] tabular-nums">{expiry.kind === "soon" ? `${leftWords(expiry.msLeft)} left` : "closing"}</span>;
-}
-
-/** What a tab row's tooltip says beyond its title: where it is, how long it keeps, and why it is not live. */
-function tabTip(tab: NasWebTab, now: number): ReactNode {
-  const parts = [tab.url];
-  if (!tab.pinned && tab.expires_at !== undefined) {
-    const left = Date.parse(tab.expires_at) - now;
-    parts.push(left > 0 ? `Closes in ${leftWords(left)} unless you pin it` : "Closing now");
-  }
-  if (tab.state === "frozen") parts.push("Frozen to save memory; opening it wakes it");
-  if (tab.state === "crashed") parts.push("Its page crashed");
+/** A tooltip's lines as its content: the name first and stronger, the rest quieter. */
+export function TipBody({ lines }: { lines: TipLines }) {
   return (
     <span className="flex max-w-[260px] flex-col gap-0.5 text-left">
-      {parts.map((part) => (
-        <span key={part} className="[overflow-wrap:anywhere]">
-          {part}
+      {lines.map((line, at) => (
+        <span key={`${at}:${line}`} className={`[overflow-wrap:anywhere] ${at === 0 ? "font-medium" : "opacity-80"}`}>
+          {line}
         </span>
       ))}
     </span>
   );
 }
 
-/** One tab of the chosen workspace; a click or Enter opens it in the browser modal. Draggable (to reorder, pin, unpin, or onto a workspace), with its menu on right click and a close control on hover. */
-export function TabRow({ tab, now, actions, drag, onClose, onNudge }: { tab: NasWebTab; now: number; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge }) {
+/**
+ * A page's mark: its icon as Nas serves it (never fetched from the site), over a placeholder, the first letter of its host, that shows while the icon loads and stays when
+ * it is absent or fails. A crashed tab shows a warning in its place, and a frozen one its icon dimmed.
+ */
+export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const frozen = tab.state === "frozen";
+  if (tab.state === "crashed") {
+    return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
+  }
+  const host = tab.url === "" || tab.url === "about:blank" ? "" : tabHost(tab);
+  return (
+    <span className="web-mark" style={{ width: size, height: size, opacity: frozen ? 0.5 : 1 }} aria-hidden>
+      <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
+        {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
+      </span>
+      {tab.favicon_url === undefined || failed === tab.favicon_url ? null : <img src={nas.web.faviconUrl(tab.favicon_url)} alt="" draggable={false} onError={() => setFailed(tab.favicon_url ?? null)} />}
+    </span>
+  );
+}
+
+/** What a tab row's mark does while the tab is busy: it breathes while the page loads or the tab wakes. */
+const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
+
+/** One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, favorite, or onto a workspace. */
+export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   const name = tabName(tab);
+  const open = useOpenTabId() === tab.id;
+  const toggle = () => setOpenTab(open ? null : tab.id);
   return (
-    <Tooltip content={tabTip(tab, now)} className="block w-full">
+    <Tooltip content={<TipBody lines={tip} />} className="block w-full">
       <motion.div
         {...REORDER}
         role="listitem"
         tabIndex={0}
         aria-label={name}
+        aria-current={open ? "true" : undefined}
         data-nav=""
-        className={`web-row ui-trans ui-hover-fill outline-none ${tab.loading ? "tab-loading" : ""}`}
-        onClick={() => !drag.wasDragged() && setOpenTab(tab.id)}
+        data-open={open ? "" : undefined}
+        className="web-row ui-trans ui-hover-fill outline-none"
+        onClick={() => !drag.wasDragged() && toggle()}
         onKeyDown={(event) => {
           nudgeOnKey(onNudge)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
-            setOpenTab(tab.id);
+            toggle();
           }
         }}
         {...dragAttrs(drag, "tab", tab.id, name)}
         {...context}
       >
-        <span className={`flex size-[18px] flex-none items-center justify-center ${tab.state === "waking" || tab.loading ? "dot-pulse" : ""}`}>
+        <span className={`flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
         </span>
-        <Truncate text={name} className={`min-w-0 flex-1 text-[14px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"}`} />
-        <Aside tab={tab} now={now} />
-        <IconButton icon="close" label={`Close ${name}`} size={28} iconSize={13} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
+        <span className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        <IconButton icon="close" label={`Close ${name}`} size={24} iconSize={12} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
       </motion.div>
     </Tooltip>
   );
 }
 
-/** A workspace's mark: its first letter on a soft tile, the same for every workspace. */
-export function WorkspaceMark({ name, size = 24 }: { name: string; size?: number }) {
+/** One favorite: an icon tile of one size, with its title and workspace in the tooltip. Opening it does not change the workspace the sidebar shows. Draggable along the row and back into the lists. */
+export function FavoriteTile({ tab, tip, actions, drag, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onNudge: Nudge }) {
+  const context = useContextActions(actions);
+  const name = tabName(tab);
+  const open = useOpenTabId() === tab.id;
   return (
-    <span className="flex flex-none items-center justify-center rounded-[8px] bg-sage-fill text-[12px] font-semibold text-sage-text" style={{ width: size, height: size }} aria-hidden>
-      {[...name.trim()][0]?.toUpperCase() ?? "?"}
+    <Tooltip content={<TipBody lines={tip} />} className="block w-full">
+      <motion.div
+        {...REORDER}
+        role="listitem"
+        tabIndex={0}
+        aria-label={name}
+        aria-current={open ? "true" : undefined}
+        data-nav=""
+        data-tile=""
+        data-open={open ? "" : undefined}
+        className="web-tile ui-trans outline-none focus-visible:outline-2 focus-visible:outline-sage-line"
+        onClick={() => !drag.wasDragged() && setOpenTab(open ? null : tab.id)}
+        onKeyDown={(event) => {
+          nudgeOnKey(onNudge)(event);
+          if (event.key === "Enter" && event.target === event.currentTarget) {
+            setOpenTab(open ? null : tab.id);
+          }
+        }}
+        {...dragAttrs(drag, "tab", tab.id, name)}
+        {...context}
+      >
+        <span className={busy(tab) ? "dot-pulse" : undefined}>
+          <TabMark tab={tab} size={20} />
+        </span>
+      </motion.div>
+    </Tooltip>
+  );
+}
+
+/** A workspace's mark: its icon (an emoji, or a glyph of Thaali's set) or the first letter of its name on a soft square in its own tint. */
+export function WorkspaceMark({ workspace, size = 22 }: { workspace: NasWebWorkspace; size?: number }) {
+  const glyph = glyphOf(workspace.icon, workspace.name);
+  const tint = tintOf(workspace.color);
+  return (
+    <span className="web-ws-mark" style={{ width: size, height: size, fontSize: Math.round(size * 0.52), ...(tint === null ? {} : ({ "--web-ws": tint } as CSSProperties)) }} aria-hidden>
+      {glyph.kind === "icon" ? <Icon name={glyph.name} size={Math.round(size * 0.68)} /> : glyph.text}
     </span>
   );
 }
 
-/** One workspace: choosing it shows its tabs. Draggable to another place or group; it takes a dropped tab (which reopens there). */
-export function WorkspaceRow({ workspace, tabs, selected, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tabs: number; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
+/** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place or group; it takes a dropped tab (which reopens there). */
+export function WorkspaceRow({ workspace, tip, selected, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   return (
     <motion.div {...REORDER} className="relative">
-      <button
-        type="button"
-        data-nav=""
-        aria-current={selected ? "true" : undefined}
-        aria-label={workspace.name}
-        onClick={() => !drag.wasDragged() && onChoose()}
-        onKeyDown={nudgeOnKey(onNudge)}
-        className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}
-        {...dragAttrs(drag, "workspace", workspace.id, workspace.name)}
-        {...context}
-      >
-        <WorkspaceMark name={workspace.name} />
-        <Truncate text={workspace.name} className={`min-w-0 flex-1 text-[14px] ${selected ? "font-semibold" : "font-medium"} text-ink`} />
-        {tabs === 0 ? null : <span className="flex-none text-[12px] text-ink-muted tabular-nums">{tabs}</span>}
-      </button>
+      <Tooltip content={<TipBody lines={tip} />} className="block w-full">
+        <button
+          type="button"
+          data-nav=""
+          aria-current={selected ? "true" : undefined}
+          aria-label={workspace.name}
+          onClick={() => !drag.wasDragged() && onChoose()}
+          onKeyDown={nudgeOnKey(onNudge)}
+          className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}
+          {...dragAttrs(drag, "workspace", workspace.id, workspace.name)}
+          {...context}
+        >
+          <WorkspaceMark workspace={workspace} />
+          <span className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
+        </button>
+      </Tooltip>
     </motion.div>
   );
 }
 
-/** A group's header: caret, folder and name. Draggable to reorder the groups; it takes a dropped workspace. */
-export function GroupRow({ group, open, count, actions, drag, onToggle, onNudge }: { group: NasWebGroup; open: boolean; count: number; actions: () => ActionList; drag: RowDrag; onToggle: (to?: boolean) => void; onNudge: Nudge }) {
+/** A group's header: a caret and its name, quieter than the workspaces under it. Draggable to reorder the groups; it takes a dropped workspace. */
+export function GroupRow({ group, open, actions, drag, onToggle, onNudge }: { group: NasWebGroup; open: boolean; actions: () => ActionList; drag: RowDrag; onToggle: (to?: boolean) => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   return (
     <motion.div {...REORDER}>
@@ -184,12 +219,10 @@ export function GroupRow({ group, open, count, actions, drag, onToggle, onNudge 
         {...dragAttrs(drag, "group", group.id, group.name)}
         {...context}
       >
-        <span className="flex size-5 flex-none items-center justify-center text-ink-muted">
+        <span className="flex size-4 flex-none items-center justify-center text-ink-faint">
           <Caret points={open ? "down" : "right"} line="folder" />
         </span>
-        <Icon name={open ? "folderOpen" : "folder"} size={16} style={{ color: open ? "var(--sage-text)" : "var(--ink-muted)" }} />
-        <Truncate text={group.name} className="min-w-0 flex-1 text-[14px] font-semibold text-ink" />
-        <span className="flex-none text-[12px] text-ink-muted tabular-nums">{count}</span>
+        <span className="web-title text-[12.5px] font-semibold text-ink-muted">{group.name}</span>
       </button>
     </motion.div>
   );
