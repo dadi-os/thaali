@@ -1064,6 +1064,7 @@ function webAgentsJobs(home, row) {
     job("open", "web-viewer", 1440, [toggle, { wait: 700 }, { eval: `${shown} ${row("[aria-label=Tabs] [role=listitem]", "Careers")}.click(); 0` }, { wait: 1800 }, { eval: `JSON.stringify({ modal: !!document.querySelector("[role=dialog]"), newTab: !![...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "New tab"), closeTab: !![...document.querySelectorAll("[role=tab] button")].length, takeover: [...document.querySelectorAll("button")].map((b) => b.textContent.trim()).filter((t) => /take over/i.test(t)) })` }]),
     job("empty", "web-no-agents", 1440, [toggle, { wait: 700 }, { eval: readList }]),
     job("many", "web-agents", 1440, [toggle, { wait: 700 }, { eval: readList }]),
+    job("rail", "normal", 1440, [{ eval: 'document.querySelector("button[aria-label=\'Collapse to a rail\']").click(); 0' }, { wait: 700 }, { eval: 'document.querySelector(".web-side button[aria-pressed]")?.click(); 0' }, { wait: 700 }, { eval: `JSON.stringify({ pressed: document.querySelector(".web-side button[aria-pressed]")?.getAttribute("aria-pressed"), marks: [...document.querySelectorAll(".web-side [data-agent]")].map((b) => b.getAttribute("aria-label")) })` }]),
   ];
 }
 

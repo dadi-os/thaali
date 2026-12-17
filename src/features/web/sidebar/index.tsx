@@ -22,7 +22,7 @@ import { tabActions, workspaceActions, type WebActionHandlers } from "../actions
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabTip, workspaceTip } from "../tips";
-import { favoritesOf, liveAgentWorkspaces, tabName, tabsOf, workspacesOf, type Tier } from "../tree";
+import { favoritesOf, isSystemOwned, liveAgentWorkspaces, tabName, tabsOf, workspacesOf, type Tier } from "../tree";
 import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
@@ -118,7 +118,6 @@ export function WebSidebar() {
   const workspaceId = agentMode ? selectedAgentWorkspace(agentsLive, choices.pickedAgent) : ownId;
   const workspace = tree.workspaces.find((candidate) => candidate.id === workspaceId) ?? null;
   const tabs = workspace === null ? { pinned: [], temporary: [] } : tabsOf(tree, workspace.id);
-  const ownTabs = ownId === null ? { pinned: [], temporary: [] } : tabsOf(tree, ownId);
   const flat = useMemo(() => [...mine, ...agentsLive].map((candidate) => candidate.id), [mine, agentsLive]);
   const previous = useRef(workspaceId);
   const direction: 1 | -1 = previous.current !== null && workspaceId !== null && flat.indexOf(workspaceId) < flat.indexOf(previous.current) ? -1 : 1;
@@ -203,7 +202,7 @@ export function WebSidebar() {
     const rule = (key: string) => <span key={key} className="my-1 h-px w-6 flex-none bg-rule" />;
     const tabButton = (tab: NasWebTab) => (
       <Tooltip key={tab.id} content={<TipBody lines={tipOf(tab)} />} className="flex-none">
-        <button type="button" data-nav="" aria-label={tabName(tab)} onClick={() => setOpenTab(tab.id)} className="ui-trans ui-hover-fill flex size-10 flex-none items-center justify-center rounded-[10px] outline-none">
+        <button type="button" data-nav="" aria-label={tabName(tab)} data-agent={isSystemOwned(tree, tab.workspace_id) ? "" : undefined} onClick={() => setOpenTab(tab.id, isSystemOwned(tree, tab.workspace_id) ? "modal" : "page")} className="ui-trans ui-hover-fill flex size-10 flex-none items-center justify-center rounded-[10px] outline-none">
           <TabMark tab={tab} size={20} />
         </button>
       </Tooltip>
@@ -213,19 +212,20 @@ export function WebSidebar() {
         <IconButton icon="chevron" label="Show the browser sidebar" disabled={!hasRoom(room)} title={hasRoom(room) ? "Show the browser sidebar" : "The window is too narrow for the sidebar"} style={{ rotate: "180deg" }} onClick={() => split.setCollapsed(false)} />
         <div className="scroll flex min-h-0 flex-1 flex-col items-center gap-1 overflow-y-auto py-1" onKeyDown={navigate}>
           {[
-            ...mine.map((candidate) => (
+            ...(agentMode ? agentsLive : mine).map((candidate) => (
               <Tooltip key={candidate.id} content={<TipBody lines={workspaceTip(tree, candidate)} />} className="flex-none">
-                <button type="button" data-nav="" aria-label={candidate.name} aria-current={candidate.id === ownId ? "true" : undefined} onClick={() => choices.choose(candidate.id)} className={`ui-trans ui-hover-fill flex size-10 flex-none items-center justify-center rounded-[12px] outline-none ${candidate.id === ownId ? "hl-on" : ""}`}>
+                <button type="button" data-nav="" aria-label={candidate.name} data-agent={agentMode ? "" : undefined} aria-current={candidate.id === workspaceId ? "true" : undefined} onClick={() => (agentMode ? choices.pickAgent(candidate.id) : choices.choose(candidate.id))} className={`ui-trans ui-hover-fill flex size-10 flex-none items-center justify-center rounded-[12px] outline-none ${candidate.id === workspaceId ? "hl-on" : ""}`}>
                   <WorkspaceMark workspace={candidate} size={26} />
                 </button>
               </Tooltip>
             )),
           ]}
-          {favorites.length + ownTabs.pinned.length + ownTabs.temporary.length === 0 ? null : rule("rule-tabs")}
+          {favorites.length + tabs.pinned.length + tabs.temporary.length === 0 ? null : rule("rule-tabs")}
           {favorites.map(tabButton)}
-          {favorites.length === 0 || ownTabs.pinned.length + ownTabs.temporary.length === 0 ? null : rule("rule-favorites")}
-          {[...ownTabs.pinned, ...ownTabs.temporary].map(tabButton)}
+          {favorites.length === 0 || tabs.pinned.length + tabs.temporary.length === 0 ? null : rule("rule-favorites")}
+          {[...tabs.pinned, ...tabs.temporary].map(tabButton)}
         </div>
+        <IconButton icon="sparkles" label={agentMode ? "Back to your workspaces" : "Agents’ workspaces"} selected={agentMode} onClick={() => choices.setAgents(!agentMode)} />
         {dialogs}
       </aside>
     );
