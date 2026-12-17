@@ -9,14 +9,14 @@ import { isTauriRuntime } from "./runtime";
  */
 export async function saveFile(filename: string, blob: Blob): Promise<void> {
   if (isTauriRuntime()) {
-    const [{ invoke }, { revealItemInDir }] = await Promise.all([
+    const [{ invoke }, { revealItemsInDir }] = await Promise.all([
       import("@tauri-apps/api/core"),
       import("@tauri-apps/plugin-opener"),
     ]);
     const name = btoa(String.fromCharCode(...new TextEncoder().encode(filename)));
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const path = await invoke<string>("save_download", bytes, { headers: { filename: name } });
-    await revealItemInDir(path);
+    await revealItemsInDir(path);
     return;
   }
   const url = URL.createObjectURL(blob);
