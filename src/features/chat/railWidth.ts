@@ -18,14 +18,14 @@ export function railWidthFor(windowWidth: number, chosen: number | null): number
   return Math.max(min, Math.min(chosen ?? fallback, max));
 }
 
-/** The conversation rail's width: the saved choice held to the window less the browsing sidebar, which it follows as either resizes. */
+/** The conversation rail's width: the saved choice held to the window less the least the browsing sidebar keeps, so the two panes never answer each other's width. */
 export function useRailWidth(): SplitState {
   const windowWidth = useWindowWidth();
   const web = useSyncExternalStore(subscribePanes, () => getPaneWidth("web"));
   const split = useSplit({ storageKey: RAIL_WIDTH_KEY, container: windowWidth - web, bounds: railBounds, step: RAIL_KEY_STEP_PX, stepShift: RAIL_KEY_STEP_SHIFT_PX });
   useLayoutEffect(() => {
     setPaneWidth("rail", split.width);
-    return () => setPaneWidth("rail", 0);
   }, [split.width]);
+  useLayoutEffect(() => () => setPaneWidth("rail", 0), []);
   return split;
 }

@@ -22,7 +22,7 @@ import { failureWords, useWebActions } from "../data/useWebActions";
 import { groupsOf, tabName, tabsOf, workspacesOf } from "../tree";
 import { DeleteDialog, FieldDialog, MoveDialog, type DeleteAsk, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
-import { COLLAPSE_BELOW_PX, RAIL_PX, SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, hasRoom, sidebarBounds, workspacesBounds } from "./layout";
+import { COLLAPSE_BELOW_PX, RAIL_PX, SIDEBAR_MIN_PX, SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, hasRoom, sidebarBounds, workspacesBounds } from "./layout";
 import { GroupRow, TabMark, TabRow, WorkspaceMark, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
@@ -102,9 +102,9 @@ export function WebSidebar() {
   }, []);
   const collapsed = split.collapsed;
   useEffect(() => {
-    setPaneWidth("web", collapsed ? RAIL_PX : split.width);
-    return () => setPaneWidth("web", 0);
-  }, [collapsed, split.width]);
+    setPaneWidth("web", collapsed ? RAIL_PX : SIDEBAR_MIN_PX);
+  }, [collapsed]);
+  useEffect(() => () => setPaneWidth("web", 0), []);
 
   const tree = state.kind === "ready" ? state.data : NO_TREE;
   const workspaceId = selectedWorkspace(tree, choices.chosen);
@@ -259,7 +259,9 @@ export function WebSidebar() {
     case "empty":
       content = (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4">
-          <StateView dense kind="empty" title="No workspaces yet" detail="Each workspace is its own browser profile" />
+          <div className="w-full min-w-0">
+            <StateView dense kind="empty" title="No workspaces yet" detail="Each one is its own browser profile" />
+          </div>
           <Button tone="fill" size="lg" icon="plus" onClick={() => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) })}>
             New workspace
           </Button>
