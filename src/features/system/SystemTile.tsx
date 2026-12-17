@@ -13,7 +13,9 @@ import { POLL_MS } from "../../shared/lib/ux/poll";
 import { tileNotice } from "../home/notice";
 import { Tile, type TileGeometry } from "../home/Tile";
 import { diskName } from "./HealthCard";
-import { tileTasks } from "./taskList";
+import { useWebTree } from "../web/data/useWebTree";
+import type { NasWebTree } from "../../types/nas";
+import { browsing, tileTasks } from "./taskList";
 
 type Meter = { name: string; percent: number };
 
@@ -45,6 +47,8 @@ type BodyProps = {
   status: NasStatus;
   tasks: NasTask[];
   clients: Device[];
+  /** Nas's live browsing tree, when it has been read. */
+  web: NasWebTree | null;
   geometry: TileGeometry;
 };
 
@@ -75,10 +79,11 @@ function DeviceChip({ node_name, ip_addresses = [] }: Device) {
 }
 
 /** As many meters as fit, the helper tasks that fit after them, and the devices online on dadi in a footer that scrolls sideways. */
-function Body({ status, tasks, clients, geometry }: BodyProps) {
+function Body({ status, tasks, clients, web, geometry }: BodyProps) {
   const meters = metersOf(status).slice(0, Math.max(1, Math.min(4, Math.floor((geometry.bh + 12) / 42))));
   const { title, tasks: sorted } = tileTasks(tasks);
   const online = onlineDevices(clients);
+  const open = web === null ? null : browsing(web, tasks);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={{ gap: BLOCK_GAP }}>
       <div className="flex flex-none flex-col gap-3">
@@ -86,6 +91,11 @@ function Body({ status, tasks, clients, geometry }: BodyProps) {
           <MeterRow key={meter.name} label={meter.name} value={`${Math.round(meter.percent)}%`} percent={meter.percent} />
         ))}
       </div>
+      {open === null || open.tabs === 0 ? null : (
+        <span className="flex-none text-[13px] text-ink-muted" title="Agent tabs close an hour after their last use">
+          {`${open.tabs} agent ${open.tabs === 1 ? "tab" : "tabs"} open${open.working > 0 ? ` · ${open.working} working` : ""}`}
+        </span>
+      )}
       {sorted.length > 0 ? (
         <Measured style={{ overflow: "hidden" }}>
           {(size) => (
@@ -114,7 +124,7 @@ function Body({ status, tasks, clients, geometry }: BodyProps) {
   );
 }
 
-/** Home's System tile: which modules answer, how loaded the box is, the helper tasks running on it and the devices on dadi. */
+/** Home's System tile: which modules answer, how loaded the box is, the agents' open browser tabs and helper tasks, and the devices on dadi. */
 export function SystemTile({ order }: { order: number }) {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
@@ -124,6 +134,7 @@ export function SystemTile({ order }: { order: number }) {
   const statusState = useModuleState(statusQuery, () => false);
   const clientsState = useModuleState(clientsQuery, () => false);
   const tasksState = useModuleState(tasksQuery, () => false);
+  const web = useWebTree().state;
   const reads = [
     { state: statusState, query: statusQuery, request: "GET /status" },
     { state: clientsState, query: clientsQuery, request: "GET /clients" },
@@ -154,7 +165,7 @@ export function SystemTile({ order }: { order: number }) {
         </div>
       )}
     >
-      {(g) => (statusState.kind === "ready" && clientsState.kind === "ready" && tasksState.kind === "ready" ? <Body status={statusState.data} tasks={tasksState.data} clients={clientsState.data.clients} geometry={g} /> : null)}
+      {(g) => (statusState.kind === "ready" && clientsState.kind === "ready" && tasksState.kind === "ready" ? <Body status={statusState.data} tasks={tasksState.data} clients={clientsState.data.clients} web={web.kind === "ready" ? web.data : null} geometry={g} /> : null)}
     </Tile>
   );
 }

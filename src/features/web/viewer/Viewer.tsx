@@ -121,7 +121,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     zoomOut: view.zoom <= ZOOM_MIN ? undefined : () => zoomBy(-1),
     fit: view.zoom === 1 ? undefined : fit,
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
-    leave: () => setOpenTab(null),
   };
 
   useShortcut("mod+l", () => setEditRequest((n) => n + 1));
@@ -208,6 +207,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
         onFill={() => focus !== null && void raise(focus, true)}
         onDownloads={setList}
         onMenu={setMenu}
+        onLeave={() => setOpenTab(null)}
       />
       <Viewport
         tab={tab}

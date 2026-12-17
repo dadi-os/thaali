@@ -11,17 +11,14 @@ export function selectedWorkspace(tree: NasWebTree, chosen: string | null): stri
   return mine.find((workspace) => workspace.id === chosen)?.id ?? mine[0]?.id ?? null;
 }
 
-/** The chosen workspace, saved on this device when it changes; and whether the Agents area is open, which is a look at the moment and is not kept. */
+/** The chosen workspace, saved on this device when it changes. */
 export function useSidebarChoices() {
   const [chosen, setChosen] = useState<string | null>(() => localStorage.getItem(SELECTED_KEY));
-  const [agents, setAgents] = useState(false);
   return {
     chosen,
     choose: (id: string) => {
       setChosen(id);
       localStorage.setItem(SELECTED_KEY, id);
     },
-    agents,
-    setAgents,
   };
 }

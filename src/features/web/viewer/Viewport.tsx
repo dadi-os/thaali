@@ -56,7 +56,7 @@ export type ViewportProps = {
   children?: ReactNode;
 };
 
-/** The sign that interrupts a working helper: a circle with a stop square in it, over the grayed page. */
+/** The sign that interrupts a working helper: a small stop chip low in the page, seen only while the pointer is over a tab a helper is working in. The page itself is left as it is. */
 function InterruptSign({ interrupt }: { interrupt: TabInterrupt }) {
   const stopping = interrupt.state === "stopping";
   const shown = interrupt.state === "armed" || stopping;
@@ -64,17 +64,16 @@ function InterruptSign({ interrupt }: { interrupt: TabInterrupt }) {
     <button
       type="button"
       aria-label={stopping ? "Stopping the helper" : "Interrupt the helper"}
+      title={stopping ? "Stopping after this action" : "Interrupt the helper"}
       tabIndex={shown ? 0 : -1}
       disabled={stopping}
       onClick={interrupt.interrupt}
-      className="web-interrupt ui-trans absolute inset-0 flex flex-col items-center justify-center gap-3 outline-none"
+      className="web-interrupt ui-trans absolute bottom-3 left-1/2 flex h-8 -translate-x-1/2 items-center gap-2 rounded-full pr-3.5 pl-3 text-[12.5px] font-medium outline-none"
       data-shown={shown ? "" : undefined}
       data-stopping={stopping ? "" : undefined}
     >
-      <span className="web-interrupt-sign flex size-16 items-center justify-center rounded-full">
-        <span className={`size-5 rounded-[5px] bg-current ${stopping ? "dot-pulse" : ""}`} />
-      </span>
-      <span className="text-[13px] font-medium">{stopping ? "Stopping" : "Interrupt"}</span>
+      <span className={`size-2.5 rounded-[3px] bg-current ${stopping ? "dot-pulse" : ""}`} aria-hidden />
+      {stopping ? "Stopping" : "Interrupt"}
     </button>
   );
 }

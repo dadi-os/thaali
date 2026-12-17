@@ -26,7 +26,7 @@ import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
-import { AgentGroupHeading, AgentTabRow, FavoriteTile, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { AgentGroupHeading, AgentsFolder, AgentTabRow, FavoriteTile, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [], favorites: [] };
@@ -67,12 +67,11 @@ function dragHint(ghostId: string, plan: DropPlan | null): string {
   return kind === "tab" ? "Drop in the favorites, between tabs, or on a workspace to move it" : "Drop between workspaces";
 }
 
-/** The sidebar's one line of heading: the workspace on show (or Agents), and the button that switches between Ankur's workspaces and the agents' live tabs. */
-function Header({ title, agentMode, onToggle }: { title: string; agentMode: boolean; onToggle: () => void }) {
+/** The sidebar's one line of heading: the workspace on show. */
+function Header({ title }: { title: string }) {
   return (
-    <div className="web-section flex h-10 flex-none items-center gap-1 pr-2 pl-4">
+    <div className="web-section flex h-10 flex-none items-center pr-2 pl-4">
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
-      <IconButton icon="sparkles" label={agentMode ? "Back to your workspaces" : "Agents’ tabs"} selected={agentMode} onClick={onToggle} />
     </div>
   );
 }
@@ -80,8 +79,8 @@ function Header({ title, agentMode, onToggle }: { title: string; agentMode: bool
 /**
  * The browsing sidebar, on the right of the app: the chosen workspace's tabs (pinned above a line, temporary below it) over the flat list of
  * the user's workspaces. Every row can be dragged (to reorder, pin, move a tab to another workspace) and every drag has a menu or key path; deleting
- * and moving across profiles go through dialogs that say what they cost. The Agents button in its heading swaps the whole body for the agents' live tabs, grouped under
- * the agent, grayed and tinted: each is a page icon and a domain that opens in the page region like any tab, with the rest in its tooltip, and nothing can be done to it. It shows a state of its own while loading,
+ * and moving across profiles go through dialogs that say what they cost. The last row of the workspaces list is the grayed, system-owned Agents folder; it opens in place to the agents' live tabs, grouped under
+ * the agent: each is a page icon and a domain that opens in the page region like any tab, with the rest in its tooltip, and nothing can be done to it. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
 export function WebSidebar() {
@@ -98,6 +97,7 @@ export function WebSidebar() {
   const [field, setField] = useState<FieldAsk | null>(null);
   const [removal, setRemoval] = useState<NasWebWorkspace | null>(null);
   const [moving, setMoving] = useState<MoveAsk | null>(null);
+  const [agentsOpen, setAgentsOpen] = useState(false);
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -111,7 +111,6 @@ export function WebSidebar() {
   const tree = state.kind === "ready" ? state.data : NO_TREE;
   const mine = workspacesOf(tree);
   const groups = agentTabGroups(tree);
-  const agentMode = choices.agents;
   const workspaceId = selectedWorkspace(tree, choices.chosen);
   const workspace = tree.workspaces.find((candidate) => candidate.id === workspaceId) ?? null;
   const tabs = workspace === null ? { pinned: [], temporary: [] } : tabsOf(tree, workspace.id);
@@ -192,9 +191,10 @@ export function WebSidebar() {
   const workspaceOf = (tab: NasWebTab) => tree.workspaces.find((candidate) => candidate.id === tab.workspace_id) ?? null;
   const tipOf = (tab: NasWebTab) => tabTip(tab, { now, workspace: workspaceOf(tab), shownWorkspace: workspaceId });
   const agentTipOf = (tab: NasWebTab) => agentTabTip(tab, { now, owner: workspaceOf(tab)?.name ?? "An agent" });
-  const tint = tintOf(agentMode ? "gray" : workspace?.color);
+  const tint = tintOf(workspace?.color);
   const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
   const favorites = favoritesOf(tree);
+  const agentsTip = ["Agents", "Pages their helpers have open", "Tabs close an hour after their last use"];
 
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind;
   let content: React.ReactNode;
@@ -259,28 +259,13 @@ export function WebSidebar() {
   const newWorkspace = () => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) });
 
   return (
-    <aside className="web-side" data-agents={agentMode ? "" : undefined} style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
+    <aside className="web-side" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={agentMode ? "Agents" : (workspace?.name ?? "Browser")} agentMode={agentMode} onToggle={() => choices.setAgents(!agentMode)} />
+      <Header title={workspace?.name ?? "Browser"} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">{content}</div>
-        ) : agentMode ? (
-          <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="list" aria-label="Agents’ tabs" onKeyDown={navigate}>
-            {groups.length === 0 ? (
-              <div className="px-1 pt-1">
-                <StateView dense kind="empty" title="No agent is browsing" detail="Pages they open show here" />
-              </div>
-            ) : (
-              groups.map((group) => (
-                <div key={group.workspace.id} role="group" aria-label={group.workspace.name} className="flex flex-none flex-col">
-                  <AgentGroupHeading workspace={group.workspace} />
-                  {group.tabs.map(agentRow)}
-                </div>
-              ))
-            )}
-          </div>
         ) : (
           <>
             {favorites.length === 0 && !dragsTab ? null : favorites.length === 0 ? (
@@ -301,12 +286,14 @@ export function WebSidebar() {
                         {tabs.pinned.map(tabRow)}
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
-                      <button type="button" data-nav="" disabled={workspace === null} onClick={() => workspace !== null && address(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
-                        <span className="flex size-4 flex-none items-center justify-center">
-                          <Icon name="plus" size={15} />
-                        </span>
-                        <span className="web-title text-[13.5px]">New tab</span>
-                      </button>
+                      {workspace === null ? null : (
+                        <button type="button" data-nav="" onClick={() => address(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
+                          <span className="flex size-4 flex-none items-center justify-center">
+                            <Icon name="plus" size={15} />
+                          </span>
+                          <span className="web-title text-[13.5px]">New tab</span>
+                        </button>
+                      )}
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:temporary" data-hot={zoneMark("temporary")} style={{ minHeight: keepRoom }}>
                         {tabs.temporary.map(tabRow)}
                       </div>
@@ -328,7 +315,18 @@ export function WebSidebar() {
               </div>
               <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 {mine.map(workspaceRow)}
-                {mine.length === 0 ? <span className="px-2 py-2 text-[12px] text-ink-muted">No workspaces yet</span> : null}
+                <AgentsFolder open={agentsOpen} tip={agentsTip} onToggle={() => setAgentsOpen((held) => !held)}>
+                  {groups.length === 0 ? (
+                    <span className="px-5 py-1.5 text-[12.5px] text-ink-faint">No agent is browsing</span>
+                  ) : (
+                    groups.map((group) => (
+                      <div key={group.workspace.id} role="group" aria-label={group.workspace.name} className="flex flex-none flex-col">
+                        <AgentGroupHeading workspace={group.workspace} />
+                        {group.tabs.map(agentRow)}
+                      </div>
+                    ))
+                  )}
+                </AgentsFolder>
               </div>
             </div>
           </>

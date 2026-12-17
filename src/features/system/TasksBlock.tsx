@@ -29,8 +29,8 @@ function TaskItem({ task, current }: TaskItemProps) {
 }
 
 /**
- * Every browser and terminal helper task Nas holds: a filter chip row, then one row per task with its owner, status,
- * purpose and where it is now; a click opens its live view. A task waiting on its agent is listed first.
+ * Every browser run and terminal helper task Nas holds: a filter chip row (the states only terminals have show once one is in them), then one row per task with its owner, status,
+ * purpose and where it is now; a click opens its live view. A browser run is working or finished; a terminal waiting on its agent is listed first.
  * Nas's list is refetched whenever it says its tasks changed.
  */
 export function TasksBlock() {
@@ -79,7 +79,7 @@ export function TasksBlock() {
       body = <StateView kind="error" title="Nas couldn’t list the tasks" {...failureProps(state.error)} detail="GET /tasks failed; the rest of this page is current." onRetry={() => void tasksQuery.refetch()} />;
       break;
     case "empty":
-      body = <div className="px-4 py-5 text-[14px] text-ink-muted">None in flight. Tasks appear here while an agent’s browser or terminal helper is running.</div>;
+      body = <div className="px-4 py-5 text-[14px] text-ink-muted">None in flight. Runs appear here while an agent’s browser helper works in a tab, and stay after it finishes.</div>;
       break;
     case "ready":
       body = (
@@ -97,7 +97,7 @@ export function TasksBlock() {
       <SectionLabel right={state.kind === "ready" ? <span className="text-[13px] text-ink-muted">{`${counts.All} · ${waiting} waiting on an agent`}</span> : null}>Tasks</SectionLabel>
       {state.kind === "ready" ? (
         <div className="flex flex-wrap items-center gap-2">
-          {TASK_FILTERS.map((name) => (
+          {TASK_FILTERS.filter((name) => name === "All" || name === "Working" || counts[name] > 0).map((name) => (
             <Pill key={name} active={name === filter} count={counts[name]} onClick={() => setFilter(name)}>
               {name}
             </Pill>

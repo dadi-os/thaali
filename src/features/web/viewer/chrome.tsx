@@ -116,6 +116,8 @@ export type ToolbarProps = {
   onFill: () => void;
   onDownloads: (anchor: DOMRect) => void;
   onMenu: (anchor: DOMRect) => void;
+  /** Leaves the page region for the app behind it; the tab stays open in the sidebar. */
+  onLeave: () => void;
 };
 
 /** The download glyph with the share of the one in flight, or the count of the finished ones. */
@@ -134,8 +136,8 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
   );
 }
 
-/** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads and the menu. A thin bar under it runs while the page loads. */
-export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu }: ToolbarProps) {
+/** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi. A thin bar under it runs while the page loads. */
+export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave }: ToolbarProps) {
   return (
     <div className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
@@ -150,6 +152,7 @@ export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest,
       {fillReady ? <IconButton icon="key" label="Fill from Chaavi" onClick={onFill} /> : null}
       {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
       <IconButton icon="dots" label="Page menu" iconSize={20} className="bg-[var(--hl-hover)] text-ink" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
+      <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />
       {tab.loading ? <span className="web-loadbar" aria-hidden /> : null}
     </div>
   );

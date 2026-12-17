@@ -357,49 +357,45 @@
     background: color-mix(in srgb, var(--web-tint, var(--rail-ground)) var(--web-tint-share), var(--rail-ground));
   }
 
-  /* Agents mode: the sidebar and the page frame of an agent's tab take the same gray tint, a little stronger than a workspace's, so the mode cannot be mistaken. */
-  .web-side[data-agents],
+  /* The page frame of an agent's tab takes a gray tint, a little stronger than a workspace's, so a system-owned tab cannot be mistaken for his. */
   .web-region[data-agent] {
     --web-tint: var(--ink-faint);
     --web-tint-share: 16%;
   }
 
   /*
-   * The interrupt over a tab a helper is working in: hidden until the pointer is over the page, then the page grays under a neutral scrim and
-   * a stop sign stands in the middle. Pointer events pass through while hidden, so nothing else of the page is blocked by it.
+   * The interrupt over a tab a helper is working in: a small glass chip low in the page, hidden until the pointer is over the page (or the chip has focus).
+   * Nothing covers the page; pointer events pass through the chip while it is hidden.
    */
   .web-interrupt {
     opacity: 0;
     pointer-events: none;
-    color: #fff;
-    background: rgba(40, 42, 38, 0.52);
-    backdrop-filter: grayscale(1);
+    color: var(--ink);
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow);
+    backdrop-filter: blur(10px);
     cursor: pointer;
   }
 
-  .web-interrupt[data-shown] {
+  .web-interrupt[data-shown],
+  .web-interrupt:focus-visible {
     opacity: 1;
     pointer-events: auto;
   }
 
+  .web-interrupt:hover:not([data-stopping]) {
+    background: var(--paper);
+  }
+
   .web-interrupt[data-stopping] {
+    color: var(--ink-muted);
     cursor: progress;
   }
 
-  .web-interrupt-sign {
-    border: 1px solid rgba(255, 255, 255, 0.55);
-    background: rgba(255, 255, 255, 0.14);
-    transition: background-color var(--hover-out) var(--ease);
-  }
-
-  .web-interrupt:hover .web-interrupt-sign,
-  .web-interrupt:focus-visible .web-interrupt-sign {
-    background: rgba(255, 255, 255, 0.26);
-  }
-
-  .web-interrupt:focus-visible .web-interrupt-sign {
+  .web-interrupt:focus-visible {
     outline: 2px solid var(--focus-ring, var(--sage));
-    outline-offset: 3px;
+    outline-offset: 2px;
   }
 
   .web-page [data-viewport] {

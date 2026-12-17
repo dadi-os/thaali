@@ -1,5 +1,5 @@
 import { copyText } from "../../shared/desktop/clipboard";
-import type { ActionList } from "../../shared/interaction/actions";
+import { tidyActions, type ActionList } from "../../shared/interaction/actions";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import { favoritesOf, isSystemOwned, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
 
@@ -16,6 +16,11 @@ export type WebActionHandlers = {
   openTab: (tab: NasWebTab) => void;
 };
 
+/** A menu with only what can be done now: a row that could not run is left out, not shown dead, and no separator is left stranded. */
+export function usable(list: ActionList): ActionList {
+  return tidyActions(list.filter((entry) => entry === "separator" || entry.disabledReason === undefined));
+}
+
 /** The reason a row cannot move one place `up` or `down` in a list of `size` from `at`, or undefined when it can. */
 function stuck(at: number, size: number, direction: "up" | "down"): string | undefined {
   if (direction === "up") {
@@ -26,10 +31,10 @@ function stuck(at: number, size: number, direction: "up" | "down"): string | und
 
 /** What can be done to a tab of an agent's workspace: open it and copy its address. Nas refuses everything else with `workspace_system_owned` (and the tab ends by itself an hour after its last use), so nothing else is offered. */
 function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionList {
-  return [
+  return usable([
     { id: "open", label: "Open", icon: "globe", run: () => handlers.openTab(tab) },
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyText(tab.url) },
-  ];
+  ]);
 }
 
 /** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, favorite, move up, move down, move to another workspace. */
@@ -42,7 +47,7 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
   const section = tier === "favorites" ? favoritesOf(tree) : sections[tier];
   const at = section.findIndex((other) => other.id === tab.id);
   const alone = workspacesOf(tree).length < 2;
-  return [
+  return usable([
     tier === "temporary"
       ? { id: "pin", label: "Pin", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
       : { id: "unpin", label: "Unpin", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
@@ -56,14 +61,14 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyText(tab.url) },
     "separator",
     { id: "close", label: "Close tab", icon: "close", destructive: true, run: () => handlers.closeTab(tab) },
-  ];
+  ]);
 }
 
 /** What can be done to one of the user's workspaces. */
 export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, handlers: WebActionHandlers): ActionList {
   const siblings = workspacesOf(tree);
   const at = siblings.findIndex((other) => other.id === workspace.id);
-  return [
+  return usable([
     { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTab(workspace) },
     { id: "rename", label: "Rename…", icon: "pencil", run: () => handlers.rename(workspace) },
     "separator",
@@ -71,5 +76,5 @@ export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, h
     { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeWorkspace(workspace.id, at + 1) },
     "separator",
     { id: "delete", label: "Delete workspace…", detail: "Erases its tabs, sign-ins and profile", icon: "trash", destructive: true, run: () => handlers.remove(workspace) },
-  ];
+  ]);
 }
