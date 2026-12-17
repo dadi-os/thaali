@@ -1,7 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import type { Scenario } from "../scenario";
-import { withGroupAt, withTabAt, withWorkspaceAt } from "../../features/web/tree";
+import { withGroupAt, withTabIn, withWorkspaceAt, type Tier } from "../../features/web/tree";
 
 const REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 
@@ -56,7 +56,8 @@ export class FixtureWeb {
     if ((m = /^(PATCH|DELETE) \/web\/groups\/([^/]+)$/.exec(route))) {
       if (m[1] === "DELETE") {
         const gone = new Set(t.workspaces.filter((w) => w.group_id === m![2]).map((w) => w.id));
-        bump({ ...t, groups: t.groups.filter((g) => g.id !== m![2]), workspaces: t.workspaces.filter((w) => !gone.has(w.id)), tabs: t.tabs.filter((x) => !gone.has(x.workspace_id)) });
+        const tabs = t.tabs.filter((x) => !gone.has(x.workspace_id));
+        bump({ ...t, groups: t.groups.filter((g) => g.id !== m![2]), workspaces: t.workspaces.filter((w) => !gone.has(w.id)), tabs, favorites: t.favorites.filter((id) => tabs.some((x) => x.id === id)) });
         return undefined;
       }
       if (typeof input.order === "number") bump(withGroupAt(t, m[2]!, input.order));
@@ -72,7 +73,8 @@ export class FixtureWeb {
     }
     if ((m = /^(PATCH|DELETE) \/web\/workspaces\/([^/]+)$/.exec(route))) {
       if (m[1] === "DELETE") {
-        bump({ ...t, workspaces: t.workspaces.filter((w) => w.id !== m![2]), tabs: t.tabs.filter((x) => x.workspace_id !== m![2]) });
+        const tabs = t.tabs.filter((x) => x.workspace_id !== m![2]);
+        bump({ ...t, workspaces: t.workspaces.filter((w) => w.id !== m![2]), tabs, favorites: t.favorites.filter((id) => tabs.some((x) => x.id === id)) });
         return undefined;
       }
       if (typeof input.group_id === "string" || typeof input.order === "number") {
@@ -83,7 +85,7 @@ export class FixtureWeb {
       return this.tree.workspaces.find((w) => w.id === m![2]);
     }
     if ((m = /^POST \/web\/workspaces\/([^/]+)\/tabs$/.exec(route))) {
-      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, pinned: false, order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_active_at: new Date().toISOString(), attached: [] };
+      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, pinned: false, favorite: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_active_at: new Date().toISOString(), attached: [] };
       bump({ ...t, tabs: [...t.tabs, created] });
       return created;
     }
@@ -91,19 +93,19 @@ export class FixtureWeb {
       const tab = t.tabs.find((x) => x.id === m![2]);
       if (tab === undefined) throw fail(404, "not_found", "no such tab");
       if (m[1] === "DELETE") {
-        bump({ ...t, tabs: t.tabs.filter((x) => x.id !== tab.id) });
+        bump({ ...t, tabs: t.tabs.filter((x) => x.id !== tab.id), favorites: t.favorites.filter((id) => id !== tab.id) });
         return undefined;
       }
       if (typeof input.workspace_id === "string") {
         const moved = { ...tab, id: `t${this.next++}`, workspace_id: input.workspace_id, state: "live" as const };
-        bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved] });
+        bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved], favorites: t.favorites.map((id) => (id === tab.id ? moved.id : id)) });
         return { tab: moved, reopened: true, previous_id: tab.id };
       }
-      const pinned = typeof input.pinned === "boolean" ? input.pinned : tab.pinned;
-      const after = input.after as string | undefined;
-      const section = t.tabs.filter((x) => x.workspace_id === tab.workspace_id && x.pinned === pinned && x.id !== tab.id).sort((a, b) => a.order - b.order);
-      const index = after === undefined ? section.length : after === "" ? 0 : section.findIndex((x) => x.id === after) + 1;
-      bump(withTabAt(t, tab.id, pinned, index));
+      const tier: Tier = input.favorite === true ? "favorites" : ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
+      const after = (input.favorite_after ?? input.after) as string | undefined;
+      const section = tier === "favorites" ? t.favorites.filter((id) => id !== tab.id) : t.tabs.filter((x) => x.workspace_id === tab.workspace_id && x.pinned === (tier === "pinned") && !x.favorite && x.id !== tab.id).sort((a, b) => a.order - b.order).map((x) => x.id);
+      const index = after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1;
+      bump(withTabIn(t, tab.id, tier, index));
       return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
     }
     throw new Error(`fixtures: no route for nas ${route}`);

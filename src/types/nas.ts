@@ -52,6 +52,10 @@ export type NasWebWorkspace = {
   /** Position inside its group (or among the top-level workspaces), ascending. */
   order: number;
   created_at: string;
+  /** What marks the workspace: an emoji, or the name of a Thaali icon. Absent until one is chosen. */
+  icon?: string;
+  /** The tint of the workspace, a palette name such as `blue` or `gray`. Absent until one is chosen. */
+  color?: string;
   /** What pages in this workspace may use, by CDP permission name; names not listed are denied. Omitted when empty. */
   permissions?: Record<string, "granted" | "denied">;
 };
@@ -71,11 +75,15 @@ export type NasWebTab = {
   id: string;
   workspace_id: string;
   pinned: boolean;
+  /** A favorite is a pinned tab that also sits in the Favorites row, shown from every workspace. */
+  favorite: boolean;
+  /** Where the page runs: on the box, or in this device's own webview. */
+  where: "box" | "local";
   /** Position among the tabs of its workspace with the same `pinned`, ascending. */
   order: number;
   url: string;
   title: string;
-  /** Absent until the page has one. */
+  /** Where the page's icon is served from, relative to Nas (`/web/tabs/:id/favicon?v=`); absent until the page has one. Never an address on the page's own site. */
   favicon_url?: string;
   state: NasWebTabState;
   /** A navigation is in flight; it lies over any state. */
@@ -103,6 +111,8 @@ export type NasWebTree = {
   groups: NasWebGroup[];
   workspaces: NasWebWorkspace[];
   tabs: NasWebTab[];
+  /** The favorite tabs in display order, across every workspace. */
+  favorites: string[];
 };
 
 /** Nas event `web_changed`: the tree changed in structure; read it again when `rev` is ahead of the one held. */
@@ -120,6 +130,7 @@ export type NasWebTabPatch = {
   state?: NasWebTabState;
   url?: string;
   title?: string;
+  favorite?: boolean;
   loading?: boolean;
   can_back?: boolean;
   can_forward?: boolean;

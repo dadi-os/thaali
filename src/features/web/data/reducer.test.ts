@@ -4,7 +4,7 @@ import { fixtureTab } from "../../../dev/fixtures/web";
 import { applyWebEvent, isWebEvent } from "./reducer";
 
 const tab = (id: string): NasWebTab => fixtureTab(id, "w", 0, true, "A", "https://a.example");
-const tree: NasWebTree = { rev: 5, groups: [], workspaces: [], tabs: [tab("t1"), tab("t2")] };
+const tree: NasWebTree = { rev: 5, groups: [], workspaces: [], tabs: [tab("t1"), tab("t2")], favorites: [] };
 
 describe("applyWebEvent", () => {
   it("recognises only browsing events", () => {
@@ -27,6 +27,13 @@ describe("applyWebEvent", () => {
     expect(result.tree.tabs[0]).toMatchObject({ id: "t1", title: "B", loading: true, state: "frozen", url: "https://a.example" });
     expect(result.tree.tabs[1]).toBe(tree.tabs[1]);
     expect(result.tree.tabs[0]).not.toHaveProperty("type");
+  });
+
+  it("applies a favorite flag and reads the tree again for the row's order", () => {
+    const result = applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 5, favorite: true });
+    expect(result.tree.tabs[0]!.favorite).toBe(true);
+    expect(result.refetch).toBe(true);
+    expect(applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 5, favorite: false }).refetch).toBe(false);
   });
 
   it("drops a patch from before the held tree", () => {

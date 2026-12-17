@@ -1,4 +1,4 @@
-import { snapshotDataUrl } from "./mockPage";
+import { faviconDataUrl, snapshotDataUrl } from "./mockPage";
 import { ApiError } from "../shared/api/errors";
 import type { ConnectionState, Transport } from "../shared/api/transport";
 import { thinkingScript, THINKING_PERIOD_MS } from "./fixtures/hath";
@@ -243,6 +243,10 @@ export class FixtureTransport implements Transport {
   mediaUrl(opts: { baseUrl: string; path: string }): string {
     if (this.scenario === "nas-live" && hostOf(opts.baseUrl) === "nas" && isNasLivePath(opts.path)) {
       return nasLivePath(opts.path);
+    }
+    const icon = /^\/web\/tabs\/([^/]+)\/favicon/.exec(opts.path);
+    if (icon !== null) {
+      return faviconDataUrl(icon[1]!);
     }
     if (opts.path.includes("/snapshot")) {
       return snapshotDataUrl("Snapshot");

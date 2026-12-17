@@ -20,7 +20,7 @@ export function isWebEvent(event: unknown): event is NasWebChanged | NasWebTabPa
 /**
  * Apply one Nas browsing event to the held tree. `web_changed` reads the tree again only when its `rev` is ahead of the one held. `tab_state`
  * patches one tab in place (it carries the current `rev` and does not move it); a patch from before the held tree is dropped, and one from
- * a revision the tree has not reached, or for a tab it does not hold, means an event was missed, so the tree is read again. There is no replay: a reconnect reads the tree without asking this.
+ * a revision the tree has not reached, or for a tab it does not hold, means an event was missed, so the tree is read again; so does a change of `favorite`, because the order of the Favorites row is not in the patch. There is no replay: a reconnect reads the tree without asking this.
  */
 export function applyWebEvent(tree: NasWebTree, event: NasWebChanged | NasWebTabPatch): WebEventResult {
   if (event.type === "web_changed") {
@@ -40,5 +40,5 @@ export function applyWebEvent(tree: NasWebTree, event: NasWebChanged | NasWebTab
     }
   }
   const tabs = tree.tabs.map((tab, at) => (at === index ? (patched as NasWebTab) : tab));
-  return { tree: { ...tree, tabs }, refetch: false };
+  return { tree: { ...tree, tabs }, refetch: event.favorite !== undefined && event.favorite !== tree.tabs[index]!.favorite };
 }

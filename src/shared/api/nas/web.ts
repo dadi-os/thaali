@@ -13,9 +13,13 @@ export function webErrorType(error: unknown): string | null {
   return match === null ? null : match[1]!;
 }
 
-/** What a PATCH of a tab may carry: pinning and position in place, or `workspace_id` to move it to another profile. */
+/** What a PATCH of a tab may carry: pinning, favoriting and position in place, or `workspace_id` to move it to another profile. */
 export type NasWebTabChange = {
   pinned?: boolean;
+  /** Joins (true) or leaves (false) the Favorites row; Nas pins the tab when it favorites it and un-favorites it when it is unpinned. */
+  favorite?: boolean;
+  /** The favorite to sit after in the Favorites row; `""` puts it first. */
+  favorite_after?: string;
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */
   after?: string;
   workspace_id?: string;
@@ -105,6 +109,11 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     /** POST /web/tabs/:id/prompts/:prompt — answer a prompt; `prompt_closed` when it was already answered. */
     answerPrompt(id: string, prompt: string, answer: NasWebPromptAnswer): Promise<void> {
       return call("POST", `/web/tabs/${encodeURIComponent(id)}/prompts/${encodeURIComponent(prompt)}`, answer);
+    },
+
+    /** The address a tab's page icon loads from, through the box: `favicon_url` as Nas gave it, made loadable. Pages' own sites are never asked. */
+    faviconUrl(favicon: string): string {
+      return transport.mediaUrl({ baseUrl, path: favicon });
     },
 
     /** The address a tab's snapshot image loads from; it changes with `version`, so a changed snapshot is never served from cache. */

@@ -1,7 +1,7 @@
 import { copyText } from "../../shared/desktop/clipboard";
 import type { ActionList } from "../../shared/interaction/actions";
 import type { NasWebGroup, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { groupsOf, tabsOf, workspacesOf } from "./tree";
+import { favoritesOf, groupsOf, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
 
 /** What the sidebar's actions ask of the sidebar: each opens a dialog or sends a change, so the lists stay plain data about one noun. */
 export type WebActionHandlers = {
@@ -14,7 +14,7 @@ export type WebActionHandlers = {
   closeTab: (tab: NasWebTab) => void;
   placeGroup: (id: string, index: number) => void;
   placeWorkspace: (id: string, group: string | null, index: number) => void;
-  placeTab: (id: string, pinned: boolean, index: number) => void;
+  placeTab: (id: string, tier: Tier, index: number) => void;
   toggleGroup: (group: NasWebGroup) => void;
 };
 
@@ -26,18 +26,22 @@ function stuck(at: number, size: number, direction: "up" | "down"): string | und
   return at >= size - 1 ? "Already last" : undefined;
 }
 
-/** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, move up, move down, move to another workspace. */
+/** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, favorite, move up, move down, move to another workspace. */
 export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHandlers): ActionList {
   const sections = tabsOf(tree, tab.workspace_id);
-  const section = tab.pinned ? sections.pinned : sections.temporary;
+  const tier = tierOf(tab);
+  const section = tier === "favorites" ? favoritesOf(tree) : sections[tier];
   const at = section.findIndex((other) => other.id === tab.id);
   const alone = tree.workspaces.length < 2;
   return [
-    tab.pinned
-      ? { id: "unpin", label: "Unpin", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => handlers.placeTab(tab.id, false, 0) }
-      : { id: "pin", label: "Pin", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => handlers.placeTab(tab.id, true, sections.pinned.length) },
-    { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tab.pinned, at - 1) },
-    { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tab.pinned, at + 1) },
+    tier === "temporary"
+      ? { id: "pin", label: "Pin", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
+      : { id: "unpin", label: "Unpin", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
+    tier === "favorites"
+      ? { id: "unfavorite", label: "Remove from favorites", detail: "It stays pinned in its workspace", icon: "star", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
+      : { id: "favorite", label: "Add to favorites", detail: "Shown above every workspace", icon: "star", run: () => handlers.placeTab(tab.id, "favorites", favoritesOf(tree).length) },
+    { id: "move-up", label: tier === "favorites" ? "Move earlier" : "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
+    { id: "move-down", label: tier === "favorites" ? "Move later" : "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
     { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
     "separator",
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyText(tab.url) },

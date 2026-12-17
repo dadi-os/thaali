@@ -61,3 +61,11 @@ export function snapshotDataUrl(title: string): string {
   paintPage(context, canvas.width, canvas.height, { title, clicks: [], typed: "", scroll: 0, hover: false });
   return canvas.toDataURL("image/png");
 }
+
+/** A stand-in page icon for fixtures: a rounded square with a dot, in a hue taken from the tab's id, as small SVG as a real favicon. */
+export function faviconDataUrl(seed: string): string {
+  let hash = 0;
+  for (const ch of seed) hash = (hash * 97 + ch.charCodeAt(0) * 53) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" rx="7" fill="hsl(${hash} 42% 52%)"/><circle cx="16" cy="16" r="6" fill="rgba(255,255,255,0.88)"/></svg>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+}

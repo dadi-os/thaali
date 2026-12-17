@@ -1,14 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import { fixtureTab, fixtureWorkspace } from "../../dev/fixtures/web";
-import { afterOf, expiryOf, insertIndex, leftWords, placed, tabsOf, withGroupAt, withTabAt, withWorkspaceAt, workspacesOf } from "./tree";
+import { afterOf, expiryOf, insertIndex, leftWords, placed, favoritesOf, tabsOf, tierOf, withGroupAt, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
 
 const tab = (id: string, workspace: string, pinned: boolean, order: number, expires?: string): NasWebTab => ({ ...fixtureTab(id, workspace, order, pinned, id, "https://a.example"), ...(expires === undefined ? {} : { expires_at: expires }) });
 const tree: NasWebTree = {
   rev: 1,
   groups: [{ id: "g1", name: "One", order: 0 }, { id: "g2", name: "Two", order: 1 }],
   workspaces: [fixtureWorkspace("a", "g1", "A", 0), fixtureWorkspace("b", "g1", "B", 1), fixtureWorkspace("c", "g2", "C", 0)],
-  tabs: [tab("p1", "a", true, 0), tab("p2", "a", true, 1), tab("t1", "a", false, 0), tab("t2", "a", false, 1), tab("t3", "a", false, 2)],
+  tabs: [tab("p1", "a", true, 0), tab("p2", "a", true, 1), tab("t1", "a", false, 0), tab("t2", "a", false, 1), tab("t3", "a", false, 2), { ...tab("f1", "b", true, 0), favorite: true }, { ...tab("f2", "a", true, 2), favorite: true }],
+  favorites: ["f1", "f2"],
 };
 const ids = (list: Array<{ id: string }>) => list.map((x) => x.id);
 
@@ -28,14 +29,37 @@ describe("ordering", () => {
   });
 
   it("pins, unpins and reorders tabs within a workspace", () => {
-    const pinned = tabsOf(withTabAt(tree, "t2", true, 1), "a");
+    const pinned = tabsOf(withTabIn(tree, "t2", "pinned", 1), "a");
     expect(ids(pinned.pinned)).toEqual(["p1", "t2", "p2"]);
     expect(ids(pinned.temporary)).toEqual(["t1", "t3"]);
     expect(pinned.temporary.map((t) => t.order)).toEqual([0, 1]);
-    const unpinned = tabsOf(withTabAt(tree, "p1", false, 0), "a");
+    const unpinned = tabsOf(withTabIn(tree, "p1", "temporary", 0), "a");
     expect(ids(unpinned.pinned)).toEqual(["p2"]);
     expect(ids(unpinned.temporary)).toEqual(["p1", "t1", "t2", "t3"]);
-    expect(ids(tabsOf(withTabAt(tree, "t1", false, 2), "a").temporary)).toEqual(["t2", "t3", "t1"]);
+    expect(ids(tabsOf(withTabIn(tree, "t1", "temporary", 2), "a").temporary)).toEqual(["t2", "t3", "t1"]);
+  });
+
+  it("keeps the favorites out of the workspace's pinned list and in one row across workspaces", () => {
+    expect(ids(tabsOf(tree, "a").pinned)).toEqual(["p1", "p2"]);
+    expect(ids(favoritesOf(tree))).toEqual(["f1", "f2"]);
+    expect(tierOf(tree.tabs.find((t) => t.id === "f1")!)).toBe("favorites");
+  });
+
+  it("crosses tiers both ways: a temporary or pinned tab becomes a favorite at a place, and a favorite goes back to a list", () => {
+    const made = withTabIn(tree, "t2", "favorites", 1);
+    expect(ids(favoritesOf(made))).toEqual(["f1", "t2", "f2"]);
+    expect(made.tabs.find((t) => t.id === "t2")).toMatchObject({ pinned: true, favorite: true });
+    expect(ids(tabsOf(made, "a").temporary)).toEqual(["t1", "t3"]);
+    expect(tabsOf(made, "a").temporary.map((t) => t.order)).toEqual([0, 1]);
+    const reordered = withTabIn(tree, "f2", "favorites", 0);
+    expect(ids(favoritesOf(reordered))).toEqual(["f2", "f1"]);
+    const back = withTabIn(tree, "f2", "pinned", 0);
+    expect(ids(favoritesOf(back))).toEqual(["f1"]);
+    expect(ids(tabsOf(back, "a").pinned)).toEqual(["f2", "p1", "p2"]);
+    expect(back.tabs.find((t) => t.id === "f2")).toMatchObject({ pinned: true, favorite: false });
+    const out = withTabIn(tree, "f2", "temporary", 1);
+    expect(ids(tabsOf(out, "a").temporary)).toEqual(["t1", "f2", "t2", "t3"]);
+    expect(out.tabs.find((t) => t.id === "f2")).toMatchObject({ pinned: false, favorite: false });
   });
 
   it("names the tab to sit after for Nas", () => {
