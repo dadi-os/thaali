@@ -318,7 +318,7 @@ A block's cause line sits directly above its status pill, centred, 12 pt ghost i
 | Ankur's own message, directly above the block | the item above is a message from Ankur | none (the message is the cause) |
 | A reminder | the block's first entry is a message of kind `reminder` | the reminder's trimmed title, or "Reminder" without one |
 | Another agent's message | the first entry is a message with a `from_agent_id` | "Woken by <agent id>" |
-| Hath's notice | the first entry is a message of kind `notice` | "Woken by Hath" |
+| One of Hath's reports | the first entry is a message of kind `helper_result`, `tool_result`, `watch` or `failure` | "Helper reported", "Tool result", "Wait timed out", or "Stopped: <reason>" in a muted red (the same quiet line, no card, badge or toast); the report's whole text is the first row inside the block |
 | Its first entries are on an older page (first entry's `ord` is not 0) | not known yet | none, until the older page loads |
 | Consecutive wakes (a block directly under another block, or under the agent's own message) | each block is read on its own | each block carries its own line above its own pill |
 

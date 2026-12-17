@@ -11,7 +11,7 @@ import { ThreadEmpty } from "./ThreadEmpty";
 import { ThreadSkeleton } from "./ThreadSkeleton";
 import { rhythmOf } from "./rhythm";
 import { inFlight } from "../work/flight";
-import { wakeHeader, wakeOf } from "../work/wake";
+import { FAILURE_TINT, isFailureWake, wakeHeader, wakeOf } from "../work/wake";
 import { WorkButton } from "../work/WorkButton";
 import { blocksOf, isPartial, oldestSeq } from "../work/history";
 import { threadItems } from "../work/thread";
@@ -289,11 +289,12 @@ export function ThreadView({
             {items.map((item, at) => {
               if (item.kind === "work") {
                 const above = items[at - 1];
-                const cause = wakeHeader(wakeOf(item.block, above?.kind === "message" && above.message.from_user));
+                const wake = wakeOf(item.block, above?.kind === "message" && above.message.from_user);
+                const cause = wakeHeader(wake);
                 return (
                   <motion.div key={item.block.id} data-work="" initial={inFlight(item.block.id) ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
                     {cause === null ? null : (
-                      <div data-wake-cause className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost">
+                      <div data-wake-cause className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost" style={isFailureWake(wake) ? FAILURE_TINT : undefined}>
                         {cause}
                       </div>
                     )}

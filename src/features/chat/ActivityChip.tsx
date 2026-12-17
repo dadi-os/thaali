@@ -7,7 +7,7 @@ import { useLanded } from "./work/flight";
 import { WorkPill } from "./work/WorkPill";
 import { useThought } from "./work/useThread";
 import { StatusDetail } from "./work/StatusDetail";
-import { wakeHeader, wakeOf } from "./work/wake";
+import { FAILURE_TINT, isFailureWake, wakeHeader, wakeOf } from "./work/wake";
 
 export type ActivityChipProps = {
   /** The open agent's presence state; undefined until the agent is listed. */
@@ -42,13 +42,14 @@ export function ActivityChip({ state, presence, agentId, block, afterUser = fals
   const working = state === "working";
   const thought = useThought(agentId);
   // The cause line of the block this pill carries sits directly above it, as it will above the block once it lands in the thread.
-  const cause = block === null ? null : wakeHeader(wakeOf(block, afterUser));
+  const wake = block === null ? null : wakeOf(block, afterUser);
+  const cause = wakeHeader(wake);
   return (
     <AnimatePresence initial={false}>
       {label ? (
         <motion.div key="activity-chip" className="pointer-events-auto flex flex-col items-center" initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, transition: { duration: 0 } }} transition={{ duration: 0.28 }}>
           {cause === null ? null : (
-            <div data-wake-cause className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost">
+            <div data-wake-cause className="px-4 pb-1.5 text-center text-[12px] text-ink-ghost" style={isFailureWake(wake) ? FAILURE_TINT : undefined}>
               {cause}
             </div>
           )}

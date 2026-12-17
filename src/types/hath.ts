@@ -5,11 +5,19 @@
  */
 export type LogEvent = "response" | "tool_result";
 
+/** What hath tells an agent as a fact: a helper's result, an async tool's result, a wait that timed out, work that stopped (its reason is the content). */
+export type ReportKind = "helper_result" | "tool_result" | "watch" | "failure";
+
 /**
- * A message's kind: `notice` is hath's note to an agent, `utterance` the router's, `reminder` a reminder firing (a message from
- * the agent to itself, never in Ankur's thread).
+ * A message's kind: `utterance` is the router's, `reminder` a reminder firing and a {@link ReportKind} hath's own word (messages
+ * from the agent to itself, or from a failed agent to the one waiting on it; never in Ankur's thread).
  */
-export type MessageKind = "message" | "notice" | "utterance" | "reminder";
+export type MessageKind = "message" | "utterance" | "reminder" | ReportKind;
+
+/** Whether a message kind is one of hath's own reports. */
+export function isReport(kind: MessageKind | undefined): kind is ReportKind {
+  return kind === "helper_result" || kind === "tool_result" || kind === "watch" || kind === "failure";
+}
 
 /** Response from Hath POST /messages. */
 export type PostMessageResponse = {
@@ -26,7 +34,7 @@ export type ThreadSummary = {
   last_message: string;
   last_at: string;
   from_user: boolean;
-  /** The agent's messages to you after `read_seq`; notices are not counted. */
+  /** The agent's messages to you after `read_seq`; hath's reports are not counted. */
   unread: number;
   /** The last message seq read in this thread on any device; null until one is read. */
   read_seq: number | null;
@@ -46,7 +54,7 @@ export type DurableMessage = {
   from_agent_id: string | null;
   to_agent_id: string | null;
   content: string;
-  /** notice: hath's note to an agent; it belongs to the agent's work, not to the human thread. */
+  /** A report kind is hath's word to an agent; it belongs to the agent's work, not to the human thread. */
   kind?: MessageKind;
   created_at: string;
 };
@@ -282,7 +290,7 @@ export type WorkToolCall = {
 
 /**
  * One entry of a work block, ordered by `ord` (from 0, oldest first): a model turn, something that reached the agent and is not a
- * thread message (another agent's message, a reminder firing, Hath's notice), which the client reads but never draws, or a failure.
+ * thread message (another agent's message, a reminder firing, one of Hath's reports), which the client reads but never draws, or a failure.
  */
 export type WorkEntry =
   | {
@@ -316,7 +324,7 @@ export type HathEvent =
       to_agent_id: string | null;
       content: string;
       seq: number;
-      /** `notice` for hath's word, `reminder` for a reminder firing (the agent to itself); absent on a message someone wrote. */
+      /** A report kind for hath's word, `reminder` for a reminder firing (the agent to itself); absent on a message someone wrote. */
       kind?: MessageKind;
       at: string;
     }

@@ -38,5 +38,5 @@ One object, two places: the live pill above the composer (`working`, `waiting`) 
 - The wake-cause line above the live pill is the same line that sits above its block in the thread; it never sits under either.
 
 ## Data Khisso needs from Hath (not sent today)
-- The wake cause (reminder, agent, notice) before the block has an entry: the line can only be drawn once the block's first entry arrives.
+- The wake cause (reminder, agent, one of Hath's reports) before the block has an entry: the line can only be drawn once the block's first entry arrives.
 - When the agent was dispatched (the original task's time) and its open asks after check-ins; today "how long" is the presence `since`, which restarts on each state change.

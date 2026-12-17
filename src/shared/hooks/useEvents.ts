@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HATH_URL, hath, transport } from "../api";
-import type { AgentRecord, HathEvent, ThreadPage, WorkBlock } from "../../types/hath";
+import { isReport, type AgentRecord, type HathEvent, type ThreadPage, type WorkBlock } from "../../types/hath";
 import { nextThought, type HeldThought } from "../lib/thought";
 import type { ConnectionState } from "../api/transport";
 import { subscribeConnection } from "../../contexts/connection";
@@ -237,7 +237,7 @@ export function useEvents(): void {
       }
 
       if (data.type === "message") {
-        if (data.kind === "notice" || data.kind === "reminder" || !isUserThreadMessage(data.from_agent_id, data.to_agent_id)) {
+        if (data.kind === "reminder" || isReport(data.kind) || !isUserThreadMessage(data.from_agent_id, data.to_agent_id)) {
           return;
         }
 

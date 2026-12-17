@@ -1,7 +1,4 @@
-import type {
-  DurableMessage,
-  ThreadSummary,
-} from "../types/hath";
+import { isReport, type DurableMessage, type ThreadSummary } from "../types/hath";
 import { pushToast } from "./toasts";
 
 export type ChatMessage = {
@@ -567,7 +564,7 @@ export function hydrateThreadMessages(
   const bySeq = new Map<number, ChatMessage>();
   for (const row of messages) {
     const seen = confirmed.get(row.seq);
-    if (row.kind === "notice" || row.kind === "reminder") {
+    if (row.kind === "reminder" || isReport(row.kind)) {
       continue;
     }
     if (seen && seen.content === row.content) {

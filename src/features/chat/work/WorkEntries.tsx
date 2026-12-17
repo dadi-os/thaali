@@ -2,7 +2,7 @@ import { Fragment, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { hath } from "../../../shared/api";
-import type { WorkEntry, WorkToolCall } from "../../../types/hath";
+import { isReport, type WorkEntry, type WorkToolCall } from "../../../types/hath";
 import { REVEAL } from "../../../shared/motion";
 import type { HeldThought } from "../../../shared/lib/thought";
 import { copyText } from "../../../shared/desktop/clipboard";
@@ -13,6 +13,7 @@ import { Expandable } from "../../../shared/ui/Expandable";
 import { TextLink } from "../../../shared/ui/Button";
 import { Arrive } from "./Arrive";
 import { ThoughtRow, tidy } from "./Thinking";
+import { FAILURE_TINT, REPORT_WORDS } from "./wake";
 import { Rich } from "./Rich";
 import { callTarget, inputFields, prettyJson, rawContent } from "./words";
 
@@ -28,7 +29,7 @@ export type WorkEntryListProps = {
 
 /**
  * The entries of an open work block, oldest to newest, on one left edge with no clock column: each model turn's thought, words
- * and tool calls as flat rows (thoughts inline, in order; a reminder that started the block is the thread's marker above it, not a row), what reached the agent that is not a thread message (another agent's message, a reminder, Hath's notice) as a quiet
+ * and tool calls as flat rows (thoughts inline, in order; a reminder that started the block is the thread's marker above it, not a row), what reached the agent that is not a thread message (another agent's message, a reminder, one of Hath's reports) as a quiet
  * labelled row, and where its work stopped on an error.
  */
 export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
@@ -45,27 +46,26 @@ export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
   );
 }
 
-/** Who an arrival is from, in words: "statement-helper sent a message", "Reminder", "Hath's notice". */
+/** Who an arrival is from, in words: "statement-helper sent a message", "Reminder", "Helper reported". */
 export function arrivalLabel(message: Extract<WorkEntry, { type: "message" }>["message"]): string {
   if (message.kind === "reminder") {
     return "Reminder";
   }
-  if (message.kind === "notice") {
-    return "Hath's notice";
+  if (isReport(message.kind)) {
+    return REPORT_WORDS[message.kind];
   }
   return message.from_agent_id === null ? "A message arrived" : `${message.from_agent_id} sent a message`;
 }
 
 /**
- * Something that reached the agent while it worked: another agent's message, a reminder, Hath's notice. A quiet row, in order with
+ * Something that reached the agent while it worked: another agent's message, a reminder, one of Hath's reports. A quiet row, in order with
  * the thoughts and calls around it, that names the sender and shows a gray excerpt cut short with "Read more" (opened in place), so
  * a long draft never reads as the agent's own words or its reply to Ankur.
  */
 function ArrivalRow({ message }: { message: Extract<WorkEntry, { type: "message" }>["message"] }) {
   return (
     <div className="flex flex-col gap-0.5 px-1.5 py-0.5">
-      <span className="inline-flex items-center gap-1.5 text-[12px] text-ink-ghost">
-        <Icon name="inbox" size={12} />
+      <span className="text-[12px] text-ink-ghost" style={message.kind === "failure" ? FAILURE_TINT : undefined}>
         {arrivalLabel(message)}
       </span>
       <ThoughtRow text={message.content} quiet />

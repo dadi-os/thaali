@@ -80,7 +80,7 @@ function longWake(): boolean {
   return new URLSearchParams(globalThis.location?.search ?? "").get("longWake") === "1";
 }
 
-/** `?wake=1`: also give blocks after the agent's own messages an agent's message or Hath's notice as the wake. */
+/** `?wake=1`: also give blocks after the agent's own messages an agent's message or one of Hath's reports as the wake. */
 function wakeCases(): boolean {
   return new URLSearchParams(globalThis.location?.search ?? "").get("wake") === "1";
 }
@@ -142,8 +142,8 @@ function threadOf(scenario: Scenario, agentId: string, stopped = false): Fixture
     } else if (index === 1) {
       add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), true, reminder("Statement retry: try the October statement again."));
     } else if (wakeCases()) {
-      // `?wake=1`: blocks woken by another agent and by Hath's notice, under the agent's own messages (the cases the cause line above a pill covers).
-      add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), false, index % 2 === 0 ? { kind: "message", from: "education-specialist", to: agentId, content: "The quiz moved to Thursday." } : { kind: "notice", from: null, to: agentId, content: "A helper finished." });
+      // `?wake=1`: blocks woken by another agent and by one of Hath's reports, under the agent's own messages (the cases the cause line above a pill covers).
+      add(`work-${message.seq}`, from, to, WORK_CALLS.slice(0, 2), false, index % 3 === 0 ? { kind: "message", from: "education-specialist", to: agentId, content: "The quiz moved to Thursday." } : index % 3 === 2 ? { kind: "failure", from: null, to: agentId, content: "Hath restarted while you were working, so you stopped before finishing. Your last step started browser_click." } : { kind: "helper_result", from: null, to: agentId, content: "Helper finished (task/browser/1):\nThe form is filled in." });
     }
   });
   return { messages: list, blocks };
