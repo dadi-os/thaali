@@ -91,7 +91,7 @@ export function StatusLayer({ status, onWake, onRetry }: { status: ViewerStatus;
     }
     case "crashed":
       return (
-        <Card icon="alert" title="The page crashed" detail={status.reason ?? undefined}>
+        <Card icon="alert" title="The page crashed" detail={crashDetail(status.reason)}>
           <Button tone="fill" size="md" icon="retry" onClick={onWake}>
             Reload
           </Button>
@@ -117,4 +117,15 @@ export function FilledMark({ rect }: { rect: { x: number; y: number; width: numb
       <Icon name="key" size={11} />
     </motion.span>
   );
+}
+
+/** What a crash reason from Nas (`process_exit`, `oom`) says to a person. */
+function crashDetail(reason: string | null | undefined): string | undefined {
+  if (reason === "process_exit") {
+    return "The workspace's browser stopped. Reload to open the page again.";
+  }
+  if (reason === "oom") {
+    return "The page ran out of memory.";
+  }
+  return reason ?? undefined;
 }
