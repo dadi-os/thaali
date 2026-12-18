@@ -41,6 +41,24 @@ pub struct BrowserState {
     urls: Mutex<HashMap<String, String>>,
     /// Logins captured on submit and not yet saved, by tab. Never logged, never sent to React.
     pub(crate) logins: Mutex<HashMap<String, crate::chaavi_fill::CapturedLogin>>,
+    /// The newest show, hide or open React asked for. An older one that lands later is ignored, so a slow open cannot show its page over the view that replaced it.
+    seq: Mutex<u64>,
+}
+
+impl BrowserState {
+    /// Records that request `seq` is now the newest; false when a newer one has already been seen.
+    fn admit(&self, seq: u64) -> bool {
+        let mut last = self.seq.lock().unwrap();
+        if seq < *last {
+            return false;
+        }
+        *last = seq;
+        true
+    }
+
+    fn is_newest(&self, seq: u64) -> bool {
+        *self.seq.lock().unwrap() == seq
+    }
 }
 
 /// What React hears. `tab` is the id React gave `browser_open`.
@@ -66,6 +84,8 @@ pub enum BrowserEvent {
     Audio { tab: String, playing: bool },
     /// A page asked to share the screen; answered with `browser_display_answer`.
     Display { id: u64, origin: String, wants_audio: bool },
+    /// Sign-in sync has a problem the person should know about, by error code.
+    SyncProblem { workspace: String, code: String },
     /// The tab's page was closed to save memory; its pointer stays and shows dim.
     Discarded { tab: String, reason: String },
 }
@@ -107,22 +127,24 @@ fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     app.get_webview(&label(tab)).ok_or_else(|| format!("tab {tab} is not lit"))
 }
 
-/// Lights `tab`: creates its page in `workspace`'s profile at `url` and shows it in the page region.
+/// Lights `tab`: creates its page in `workspace`'s profile at `url` and shows it in the page region, unless a newer show or hide (`seq`) has been asked for since.
+/// A tab that is already lit is shown instead, which is what a reloaded UI asks for.
+/// The first page of a workspace in a run opens blank and navigates once its sign-ins are in the profile; the pull never holds the page back more than 3 s.
 #[tauri::command]
-pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect) -> Result<(), String> {
+pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect, seq: u64) -> Result<(), String> {
     let parsed = url.parse::<tauri::Url>().map_err(|e| format!("bad url {url}: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https" | "about") {
         return Err(format!("scheme {} is not allowed in a tab", parsed.scheme()));
     }
+    state.admit(seq);
+    *state.rect.lock().unwrap() = Some(rect);
     if page(&app, &tab).is_ok() {
-        return Err(format!("tab {tab} is already lit"));
+        return if state.is_newest(seq) { show_only(&app, &state, &tab) } else { Ok(()) };
     }
     let window = app.get_window("main").ok_or("main window is missing")?;
-    // The first page of a workspace in this run brings its signed-in cookies and localStorage with it.
-    crate::sync::pull_once(&app, &workspace).await;
-    let restore = if lit_tabs_of(&app, &workspace).is_empty() { app.state::<crate::sync::SyncState>().take_restore(&workspace) } else { None };
+    let restored = app.state::<crate::sync::SyncState>().restored(&workspace);
     let first_url = parsed.clone();
-    let parsed = if restore.as_ref().is_some_and(|p| !p.cookies.is_empty()) { "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())? } else { parsed };
+    let parsed = if restored.is_none() { "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())? } else { parsed };
     let (a_state, a_title, a_load, a_new, a_dl, a_perm) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (t_nav, t_title, t_load, t_new, t_dl, t_perm) = (tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone());
     let ws_perm = workspace.clone();
@@ -131,6 +153,10 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         .data_directory(PathBuf::from(format!("ws-{workspace}")))
         .bounds(bounds(rect))
         .on_navigation(move |u| {
+            if !matches!(u.scheme(), "http" | "https" | "about" | "data") {
+                logutil::emit("warn", format!("blocked a page from navigating to a {} address", u.scheme()));
+                return false;
+            }
             emit(&a_state, BrowserEvent::State { tab: t_nav.clone(), url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
             true
         })
@@ -141,7 +167,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
             let loading = payload.event() == PageLoadEvent::Started;
             a_load.state::<BrowserState>().urls.lock().unwrap().insert(t_load.clone(), payload.url().to_string());
             if !loading {
-                a_load.state::<crate::sync::SyncState>().dirty.lock().unwrap().insert(ws_load.clone());
+                a_load.state::<crate::sync::SyncState>().mark_dirty(&ws_load);
             }
             emit(&a_load, BrowserEvent::State { tab: t_load.clone(), url: Some(payload.url().to_string()), title: None, loading: Some(loading), can_back: None, can_forward: None, favicon: None });
             if !loading {
@@ -172,7 +198,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
                 DownloadEvent::Requested { url, destination } => {
                     let dir = a_dl.path().download_dir().unwrap_or_else(|_| std::env::temp_dir());
                     let name = destination.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "download".into());
-                    *destination = dir.join(name);
+                    *destination = unique_path(&dir, &name);
                     emit(&a_dl, BrowserEvent::Download { tab: t_dl.clone(), url: url.to_string(), state: "started".into(), path: Some(destination.display().to_string()) });
                 }
                 DownloadEvent::Finished { url, path, success } => {
@@ -198,23 +224,80 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
     let binding = format!("__dadi{}", &uuid_like());
     builder = builder.initialization_script(include_str!("login_capture.js").replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
-    if let Some(script) = restore.as_ref().and_then(crate::sync::restore_script) {
+    if let Some(script) = restored.as_ref().and_then(Option::as_ref).and_then(crate::sync::restore_script) {
         builder = builder.initialization_script(script);
     }
     let created = window.add_child(builder).map_err(|e| format!("open tab {tab}: {e}"))?;
     crate::chaavi_fill::watch_logins(&app, &created, &tab, &binding).await;
-    if let Some(restore) = restore.as_ref().filter(|p| !p.cookies.is_empty()) {
+    state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace: workspace.clone(), last_shown: Instant::now() });
+    if state.is_newest(seq) {
+        show_only(&app, &state, &tab)?;
+    } else {
+        created.hide().map_err(|e| e.to_string())?;
+    }
+    govern(&app, &state);
+    if restored.is_none() {
         // Cookies go in while the page is still blank, so the first real request already carries them.
-        if let Err(e) = crate::sync::restore_cookies(&created, restore, first_url.as_str()).await {
-            logutil::emit("warn", format!("restore cookies in workspace {workspace}: {e}"));
-            created.navigate(first_url.clone()).map_err(|e| format!("open tab {tab}: {e}"))?;
+        let (handle, wv, tab_id) = (app.clone(), created.clone(), tab.clone());
+        tauri::async_runtime::spawn(async move {
+            let payload = crate::sync::first_open(&handle, &wv, &workspace).await;
+            if let Err(e) = crate::sync::open_restored(&wv, payload.as_ref(), first_url.as_str()).await {
+                logutil::emit("warn", format!("open {tab_id} after restoring sign-ins: {e}"));
+                if let Err(e) = wv.navigate(first_url) {
+                    logutil::emit("error", format!("open {tab_id}: {e}"));
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+/// `name` in `dir`, or `name (2)`, `name (3)` and so on when something is already there: a download never replaces a file.
+fn unique_path(dir: &std::path::Path, name: &std::ffi::OsStr) -> PathBuf {
+    let first = dir.join(name);
+    if !first.exists() {
+        return first;
+    }
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "download".into());
+    let ext = path.extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
+    (2..)
+        .map(|n| dir.join(format!("{stem} ({n}){ext}")))
+        .find(|p| !p.exists())
+        .expect("an unused name")
+}
+
+/// The host of the page a tab is on, as this process saw it load: the only host a captured login may be about.
+pub(crate) fn top_host(app: &AppHandle, tab: &str) -> Option<String> {
+    let urls = app.state::<BrowserState>().urls.lock().unwrap().get(tab).cloned()?;
+    urls.parse::<tauri::Url>().ok()?.host_str().map(str::to_string)
+}
+
+/// Hides every page and forgets which was on screen, when the UI that placed them goes away.
+pub(crate) fn hide_everything(app: &AppHandle) {
+    let state = app.state::<BrowserState>();
+    for tab in state.lit.lock().unwrap().keys() {
+        if let Some(wv) = app.get_webview(&label(tab)) {
+            if let Err(e) = wv.hide() {
+                logutil::emit("warn", format!("hide {tab} while the UI reloads: {e}"));
+            }
         }
     }
-    state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace, last_shown: Instant::now() });
-    *state.rect.lock().unwrap() = Some(rect);
-    show_only(&app, &state, &tab)?;
-    govern(&app, &state);
-    Ok(())
+    *state.visible.lock().unwrap() = None;
+}
+
+/// What is lit, for a UI that has just (re)loaded and lost track of it.
+#[derive(Serialize)]
+pub struct LitTab {
+    tab: String,
+    workspace: String,
+    url: String,
+}
+
+#[tauri::command]
+pub fn browser_lit(state: State<'_, BrowserState>) -> Vec<LitTab> {
+    let urls = state.urls.lock().unwrap();
+    state.lit.lock().unwrap().iter().map(|(t, l)| LitTab { tab: t.clone(), workspace: l.workspace.clone(), url: urls.get(t).cloned().unwrap_or_default() }).collect()
 }
 
 /// Shows `tab` in the page region and hides every other lit page.
@@ -242,7 +325,10 @@ fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
+pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String, seq: u64) -> Result<(), String> {
+    if !state.admit(seq) {
+        return Ok(());
+    }
     page(&app, &tab)?;
     // Leaving a workspace pushes what changed in it, without holding the switch up.
     let (from, to) = {
@@ -259,7 +345,10 @@ pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: S
 
 /// Hides every page, for views that are not a page (the new-tab screen, settings).
 #[tauri::command]
-pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>) -> Result<(), String> {
+pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, seq: u64) -> Result<(), String> {
+    if !state.admit(seq) {
+        return Ok(());
+    }
     for tab in state.lit.lock().unwrap().keys() {
         if let Some(wv) = app.get_webview(&label(tab)) {
             wv.hide().map_err(|e| e.to_string())?;
@@ -334,6 +423,7 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
         crate::sync::flush_workspace(&app, &ws, std::time::Duration::from_secs(5)).await;
     }
     state.lit.lock().unwrap().remove(&tab);
+    forget_tab(&app, &state, &tab);
     let mut visible = state.visible.lock().unwrap();
     if visible.as_deref() == Some(tab.as_str()) {
         *visible = None;
@@ -345,8 +435,17 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
     }
 }
 
+/// Drops what is kept about a page that is going away: its listener, address, captured login and favicon record.
+fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
+    crate::sync::forget_page(&label(tab));
+    state.urls.lock().unwrap().remove(tab);
+    state.logins.lock().unwrap().remove(tab);
+    app.state::<crate::sync::SyncState>().favicons.lock().unwrap().remove(tab);
+}
+
 fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
     state.lit.lock().unwrap().remove(tab);
+    forget_tab(app, state, tab);
     if let Some(wv) = app.get_webview(&label(tab)) {
         if let Err(e) = wv.close() {
             logutil::emit("error", format!("discard {tab}: {e}"));
@@ -389,7 +488,8 @@ pub struct SavedPermission {
 }
 
 fn permissions_file(app: &AppHandle) -> Option<std::path::PathBuf> {
-    dirs::data_dir().map(|d| d.join("com.dadi.thaali").join("cef").join("permissions.json")).filter(|_| app.config().identifier.len() > 0)
+    let _ = app;
+    Some(crate::cef_root().join("permissions.json"))
 }
 
 /// Loads the saved answers at start. An unreadable file is logged and treated as empty: pages are then asked again, never silently allowed.
@@ -499,4 +599,41 @@ pub async fn browser_debug_cdp(app: AppHandle, tab: String, method: String, para
     let wv = page(&app, &tab)?;
     let raw = crate::sync::cdp(&wv, &method, params).await?;
     Ok(String::from_utf8_lossy(&raw).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn labels_keep_only_safe_characters() {
+        assert_eq!(label("t1/../x y"), "page-t1____x_y");
+    }
+
+    #[test]
+    fn a_download_never_replaces_a_file() {
+        let dir = std::env::temp_dir().join(format!("dadi-dl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.pdf"), b"x").unwrap();
+        std::fs::write(dir.join("a (2).pdf"), b"x").unwrap();
+        assert_eq!(unique_path(&dir, std::ffi::OsStr::new("a.pdf")), dir.join("a (3).pdf"));
+        assert_eq!(unique_path(&dir, std::ffi::OsStr::new("b.pdf")), dir.join("b.pdf"));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_hidden_page_scheme_is_refused_for_tabs() {
+        for bad in ["file:///etc/passwd", "tauri://localhost/", "chrome://gpu"] {
+            assert!(!matches!(bad.parse::<tauri::Url>().unwrap().scheme(), "http" | "https" | "about"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn an_older_request_is_ignored() {
+        let state = BrowserState::default();
+        assert!(state.admit(5));
+        assert!(!state.admit(4));
+        assert!(state.admit(5));
+        assert!(state.is_newest(5));
+    }
 }

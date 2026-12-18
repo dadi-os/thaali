@@ -1,0 +1,118 @@
+// Launch check for a built Thaali: start it, wait for the remote-debugging port, and assert through CDP that the UI
+// document loaded, that a local tab opens, and that the tab survives a reload of the UI. Then quit it.
+//
+// The port exists in a release build only when THAALI_CI_SMOKE=1 is set, which only this script sets.
+//
+//   node scripts/smoke/launch.mjs [--expect-file <path>]... -- <command> [args...]
+import { spawn, execFileSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const argv = process.argv.slice(2);
+const split = argv.indexOf("--");
+const flags = argv.slice(0, split);
+const command = argv.slice(split + 1);
+const expectFiles = flags.flatMap((f, i) => (f === "--expect-file" ? [flags[i + 1]] : []));
+if (split < 0 || command.length === 0) {
+  console.error("usage: launch.mjs [--expect-file path]... -- command [args]");
+  process.exit(2);
+}
+
+const PORT = 9333;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fail = (why) => {
+  console.error(`SMOKE FAILED: ${why}`);
+  stop();
+  process.exit(1);
+};
+
+for (const file of expectFiles) {
+  if (!fs.existsSync(file)) fail(`${file} is missing`);
+  console.log(`ok: ${file} exists`);
+}
+
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "dadi-smoke-"));
+const child = spawn(command[0], command.slice(1), {
+  detached: process.platform !== "win32",
+  stdio: ["ignore", "inherit", "inherit"],
+  env: { ...process.env, THAALI_CI_SMOKE: "1", THAALI_DEBUG_PORT: String(PORT), HOME: home, LOCALAPPDATA: path.join(home, "local"), APPDATA: path.join(home, "roaming"), XDG_DATA_HOME: path.join(home, "data") },
+});
+let exited = null;
+child.on("exit", (code, signal) => (exited = { code, signal }));
+
+function stop() {
+  try {
+    if (process.platform === "win32") execFileSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
+    else process.kill(-child.pid, "SIGKILL");
+  } catch {
+    /* already gone */
+  }
+}
+
+async function until(label, seconds, probe) {
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) {
+    if (exited) fail(`the app exited (${JSON.stringify(exited)}) while waiting for ${label}`);
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch {
+      /* not yet */
+    }
+    await sleep(1000);
+  }
+  return fail(`timed out waiting for ${label}`);
+}
+
+const targets = async () => (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json());
+const uiTarget = () => targets().then((all) => all.find((t) => t.type === "page" && !t.url.startsWith("devtools:") && t.url !== "about:blank" && !t.url.includes("overlay=") && !t.url.startsWith("data:")));
+
+async function connect(target) {
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => ((ws.onopen = resolve), (ws.onerror = reject)));
+  let id = 0;
+  const waiting = new Map();
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    waiting.get(d.id)?.(d);
+    waiting.delete(d.id);
+  };
+  return (expression) =>
+    new Promise((resolve, reject) => {
+      const i = ++id;
+      waiting.set(i, (d) => (d.error ? reject(new Error(JSON.stringify(d.error))) : resolve(d.result?.result?.value)));
+      ws.send(JSON.stringify({ id: i, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+      setTimeout(() => reject(new Error("no answer")), 20000);
+    });
+}
+
+const ui = await until("the remote-debugging port and the UI page", 150, uiTarget);
+console.log(`ok: UI target ${ui.url}`);
+let evaluate = await connect(ui);
+await until("the UI to render", 90, async () => (await evaluate("document.getElementById('root') && document.getElementById('root').childElementCount")) > 0);
+const title = await evaluate("document.title");
+if (title !== "Dadi") fail(`the UI document title is ${JSON.stringify(title)}, expected "Dadi"`);
+console.log(`ok: UI rendered, title ${title}`);
+
+const call = (cmd, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then((v) => JSON.stringify(v ?? null))`);
+await call("browser_open", { tab: "smoke", workspace: "smoke", url: "about:blank", rect: { x: 0, y: 0, width: 400, height: 300 }, seq: 1 });
+await until("a local tab to open", 30, async () => (await call("browser_lit", {})).includes('"smoke"'));
+console.log("ok: a local tab opened");
+const pageTarget = await until("the tab's page target", 30, async () => (await targets()).find((t) => t.url === "about:blank" && t.type === "page"));
+console.log(`ok: page target ${pageTarget.url}`);
+
+// The hidden-window recycle reloads the UI; lit pages must survive it and be reported again.
+const reloading = (await connect(ui))("location.reload()").catch(() => undefined);
+await reloading;
+await sleep(3000);
+const ui2 = await until("the UI after a reload", 90, uiTarget);
+evaluate = await connect(ui2);
+await until("the UI to render again", 90, async () => (await evaluate("document.getElementById('root') && document.getElementById('root').childElementCount")) > 0);
+const lit = await call("browser_lit", {});
+if (!lit.includes('"smoke"')) fail(`the lit tab was lost after the UI reloaded: ${lit}`);
+console.log("ok: the lit tab survived a UI reload");
+
+stop();
+console.log("SMOKE PASSED");
+process.exit(0);

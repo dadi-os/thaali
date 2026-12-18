@@ -33,26 +33,50 @@ const IDENTIFIER: &str = "com.dadi.thaali";
 
 /// The Chromium runtime Thaali's own UI and every browser tab run on. Profiles (one per
 /// workspace) live under the app data folder, in the `cef` folder next to this app's other state.
-fn cef_runtime() -> tauri_runtime_cef::Cef {
-    let root = dirs::data_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join(IDENTIFIER)
-        .join("cef");
-    let mut cef = tauri_runtime_cef::Cef::default();
-    // Development builds only: the DevTools port the visual and CDP checks attach to. A shipped
-    // build keeps it disabled; the browser reaches pages through in-process CDP instead.
-    if cfg!(debug_assertions) {
-        if let Some(port) = std::env::var("THAALI_DEBUG_PORT").ok().and_then(|p| p.parse().ok()) {
-            cef = cef.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
-                port,
-                allowed_origins: Vec::new(),
-            });
+/// Where the browser profiles live: the machine-local data folder (not the roaming one on Windows), private to the user and kept out of backups.
+pub(crate) fn cef_root() -> std::path::PathBuf {
+    dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join(IDENTIFIER).join("cef")
+}
+
+/// The CEF process reads the debugging port from the environment in development builds, and in a release build only when
+/// `THAALI_CI_SMOKE=1` is set (the launch check in CI). Nobody has it set.
+fn debug_port() -> Option<u16> {
+    if !cfg!(debug_assertions) && std::env::var("THAALI_CI_SMOKE").as_deref() != Ok("1") {
+        return None;
+    }
+    std::env::var("THAALI_DEBUG_PORT").ok().and_then(|p| p.parse().ok())
+}
+
+fn protect_profiles(root: &std::path::Path) {
+    if let Err(e) = std::fs::create_dir_all(root) {
+        logutil::emit("error", format!("create {}: {e}", root.display()));
+        return;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Err(e) = std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o700)) {
+            logutil::emit("warn", format!("restrict {}: {e}", root.display()));
         }
     }
-    // Ad-hoc signed builds get a new signature on every build, so a keychain item bound to the code
-    // signature would ask for the login password after each update. Chromium's fixed mock key
-    // (`--use-mock-keychain`) is the supported alternative; it protects nothing at rest, so
-    // cookies that leave the device are encrypted separately (see docs in engine-decisions.md).
+    #[cfg(target_os = "macos")]
+    if let Err(e) = std::process::Command::new("tmutil").arg("addexclusion").arg(root).status() {
+        logutil::emit("warn", format!("exclude profiles from Time Machine: {e}"));
+    }
+}
+
+fn cef_runtime() -> tauri_runtime_cef::Cef {
+    let root = cef_root();
+    protect_profiles(&root);
+    let mut cef = tauri_runtime_cef::Cef::default();
+    if let Some(port) = debug_port() {
+        cef = cef.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port { port, allowed_origins: Vec::new() });
+    }
+    // Cookie encryption key. macOS: a build signed with a real identity (CI sets DADI_KEYCHAIN=1) keeps Chromium's key in the
+    // Keychain; an ad-hoc build gets a new signature every build, which would ask for the login password after each update,
+    // so it uses Chromium's fixed mock key, which protects nothing at rest (the profile folder is 0700 and out of backups).
+    // Windows always uses DPAPI; Linux uses the system store when this is not the mock.
+    let storage = if option_env!("DADI_KEYCHAIN") == Some("1") { tauri_runtime_cef::SecretStorage::System } else { tauri_runtime_cef::SecretStorage::Mock };
     // Protected video: the CDM from the installed Chrome, handed to CEF by path. Without Chrome the page simply has no key system.
     match widevine::install(&root) {
         Ok((dir, version)) => {
@@ -60,7 +84,7 @@ fn cef_runtime() -> tauri_runtime_cef::Cef {
         }
         Err(note) => logutil::emit("info", format!("widevine is off: {note}")),
     }
-    cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock).root_cache_path(&root)
+    cef.secret_storage(storage).root_cache_path(&root)
         .log_file(root.join("cef.log"))
         // Chaavi is the password manager; Chromium's own bubble stays off.
         .profile_preference("credentials_enable_service", false)
@@ -118,6 +142,7 @@ pub fn run() {
             radio::radio_disconnect,
             owner_auth::owner_authenticate,
             browser::browser_open,
+            browser::browser_lit,
             browser::browser_show,
             browser::browser_hide_all,
             browser::browser_set_rect,
@@ -173,6 +198,12 @@ pub fn run() {
             let _ = app;
             Ok(())
         })
+        .on_page_load(|webview, payload| {
+            // A reloading UI lost track of what is shown: pages are hidden until it asks for one again, so none stays on top of it.
+            if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+                browser::hide_everything(webview.app_handle());
+            }
+        })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -192,14 +223,16 @@ pub fn run() {
                 default_browser::deliver(app, urls.iter().map(ToString::to_string).collect());
             }
             RunEvent::ExitRequested { api, code, .. } => {
-                // The first request holds the exit while changed workspaces push (at most 6 s each); the second goes through.
+                // The first request, from Cmd+Q, the tray or an exit code, holds the exit while changed workspaces push
+                // together (6 s at most in all); the request made after that goes through.
                 static FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-                if !FLUSHED.swap(true, Ordering::SeqCst) && code.is_none() {
+                if !FLUSHED.swap(true, Ordering::SeqCst) {
                     api.prevent_exit();
                     let handle = app.clone();
+                    let code = code.unwrap_or(0);
                     tauri::async_runtime::spawn(async move {
                         sync::flush_all(&handle, Duration::from_secs(6)).await;
-                        handle.exit(0); // user quit
+                        handle.exit(code); // user quit
                     });
                 }
             }

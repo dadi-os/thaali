@@ -8,7 +8,7 @@ import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, 
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
-import { applyBrowserEvent } from "./store";
+import { applyBrowserEvent, litPage, markLit } from "./store";
 
 const REPORT_MS = 1500;
 
@@ -37,6 +37,27 @@ function report(event: Extract<BrowserEvent, { kind: "state" }>): void {
   pending.set(event.tab, { change: merged, timer });
 }
 
+const SYNC_WORDS: Record<string, { title: string; body: string }> = {
+  sync_key_mismatch: { title: "Sign-in sync can’t read what was saved", body: "The Chaavi item “dadi-browser-sync” was changed or replaced. Sign-ins stay on this device only." },
+  sync_too_large: { title: "Sign-ins are too big to sync", body: "This workspace holds more cookies and site data than Nas keeps." },
+  chaavi_unreachable: { title: "Sign-ins aren’t syncing", body: "Chaavi isn’t answering." },
+  nas_unreachable: { title: "Sign-ins aren’t syncing", body: "Nas isn’t answering." },
+  mesh_offline: { title: "Sign-ins aren’t syncing", body: "This device is offline from the box." },
+};
+
+/** Tells Ankur about what a page did that he would otherwise not see: a download, or sign-in sync giving up. */
+function announce(event: BrowserEvent): void {
+  if (event.kind === "download") {
+    const name = (event.path ?? event.url).split(/[\\/]/).pop() ?? "file";
+    if (event.state === "started") pushToast({ key: `web-download-${event.url}`, tone: "info", title: `Downloading ${name}` });
+    else if (event.state === "done") pushToast({ key: `web-download-${event.url}`, tone: "info", title: `Downloaded ${name}`, body: "Saved in Downloads" });
+    else pushToast({ key: `web-download-${event.url}`, tone: "error", title: `Couldn’t download ${name}` });
+  } else if (event.kind === "sync_problem") {
+    const words = SYNC_WORDS[event.code] ?? { title: "Sign-ins aren’t syncing", body: event.code };
+    pushToast({ key: `web-sync-${event.code}`, tone: "error", ...words });
+  }
+}
+
 /**
  * Listens to the local engine for as long as the page region is mounted: folds page state into the lit tabs, tells Ankur when a page was discarded, and adopts a popup
  * (window.open, target=_blank) as a new tab beside the one that opened it.
@@ -53,9 +74,17 @@ export function useLocalEngine(): void {
     }
     let off: (() => void) | undefined;
     let stopped = false;
+    // After the window reloaded, pages that were lit are still running in the engine; take them back into the store.
+    void browserEngine()
+      .lit()
+      .then(
+        (running) => running.forEach((page) => litPage(page.tab) === undefined && markLit(page.tab, page.url)),
+        (error) => logLine("warn", `local engine lit pages: ${failureWords(error)}`),
+      );
     void browserEngine()
       .subscribe((event) => {
         applyBrowserEvent(event);
+        announce(event);
         if (event.kind === "state") {
           report(event);
         }

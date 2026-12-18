@@ -27,7 +27,7 @@ fn chrome_cdm_dirs() -> Vec<PathBuf> {
     }
     #[cfg(target_os = "linux")]
     {
-        ["/opt/google/chrome/WidevineCdm", "/opt/google/chrome/WidevineCdm"].iter().map(PathBuf::from).filter(|p| p.join("manifest.json").is_file()).collect()
+        ["/opt/google/chrome/WidevineCdm", "/opt/google/chrome-beta/WidevineCdm"].iter().map(PathBuf::from).filter(|p| p.join("manifest.json").is_file()).collect()
     }
 }
 
@@ -64,8 +64,12 @@ pub fn install(root: &Path) -> Result<(PathBuf, String), String> {
     let version = version_of(&source).ok_or("Chrome's Widevine manifest is unreadable.")?;
     let dest = root.join("WidevineCdm");
     if version_of(&dest).as_deref() != Some(version.as_str()) {
+        // Copy beside, then swap in, so a crash half way never leaves a directory whose manifest matches but whose files are missing.
+        let staging = root.join("WidevineCdm.new");
+        let _ = std::fs::remove_dir_all(&staging);
+        copy_dir(&source, &staging).map_err(|e| format!("Couldn't copy Chrome's Widevine component: {e}"))?;
         let _ = std::fs::remove_dir_all(&dest);
-        copy_dir(&source, &dest).map_err(|e| format!("Couldn't copy Chrome's Widevine component: {e}"))?;
+        std::fs::rename(&staging, &dest).map_err(|e| format!("Couldn't install Chrome's Widevine component: {e}"))?;
     }
     Ok((dest, version))
 }
@@ -73,7 +77,7 @@ pub fn install(root: &Path) -> Result<(PathBuf, String), String> {
 /// Whether protected video is set up, for Settings.
 #[tauri::command]
 pub fn widevine_status() -> WidevineStatus {
-    let root = dirs::data_dir().unwrap_or_else(std::env::temp_dir).join(crate::IDENTIFIER).join("cef");
+    let root = crate::cef_root();
     match version_of(&root.join("WidevineCdm")) {
         Some(version) => WidevineStatus { available: true, version: Some(version), note: None },
         None => WidevineStatus { available: false, version: None, note: chrome_cdm_dirs().is_empty().then(|| "Install Google Chrome to play protected video; Dadi borrows its Widevine component.".to_string()) },

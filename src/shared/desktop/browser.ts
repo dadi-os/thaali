@@ -13,6 +13,7 @@ export type BrowserEvent =
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   | { kind: "login_submitted"; tab: string; host: string; username: string }
   | { kind: "audio"; tab: string; playing: boolean }
+  | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
   | { kind: "discarded"; tab: string; reason: string };
 
@@ -41,12 +42,20 @@ async function invoke<T>(command: string, args: Record<string, unknown>): Promis
   return call<T>(command, args);
 }
 
+/** One lit page, as the engine reports it to a UI that has just (re)loaded. */
+export type LitTab = { tab: string; workspace: string; url: string };
+
+/** Numbers every show, hide and open, so the engine can ignore one that lands after a newer one. */
+let order = 0;
+
 /** The engine's seam; the harness replaces it with a recorder. */
 export type BrowserEngine = {
   open(tab: string, workspace: string, url: string, rect: PageRect): Promise<void>;
   show(tab: string): Promise<void>;
   hideAll(): Promise<void>;
   setRect(rect: PageRect): Promise<void>;
+  /** The pages that are lit now, for a UI that reloaded and lost track of them. */
+  lit(): Promise<LitTab[]>;
   control(tab: string, control: BrowserControl): Promise<void>;
   close(tab: string): Promise<void>;
   discard(tab: string): Promise<void>;
@@ -64,9 +73,10 @@ export type BrowserEngine = {
 };
 
 const tauriEngine: BrowserEngine = {
-  open: (tab, workspace, url, rect) => invoke("browser_open", { tab, workspace, url, rect }),
-  show: (tab) => invoke("browser_show", { tab }),
-  hideAll: () => invoke("browser_hide_all", {}),
+  open: (tab, workspace, url, rect) => invoke("browser_open", { tab, workspace, url, rect, seq: ++order }),
+  show: (tab) => invoke("browser_show", { tab, seq: ++order }),
+  hideAll: () => invoke("browser_hide_all", { seq: ++order }),
+  lit: () => invoke("browser_lit", {}),
   setRect: (rect) => invoke("browser_set_rect", { rect }),
   control: (tab, control) => invoke("browser_control", { tab, control }),
   close: (tab) => invoke("browser_close", { tab }),

@@ -156,6 +156,7 @@ jobs:
             cmake \
             ninja-build \
             clang \
+            xvfb \
             libnss3 \
             libnspr4 \
             libatk1.0-0 \
@@ -271,11 +272,12 @@ jobs:
           if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
           echo "CEF_PATH=$path" >> "$GITHUB_ENV"
           # The bundler's NSIS file list predates this CEF: it asks for v8_context_snapshot.bin, while the build
-          # ships snapshot_blob.bin. Give the list its file and ship the real one as a resource.
+          # ships snapshot_blob.bin. The list gets an empty stand-in (the installer deletes it, windows/hooks.nsh) and
+          # the real snapshot ships beside the exe through the resource map in tauri.windows.conf.json.
           if [ "$RUNNER_OS" = Windows ]; then
             mkdir -p src-tauri/cef-extra
             cp "$path/snapshot_blob.bin" src-tauri/cef-extra/snapshot_blob.bin
-            cp "$path/snapshot_blob.bin" "$path/v8_context_snapshot.bin"
+            : > "$path/v8_context_snapshot.bin"
           fi
 
       - run: npm ci
@@ -316,6 +318,37 @@ jobs:
             export APPLE_SIGNING_IDENTITY="-"
           fi
           npm run tauri build -- ${{ matrix.build_args }}
+
+      # Launch check: the release steps below (upload, signatures) run only if the built app starts, shows its UI, opens a
+      # local tab and keeps it through a UI reload. The debug port exists only because this step sets THAALI_CI_SMOKE=1.
+      - name: Launch check (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -1)"
+          chmod +x "$image"
+          xvfb-run -a node scripts/smoke/launch.mjs -- "$image" --appimage-extract-and-run
+
+      - name: Launch check (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(ls -d src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)"
+          node scripts/smoke/launch.mjs -- "$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)"
+
+      - name: Launch check (Windows, installed)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          setup="$(ls src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe | head -1)"
+          dest="C:\\dadi-smoke"
+          cmd.exe //c "$(cygpath -w "$PWD/$setup") /S /D=$dest"
+          sleep 5
+          ls "/c/dadi-smoke"
+          node scripts/smoke/launch.mjs --expect-file C:/dadi-smoke/snapshot_blob.bin --expect-file C:/dadi-smoke/libcef.dll -- "C:\\dadi-smoke\\thaali.exe"
 
       - name: Check the CEF runtime files are in the build (Windows, warns only)
         if: runner.os == 'Windows'
@@ -440,6 +473,7 @@ jobs:
             cmake \
             ninja-build \
             clang \
+            xvfb \
             libnss3 \
             libnspr4 \
             libatk1.0-0 \
@@ -532,11 +566,12 @@ jobs:
           if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
           echo "CEF_PATH=$path" >> "$GITHUB_ENV"
           # The bundler's NSIS file list predates this CEF: it asks for v8_context_snapshot.bin, while the build
-          # ships snapshot_blob.bin. Give the list its file and ship the real one as a resource.
+          # ships snapshot_blob.bin. The list gets an empty stand-in (the installer deletes it, windows/hooks.nsh) and
+          # the real snapshot ships beside the exe through the resource map in tauri.windows.conf.json.
           if [ "$RUNNER_OS" = Windows ]; then
             mkdir -p src-tauri/cef-extra
             cp "$path/snapshot_blob.bin" src-tauri/cef-extra/snapshot_blob.bin
-            cp "$path/snapshot_blob.bin" "$path/v8_context_snapshot.bin"
+            : > "$path/v8_context_snapshot.bin"
           fi
 
       - run: npm ci
@@ -577,6 +612,43 @@ jobs:
             export APPLE_SIGNING_IDENTITY="-"
           fi
           npm run tauri build -- ${{ matrix.build_args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      # Launch check: the release steps below (upload, signatures) run only if the built app starts, shows its UI, opens a
+      # local tab and keeps it through a UI reload. The debug port exists only because this step sets THAALI_CI_SMOKE=1.
+      - name: Rust unit tests (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        working-directory: src-tauri
+        run: cargo test --release --lib
+
+      - name: Launch check (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$(ls src-tauri/target/release/bundle/appimage/*.AppImage | head -1)"
+          chmod +x "$image"
+          xvfb-run -a node scripts/smoke/launch.mjs -- "$image" --appimage-extract-and-run
+
+      - name: Launch check (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="$(ls -d src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)"
+          node scripts/smoke/launch.mjs -- "$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)"
+
+      - name: Launch check (Windows, installed)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          setup="$(ls src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe | head -1)"
+          dest="C:\\dadi-smoke"
+          cmd.exe //c "$(cygpath -w "$PWD/$setup") /S /D=$dest"
+          sleep 5
+          ls "/c/dadi-smoke"
+          node scripts/smoke/launch.mjs --expect-file C:/dadi-smoke/snapshot_blob.bin --expect-file C:/dadi-smoke/libcef.dll -- "C:\\dadi-smoke\\thaali.exe"
 
       - name: Check the CEF runtime files are in the build (Windows, warns only)
         if: runner.os == 'Windows'

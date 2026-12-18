@@ -50,6 +50,14 @@ pub fn install(app: &AppHandle) {
         let (origin, wants_audio) = (request.origin.clone(), request.wants_audio);
         state.pending.lock().unwrap().insert(id, request);
         crate::browser::emit_event(&handle, BrowserEvent::Display { id, origin, wants_audio });
+        // A request nobody answers (no tab on screen to ask in) is refused after a minute, so the page does not wait forever.
+        let handle = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            if let Some(request) = handle.state::<DisplayState>().pending.lock().unwrap().remove(&id) {
+                request.answer(false);
+            }
+        });
     });
 }
 

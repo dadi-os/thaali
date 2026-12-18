@@ -4,9 +4,11 @@
 //! Everything happens in this process: the cookies are read from the profile, sealed with AES-256-GCM
 //! under a key derived from a Chaavi login (`dadi-browser-sync`, its generated password is the key
 //! material) and sent to Nas; React only asks for a push or a pull and hears counts back. Merge is
-//! last write wins per cookie (domain, path, name) and per origin key: what the other device holds
-//! and this one lacks is kept, what both hold takes this device's value on a push and the blob's on a
-//! pull. A cookie deleted on one device is not deleted on the others (no tombstones yet).
+//! last write wins per site: on a push, every domain (and localStorage origin) this device holds replaces
+//! the blob's copy of that domain, so signing out here drops the site's sign-in from the blob; sites this
+//! device holds nothing for are kept as the other devices left them. On the first open of a workspace the
+//! blob only fills what the profile lacks and never overwrites a newer local cookie. A site this device
+//! never visited, signed out of elsewhere, is not removed (no tombstones).
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
@@ -27,6 +29,8 @@ use crate::net::MeshState;
 const KEY_ITEM: &str = "dadi-browser-sync";
 /// localStorage of one origin above this is skipped and logged.
 const ORIGIN_CAP: usize = 1_000_000;
+/// Nas refuses a sealed blob over 8 MiB.
+const BLOB_CAP: usize = 8 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct SavedCookie {
@@ -54,28 +58,43 @@ pub struct SyncState {
     restore: Mutex<HashMap<String, Payload>>,
     /// The blob version this device last saw, per workspace, for `If-Match`.
     versions: Mutex<HashMap<String, u64>>,
-    pulled: Mutex<std::collections::HashSet<String>>,
+    /// The first open of each workspace in this run pulls once; every tab opened meanwhile waits on the same cell.
+    cells: Mutex<HashMap<String, std::sync::Arc<tokio::sync::OnceCell<Option<Payload>>>>>,
     pub favicons: Mutex<HashMap<String, String>>,
-    pub dirty: Mutex<std::collections::HashSet<String>>,
+    /// Workspaces with page loads since their last push, with a counter that tells a push whether more loads came during it.
+    dirty: Mutex<HashMap<String, u64>>,
 }
 
 impl SyncState {
-    pub fn take_restore(&self, workspace: &str) -> Option<Payload> {
-        self.restore.lock().unwrap().remove(workspace)
+    /// Notes that a page of `workspace` loaded, so its sign-ins may have changed.
+    pub fn mark_dirty(&self, workspace: &str) {
+        *self.dirty.lock().unwrap().entry(workspace.to_string()).or_insert(0) += 1;
+    }
+
+    fn is_dirty(&self, workspace: &str) -> bool {
+        self.dirty.lock().unwrap().contains_key(workspace)
+    }
+
+    fn dirty_list(&self) -> Vec<String> {
+        self.dirty.lock().unwrap().keys().cloned().collect()
+    }
+
+    /// What the first open of `workspace` restored: `Some` once that pull has finished (with the blob, if there was one).
+    pub fn restored(&self, workspace: &str) -> Option<Option<Payload>> {
+        self.cells.lock().unwrap().get(workspace).and_then(|c| c.get().cloned())
     }
 }
 
-/// Merges two payloads: every entry of `base` survives unless `over` holds the same key.
+/// Merges two payloads: `over` (this device) replaces `base` (the blob) for every domain and origin it holds anything for, and `base` is kept for the rest.
 pub fn merge(base: Payload, over: Payload) -> Payload {
-    let mut cookies: BTreeMap<(String, String, String), SavedCookie> = BTreeMap::new();
-    for c in base.cookies.into_iter().chain(over.cookies) {
-        cookies.insert((c.domain.clone(), c.path.clone(), c.name.clone()), c);
-    }
+    let held: std::collections::HashSet<&str> = over.cookies.iter().map(|c| c.domain.as_str()).collect();
+    let mut cookies: Vec<SavedCookie> = base.cookies.into_iter().filter(|c| !held.contains(c.domain.as_str())).collect();
+    cookies.extend(over.cookies.iter().cloned());
     let mut local_storage = base.local_storage;
     for (origin, items) in over.local_storage {
-        local_storage.entry(origin).or_default().extend(items);
+        local_storage.insert(origin, items);
     }
-    Payload { v: 1, cookies: cookies.into_values().collect(), local_storage }
+    Payload { v: 1, cookies, local_storage }
 }
 
 fn from_cookie(c: &Cookie<'_>) -> Option<SavedCookie> {
@@ -156,24 +175,44 @@ fn client() -> Result<reqwest::Client, String> {
     reqwest::Client::builder().timeout(Duration::from_secs(10)).build().map_err(|e| e.to_string())
 }
 
+static KEY_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// The ids of the Chaavi logins named `dadi-browser-sync`.
+async fn key_items(http: &reqwest::Client, chaavi: &str) -> Result<Vec<String>, String> {
+    let found: Value = http.get(format!("{chaavi}/v1/items?q={KEY_ITEM}&type=login")).header("X-Dadi-Actor", "thaali").send().await.map_err(|e| format!("chaavi_unreachable: {e}"))?.json().await.map_err(|_| "chaavi_error: unreadable item list".to_string())?;
+    let mut ids: Vec<String> = found["items"].as_array().map(|a| a.iter().filter(|i| i["name"] == KEY_ITEM).filter_map(|i| i["id"].as_str().map(str::to_string)).collect()).unwrap_or_default();
+    ids.sort();
+    Ok(ids)
+}
+
 /// The sync key: derived from the generated password of the Chaavi login `dadi-browser-sync`, which is
-/// created on first use. The device holds it only for the length of one push or pull.
+/// created on first use. The device holds it only for the length of one push or pull. Creation is
+/// serialised in this process, and the item is looked up again after creating: when two devices
+/// created one at the same time, every device settles on the smallest id, so they derive one key.
 async fn key(app: &AppHandle) -> Result<[u8; 32], String> {
     let chaavi = base(app, "chaavi.dadi", "THAALI_CHAAVI_BASE")?;
     let http = client()?;
     let actor = ("X-Dadi-Actor", "thaali");
-    let found: Value = http.get(format!("{chaavi}/v1/items?q={KEY_ITEM}&type=login")).header(actor.0, actor.1).send().await.map_err(|e| format!("chaavi_unreachable: {e}"))?.json().await.map_err(|_| "chaavi_error: unreadable item list".to_string())?;
-    let id = found["items"].as_array().and_then(|a| a.iter().find(|i| i["name"] == KEY_ITEM)).and_then(|i| i["id"].as_str().map(str::to_string));
-    let id = match id {
-        Some(id) => id,
-        None => {
-            let made: Value = http.post(format!("{chaavi}/v1/items")).header(actor.0, actor.1).json(&json!({"type":"login","name":KEY_ITEM,"login":{"username":"browser-sync"}})).send().await.map_err(|e| format!("chaavi_unreachable: {e}"))?.json().await.map_err(|_| "chaavi_error: unreadable create answer".to_string())?;
-            made["id"].as_str().ok_or("chaavi_error: the created item has no id")?.to_string()
-        }
-    };
+    let _one_at_a_time = KEY_LOCK.lock().await;
+    let mut ids = key_items(&http, &chaavi).await?;
+    if ids.is_empty() {
+        let made: Value = http.post(format!("{chaavi}/v1/items")).header(actor.0, actor.1).json(&json!({"type":"login","name":KEY_ITEM,"login":{"username":"browser-sync"}})).send().await.map_err(|e| format!("chaavi_unreachable: {e}"))?.json().await.map_err(|_| "chaavi_error: unreadable create answer".to_string())?;
+        made["id"].as_str().ok_or("chaavi_error: the created item has no id")?;
+        ids = key_items(&http, &chaavi).await?;
+    }
+    let id = ids.into_iter().next().ok_or("chaavi_error: the key item is missing after creating it")?;
     let revealed: Value = http.post(format!("{chaavi}/v1/items/{id}/reveal")).header(actor.0, actor.1).json(&json!({"field":"password"})).send().await.map_err(|e| format!("chaavi_unreachable: {e}"))?.json().await.map_err(|_| "chaavi_error: unreadable reveal".to_string())?;
     let secret = revealed["value"].as_str().ok_or("chaavi_error: the key item has no password")?;
     Ok(Sha256::digest(format!("dadi-browser-sync/v1\0{secret}").as_bytes()).into())
+}
+
+/// Tells React sign-in sync has a problem it cannot fix itself, by its error code.
+fn problem(app: &AppHandle, workspace: &str, error: &str) {
+    let code = error.split(':').next().unwrap_or("sync_failed");
+    let code = if code == "sync_crypto" { "sync_key_mismatch" } else { code };
+    if matches!(code, "sync_key_mismatch" | "sync_too_large" | "chaavi_unreachable" | "nas_unreachable" | "mesh_offline" | "sync_failed" | "sync_conflict") {
+        crate::browser::emit_event(app, crate::browser::BrowserEvent::SyncProblem { workspace: workspace.to_string(), code: code.to_string() });
+    }
 }
 
 #[derive(Serialize)]
@@ -206,35 +245,66 @@ async fn fetch(app: &AppHandle, workspace: &str, key: &[u8; 32]) -> Result<Optio
     Ok(Some((serde_json::from_slice(&plain).map_err(|_| "sync_failed: the blob holds no sign-ins".to_string())?, version)))
 }
 
-/// Reads the workspace's blob and keeps it for the next open (and for lit pages, below).
-pub async fn pull(app: &AppHandle, workspace: &str) -> Result<SyncReport, String> {
+/// Reads the workspace's blob, remembers its version, and keeps the payload for lit pages and `browser_sync_apply`.
+async fn pull_payload(app: &AppHandle, workspace: &str) -> Result<Option<(Payload, u64)>, String> {
     let k = key(app).await?;
     let state = app.state::<SyncState>();
     let Some((payload, version)) = fetch(app, workspace, &k).await? else {
-        return Ok(SyncReport { cookies: 0, origins: 0, version: 0 });
+        return Ok(None);
     };
     state.versions.lock().unwrap().insert(workspace.to_string(), version);
-    let r = report(&payload, version);
-    state.restore.lock().unwrap().insert(workspace.to_string(), payload);
-    state.pulled.lock().unwrap().insert(workspace.to_string());
-    Ok(r)
+    state.restore.lock().unwrap().insert(workspace.to_string(), payload.clone());
+    Ok(Some((payload, version)))
 }
 
-/// The first open of a workspace in this run pulls its blob. A failure is logged with its code and the page opens anyway: sign-ins are a convenience, not a precondition.
-pub async fn pull_once(app: &AppHandle, workspace: &str) {
-    if !app.state::<SyncState>().pulled.lock().unwrap().insert(workspace.to_string()) {
-        return;
+pub async fn pull(app: &AppHandle, workspace: &str) -> Result<SyncReport, String> {
+    Ok(match pull_payload(app, workspace).await? {
+        Some((p, v)) => report(&p, v),
+        None => SyncReport { cookies: 0, origins: 0, version: 0 },
+    })
+}
+
+/// The first open of a workspace in this run: pulls its blob (at most 3 s) and puts the cookies it lacks into the profile through `wv`, which is still on a blank page.
+/// Returns the blob, or `None` when there is none or the pull failed. A failure is logged, told to React, and retried by the next first open. Every tab opened meanwhile waits on the same answer.
+pub async fn first_open(app: &AppHandle, wv: &tauri::Webview, workspace: &str) -> Option<Payload> {
+    let cell = app.state::<SyncState>().cells.lock().unwrap().entry(workspace.to_string()).or_default().clone();
+    let mut failed = false;
+    let payload = cell
+        .get_or_init(|| async {
+            let pulled = match tokio::time::timeout(Duration::from_secs(3), pull_payload(app, workspace)).await {
+                Ok(r) => r,
+                Err(_) => Err("sync_failed: the pull took longer than 3 seconds".into()),
+            };
+            match pulled {
+                Ok(Some((p, _))) => {
+                    if let Err(e) = set_absent_cookies(wv, &p).await {
+                        logutil::emit("warn", format!("restore cookies in workspace {workspace}: {e}"));
+                    }
+                    Some(p)
+                }
+                Ok(None) => None,
+                Err(e) => {
+                    failed = true;
+                    logutil::emit_with("warn", &format!("sync pull for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
+                    problem(app, workspace, &e);
+                    None
+                }
+            }
+        })
+        .await
+        .clone();
+    if failed {
+        app.state::<SyncState>().cells.lock().unwrap().remove(workspace);
     }
-    if let Err(e) = pull(app, workspace).await {
-        logutil::emit_with("warn", &format!("sync pull for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
-    }
+    payload
 }
 
 /// Seals this device's sign-ins, merged over what Nas holds, and stores them.
 pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String> {
+    let state = app.state::<SyncState>();
+    let seen = state.dirty.lock().unwrap().get(workspace).copied();
     let local = collect(app, workspace).await?;
     let k = key(app).await?;
-    let state = app.state::<SyncState>();
     let nas = base(app, "nas.dadi", "THAALI_NAS_BASE")?;
     for attempt in 0..2 {
         let remote = fetch(app, workspace, &k).await?;
@@ -243,6 +313,9 @@ pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
             None => (local.clone(), None),
         };
         let body = seal(&k, workspace, &serde_json::to_vec(&merged).map_err(|e| e.to_string())?)?;
+        if body.len() > BLOB_CAP {
+            return Err(format!("sync_too_large: the sign-ins of this workspace are {} bytes sealed, over Nas's {} byte limit", body.len(), BLOB_CAP));
+        }
         let mut req = client()?.put(format!("{nas}/web/workspaces/{workspace}/sync")).header("Content-Type", "application/octet-stream").header("X-Dadi-Device", "thaali").body(body);
         req = match version {
             Some(v) => req.header("If-Match", v.to_string()),
@@ -257,29 +330,60 @@ pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
         }
         let new_version = etag_version(response.headers()).unwrap_or(0);
         state.versions.lock().unwrap().insert(workspace.to_string(), new_version);
-        state.dirty.lock().unwrap().remove(workspace);
+        {
+            // Pages that loaded during the push leave the workspace dirty for the next one.
+            let mut dirty = state.dirty.lock().unwrap();
+            if dirty.get(workspace).copied() == seen {
+                dirty.remove(workspace);
+            }
+        }
         return Ok(report(&merged, new_version));
     }
     Err("sync_conflict: the blob changed twice while pushing".into())
 }
 
-/// One DevTools call on `wv`, answered with its raw result. The browser is created asynchronously, so
-/// the first send is retried for up to two seconds.
-pub(crate) async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Result<Vec<u8>, String> {
-    use tauri_runtime_cef::{allocate_devtools_message_id, DevToolsProtocol, WebviewCefExt};
-    let id = allocate_devtools_message_id().map_err(|e| format!("cdp: {e}"))?;
-    let (tx, rx) = tokio::sync::oneshot::channel::<(bool, Vec<u8>)>();
-    let tx = Mutex::new(Some(tx));
+type Pending = std::sync::Arc<Mutex<HashMap<i32, tokio::sync::oneshot::Sender<(bool, Vec<u8>)>>>>;
+
+/// One DevTools listener per page, routing answers to the call that is waiting by message id.
+/// Registering one per call would leave a closure behind for every call, called for every later event on the page.
+fn hubs() -> &'static Mutex<HashMap<String, Pending>> {
+    static HUBS: std::sync::OnceLock<Mutex<HashMap<String, Pending>>> = std::sync::OnceLock::new();
+    HUBS.get_or_init(Default::default)
+}
+
+/// Forgets a closed page's listener entry.
+pub(crate) fn forget_page(label: &str) {
+    hubs().lock().unwrap().remove(label);
+}
+
+fn hub_of(wv: &tauri::Webview) -> Result<Pending, String> {
+    use tauri_runtime_cef::{DevToolsProtocol, WebviewCefExt};
+    let mut all = hubs().lock().unwrap();
+    if let Some(h) = all.get(wv.label()) {
+        return Ok(h.clone());
+    }
+    let hub: Pending = Default::default();
+    let routed = hub.clone();
     wv.on_dev_tools_protocol(move |p| {
         if let DevToolsProtocol::MethodResult { message_id, success, result } = p {
-            if message_id == id {
-                if let Some(tx) = tx.lock().unwrap().take() {
-                    let _ = tx.send((success, result));
-                }
+            if let Some(tx) = routed.lock().unwrap().remove(&message_id) {
+                let _ = tx.send((success, result));
             }
         }
     })
     .map_err(|e| format!("cdp: {e}"))?;
+    all.insert(wv.label().to_string(), hub.clone());
+    Ok(hub)
+}
+
+/// One DevTools call on `wv`, answered with its raw result. The browser is created asynchronously, so
+/// the first send is retried for up to two seconds.
+pub(crate) async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Result<Vec<u8>, String> {
+    use tauri_runtime_cef::{allocate_devtools_message_id, WebviewCefExt};
+    let id = allocate_devtools_message_id().map_err(|e| format!("cdp: {e}"))?;
+    let hub = hub_of(wv)?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<(bool, Vec<u8>)>();
+    hub.lock().unwrap().insert(id, tx);
     let message = json!({"id": id, "method": method, "params": params}).to_string();
     let mut sent = false;
     for _ in 0..20 {
@@ -290,23 +394,41 @@ pub(crate) async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Res
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
     if !sent {
+        hub.lock().unwrap().remove(&id);
         return Err(format!("cdp: {method} could not be sent, the page's browser never became ready"));
     }
-    match tokio::time::timeout(Duration::from_secs(5), rx).await {
+    let answer = tokio::time::timeout(Duration::from_secs(5), rx).await;
+    if answer.is_err() {
+        hub.lock().unwrap().remove(&id);
+    }
+    match answer {
         Ok(Ok((true, result))) => Ok(result),
         Ok(Ok((false, result))) => Err(format!("cdp: {method} failed: {}", String::from_utf8_lossy(&result))),
         _ => Err(format!("cdp: {method} got no answer")),
     }
 }
 
-/// Puts the blob's cookies into the profile of `wv` (still on a blank page) with `Network.setCookies`,
-/// which takes each cookie's own domain and path, then opens `then_open`.
-pub async fn restore_cookies(wv: &tauri::Webview, payload: &Payload, then_open: &str) -> Result<(), String> {
-    set_cookies(wv, payload).await?;
+/// Opens `then_open` in `wv`, which is on a blank page, with the blob's localStorage ready for every document it loads.
+pub async fn open_restored(wv: &tauri::Webview, payload: Option<&Payload>, then_open: &str) -> Result<(), String> {
+    if let Some(script) = payload.and_then(restore_script) {
+        cdp(wv, "Page.addScriptToEvaluateOnNewDocument", json!({"source": script})).await?;
+    }
     // Let the blank page commit first, or its own load cancels this navigation.
     tokio::time::sleep(Duration::from_millis(400)).await;
-    let answer = cdp(wv, "Page.navigate", json!({"url": then_open})).await?;
-    logutil::emit("info", format!("sync: restored {} cookies ({} bytes of navigation result)", payload.cookies.len(), answer.len()));
+    cdp(wv, "Page.navigate", json!({"url": then_open})).await.map(|_| ())
+}
+
+/// Puts the blob's cookies that the profile does not hold yet into it. A cookie the profile has, newer or not, stays.
+async fn set_absent_cookies(wv: &tauri::Webview, payload: &Payload) -> Result<(), String> {
+    let raw = cdp(wv, "Network.getAllCookies", json!({})).await?;
+    let have: Value = serde_json::from_slice(&raw).unwrap_or_default();
+    let held: std::collections::HashSet<(String, String, String)> = have["cookies"].as_array().map(|a| a.iter().map(|c| (c["domain"].as_str().unwrap_or_default().to_string(), c["path"].as_str().unwrap_or_default().to_string(), c["name"].as_str().unwrap_or_default().to_string())).collect()).unwrap_or_default();
+    let missing = Payload { v: 1, cookies: payload.cookies.iter().filter(|c| !held.contains(&(c.domain.clone(), c.path.clone(), c.name.clone()))).cloned().collect(), local_storage: Default::default() };
+    if missing.cookies.is_empty() {
+        return Ok(());
+    }
+    set_cookies(wv, &missing).await?;
+    logutil::emit("info", format!("sync: restored {} cookies", missing.cookies.len()));
     Ok(())
 }
 
@@ -350,32 +472,37 @@ pub async fn browser_sync_push(app: AppHandle, workspace: String) -> Result<Sync
 
 /// Pushes every workspace that changed since its last push; called every few minutes and on quit.
 pub async fn flush_dirty(app: &AppHandle) {
-    let dirty: Vec<String> = app.state::<SyncState>().dirty.lock().unwrap().iter().cloned().collect();
-    for ws in dirty {
+    for ws in app.state::<SyncState>().dirty_list() {
         if let Err(e) = push(app, &ws).await {
             logutil::emit_with("warn", &format!("sync push for workspace {ws}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
+            problem(app, &ws, &e);
         }
     }
 }
 
 /// Pushes `workspace` if it changed since its last push, giving up after `limit`. Used when its last page closes, when the person leaves it, and at quit.
 pub async fn flush_workspace(app: &AppHandle, workspace: &str, limit: Duration) {
-    if !app.state::<SyncState>().dirty.lock().unwrap().contains(workspace) {
+    if !app.state::<SyncState>().is_dirty(workspace) {
         return;
     }
     match tokio::time::timeout(limit, push(app, workspace)).await {
         Ok(Ok(_)) => {}
-        Ok(Err(e)) => logutil::emit_with("warn", &format!("sync push for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed"))),
+        Ok(Err(e)) => {
+            logutil::emit_with("warn", &format!("sync push for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
+            problem(app, workspace, &e);
+        }
         Err(_) => logutil::emit_with("warn", &format!("sync push for workspace {workspace} timed out"), Some("sync_timeout")),
     }
 }
 
-/// Every changed workspace, in order, for quit.
+/// Every changed workspace at once, for quit: the whole flush ends within `limit`.
 pub async fn flush_all(app: &AppHandle, limit: Duration) {
-    let dirty: Vec<String> = app.state::<SyncState>().dirty.lock().unwrap().iter().cloned().collect();
-    for ws in dirty {
-        flush_workspace(app, &ws, limit).await;
+    let mut set = tokio::task::JoinSet::new();
+    for ws in app.state::<SyncState>().dirty_list() {
+        let app = app.clone();
+        set.spawn(async move { flush_workspace(&app, &ws, limit).await });
     }
+    while set.join_next().await.is_some() {}
 }
 
 /// Another device pushed `workspace` at `version`. A push of ours is ignored; otherwise the blob is pulled, and the cookies go into the profile running here at once (localStorage is applied the next time a page opens).
@@ -434,4 +561,44 @@ async fn try_upload_favicon(app: &AppHandle, tab: &str, icon_url: &str) -> Resul
         return Err(format!("favicon_failed: Nas answered {}", response.status()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cookie(domain: &str, name: &str, value: &str) -> SavedCookie {
+        SavedCookie { name: name.into(), value: value.into(), domain: domain.into(), path: "/".into(), secure: false, http_only: false, same_site: None, expires: None }
+    }
+
+    #[test]
+    fn a_sealed_blob_opens_only_with_its_key_and_workspace() {
+        let key = [7u8; 32];
+        let sealed = seal(&key, "w1", b"hello").unwrap();
+        assert_eq!(open(&key, "w1", &sealed).unwrap(), b"hello");
+        assert!(open(&key, "w2", &sealed).is_err(), "a blob moved to another workspace must not open");
+        assert!(open(&[8u8; 32], "w1", &sealed).is_err());
+        assert!(open(&key, "w1", &sealed[..5]).is_err());
+        assert_ne!(seal(&key, "w1", b"hello").unwrap(), sealed, "a fresh nonce every time");
+    }
+
+    #[test]
+    fn this_device_replaces_the_domains_it_holds_and_keeps_the_rest() {
+        let blob = Payload { v: 1, cookies: vec![cookie("a.test", "s", "old"), cookie("a.test", "gone", "x"), cookie("b.test", "s", "other")], local_storage: BTreeMap::from([("https://a.test".into(), BTreeMap::from([("k".into(), "old".into())]))]) };
+        let local = Payload { v: 1, cookies: vec![cookie("a.test", "s", "new")], local_storage: BTreeMap::from([("https://a.test".into(), BTreeMap::from([("k2".into(), "v".into())]))]) };
+        let merged = merge(blob, local);
+        let values: Vec<_> = merged.cookies.iter().map(|c| (c.domain.as_str(), c.name.as_str(), c.value.as_str())).collect();
+        assert!(values.contains(&("a.test", "s", "new")));
+        assert!(!values.iter().any(|c| c.1 == "gone"), "a cookie signed out of here leaves the blob");
+        assert!(values.contains(&("b.test", "s", "other")), "a site this device has nothing for stays");
+        assert_eq!(merged.local_storage["https://a.test"].len(), 1);
+    }
+
+    #[test]
+    fn the_version_comes_from_a_quoted_etag() {
+        let mut h = reqwest::header::HeaderMap::new();
+        h.insert(reqwest::header::ETAG, "\"12\"".parse().unwrap());
+        assert_eq!(etag_version(&h), Some(12));
+        assert_eq!(etag_version(&reqwest::header::HeaderMap::new()), None);
+    }
 }

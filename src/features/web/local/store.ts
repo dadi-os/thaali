@@ -63,16 +63,16 @@ export function clearAsk(tab: string): void {
   }
 }
 
-let display: { id: number; origin: string } | null = null;
+let displays: Array<{ id: number; origin: string }> = [];
 
-/** The page's request to share the screen that is waiting for an answer, if any. */
+/** The oldest request to share the screen that is waiting for an answer, if any; later ones wait their turn. */
 export function displayAsk(): { id: number; origin: string } | null {
-  return display;
+  return displays[0] ?? null;
 }
 
 /** Forgets the screen share request once it is answered. */
 export function clearDisplay(): void {
-  display = null;
+  displays = displays.slice(1);
   publish(new Map(lit));
 }
 
@@ -127,7 +127,7 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     return;
   }
   if (event.kind === "display") {
-    display = { id: event.id, origin: event.origin };
+    displays = [...displays, { id: event.id, origin: event.origin }];
     publish(new Map(lit));
     return;
   }

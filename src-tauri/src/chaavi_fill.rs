@@ -30,6 +30,7 @@ pub struct FillResult {
 const PAGE_SCRIPT: &str = r#"(() => {
   const host = __HOST__, kind = __KIND__, secrets = __SECRETS__;
   const page = location.hostname;
+  if (location.protocol !== "https:" && page !== "localhost" && page !== "127.0.0.1") return JSON.stringify({ error: "insecure_page" });
   if (page !== host && !page.endsWith("." + host)) return JSON.stringify({ error: "origin_changed" });
   const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 4 && r.height > 4 && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && !el.readOnly; };
   const inputs = [...document.querySelectorAll("input,select,textarea")].filter(visible);
@@ -128,6 +129,10 @@ pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: Stri
     }
     // Check the page before asking Chaavi: a refused fill must not count as a use of the secret.
     let page: String = serde_json::from_str(&crate::browser::browser_eval(app.clone(), tab.clone(), "location.hostname".into()).await?).unwrap_or_default();
+    let https: String = serde_json::from_str(&crate::browser::browser_eval(app.clone(), tab.clone(), "location.protocol".into()).await?).unwrap_or_default();
+    if https != "https:" && page != "localhost" && page != "127.0.0.1" {
+        return Err("insecure_page: Chaavi fills only pages served over https".into());
+    }
     if page != host && !page.ends_with(&format!(".{host}")) {
         return Err(format!("origin_changed: the page is no longer on {host}"));
     }
@@ -147,6 +152,13 @@ pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: Stri
     Ok(FillResult { filled: names("filled"), skipped: names("skipped") })
 }
 
+/// The frames of one page: which is the top one, and which frame each script context belongs to.
+#[derive(Default)]
+struct Frames {
+    top: Option<String>,
+    contexts: std::collections::HashMap<i64, String>,
+}
+
 /// A login a page submitted. The password is held only here until it is saved or dropped.
 pub struct CapturedLogin {
     pub host: String,
@@ -158,43 +170,75 @@ pub struct CapturedLogin {
 pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &str, binding: &str) {
     use tauri_runtime_cef::{DevToolsProtocol, WebviewCefExt};
     let (handle, tab_id, name) = (app.clone(), tab.to_string(), binding.to_string());
+    // The binding is a global every frame of the page can call. Only a call from the top document counts, and the site it is
+    // about is the one this process tracked for the tab, never the one the call claims.
+    let frames = std::sync::Arc::new(std::sync::Mutex::new(Frames::default()));
+    let known_frames = frames.clone();
     let registered = wv.on_dev_tools_protocol(move |p| {
         let DevToolsProtocol::Event { method, params } = p else { return };
-        if method != "Runtime.bindingCalled" {
-            return;
-        }
         let Ok(v) = serde_json::from_slice::<Value>(&params) else { return };
-        if v["name"] != name {
-            return;
-        }
-        let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
-        if c["t"] == "audio" {
-            crate::browser::emit_audio(&handle, &tab_id, c["playing"].as_bool().unwrap_or(false));
-            return;
-        }
-        let (host, username, password) = (text(&c, "host"), text(&c, "username"), text(&c, "password"));
-        if host.is_empty() || password.is_empty() {
-            return;
-        }
-        let (handle, tab_id) = (handle.clone(), tab_id.clone());
-        tauri::async_runtime::spawn(async move {
-            match known(&handle, &host, &username).await {
-                Ok(true) => {}
-                Ok(false) => {
-                    handle.state::<crate::browser::BrowserState>().logins.lock().unwrap().insert(tab_id.clone(), CapturedLogin { host: host.clone(), username: username.clone(), password });
-                    crate::browser::emit_login(&handle, &tab_id, host, username);
+        match method.as_str() {
+            "Page.frameNavigated" if v["frame"]["parentId"].is_null() => frames.lock().unwrap().top = v["frame"]["id"].as_str().map(str::to_string),
+            "Runtime.executionContextCreated" if v["context"]["auxData"]["isDefault"].as_bool().unwrap_or(false) => {
+                if let (Some(id), Some(frame)) = (v["context"]["id"].as_i64(), v["context"]["auxData"]["frameId"].as_str()) {
+                    frames.lock().unwrap().contexts.insert(id, frame.to_string());
                 }
-                Err(e) => crate::logutil::emit_with("warn", &format!("save-login check: {e}"), Some(e.split(':').next().unwrap_or("chaavi_error"))),
             }
-        });
+            "Runtime.executionContextDestroyed" => {
+                if let Some(id) = v["executionContextId"].as_i64() {
+                    frames.lock().unwrap().contexts.remove(&id);
+                }
+            }
+            "Runtime.executionContextsCleared" => frames.lock().unwrap().contexts.clear(),
+            "Runtime.bindingCalled" => {
+                if v["name"] != name {
+                    return;
+                }
+                let from_top = {
+                    let f = frames.lock().unwrap();
+                    v["executionContextId"].as_i64().and_then(|id| f.contexts.get(&id)).is_some_and(|frame| Some(frame) == f.top.as_ref())
+                };
+                if !from_top {
+                    return;
+                }
+                let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
+                if c["t"] == "audio" {
+                    crate::browser::emit_audio(&handle, &tab_id, c["playing"].as_bool().unwrap_or(false));
+                    return;
+                }
+                let Some(host) = crate::browser::top_host(&handle, &tab_id) else { return };
+                let (claimed, username, password) = (text(&c, "host"), text(&c, "username"), text(&c, "password"));
+                if claimed != host || password.is_empty() {
+                    return;
+                }
+                let (handle, tab_id) = (handle.clone(), tab_id.clone());
+                tauri::async_runtime::spawn(async move {
+                    match known(&handle, &host, &username).await {
+                        Ok(true) => {}
+                        Ok(false) => {
+                            handle.state::<crate::browser::BrowserState>().logins.lock().unwrap().insert(tab_id.clone(), CapturedLogin { host: host.clone(), username: username.clone(), password });
+                            crate::browser::emit_login(&handle, &tab_id, host, username);
+                        }
+                        Err(e) => crate::logutil::emit_with("warn", &format!("save-login check: {e}"), Some(e.split(':').next().unwrap_or("chaavi_error"))),
+                    }
+                });
+            }
+            _ => {}
+        }
     });
     if registered.is_err() {
         return;
     }
-    for (method, params) in [("Runtime.enable", serde_json::json!({})), ("Runtime.addBinding", serde_json::json!({ "name": binding }))] {
+    for (method, params) in [("Page.enable", serde_json::json!({})), ("Runtime.enable", serde_json::json!({})), ("Runtime.addBinding", serde_json::json!({ "name": binding }))] {
         if let Err(e) = crate::sync::cdp(wv, method, params).await {
             crate::logutil::emit_with("warn", &format!("save-login capture is off for this tab: {e}"), Some("login_capture_off"));
             return;
+        }
+    }
+    // A page already loading when the listener began has announced its top frame already.
+    if let Ok(raw) = crate::sync::cdp(wv, "Page.getFrameTree", serde_json::json!({})).await {
+        if let Some(id) = serde_json::from_slice::<Value>(&raw).ok().and_then(|v| v["frameTree"]["frame"]["id"].as_str().map(str::to_string)) {
+            known_frames.lock().unwrap().top.get_or_insert(id);
         }
     }
 }
@@ -212,7 +256,7 @@ async fn known(app: &AppHandle, host: &str, username: &str) -> Result<bool, Stri
         return Err(format!("chaavi_error: Chaavi answered {}", response.status()));
     }
     let v: Value = response.json().await.map_err(|_| "chaavi_error: unreadable item list".to_string())?;
-    Ok(v["items"].as_array().is_some_and(|items| items.iter().any(|i| i["login"]["username"].as_str().unwrap_or_default() == username && i["login"]["uris"].as_array().is_some_and(|u| u.iter().any(|u| u["uri"].as_str().is_some_and(|u| u.contains(host)))))))
+    Ok(v["items"].as_array().is_some_and(|items| items.iter().any(|i| i["login"]["username"].as_str().unwrap_or_default() == username && i["login"]["uris"].as_array().is_some_and(|u| u.iter().any(|u| u["uri"].as_str().and_then(|u| tauri::Url::parse(u).ok()).and_then(|u| u.host_str().map(str::to_string)).as_deref() == Some(host))))))
 }
 
 /// Saves the login the tab's page submitted as a new Chaavi item named for the site.
