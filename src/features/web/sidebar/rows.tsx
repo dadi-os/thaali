@@ -7,6 +7,7 @@ import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { REORDER } from "../../../shared/motion";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
+import { toggleMute } from "../local/audio";
 import { Icon } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
@@ -118,6 +119,19 @@ export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: Nas
           <TabMark tab={tab} />
         </span>
         <span className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        {tab.audio === undefined ? null : (
+          <IconButton
+            icon={tab.audio === "muted" ? "volume-off" : "volume"}
+            label={tab.audio === "muted" ? `Unmute ${name}` : `Mute ${name}`}
+            size={24}
+            iconSize={13}
+            onClick={(event) => {
+              event.stopPropagation();
+              void toggleMute(tab.id);
+            }}
+            onPointerDown={(event) => event.stopPropagation()}
+          />
+        )}
         <IconButton icon="close" label={`Close ${name}`} size={24} iconSize={12} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
       </motion.div>
     </Tooltip>

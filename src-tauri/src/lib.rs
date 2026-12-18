@@ -1,4 +1,5 @@
 mod browser;
+mod widevine;
 mod sync;
 mod chaavi_fill;
 mod default_browser;
@@ -50,6 +51,13 @@ fn cef_runtime() -> tauri_runtime_cef::Cef {
     // signature would ask for the login password after each update. Chromium's fixed mock key
     // (`--use-mock-keychain`) is the supported alternative; it protects nothing at rest, so
     // cookies that leave the device are encrypted separately (see docs in engine-decisions.md).
+    // Protected video: the CDM from the installed Chrome, handed to CEF by path. Without Chrome the page simply has no key system.
+    match widevine::install(&root) {
+        Ok((dir, version)) => {
+            cef = cef.command_line_arg("widevine-cdm-path", Some(dir.to_string_lossy().to_string())).command_line_arg("widevine-cdm-version", Some(version));
+        }
+        Err(note) => logutil::emit("info", format!("widevine is off: {note}")),
+    }
     cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock).root_cache_path(&root)
         .log_file(root.join("cef.log"))
         // Chaavi is the password manager; Chromium's own bubble stays off.
@@ -114,7 +122,9 @@ pub fn run() {
             browser::browser_discard,
             browser::browser_set_permission,
             browser::browser_permissions,
+            browser::browser_set_muted,
             browser::browser_eval,
+            widevine::widevine_status,
             chaavi_fill::browser_fill,
             chaavi_fill::browser_save_login,
             chaavi_fill::browser_drop_login,

@@ -17,6 +17,22 @@ type Listener = () => void;
 export type PermissionAsk = { workspace: string; origin: string; permission: string };
 let asks = new Map<string, PermissionAsk>();
 
+let playing = new Set<string>();
+let muted = new Set<string>();
+
+/** Whether this device mutes a tab's page. */
+export function isMuted(tab: string): boolean {
+  return muted.has(tab);
+}
+
+/** Records that this device mutes (or stops muting) a tab's page. */
+export function markMuted(tab: string, value: boolean): void {
+  muted = new Set(muted);
+  if (value) muted.add(tab);
+  else muted.delete(tab);
+  publish(new Map(lit));
+}
+
 /** A login a page submitted that Chaavi does not hold: the site and username only. */
 export type LoginOffer = { host: string; username: string };
 let offers = new Map<string, LoginOffer>();
@@ -90,6 +106,13 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     publish(next);
     return;
   }
+  if (event.kind === "audio") {
+    playing = new Set(playing);
+    if (event.playing) playing.add(event.tab);
+    else playing.delete(event.tab);
+    publish(new Map(lit));
+    return;
+  }
   if (event.kind === "login_submitted") {
     offers = new Map(offers).set(event.tab, { host: event.host, username: event.username });
     publish(new Map(lit));
@@ -145,7 +168,7 @@ export function withLocalState(tab: NasWebTab): NasWebTab {
   if (page === undefined) {
     return { ...tab, state: "frozen", loading: false, can_back: false, can_forward: false };
   }
-  return { ...tab, state: "live", url: page.url, title: page.title !== "" ? page.title : tab.title, loading: page.loading, can_back: page.can_back, can_forward: page.can_forward };
+  return { ...tab, audio: muted.has(tab.id) ? "muted" : playing.has(tab.id) ? "playing" : undefined, state: "live", url: page.url, title: page.title !== "" ? page.title : tab.title, loading: page.loading, can_back: page.can_back, can_forward: page.can_forward };
 }
 
 /** The tree with every local tab seen through {@link withLocalState}. */

@@ -12,6 +12,7 @@ export type BrowserEvent =
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   | { kind: "login_submitted"; tab: string; host: string; username: string }
+  | { kind: "audio"; tab: string; playing: boolean }
   | { kind: "discarded"; tab: string; reason: string };
 
 /** One saved answer to a permission prompt. */
@@ -53,6 +54,7 @@ export type BrowserEngine = {
   permissions(): Promise<SavedPermission[]>;
   /** Saves the login the page just submitted as a Chaavi item (the password goes from this device's process to Chaavi, never through the UI). */
   saveLogin(tab: string): Promise<void>;
+  setMuted(tab: string, muted: boolean): Promise<void>;
   dropLogin(tab: string): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
   subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
@@ -68,6 +70,7 @@ const tauriEngine: BrowserEngine = {
   discard: (tab) => invoke("browser_discard", { tab }),
   setPermission: (workspace, origin, permission, allowed) => invoke("browser_set_permission", { workspace, origin, permission, allowed }),
   permissions: () => invoke("browser_permissions", {}),
+  setMuted: (tab, muted) => invoke("browser_set_muted", { tab, muted }),
   saveLogin: (tab) => invoke("browser_save_login", { tab }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),

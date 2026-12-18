@@ -15,7 +15,7 @@
     const key = location.hostname + "\n" + user + "\n" + pw.value.length;
     if (key === last) return;
     last = key;
-    bind(JSON.stringify({ host: location.hostname, username: user, password: pw.value }));
+    bind(JSON.stringify({ t: "login", host: location.hostname, username: user, password: pw.value }));
   };
   document.addEventListener("submit", (event) => capture(event.target), true);
   document.addEventListener("click", (event) => {
@@ -23,4 +23,14 @@
     if (el) capture(el.closest("form") || document);
   }, true);
   document.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) capture(event.target.form || document); }, true);
+
+  // Whether the page is making sound: a media element playing unmuted, or a running AudioContext.
+  const contexts = new Set();
+  const Native = window.AudioContext;
+  if (Native) {
+    window.AudioContext = class extends Native { constructor(...a) { super(...a); contexts.add(this); } };
+  }
+  const audible = () => [...document.querySelectorAll("video, audio")].some((m) => !m.paused && !m.ended && !m.muted && m.volume > 0 && m.readyState > 2) || [...contexts].some((c) => c.state === "running");
+  let was = false;
+  setInterval(() => { const now = audible(); if (now !== was) { was = now; bind(JSON.stringify({ t: "audio", playing: now })); } }, 1000);
 })();

@@ -62,6 +62,8 @@ pub enum BrowserEvent {
     Permission { tab: String, workspace: String, origin: String, permission: String },
     /// A page submitted a login that Chaavi does not hold. Only the site and username are told; the password stays in this process until saved or dropped.
     LoginSubmitted { tab: String, host: String, username: String },
+    /// Whether the page is making sound.
+    Audio { tab: String, playing: bool },
     /// The tab's page was closed to save memory; its pointer stays and shows dim.
     Discarded { tab: String, reason: String },
 }
@@ -462,4 +464,23 @@ fn uuid_like() -> String {
 /// Tells React a page submitted a login worth offering to save.
 pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: String) {
     emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
+}
+
+/// Tells React whether a page is making sound.
+pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
+    emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
+}
+
+/// Mutes or unmutes everything a lit tab plays, at the browser rather than in the page.
+#[tauri::command]
+pub async fn browser_set_muted(app: AppHandle, tab: String, muted: bool) -> Result<(), String> {
+    use tauri_runtime_cef::WebviewCefExt;
+    let wv = page(&app, &tab)?;
+    wv.with_cef_webview(move |w| {
+        use tauri_runtime_cef::cef::{ImplBrowser, ImplBrowserHost};
+        if let Some(host) = w.browser().host() {
+            host.set_audio_muted(i32::from(muted));
+        }
+    })
+    .map_err(|e| e.to_string())
 }

@@ -168,6 +168,10 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &str, bindi
             return;
         }
         let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
+        if c["t"] == "audio" {
+            crate::browser::emit_audio(&handle, &tab_id, c["playing"].as_bool().unwrap_or(false));
+            return;
+        }
         let (host, username, password) = (text(&c, "host"), text(&c, "username"), text(&c, "password"));
         if host.is_empty() || password.is_empty() {
             return;

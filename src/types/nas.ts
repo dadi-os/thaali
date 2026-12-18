@@ -81,6 +81,8 @@ export type NasWebTab = {
   favorite: boolean;
   /** Where the page runs: on the box, or in this device's own webview. */
   where: "box" | "local";
+  /** A local tab only, set on this device from its page, never by Nas: it is making sound, or has been muted here. */
+  audio?: "playing" | "muted";
   /** A local tab only: when a device last lit the pointer; the 36 hours of an unpinned tab count from it. */
   last_opened_at?: string;
   /** A local tab only: where the page was scrolled. */
