@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { chordOf } from "../features/web/local/pageKeys";
 import { useDismiss } from "../shared/interaction/dismiss";
 import { MenuSurface } from "../shared/overlay/Menu";
 import { menuPlacement } from "../shared/overlay/AnchoredMenu";
@@ -42,10 +43,20 @@ export function Overlay({ id }: { id: string }) {
         replies.current.delete(reply.request);
       }
     });
+    // Browser chords pressed while this view has focus run in the window that opened it.
+    const chord = (event: KeyboardEvent) => {
+      const key = chordOf(event);
+      if (key !== null) {
+        event.preventDefault();
+        void sendOverlayEvent({ id, type: "key", key });
+      }
+    };
+    window.addEventListener("keydown", chord);
     // A press outside lands in another view, which takes focus from this one.
     window.addEventListener("blur", dismiss);
     return () => {
       window.removeEventListener("blur", dismiss);
+      window.removeEventListener("keydown", chord);
       void stop.then((off) => off());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

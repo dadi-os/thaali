@@ -167,9 +167,9 @@ pub struct CapturedLogin {
 }
 
 /// Listens on the page's DevTools binding for submitted logins. When Chaavi has none for this site and username, the tab is told to offer saving it.
-pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::browser::TabId, binding: &str) {
+pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::browser::TabId, binding: &str, nonce: &str) {
     use tauri_runtime_cef::{DevToolsProtocol, WebviewCefExt};
-    let (handle, tab, name) = (app.clone(), tab.clone(), binding.to_string());
+    let (handle, tab, name, nonce) = (app.clone(), tab.clone(), binding.to_string(), nonce.to_string());
     // The binding is a global every frame of the page can call. Only a call from the top document counts, and the site it is
     // about is the one this process tracked for the tab, never the one the call claims.
     let frames = std::sync::Arc::new(std::sync::Mutex::new(Frames::default()));
@@ -204,7 +204,7 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
                 let Some(tab_id) = tab.get() else { return };
                 if c["t"] == "key" {
-                    if let Some(key) = c["key"].as_str().filter(|k| crate::browser::PAGE_CHORDS.contains(k)) {
+                    if let Some(key) = c["key"].as_str().filter(|k| c["n"] == nonce.as_str() && crate::browser::PAGE_CHORDS.contains(k)) {
                         crate::browser::emit_key(&handle, &tab_id, key);
                     }
                     return;

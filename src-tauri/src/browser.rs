@@ -301,10 +301,12 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
     let binding = format!("__dadi{}", &uuid_like());
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
-    let script = format!("{}\n{}", include_str!("login_capture.js"), include_str!("page_keys.js").replace("__CHORDS__", &chords));
+    let nonce = format!("{}{}", uuid_like(), uuid_like());
+    let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
+    let script = format!("{}\n{}", include_str!("login_capture.js"), keys);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
-    crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding).await;
+    crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), tabid.blank_loaded()).await.map_err(|_| format!("engine_failed: the page for workspace {workspace} never finished its first load"))?;
     created.hide().map_err(|e| e.to_string())?;
     Ok((created, tabid))

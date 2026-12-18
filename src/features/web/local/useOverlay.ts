@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { tidyActions } from "../../../shared/interaction/actions";
 import { closeOverlay, onOverlayEvent, openOverlay, sendOverlayReply, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
+import { replayPageKey } from "./pageKeys";
 import type { NasWebFillItem } from "../../../types/nas";
 
 /** What happens when the surface reports something. */
@@ -50,6 +51,8 @@ export function useOverlay(tab: string) {
         current.answer?.(event.share);
       } else if (event.type === "dismiss") {
         current.dismiss();
+      } else if (event.type === "key") {
+        replayPageKey(event.key);
       } else if (current.fill !== undefined) {
         void current.fill(event.item, event.confirmOrigin).then(
           () => sendOverlayReply({ id, request: event.request, error: null }),

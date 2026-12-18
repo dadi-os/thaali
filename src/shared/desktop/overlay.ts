@@ -18,7 +18,8 @@ export type OverlayEvent =
   | { id: string; type: "action"; action: string }
   | { id: string; type: "fill"; request: number; item: NasWebFillItem; confirmOrigin?: string }
   | { id: string; type: "answer"; share: boolean }
-  | { id: string; type: "dismiss" };
+  | { id: string; type: "dismiss" }
+  | { id: string; type: "key"; key: string };
 
 /** The window's answer to a `fill` report. */
 export type OverlayReply = { id: string; request: number; error: string | null };
