@@ -38,6 +38,8 @@ export type FillPopoverProps = {
   onFill: (item: NasWebFillItem, confirmOrigin?: string) => Promise<void>;
   /** Click out, Escape, a fill done, or a layout the anchor cannot follow. */
   onDismiss: () => void;
+  /** Draw only the panel, filling the view it is in, for a view that is itself the popover (the overlay above a running page). */
+  inline?: boolean;
 };
 
 /**
@@ -45,7 +47,7 @@ export type FillPopoverProps = {
  * sites apart and a login asking to be confirmed; a card or a passkey is one click, with no gate in v1. Up and Down move, Enter fills, Escape or a click
  * outside dismisses it (no button for that). Nothing here ever holds a secret: a row is an id and what is safe to say about it.
  */
-export function FillPopover({ state, anchor, host, now, onFill, onDismiss }: FillPopoverProps) {
+export function FillPopover({ state, anchor, host, now, onFill, onDismiss, inline = false }: FillPopoverProps) {
   const surface = useRef<HTMLDivElement>(null);
   const [asking, setAsking] = useState<NasWebFillItem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -132,9 +134,9 @@ export function FillPopover({ state, anchor, host, now, onFill, onDismiss }: Fil
     }
   };
 
-  return createPortal(
+  const panel = (
     <AnimatePresence>
-      <div key="fill" ref={surface} style={{ position: "fixed", left, top, width: WIDTH, zIndex: "var(--z-menu)" }} onKeyDown={move}>
+      <div key="fill" ref={surface} style={inline ? { width: WIDTH } : { position: "fixed", left, top, width: WIDTH, zIndex: "var(--z-menu)" }} onKeyDown={move}>
         <motion.div role="menu" aria-label="Fill from Chaavi" className="floating menu-panel" style={{ maxHeight: "calc(100vh - 24px)", overflowY: "auto", transformOrigin: `${flip ? "bottom" : "top"} left`, animation: "none" }} {...MENU}>
           {body()}
           {error === null ? null : (
@@ -144,7 +146,7 @@ export function FillPopover({ state, anchor, host, now, onFill, onDismiss }: Fil
           )}
         </motion.div>
       </div>
-    </AnimatePresence>,
-    document.body,
+    </AnimatePresence>
   );
+  return inline ? panel : createPortal(panel, document.body);
 }

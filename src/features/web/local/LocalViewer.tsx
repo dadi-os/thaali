@@ -7,15 +7,14 @@ import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserCon
 import { copyText } from "../../../shared/desktop/clipboard";
 import { useShortcut } from "../../../shared/interaction/shortcuts";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
 import { isSystemOwned, tabsOf } from "../tree";
-import { FillPopover, type FillState } from "../viewer/FillPopover";
+import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
-import { PermissionsDialog } from "./PermissionsDialog";
+import { describeActions, useOverlay } from "./useOverlay";
 import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
 import { askOf, clearAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
 
@@ -38,11 +37,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [editRequest, setEditRequest] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const owned = isSystemOwned(tree, tab.workspace_id);
+  const [sitePermissions, setSitePermissions] = useState(false);
   const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
-  const [backdrop, setBackdrop] = useState<string | null>(null);
-  const [sitePermissions, setSitePermissions] = useState(false);
+  const overlay = useOverlay(pointer.id);
   useSyncExternalStore(subscribeLocal, localVersion);
   const ask = askOf(pointer.id);
   const offer = offerOf(pointer.id);
@@ -120,24 +119,19 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointer.id]);
 
+
   useEffect(() => {
-    let cancelled = false;
-    if (menu === null && fill === null && !sitePermissions) {
-      void engine.show(pointer.id).then(() => !cancelled && setBackdrop(null), () => undefined);
-    } else {
-      // A native page cannot sit under DOM, so a picture of it holds its place while the page keeps running beneath.
-      void engine
-        .snapshot(pointer.id)
-        .then((picture) => !cancelled && setBackdrop(picture))
-        .catch(() => undefined)
-        .finally(() => !cancelled && void engine.hideAll().catch(() => undefined));
-    }
-    return () => {
-      cancelled = true;
-    };
-  }, [menu, fill, sitePermissions, engine, pointer.id]);
+    void engine.show(pointer.id).catch(() => undefined);
+  }, [engine, pointer.id]);
 
   const pageHost = () => new URL(tab.url).hostname;
+  const hostOf = () => {
+    try {
+      return pageHost();
+    } catch {
+      return "";
+    }
+  };
   const raiseFill = async () => {
     const box = region.current?.getBoundingClientRect();
     if (box === undefined) {
@@ -207,6 +201,33 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useShortcut("mod+[", () => tab.can_back && step("back"));
   useShortcut("mod+]", () => tab.can_forward && step("forward"));
 
+  const menuList: ActionList = [...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions];
+  useEffect(() => {
+    const failed = (error: unknown) => pushToast({ key: "web-overlay", tone: "error", title: "Couldn’t open that", body: failureWords(error) });
+    if (menu !== null) {
+      const { rows, run } = describeActions(menuList);
+      void overlay.open({ kind: "menu", actions: rows, width: 220 }, menu, { action: run, dismiss: () => setMenu(null) }).catch(failed);
+    } else if (fill !== null) {
+      const state = fill.state;
+      void overlay
+        .open({ kind: "fill", state, host: hostOf(), now: Date.now() }, fill.anchor, {
+          fill: async (item, confirmOrigin) => {
+            if (state.kind === "offer") {
+              await localFillSource(pointer.id, pageHost).fill(state.offer.offer, item, confirmOrigin);
+            }
+          },
+          dismiss: () => setFill(null),
+        })
+        .catch(failed);
+    } else if (sitePermissions) {
+      void overlay.open({ kind: "permissions", workspace: pointer.workspace_id }, null, { dismiss: () => setSitePermissions(false) }).catch(failed);
+    } else {
+      void overlay.close().catch(() => undefined);
+    }
+    // The surface is described once per opening; its own state lives in its view.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menu, fill, sitePermissions]);
+
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
       <Toolbar
@@ -228,29 +249,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       {offer === undefined ? null : <LoginBar offer={offer} onSave={() => void saveLogin()} onDecline={declineLogin} />}
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
-        {backdrop === null ? null : <img src={backdrop} alt="" aria-hidden className="absolute inset-0 h-full w-full object-fill" draggable={false} />}
         {failure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
             {failure}
           </p>
         )}
       </div>
-      {fill === null ? null : (
-        <FillPopover
-          state={fill.state}
-          anchor={fill.anchor}
-          host={(() => { try { return pageHost(); } catch { return ""; } })()}
-          now={Date.now()}
-          onFill={async (item, confirmOrigin) => {
-            if (fill.state.kind === "offer") {
-              await localFillSource(pointer.id, pageHost).fill(fill.state.offer.offer, item, confirmOrigin);
-            }
-          }}
-          onDismiss={() => setFill(null)}
-        />
-      )}
-      <PermissionsDialog open={sitePermissions} workspace={pointer.workspace_id} onClose={() => setSitePermissions(false)} />
-      <AnchoredMenu actions={[...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions]} anchor={menu} onClose={() => setMenu(null)} width={220} />
     </div>
   );
 }

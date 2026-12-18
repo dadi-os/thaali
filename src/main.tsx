@@ -7,7 +7,22 @@ import { installInteraction } from "./shared/interaction";
 import { loadMarkFont } from "./shared/lib/fonts";
 import "./shared/theme/index.css";
 
+async function bootOverlay(id: string): Promise<void> {
+  await Promise.all([prepareTarget(), loadMarkFont()]);
+  const { Overlay } = await import("./overlay/Overlay");
+  ReactDOM.createRoot(document.getElementById("root")!).render(
+    <MotionConfig reducedMotion="user">
+      <Overlay id={id} />
+    </MotionConfig>,
+  );
+}
+
 async function boot(): Promise<void> {
+  const overlay = new URLSearchParams(window.location.search).get("overlay");
+  if (overlay !== null) {
+    await bootOverlay(overlay);
+    return;
+  }
   await Promise.all([initApi(), prepareTarget(), loadMarkFont()]);
   installInteraction();
   if (import.meta.env.DEV && (window as Window & { __still?: boolean }).__still === true) {

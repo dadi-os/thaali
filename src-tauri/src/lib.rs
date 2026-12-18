@@ -1,4 +1,5 @@
 mod browser;
+mod overlay;
 mod widevine;
 mod sync;
 mod chaavi_fill;
@@ -93,6 +94,7 @@ pub fn run() {
         .manage(HideCycle::default())
         .manage(browser::BrowserState::default())
         .manage(sync::SyncState::default())
+        .manage(overlay::OverlayState::default())
         .manage(default_browser::PendingLinks::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
@@ -123,7 +125,10 @@ pub fn run() {
             browser::browser_set_permission,
             browser::browser_permissions,
             browser::browser_set_muted,
-            browser::browser_snapshot,
+            overlay::overlay_open,
+            overlay::overlay_surface,
+            overlay::overlay_place,
+            overlay::overlay_close,
             #[cfg(debug_assertions)]
             browser::browser_debug_cdp,
             browser::browser_eval,
