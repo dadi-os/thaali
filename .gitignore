@@ -35,3 +35,4 @@ visual/.build/
 
 # Snapshots of live Yaad/Hath answers for the visual loop: personal data, never committed
 visual/live-snapshot/
+src-tauri/cef-extra/

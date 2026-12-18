@@ -85,7 +85,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             net_target: linux-amd64
             rust_targets: ""
             build_args: "--bundles appimage"
@@ -146,13 +146,13 @@ jobs:
             wget \
             file \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
             libssl-dev \
             libgtk-3-dev \
             libgtk-4-dev \
-            libfuse2 \
+            libfuse2t64 \
             cmake \
             ninja-build \
             clang \
@@ -170,7 +170,7 @@ jobs:
             libxrandr2 \
             libxshmfence1 \
             libpango-1.0-0 \
-            libasound2
+            libasound2t64
 
       - name: Install MinGW (Windows cross-tools for CI host)
         if: runner.os == 'Windows'
@@ -270,6 +270,13 @@ jobs:
           # CMake and cargo read this as a native path.
           if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
           echo "CEF_PATH=$path" >> "$GITHUB_ENV"
+          # The bundler's NSIS file list predates this CEF: it asks for v8_context_snapshot.bin, while the build
+          # ships snapshot_blob.bin. Give the list its file and ship the real one as a resource.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p src-tauri/cef-extra
+            cp "$path/snapshot_blob.bin" src-tauri/cef-extra/snapshot_blob.bin
+            cp "$path/snapshot_blob.bin" "$path/v8_context_snapshot.bin"
+          fi
 
       - run: npm ci
         shell: bash
@@ -362,7 +369,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-22.04
+          - os: ubuntu-24.04
             net_target: linux-amd64
             rust_targets: ""
             build_args: "--bundles appimage"
@@ -423,13 +430,13 @@ jobs:
             wget \
             file \
             libwebkit2gtk-4.1-dev \
-            libappindicator3-dev \
+            libayatana-appindicator3-dev \
             librsvg2-dev \
             patchelf \
             libssl-dev \
             libgtk-3-dev \
             libgtk-4-dev \
-            libfuse2 \
+            libfuse2t64 \
             cmake \
             ninja-build \
             clang \
@@ -447,7 +454,7 @@ jobs:
             libxrandr2 \
             libxshmfence1 \
             libpango-1.0-0 \
-            libasound2
+            libasound2t64
 
       - name: Install MinGW (Windows cross-tools for CI host)
         if: runner.os == 'Windows'
@@ -524,6 +531,13 @@ jobs:
           # CMake and cargo read this as a native path.
           if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
           echo "CEF_PATH=$path" >> "$GITHUB_ENV"
+          # The bundler's NSIS file list predates this CEF: it asks for v8_context_snapshot.bin, while the build
+          # ships snapshot_blob.bin. Give the list its file and ship the real one as a resource.
+          if [ "$RUNNER_OS" = Windows ]; then
+            mkdir -p src-tauri/cef-extra
+            cp "$path/snapshot_blob.bin" src-tauri/cef-extra/snapshot_blob.bin
+            cp "$path/snapshot_blob.bin" "$path/v8_context_snapshot.bin"
+          fi
 
       - run: npm ci
         shell: bash

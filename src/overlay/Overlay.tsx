@@ -60,6 +60,7 @@ export function Overlay({ id }: { id: string }) {
       const size = { width: Math.ceil(element.offsetWidth), height: Math.ceil(element.offsetHeight) };
       void placeOverlay(id, placeSurface(loaded.frame, size));
     };
+    window.scrollTo(0, 0);
     place();
     const observer = new ResizeObserver(place);
     observer.observe(element);
@@ -106,7 +107,7 @@ export function Overlay({ id }: { id: string }) {
   }
   return (
     <div ref={box} style={{ display: "inline-block", verticalAlign: "top" }} className="overlay-surface">
-      <style>{`html,body{margin:0;overflow:hidden}.overlay-surface .floating{box-shadow:none;border-radius:0;animation:none}.overlay-surface .menu-panel{width:auto}`}</style>
+      <style>{`html,body{margin:0;overflow:hidden}.overlay-surface .floating{box-shadow:none;border-radius:0;animation:none}.overlay-surface .menu-panel{width:auto}.overlay-surface [role=menu]{max-height:none!important;overflow:visible!important}`}</style>
       {body}
     </div>
   );

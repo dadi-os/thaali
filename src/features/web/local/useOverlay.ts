@@ -67,7 +67,7 @@ export function useOverlay(tab: string) {
     open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers) => {
       handlers.current = next;
       const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, win: { width: window.innerWidth, height: window.innerHeight } };
-      return openOverlay(id, surface, frame, { x: anchor?.left ?? 0, y: anchor?.bottom ?? 0, width: 1, height: 1 });
+      return openOverlay(id, surface, frame, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight });
     },
     close: () => {
       handlers.current = null;

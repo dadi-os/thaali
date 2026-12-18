@@ -38,8 +38,10 @@ pub async fn overlay_open(app: AppHandle, state: State<'_, OverlayState>, id: St
     let window = app.get_window("main").ok_or("main window is missing")?;
     let builder = WebviewBuilder::new(label(&id), WebviewUrl::App(format!("index.html?overlay={id}").into()));
     let created = window.add_child(builder).map_err(|e| format!("open overlay {id}: {e}"))?;
+    // It starts hidden at the size it was given (the window's, so the surface measures itself with room to spare) and
+    // appears where it belongs once it has measured itself: `overlay_place`.
     created.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
-    created.set_focus().map_err(|e| e.to_string())?;
+    created.hide().map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -49,11 +51,15 @@ pub fn overlay_surface(state: State<'_, OverlayState>, id: String) -> Result<Str
     state.surfaces.lock().unwrap().get(&id).cloned().ok_or_else(|| format!("not_found: no overlay {id}"))
 }
 
-/// Moves and sizes surface `id`; the overlay's page calls it once it has measured its content.
+/// Moves, sizes and shows surface `id`; the overlay's page calls it once it has measured its content.
 #[tauri::command]
 pub async fn overlay_place(app: AppHandle, id: String, rect: PageRect) -> Result<(), String> {
     match app.get_webview(&label(&id)) {
-        Some(wv) => wv.set_bounds(bounds(rect)).map_err(|e| e.to_string()),
+        Some(wv) => {
+            wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+            wv.show().map_err(|e| e.to_string())?;
+            wv.set_focus().map_err(|e| e.to_string())
+        }
         None => Ok(()),
     }
 }

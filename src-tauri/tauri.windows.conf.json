@@ -14,7 +14,8 @@
     "resources": [
       "bin/windows-amd64/tailscale.exe",
       "bin/windows-amd64/tailscaled.exe",
-      "bin/windows-amd64/wintun.dll"
+      "bin/windows-amd64/wintun.dll",
+      "cef-extra/snapshot_blob.bin"
     ]
   }
 }
