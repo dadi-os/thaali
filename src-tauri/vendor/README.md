@@ -1,14 +1,24 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with exactly one change: `cef` and `cef-dll-sys`
-are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1` (CEF 156.0.30). Reason: the codec CEF
-build (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive.
-Spike evidence: browser-spec-2026-12-16/spike-cef3/RESULTS.md (cef-rs 156.7.0 runs against it).
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with three changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all three.
 
-Removal: once an upstream `tauri-runtime-cef` pins `cef >= 156.7.0`, or the codec build is rebuilt on
-156.0.30, delete this directory and the `[patch.crates-io]` block in `../Cargo.toml`.
+1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
+   (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
+   browser-spec-2026-12-16/spike-cef3/RESULTS.md. Remove once upstream pins `cef >= 156.7.0`.
+2. `webview.rs`, `EvalScriptWithCallbackDevToolsObserver::on_dev_tools_method_result` dropped its own
+   `Registration` while a `MutexGuard` temporary was alive (use-after-free, SIGSEGV after any
+   `Webview::eval_with_callback`). The lock is released before the drop. Report upstream.
+3. Screen sharing: `cef_impl/client/permission.rs` gains `set_desktop_capture_handler`, `DesktopCaptureRequest`
+   and `DesktopCaptureHandler` (re-exported from `lib.rs`; `permission` is `pub(crate)`). Upstream never grants
+   `getDisplayMedia` and gives the app no way to answer later. Removing this change also means deleting
+   `src-tauri/src/display.rs` (and its `.manage`, `install`, command and permission entry in `lib.rs` and
+   `permissions/browser.toml`) and the React path: `displayAsk`/`clearDisplay` in `features/web/local/store.ts`,
+   `DisplayPanel.tsx`, the `display` overlay surface and `answerDisplay`.
 
-Second change: `webview.rs`, `EvalScriptWithCallbackDevToolsObserver::on_dev_tools_method_result` dropped
-its own `Registration` while a `MutexGuard` temporary was still alive (use-after-free, SIGSEGV in
-`pthread_mutex_unlock` after any `Webview::eval_with_callback`). The lock is now released before the
-drop. Report upstream; delete this change when a release carries it.
+## The CEF binary
+
+`scripts/cef-codec.sh` downloads magnetite-cef 156.0.31-25, a third party's build of CEF with the proprietary
+codecs, over HTTPS and checks a pinned sha256 per platform before unpacking. It runs inside the app, so a
+compromise of that release would be a compromise of the app. A cache hit is trusted, not re-verified. Mirroring the
+verified archive in a Dadi-controlled release is the follow-up that removes the third party from the trust path.
