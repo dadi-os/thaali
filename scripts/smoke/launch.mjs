@@ -67,7 +67,8 @@ async function until(label, seconds, probe) {
 }
 
 const targets = async () => (await (await fetch(`http://127.0.0.1:${PORT}/json/list`)).json());
-const uiTarget = () => targets().then((all) => all.find((t) => t.type === "page" && !t.url.startsWith("devtools:") && t.url !== "about:blank" && !t.url.includes("overlay=") && !t.url.startsWith("data:")));
+let siteOrigin = "";
+const uiTarget = () => targets().then((all) => all.find((t) => t.type === "page" && !(siteOrigin && t.url.startsWith(siteOrigin)) && !t.url.startsWith("devtools:") && t.url !== "about:blank" && !t.url.includes("overlay=") && !t.url.startsWith("data:")));
 
 async function connect(target) {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
@@ -113,6 +114,7 @@ console.log(`ok: warm in ${Date.now() - warmStarted} ms, engine ${warm.engine.st
 const site = http.createServer((_, res) => res.end("<!doctype html><title>smoke page</title><p id=hello>hello</p>")).listen(0, "127.0.0.1");
 await new Promise((resolve) => site.once("listening", resolve));
 const address = `http://127.0.0.1:${site.address().port}/`;
+siteOrigin = address;
 const opened = Date.now();
 await call("browser_open", { tab: "smoke", workspace: "smoke", url: address, rect: { x: 0, y: 0, width: 400, height: 300 }, seq: 1 });
 await until("a local tab to open", 30, async () => (await call("browser_lit", {})).includes('"smoke"'));
