@@ -27,7 +27,6 @@ pub struct PageRect {
 
 struct Lit {
     workspace: String,
-    url: String,
     last_shown: Instant,
 }
 
@@ -193,7 +192,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
             created.navigate(first_url.clone()).map_err(|e| format!("open tab {tab}: {e}"))?;
         }
     }
-    state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace, url, last_shown: Instant::now() });
+    state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace, last_shown: Instant::now() });
     *state.rect.lock().unwrap() = Some(rect);
     show_only(&app, &state, &tab)?;
     govern(&app, &state);

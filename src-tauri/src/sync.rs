@@ -90,21 +90,6 @@ fn from_cookie(c: &Cookie<'_>) -> Option<SavedCookie> {
     })
 }
 
-fn to_cookie(c: &SavedCookie) -> Cookie<'static> {
-    use tauri::webview::cookie::{time::OffsetDateTime, SameSite};
-    let mut b = Cookie::build((c.name.clone(), c.value.clone())).domain(c.domain.clone()).path(c.path.clone()).secure(c.secure).http_only(c.http_only);
-    b = match c.same_site.as_deref() {
-        Some("Strict") => b.same_site(SameSite::Strict),
-        Some("Lax") => b.same_site(SameSite::Lax),
-        Some("None") => b.same_site(SameSite::None),
-        _ => b,
-    };
-    if let Some(t) = c.expires.and_then(|t| OffsetDateTime::from_unix_timestamp(t).ok()) {
-        b = b.expires(t);
-    }
-    b.build()
-}
-
 /// What the profile of `workspace` holds right now, read through one of its lit pages.
 async fn collect(app: &AppHandle, workspace: &str) -> Result<Payload, String> {
     let tabs = crate::browser::lit_tabs_of(app, workspace);

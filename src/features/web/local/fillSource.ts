@@ -1,5 +1,5 @@
 import { chaavi } from "../../../shared/api";
-import { invoke } from "@tauri-apps/api/core";
+import { fillLocal } from "../../../shared/desktop/browser";
 import type { ChaaviItem } from "../../../types/chaavi";
 import type { NasWebFieldFocus, NasWebFillItem } from "../../../types/nas";
 import type { FillSource } from "../viewer/fill";
@@ -52,7 +52,7 @@ export function localFillSource(tab: string, pageHost: () => string): FillSource
     },
     async fill(offer, item, confirmOrigin) {
       const host = confirmOrigin ?? offer.slice(offer.indexOf(":") + 1);
-      await invoke("browser_fill", { tab, item: item.id, kind: item.type, host });
+      await fillLocal(tab, item.id, item.type, host);
     },
   };
 }

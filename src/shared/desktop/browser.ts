@@ -97,3 +97,11 @@ export function defaultBrowserStatus(): Promise<boolean> {
 export function setDefaultBrowser(): Promise<string | null> {
   return invoke<string | null>("default_browser_set", {});
 }
+
+/** What a fill wrote, by field name only. */
+export type FillResult = { filled: string[]; skipped: string[] };
+
+/** Fills a Chaavi item into a lit local page. The secret is read and written inside the Thaali process; only field names come back. `host` is the site the person was shown. */
+export function fillLocal(tab: string, item: string, kind: "login" | "card" | "totp", host: string): Promise<FillResult> {
+  return invoke<FillResult>("browser_fill", { tab, item, kind, host });
+}

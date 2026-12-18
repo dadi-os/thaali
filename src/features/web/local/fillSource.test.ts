@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../shared/api", () => ({ chaavi: {} }));
-vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("../../../shared/desktop/browser", () => ({ fillLocal: vi.fn() }));
 
 import type { ChaaviItem } from "../../../types/chaavi";
 import { matchOf, toFillItem } from "./fillSource";
