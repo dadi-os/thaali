@@ -494,3 +494,12 @@ pub async fn browser_snapshot(app: AppHandle, tab: String) -> Result<String, Str
     let data = v["data"].as_str().ok_or("snapshot_failed: the page returned no picture")?;
     Ok(format!("data:image/jpeg;base64,{data}"))
 }
+
+/// Development builds only: sends one DevTools call to a lit page and returns its raw result, for checking the engine from a script.
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub async fn browser_debug_cdp(app: AppHandle, tab: String, method: String, params: serde_json::Value) -> Result<String, String> {
+    let wv = page(&app, &tab)?;
+    let raw = crate::sync::cdp(&wv, &method, params).await?;
+    Ok(String::from_utf8_lossy(&raw).to_string())
+}

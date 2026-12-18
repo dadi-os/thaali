@@ -124,6 +124,8 @@ pub fn run() {
             browser::browser_permissions,
             browser::browser_set_muted,
             browser::browser_snapshot,
+            #[cfg(debug_assertions)]
+            browser::browser_debug_cdp,
             browser::browser_eval,
             widevine::widevine_status,
             chaavi_fill::browser_fill,

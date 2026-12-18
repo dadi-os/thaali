@@ -83,7 +83,17 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     let cancelled = false;
     const rect = measure(element);
-    const light = litPage(pointer.id) === undefined ? engine.open(pointer.id, pointer.workspace_id, pointer.url === "" ? "about:blank" : pointer.url, rect).then(() => markLit(pointer.id, pointer.url)) : engine.show(pointer.id).then(() => engine.setRect(rect));
+    // The tab is marked lit before the page is created: the engine reports its load as it goes, and a report for a tab not yet marked would be dropped.
+    let light: Promise<unknown>;
+    if (litPage(pointer.id) === undefined) {
+      markLit(pointer.id, pointer.url);
+      light = engine.open(pointer.id, pointer.workspace_id, pointer.url === "" ? "about:blank" : pointer.url, rect).catch((error) => {
+        markDim(pointer.id);
+        throw error;
+      });
+    } else {
+      light = engine.show(pointer.id).then(() => engine.setRect(rect));
+    }
     light
       .then(() => {
         setFailure(null);

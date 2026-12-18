@@ -45,6 +45,7 @@ export const SCENARIOS = [
   "web-stale",
   "web-refused",
   "web-viewer",
+  "web-local",
   "web-busy",
   "nas-live",
 ] as const;

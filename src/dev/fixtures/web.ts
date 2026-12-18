@@ -145,6 +145,17 @@ export function webTree(scenario: Scenario): NasWebTree {
     case "many":
     case "web-many":
       return many();
+    case "web-local":
+      // Pointers for pages that run on this device (the local engine's end-to-end check serves them from 127.0.0.1:8765).
+      return {
+        rev: 2,
+        workspaces: [workspace("w-local", "On this device", 0, { icon: "home", color: "green" })],
+        favorites: [],
+        tabs: [
+          fixtureTab("tl1", "w-local", 0, true, "Site One", "http://127.0.0.1:8765/index.html", { where: "local", state: "frozen" }),
+          fixtureTab("tl2", "w-local", 1, true, "Sign in", "http://127.0.0.1:8765/login.html", { where: "local", state: "frozen" }),
+        ],
+      };
     case "web-viewer":
     case "web-busy":
       return standard();

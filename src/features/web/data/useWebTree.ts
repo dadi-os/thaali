@@ -18,10 +18,11 @@ export function isUnsupported(error: unknown): boolean {
 export function useWebTree() {
   const { state } = useConnection();
   const query = useQuery({ queryKey: WEB_TREE_KEY, queryFn: () => nas.web.tree(), enabled: isMeshOnline(state) });
-  const moduleState = useModuleState(query, (tree: NasWebTree) => workspacesOf(tree).length === 0 && liveAgentWorkspaces(tree).length === 0);
   const lit = useSyncExternalStore(subscribeLocal, localVersion);
   // Local tabs are seen through what this device knows of their pages: lit while a page runs here, a dim pointer otherwise.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const data = useMemo(() => (query.data === undefined ? undefined : withLocalTree(query.data)), [query.data, lit]);
-  return { query: { ...query, data } as typeof query, state: moduleState };
+  const seen = { ...query, data } as typeof query;
+  const moduleState = useModuleState(seen, (tree: NasWebTree) => workspacesOf(tree).length === 0 && liveAgentWorkspaces(tree).length === 0);
+  return { query: seen, state: moduleState };
 }

@@ -1,6 +1,7 @@
 (() => {
-  const bind = globalThis[__BINDING__];
-  if (typeof bind !== "function" || window.top !== window) return;
+  if (window.top !== window) return;
+  // The binding is added through DevTools after the first document starts, so it is looked up at the moment of use.
+  const bind = (payload) => { const f = globalThis[__BINDING__]; if (typeof f === "function") f(payload); };
   let last = "";
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && !el.disabled; };
   const capture = (root) => {

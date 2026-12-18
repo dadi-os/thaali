@@ -191,7 +191,7 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &str, bindi
     if registered.is_err() {
         return;
     }
-    for (method, params) in [("Runtime.addBinding", serde_json::json!({ "name": binding })), ("Runtime.enable", serde_json::json!({}))] {
+    for (method, params) in [("Runtime.enable", serde_json::json!({})), ("Runtime.addBinding", serde_json::json!({ "name": binding }))] {
         if let Err(e) = crate::sync::cdp(wv, method, params).await {
             crate::logutil::emit_with("warn", &format!("save-login capture is off for this tab: {e}"), Some("login_capture_off"));
             return;
