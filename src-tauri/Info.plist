@@ -6,8 +6,36 @@
 	<string>Dadi uses Bluetooth to commission a Matter device that is not yet on the network.</string>
 	<key>NSBluetoothPeripheralUsageDescription</key>
 	<string>Dadi uses Bluetooth to commission a Matter device that is not yet on the network.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Web site URL</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>http</string>
+				<string>https</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>HTML document</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.html</string>
+				<string>public.xhtml</string>
+			</array>
+		</dict>
+	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Web pages you open in Dadi can use the microphone, for calls and recordings, when you allow it.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Scan a Dadi setup QR to join the mesh, and take a photo to send in a message.</string>
+	<string>Scan a Dadi setup QR to join the mesh, take a photo to send in a message, and let web pages you allow use the camera in calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Dadi uses your location when an agent asks where this device is.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

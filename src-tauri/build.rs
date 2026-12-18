@@ -75,6 +75,15 @@ fn main() {
             .flag("-fobjc-arc")
             .flag("-mmacosx-version-min=11.0")
             .compile("thaali_owner_auth");
+
+        println!("cargo:rustc-link-lib=framework=CoreServices");
+        let default_browser = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/default_browser.m");
+        println!("cargo:rerun-if-changed={}", default_browser.display());
+        cc::Build::new()
+            .file(&default_browser)
+            .flag("-fobjc-arc")
+            .flag("-mmacosx-version-min=11.0")
+            .compile("thaali_default_browser");
     }
 
     tauri_build::build()

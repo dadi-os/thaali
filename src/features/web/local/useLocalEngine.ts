@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
-import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
+import { browserEngine, localEngineAvailable, onOpenedLinks, takeOpenedLinks } from "../../../shared/desktop/browser";
+import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
 import { applyBrowserEvent } from "./store";
@@ -38,6 +39,36 @@ export function useLocalEngine(): void {
         }
       })
       .then((unlisten) => (stopped ? unlisten() : (off = unlisten)));
+    return () => {
+      stopped = true;
+      off?.();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tree === undefined]);
+
+  // Links other apps hand Dadi (it is the default browser) open as a new tab in the workspace he was last in.
+  useEffect(() => {
+    if (!localEngineAvailable() || tree === undefined) {
+      return undefined;
+    }
+    let off: (() => void) | undefined;
+    let stopped = false;
+    const drain = async () => {
+      const current = held.current;
+      const workspace = current === undefined ? null : selectedWorkspace(current, localStorage.getItem(SELECTED_KEY));
+      if (workspace === null) {
+        return;
+      }
+      for (const url of await takeOpenedLinks()) {
+        try {
+          setOpenTab((await actions.createTab(workspace, url)).id);
+        } catch (error) {
+          pushToast({ key: "web-link", tone: "error", title: "Couldn’t open the link", body: failureWords(error) });
+        }
+      }
+    };
+    void drain();
+    void onOpenedLinks(() => void drain()).then((unlisten) => (stopped ? unlisten() : (off = unlisten)));
     return () => {
       stopped = true;
       off?.();

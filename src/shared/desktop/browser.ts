@@ -76,3 +76,24 @@ export function browserEngine(): BrowserEngine {
 export function setBrowserEngine(next: BrowserEngine): void {
   engine = next;
 }
+
+/** The web links other apps handed to Dadi since the last call (it is the default browser), oldest first. */
+export async function takeOpenedLinks(): Promise<string[]> {
+  return invoke<string[]>("browser_take_links", {});
+}
+
+/** Calls `listener` whenever links arrive from another app; returns the unsubscribe. */
+export async function onOpenedLinks(listener: () => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen("open-links", listener);
+}
+
+/** Whether Dadi is the system's default browser. */
+export function defaultBrowserStatus(): Promise<boolean> {
+  return invoke<boolean>("default_browser_status", {});
+}
+
+/** Asks the system to make Dadi the default browser; resolves with words for what the person must still do, or null when it is done. */
+export function setDefaultBrowser(): Promise<string | null> {
+  return invoke<string | null>("default_browser_set", {});
+}

@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-browser"
 description = "Allows the Thaali UI to drive the local browser engine: light, show, move, control, close and discard tabs, answer permission prompts, run a script in a lit page."
-commands.allow = ["browser_open", "browser_show", "browser_hide_all", "browser_set_rect", "browser_control", "browser_close", "browser_discard", "browser_set_permission", "browser_eval"]
+commands.allow = ["browser_open", "browser_show", "browser_hide_all", "browser_set_rect", "browser_control", "browser_close", "browser_discard", "browser_set_permission", "browser_eval", "browser_take_links", "default_browser_status", "default_browser_set"]

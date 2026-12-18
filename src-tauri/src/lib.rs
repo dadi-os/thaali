@@ -1,4 +1,5 @@
 mod browser;
+mod default_browser;
 mod logutil;
 mod net;
 mod device;
@@ -81,6 +82,7 @@ pub fn run() {
         .manage(radio::RadioState::default())
         .manage(HideCycle::default())
         .manage(browser::BrowserState::default())
+        .manage(default_browser::PendingLinks::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
             net::mesh_stop,
@@ -109,6 +111,9 @@ pub fn run() {
             browser::browser_discard,
             browser::browser_set_permission,
             browser::browser_eval,
+            default_browser::browser_take_links,
+            default_browser::default_browser_status,
+            default_browser::default_browser_set,
         ])
         .setup(|app| {
             #[cfg(windows)]
@@ -140,6 +145,10 @@ pub fn run() {
         .run(|app, event| match event {
             #[cfg(target_os = "macos")]
             RunEvent::Reopen { .. } => show_main_window(app),
+            RunEvent::Opened { urls } => {
+                show_main_window(app);
+                default_browser::deliver(app, urls.iter().map(ToString::to_string).collect());
+            }
             RunEvent::Exit => logutil::emit("info", "thaali exiting"),
             _ => {}
         });

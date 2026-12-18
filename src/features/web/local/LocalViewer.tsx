@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
-import { browserEngine, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
+import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { useShortcut } from "../../../shared/interaction/shortcuts";
+import type { ActionList } from "../../../shared/interaction/actions";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -31,6 +32,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [editRequest, setEditRequest] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const owned = isSystemOwned(tree, tab.workspace_id);
+  const [isDefault, setIsDefault] = useState(true);
+  useEffect(() => {
+    defaultBrowserStatus().then((is) => setIsDefault(is), (error) => pushToast({ key: "web-default", tone: "error", title: "Couldn’t read the default browser", body: failureWords(error) }));
+  }, []);
 
   useEffect(() => {
     const element = region.current;
@@ -65,6 +70,17 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     void (menu === null ? engine.show(pointer.id) : engine.hideAll()).catch(() => undefined);
   }, [menu, engine, pointer.id]);
 
+  const makeDefault = () =>
+    void setDefaultBrowser().then(
+      (hint) => {
+        setIsDefault(hint === null);
+        if (hint !== null) {
+          pushToast({ key: "web-default", tone: "info", title: hint });
+        }
+      },
+      (error) => pushToast({ key: "web-default", tone: "error", title: "Couldn’t do that", body: failureWords(error) }),
+    );
+  const defaultBrowserActions: ActionList = isDefault ? [] : ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: makeDefault }];
   const control = (action: BrowserControl) =>
     engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
   const step = (action: "back" | "forward" | "reload" | "stop") => void control(action === "stop" ? { op: "reload" } : { op: action });
@@ -123,7 +139,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
           </p>
         )}
       </div>
-      <AnchoredMenu actions={menuActions(tab, deps)} anchor={menu} onClose={() => setMenu(null)} width={220} />
+      <AnchoredMenu actions={[...menuActions(tab, deps), ...defaultBrowserActions]} anchor={menu} onClose={() => setMenu(null)} width={220} />
     </div>
   );
 }

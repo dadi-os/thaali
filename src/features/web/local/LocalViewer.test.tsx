@@ -19,6 +19,8 @@ vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn() }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
+
+vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true }));
 import { LocalViewer } from "./LocalViewer";
 import { litPage, resetLocal } from "./store";
 
