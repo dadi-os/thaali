@@ -21,16 +21,55 @@ use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 /// the window rather than quitting, so without this the page's memory only grows.
 const RECYCLE_AFTER: Duration = Duration::from_secs(20 * 60);
 
+/// The identifier of tauri.conf.json, which names the app data folder.
+const IDENTIFIER: &str = "com.dadi.thaali";
+
+/// The Chromium runtime Thaali's own UI and every browser tab run on. Profiles (one per
+/// workspace) live under the app data folder, in the `cef` folder next to this app's other state.
+fn cef_runtime() -> tauri_runtime_cef::Cef {
+    let root = dirs::data_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join(IDENTIFIER)
+        .join("cef");
+    let mut cef = tauri_runtime_cef::Cef::default();
+    // Development builds only: the DevTools port the visual and CDP checks attach to. A shipped
+    // build keeps it disabled; the browser reaches pages through in-process CDP instead.
+    if cfg!(debug_assertions) {
+        // An ad-hoc build gets a new signature on every build, so the keychain item that
+        // encrypts the cookie jar would ask for a password each time; checks use the mock key.
+        if std::env::var_os("THAALI_MOCK_KEYCHAIN").is_some() {
+            cef = cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock);
+        }
+        if let Some(port) = std::env::var("THAALI_DEBUG_PORT").ok().and_then(|p| p.parse().ok()) {
+            cef = cef.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
+                port,
+                allowed_origins: Vec::new(),
+            });
+        }
+    }
+    cef.root_cache_path(&root)
+        .log_file(root.join("cef.log"))
+        // Chaavi is the password manager; Chromium's own bubble stays off.
+        .profile_preference("credentials_enable_service", false)
+}
+
 /// Counts hide and show changes so a pending recycle can tell it is stale.
 #[derive(Default)]
 struct HideCycle(AtomicU64);
 
 pub fn run() {
     logutil::emit("info", "thaali starting");
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+    let builder = tauri::Builder::default().runtime(cef_runtime());
+    // Development builds can run next to an installed Thaali (THAALI_MULTI_INSTANCE=1), which the
+    // single-instance socket would otherwise forward to and exit.
+    let builder = if cfg!(debug_assertions) && std::env::var_os("THAALI_MULTI_INSTANCE").is_some() {
+        builder
+    } else {
+        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
+    };
+    builder
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_os::init())

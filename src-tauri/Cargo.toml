@@ -19,7 +19,7 @@ tauri-build = { version = "=3.0.0-alpha.5", features = [] }
 cc = "1"
 
 [dependencies]
-tauri = { version = "=3.0.0-alpha.7", features = ["tray-icon", "image-png", "image-ico"] }
+tauri = { version = "=3.0.0-alpha.7", features = ["tray-icon", "image-png", "image-ico", "unstable"] }
 tauri-plugin-opener = "=3.0.0-alpha.3"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -36,6 +36,8 @@ uuid = "1"
 futures-util = "0.3"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tauri-plugin-notification = "=3.0.0-alpha.3"
+tauri-runtime-cef = { version = "=3.0.0-alpha.8", features = ["devtools", "unstable"] }
+dirs = "6"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
@@ -57,3 +59,11 @@ time = { version = "0.3", default-features = false, features = [
   "macros",
   "std",
 ] }
+
+# BRIDGE: tauri-runtime-cef alpha.8 pins cef =156.6.1 (CEF 156.0.30), but the codec CEF build
+# (magnetite-cef 156.0.31) is newer, and cef-dll-sys refuses an archive newer than its crate.
+# The vendored copy differs from the published crate only by the cef / cef-dll-sys pins
+# (=156.7.0, CEF 156.0.31). Delete this patch and vendor/ once an upstream release pins >= 156.7.0
+# or the codec build is rebuilt on the pinned version. See vendor/README.md.
+[patch.crates-io]
+tauri-runtime-cef = { path = "vendor/tauri-runtime-cef" }
