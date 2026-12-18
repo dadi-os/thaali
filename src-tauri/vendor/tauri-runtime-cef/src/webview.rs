@@ -2015,7 +2015,11 @@ cef::wrap_dev_tools_message_observer! {
       };
       callback(result);
 
-      let _ = self.registration.lock().unwrap().take();
+      // Dropping the registration unregisters, and frees, this observer. Release the lock first
+      // and make it the last thing the method does: the published code dropped the registration
+      // while its own MutexGuard was still alive, a use-after-free that crashed the process.
+      let registration = self.registration.lock().unwrap().take();
+      drop(registration);
     }
   }
 }

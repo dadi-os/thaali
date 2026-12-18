@@ -1,0 +1,348 @@
+//! The local browser engine. Rust owns every lit tab: a child webview of the main window, one
+//! request context per workspace (its profile folder under the app's CEF root), positioned in the
+//! page region React reports. React drives it through the `browser_*` commands and hears back on
+//! the `browser-event` event. A tab is only a record until `browser_open` lights it.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use serde::{Deserialize, Serialize};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, State, Webview, WebviewUrl};
+
+use crate::logutil;
+
+/// Most lit tabs at once; past it the least recently shown tab that is not on screen is discarded.
+const MAX_LIT: usize = 12;
+
+#[derive(Clone, Copy, Deserialize, Serialize, Debug)]
+pub struct PageRect {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+struct Lit {
+    workspace: String,
+    url: String,
+    last_shown: Instant,
+}
+
+#[derive(Default)]
+pub struct BrowserState {
+    lit: Mutex<HashMap<String, Lit>>,
+    visible: Mutex<Option<String>>,
+    rect: Mutex<Option<PageRect>>,
+    /// (workspace, permission name) -> allowed. Absent means the page is refused and React is told.
+    permissions: Mutex<HashMap<(String, String), bool>>,
+}
+
+/// What React hears. `tab` is the id React gave `browser_open`.
+#[derive(Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum BrowserEvent {
+    State {
+        tab: String,
+        url: Option<String>,
+        title: Option<String>,
+        loading: Option<bool>,
+        can_back: Option<bool>,
+        can_forward: Option<bool>,
+        favicon: Option<String>,
+    },
+    /// A page asked for a new window (window.open, target=_blank): React adopts it as a tab.
+    Popup { opener: String, url: String },
+    Download { tab: String, url: String, state: String, path: Option<String> },
+    Permission { tab: String, workspace: String, permission: String },
+    /// The tab's page was closed to save memory; its pointer stays and shows dim.
+    Discarded { tab: String, reason: String },
+}
+
+fn label(tab: &str) -> String {
+    let safe: String = tab.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+    format!("page-{safe}")
+}
+
+fn emit(app: &AppHandle, event: BrowserEvent) {
+    // The runtime loads an internal data: placeholder before the real page; it is not a tab URL.
+    if let BrowserEvent::State { url: Some(u), .. } = &event {
+        if u.starts_with("data:") {
+            return;
+        }
+    }
+    if let Err(e) = app.emit("browser-event", event) {
+        logutil::emit("error", format!("browser event: {e}"));
+    }
+}
+
+fn permission_name(kind: &PermissionKind) -> String {
+    format!("{kind:?}").to_lowercase()
+}
+
+fn bounds(rect: PageRect) -> Rect {
+    Rect {
+        position: LogicalPosition::new(rect.x, rect.y).into(),
+        size: LogicalSize::new(rect.width, rect.height).into(),
+    }
+}
+
+fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
+    app.get_webview(&label(tab)).ok_or_else(|| format!("tab {tab} is not lit"))
+}
+
+/// Lights `tab`: creates its page in `workspace`'s profile at `url` and shows it in the page region.
+#[tauri::command]
+pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect) -> Result<(), String> {
+    let parsed = url.parse::<tauri::Url>().map_err(|e| format!("bad url {url}: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https" | "about") {
+        return Err(format!("scheme {} is not allowed in a tab", parsed.scheme()));
+    }
+    if page(&app, &tab).is_ok() {
+        return Err(format!("tab {tab} is already lit"));
+    }
+    let window = app.get_window("main").ok_or("main window is missing")?;
+    let (a_state, a_title, a_load, a_new, a_dl, a_perm) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (t_nav, t_title, t_load, t_new, t_dl, t_perm) = (tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone());
+    let ws_perm = workspace.clone();
+    let builder = WebviewBuilder::new(label(&tab), WebviewUrl::External(parsed))
+        .data_directory(PathBuf::from(format!("ws-{workspace}")))
+        .bounds(bounds(rect))
+        .on_navigation(move |u| {
+            emit(&a_state, BrowserEvent::State { tab: t_nav.clone(), url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
+            true
+        })
+        .on_document_title_changed(move |_, title| {
+            emit(&a_title, BrowserEvent::State { tab: t_title.clone(), url: None, title: Some(title), loading: None, can_back: None, can_forward: None, favicon: None });
+        })
+        .on_page_load(move |wv, payload| {
+            let loading = payload.event() == PageLoadEvent::Started;
+            emit(&a_load, BrowserEvent::State { tab: t_load.clone(), url: Some(payload.url().to_string()), title: None, loading: Some(loading), can_back: None, can_forward: None, favicon: None });
+            if !loading {
+                // Blocking getters must stay off CEF's UI thread.
+                let (app, tab) = (a_load.clone(), t_load.clone());
+                std::thread::spawn(move || {
+                    let (back, fwd) = (wv.can_go_back().ok(), wv.can_go_forward().ok());
+                    emit(&app, BrowserEvent::State { tab: tab.clone(), url: None, title: None, loading: None, can_back: back, can_forward: fwd, favicon: None });
+                    let js = "(()=>{const l=document.querySelector('link[rel~=\"icon\"]');return new URL(l?l.getAttribute('href'):'/favicon.ico',location.href).href})()";
+                    let (app2, tab2) = (app.clone(), tab.clone());
+                    let _ = wv.eval_with_callback(js, move |v| {
+                        let icon: String = serde_json::from_str(&v).unwrap_or_default();
+                        if !icon.is_empty() {
+                            emit(&app2, BrowserEvent::State { tab: tab2.clone(), url: None, title: None, loading: None, can_back: None, can_forward: None, favicon: Some(icon) });
+                        }
+                    });
+                });
+            }
+        })
+        .on_new_window(move |url, _| {
+            emit(&a_new, BrowserEvent::Popup { opener: t_new.clone(), url: url.to_string() });
+            NewWindowResponse::Deny
+        })
+        .on_download(move |_, event| {
+            match event {
+                DownloadEvent::Requested { url, destination } => {
+                    let dir = a_dl.path().download_dir().unwrap_or_else(|_| std::env::temp_dir());
+                    let name = destination.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "download".into());
+                    *destination = dir.join(name);
+                    emit(&a_dl, BrowserEvent::Download { tab: t_dl.clone(), url: url.to_string(), state: "started".into(), path: Some(destination.display().to_string()) });
+                }
+                DownloadEvent::Finished { url, path, success } => {
+                    emit(&a_dl, BrowserEvent::Download { tab: t_dl.clone(), url: url.to_string(), state: if success { "done" } else { "failed" }.into(), path: path.map(|p| p.display().to_string()) });
+                }
+                _ => {}
+            }
+            true
+        })
+        .on_permission_request(move |_, kind| {
+            let name = permission_name(&kind);
+            let allowed = a_perm.state::<BrowserState>().permissions.lock().unwrap().get(&(ws_perm.clone(), name.clone())).copied();
+            match allowed {
+                Some(true) => PermissionResponse::Allow,
+                Some(false) => PermissionResponse::Deny,
+                None => {
+                    emit(&a_perm, BrowserEvent::Permission { tab: t_perm.clone(), workspace: ws_perm.clone(), permission: name });
+                    PermissionResponse::Deny
+                }
+            }
+        });
+    window.add_child(builder).map_err(|e| format!("open tab {tab}: {e}"))?;
+    state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace, url, last_shown: Instant::now() });
+    *state.rect.lock().unwrap() = Some(rect);
+    show_only(&app, &state, &tab)?;
+    govern(&app, &state);
+    Ok(())
+}
+
+/// Shows `tab` in the page region and hides every other lit page.
+fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), String> {
+    let rect = *state.rect.lock().unwrap();
+    let lit: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
+    for other in lit {
+        if let Some(wv) = app.get_webview(&label(&other)) {
+            if other == tab {
+                if let Some(rect) = rect {
+                    wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+                }
+                wv.show().map_err(|e| e.to_string())?;
+                wv.set_focus().map_err(|e| e.to_string())?;
+            } else {
+                wv.hide().map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    if let Some(l) = state.lit.lock().unwrap().get_mut(tab) {
+        l.last_shown = Instant::now();
+    }
+    *state.visible.lock().unwrap() = Some(tab.to_string());
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
+    page(&app, &tab)?;
+    show_only(&app, &state, &tab)
+}
+
+/// Hides every page, for views that are not a page (the new-tab screen, settings).
+#[tauri::command]
+pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>) -> Result<(), String> {
+    for tab in state.lit.lock().unwrap().keys() {
+        if let Some(wv) = app.get_webview(&label(tab)) {
+            wv.hide().map_err(|e| e.to_string())?;
+        }
+    }
+    *state.visible.lock().unwrap() = None;
+    Ok(())
+}
+
+/// React reports the page region whenever it resizes or moves (sidebars, window resize).
+#[tauri::command]
+pub async fn browser_set_rect(app: AppHandle, state: State<'_, BrowserState>, rect: PageRect) -> Result<(), String> {
+    *state.rect.lock().unwrap() = Some(rect);
+    let visible = state.visible.lock().unwrap().clone();
+    if let Some(tab) = visible {
+        if let Some(wv) = app.get_webview(&label(&tab)) {
+            wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(())
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Control {
+    Navigate { url: String },
+    Reload,
+    Back,
+    Forward,
+    Zoom { scale: f64 },
+    Find { query: String, backwards: bool },
+    ClearFind,
+    Print,
+    Devtools { open: bool },
+}
+
+#[tauri::command]
+pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> Result<(), String> {
+    let wv = page(&app, &tab)?;
+    let r = match control {
+        Control::Navigate { url } => {
+            let url = url.parse::<tauri::Url>().map_err(|e| format!("bad url: {e}"))?;
+            if !matches!(url.scheme(), "http" | "https" | "about") {
+                return Err(format!("scheme {} is not allowed in a tab", url.scheme()));
+            }
+            wv.navigate(url)
+        }
+        Control::Reload => wv.reload(),
+        Control::Back => wv.go_back(),
+        Control::Forward => wv.go_forward(),
+        Control::Zoom { scale } => wv.set_zoom(scale.clamp(0.25, 5.0)),
+        Control::Find { query, backwards } => {
+            let q = serde_json::to_string(&query).map_err(|e| e.to_string())?;
+            wv.eval(format!("window.find({q}, false, {backwards}, true)"))
+        }
+        Control::ClearFind => wv.eval("getSelection().removeAllRanges()"),
+        Control::Print => wv.print(),
+        Control::Devtools { open } => {
+            if open { wv.open_devtools() } else { wv.close_devtools() }
+            Ok(())
+        }
+    };
+    r.map_err(|e| e.to_string())
+}
+
+/// Closes the tab's page. The pointer is React's to keep or drop.
+#[tauri::command]
+pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
+    state.lit.lock().unwrap().remove(&tab);
+    let mut visible = state.visible.lock().unwrap();
+    if visible.as_deref() == Some(tab.as_str()) {
+        *visible = None;
+    }
+    drop(visible);
+    match app.get_webview(&label(&tab)) {
+        Some(wv) => wv.close().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
+    state.lit.lock().unwrap().remove(tab);
+    if let Some(wv) = app.get_webview(&label(tab)) {
+        if let Err(e) = wv.close() {
+            logutil::emit("error", format!("discard {tab}: {e}"));
+        }
+    }
+    logutil::emit("info", format!("browser tab {tab} discarded: {reason}"));
+    emit(app, BrowserEvent::Discarded { tab: tab.to_string(), reason: reason.to_string() });
+}
+
+/// Past MAX_LIT lit tabs, discards the least recently shown one that is not on screen. Never silent:
+/// React is told and shows the pointer dim.
+fn govern(app: &AppHandle, state: &BrowserState) {
+    let victim = {
+        let lit = state.lit.lock().unwrap();
+        if lit.len() <= MAX_LIT {
+            return;
+        }
+        let visible = state.visible.lock().unwrap().clone();
+        lit.iter().filter(|(t, _)| visible.as_deref() != Some(t.as_str())).min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
+    };
+    if let Some(tab) = victim {
+        discard(app, state, &tab, "too many lit tabs");
+    }
+}
+
+#[tauri::command]
+pub async fn browser_discard(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
+    page(&app, &tab)?;
+    discard(&app, &state, &tab, "memory");
+    Ok(())
+}
+
+/// Records Ankur's answer to a permission prompt for a workspace; it applies to the next request.
+#[tauri::command]
+pub fn browser_set_permission(state: State<BrowserState>, workspace: String, permission: String, allowed: bool) {
+    state.permissions.lock().unwrap().insert((workspace, permission), allowed);
+}
+
+/// Runs a script in a lit tab's page, for Chaavi fill and sync restore. The result comes back as JSON.
+#[tauri::command]
+pub async fn browser_eval(app: AppHandle, tab: String, script: String) -> Result<String, String> {
+    let wv = page(&app, &tab)?;
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    let tx = Mutex::new(Some(tx));
+    wv.eval_with_callback(script, move |v| {
+        if let Some(tx) = tx.lock().unwrap().take() {
+            let _ = tx.send(v);
+        }
+    })
+    .map_err(|e| e.to_string())?;
+    tokio::time::timeout(std::time::Duration::from_secs(10), rx)
+        .await
+        .map_err(|_| "page did not answer".to_string())?
+        .map_err(|_| "page closed".to_string())
+}

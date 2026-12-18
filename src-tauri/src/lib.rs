@@ -1,3 +1,4 @@
+mod browser;
 mod logutil;
 mod net;
 mod device;
@@ -35,11 +36,6 @@ fn cef_runtime() -> tauri_runtime_cef::Cef {
     // Development builds only: the DevTools port the visual and CDP checks attach to. A shipped
     // build keeps it disabled; the browser reaches pages through in-process CDP instead.
     if cfg!(debug_assertions) {
-        // An ad-hoc build gets a new signature on every build, so the keychain item that
-        // encrypts the cookie jar would ask for a password each time; checks use the mock key.
-        if std::env::var_os("THAALI_MOCK_KEYCHAIN").is_some() {
-            cef = cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock);
-        }
         if let Some(port) = std::env::var("THAALI_DEBUG_PORT").ok().and_then(|p| p.parse().ok()) {
             cef = cef.remote_debugging(tauri_runtime_cef::RemoteDebugging::Port {
                 port,
@@ -47,7 +43,11 @@ fn cef_runtime() -> tauri_runtime_cef::Cef {
             });
         }
     }
-    cef.root_cache_path(&root)
+    // Ad-hoc signed builds get a new signature on every build, so a keychain item bound to the code
+    // signature would ask for the login password after each update. Chromium's fixed mock key
+    // (`--use-mock-keychain`) is the supported alternative; it protects nothing at rest, so
+    // cookies that leave the device are encrypted separately (see docs in engine-decisions.md).
+    cef.secret_storage(tauri_runtime_cef::SecretStorage::Mock).root_cache_path(&root)
         .log_file(root.join("cef.log"))
         // Chaavi is the password manager; Chromium's own bubble stays off.
         .profile_preference("credentials_enable_service", false)
@@ -80,6 +80,7 @@ pub fn run() {
         .manage(MeshState::default())
         .manage(radio::RadioState::default())
         .manage(HideCycle::default())
+        .manage(browser::BrowserState::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
             net::mesh_stop,
@@ -99,6 +100,15 @@ pub fn run() {
             radio::radio_subscribe,
             radio::radio_disconnect,
             owner_auth::owner_authenticate,
+            browser::browser_open,
+            browser::browser_show,
+            browser::browser_hide_all,
+            browser::browser_set_rect,
+            browser::browser_control,
+            browser::browser_close,
+            browser::browser_discard,
+            browser::browser_set_permission,
+            browser::browser_eval,
         ])
         .setup(|app| {
             #[cfg(windows)]
