@@ -5,6 +5,7 @@ import { webErrorType } from "../../../shared/api/nas/web";
 import type { NasWebDeleteResult, NasWebTab, NasWebTree } from "../../../types/nas";
 import { afterOf, favoritesOf, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { findOpenTab } from "../resolveOpen";
+import { localEngineAvailable } from "../../../shared/desktop/browser";
 import { WEB_TREE_KEY } from "./keys";
 
 /** The words of a failure that a person can read: Nas's own message when it sent one, with its code. */
@@ -74,11 +75,12 @@ export function useWebActions() {
     createWorkspace: (body: { name: string; url?: string }) => waited(() => nas.web.createWorkspace(body)),
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
     deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)).then(toldOfFavorites),
-    createTab: (workspace: string, url: string) => waited(() => nas.web.createTab(workspace, { url })),
+    /** A tab of Ankur's runs on this device when it has the local engine, else on the box. */
+    createTab: (workspace: string, url: string) => waited(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();
-      return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? waited(() => nas.web.createTab(workspace, { url }));
+      return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? waited(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url }));
     },
     /** Closes a tab as its page allows; resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab). */
     closeTab: async (id: string): Promise<boolean> => (await waited(() => nas.web.closeTab(id))) === null,

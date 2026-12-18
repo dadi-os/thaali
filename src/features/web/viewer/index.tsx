@@ -8,6 +8,8 @@ import { FADE } from "../../../shared/motion";
 import { useWebTree } from "../data/useWebTree";
 import { isSystemOwned, tabName } from "../tree";
 import { tintOf } from "../workspaceLook";
+import { LocalViewer } from "../local/LocalViewer";
+import { useLocalEngine } from "../local/useLocalEngine";
 import { Viewer } from "./Viewer";
 
 /**
@@ -17,6 +19,7 @@ import { Viewer } from "./Viewer";
  */
 export function PageRegion() {
   const id = useSyncExternalStore(subscribeOpenTab, getOpenTab);
+  useLocalEngine();
   const { query } = useWebTree();
   const tree = query.data ?? null;
   const tab = id === null || tree === null ? null : (tree.tabs.find((candidate) => candidate.id === id) ?? null);
@@ -39,7 +42,7 @@ export function PageRegion() {
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
         <motion.div key="page" {...FADE} className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
-          <Viewer tab={shown} tree={held} />
+          {shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}
     </AnimatePresence>

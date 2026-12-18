@@ -1,0 +1,74 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class FakeObserver {
+  observe() {}
+  disconnect() {}
+  unobserve() {}
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeObserver;
+
+vi.mock("../../../shared/api", () => ({ nas: { web: {} }, isMeshOnline: () => true }));
+vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn() }));
+
+import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
+import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
+import { LocalViewer } from "./LocalViewer";
+import { litPage, resetLocal } from "./store";
+
+const calls: string[] = [];
+const engine: BrowserEngine = {
+  open: async (tab, workspace, url) => void calls.push(`open ${tab} ${workspace} ${url}`),
+  show: async (tab) => void calls.push(`show ${tab}`),
+  hideAll: async () => void calls.push("hideAll"),
+  setRect: async () => void calls.push("rect"),
+  control: async (tab, c) => void calls.push(`control ${tab} ${c.op}`),
+  close: async (tab) => void calls.push(`close ${tab}`),
+  discard: async () => undefined,
+  setPermission: async () => undefined,
+  evaluate: async () => "",
+  subscribe: async () => () => undefined,
+};
+
+const pointer: NasWebTab = { ...fixtureTab("t1", "w", 0, true, "A", "https://a.example/"), where: "local", state: "frozen" };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [pointer], favorites: [] };
+let root: Root;
+let host: HTMLDivElement;
+
+beforeEach(() => {
+  calls.length = 0;
+  resetLocal();
+  setBrowserEngine(engine);
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(() => act(() => root.unmount()));
+
+const mount = () => act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><LocalViewer tab={pointer} tree={tree} /></MemoryRouter></QueryClientProvider>));
+
+describe("LocalViewer", () => {
+  it("lights a pointer in its workspace when opened, and only hides the page when left", async () => {
+    await mount();
+    expect(calls[0]).toBe("open t1 w https://a.example/");
+    expect(litPage("t1")).toBeDefined();
+    await act(async () => root.unmount());
+    expect(calls).toContain("hideAll");
+    expect(calls).not.toContain("close t1");
+  });
+
+  it("shows an already lit page instead of opening it again", async () => {
+    await mount();
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    calls.length = 0;
+    await mount();
+    expect(calls[0]).toBe("show t1");
+  });
+});

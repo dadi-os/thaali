@@ -67,7 +67,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     },
 
     /** POST /web/workspaces/:id/tabs — open a page in the workspace. */
-    createTab(workspace: string, body: { url: string; pinned?: boolean; after?: string }): Promise<NasWebTab> {
+    createTab(workspace: string, body: { url: string; pinned?: boolean; after?: string; where?: "box" | "local" }): Promise<NasWebTab> {
       return call("POST", `/web/workspaces/${encodeURIComponent(workspace)}/tabs`, body);
     },
 

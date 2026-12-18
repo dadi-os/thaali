@@ -1,0 +1,78 @@
+/** Thaali's local browser engine (Rust, `browser.rs`): commands to light and drive a page, and the events it sends back. */
+
+import { isTauriRuntime } from "./runtime";
+
+/** The page region in logical pixels, relative to the window. */
+export type PageRect = { x: number; y: number; width: number; height: number };
+
+/** What the engine tells React; `tab` is the id React gave `open`. */
+export type BrowserEvent =
+  | { kind: "state"; tab: string; url: string | null; title: string | null; loading: boolean | null; can_back: boolean | null; can_forward: boolean | null; favicon: string | null }
+  | { kind: "popup"; opener: string; url: string }
+  | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
+  | { kind: "permission"; tab: string; workspace: string; permission: string }
+  | { kind: "discarded"; tab: string; reason: string };
+
+/** What a lit tab can be told to do. */
+export type BrowserControl =
+  | { op: "navigate"; url: string }
+  | { op: "reload" }
+  | { op: "back" }
+  | { op: "forward" }
+  | { op: "zoom"; scale: number }
+  | { op: "find"; query: string; backwards: boolean }
+  | { op: "clear_find" }
+  | { op: "print" }
+  | { op: "devtools"; open: boolean };
+
+/** Whether this build has the local engine: the Tauri desktop app. A plain browser (the visual harness, the box-served Thaali) has none. */
+export function localEngineAvailable(): boolean {
+  return isTauriRuntime();
+}
+
+async function invoke<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  const { invoke: call } = await import("@tauri-apps/api/core");
+  return call<T>(command, args);
+}
+
+/** The engine's seam; the harness replaces it with a recorder. */
+export type BrowserEngine = {
+  open(tab: string, workspace: string, url: string, rect: PageRect): Promise<void>;
+  show(tab: string): Promise<void>;
+  hideAll(): Promise<void>;
+  setRect(rect: PageRect): Promise<void>;
+  control(tab: string, control: BrowserControl): Promise<void>;
+  close(tab: string): Promise<void>;
+  discard(tab: string): Promise<void>;
+  setPermission(workspace: string, permission: string, allowed: boolean): Promise<void>;
+  evaluate(tab: string, script: string): Promise<string>;
+  subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
+};
+
+const tauriEngine: BrowserEngine = {
+  open: (tab, workspace, url, rect) => invoke("browser_open", { tab, workspace, url, rect }),
+  show: (tab) => invoke("browser_show", { tab }),
+  hideAll: () => invoke("browser_hide_all", {}),
+  setRect: (rect) => invoke("browser_set_rect", { rect }),
+  control: (tab, control) => invoke("browser_control", { tab, control }),
+  close: (tab) => invoke("browser_close", { tab }),
+  discard: (tab) => invoke("browser_discard", { tab }),
+  setPermission: (workspace, permission, allowed) => invoke("browser_set_permission", { workspace, permission, allowed }),
+  evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
+  subscribe: async (listener) => {
+    const { listen } = await import("@tauri-apps/api/event");
+    return listen<BrowserEvent>("browser-event", (event) => listener(event.payload));
+  },
+};
+
+let engine: BrowserEngine = tauriEngine;
+
+/** The engine in use. */
+export function browserEngine(): BrowserEngine {
+  return engine;
+}
+
+/** Replaces the engine (tests and the visual harness only). */
+export function setBrowserEngine(next: BrowserEngine): void {
+  engine = next;
+}

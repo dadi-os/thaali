@@ -1,0 +1,110 @@
+import type { BrowserEvent } from "../../../shared/desktop/browser";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
+
+/** What this device knows about a tab whose page is running here. A tab with no entry is a dim pointer. */
+export type LocalPage = {
+  url: string;
+  title: string;
+  loading: boolean;
+  can_back: boolean;
+  can_forward: boolean;
+  favicon: string | null;
+};
+
+type Listener = () => void;
+
+let lit = new Map<string, LocalPage>();
+let version = 0;
+const listeners = new Set<Listener>();
+
+function publish(next: Map<string, LocalPage>): void {
+  lit = next;
+  version += 1;
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
+/** Listens for any change to the lit tabs; returns the unsubscribe function. */
+export function subscribeLocal(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/** Changes whenever a lit tab appears, changes or goes. */
+export function localVersion(): number {
+  return version;
+}
+
+/** The lit page of a tab, or undefined while it is only a pointer. */
+export function litPage(tab: string): LocalPage | undefined {
+  return lit.get(tab);
+}
+
+/** Records that a tab's page is now running here, at `url`. */
+export function markLit(tab: string, url: string, title = ""): void {
+  publish(new Map(lit).set(tab, { url, title, loading: true, can_back: false, can_forward: false, favicon: null }));
+}
+
+/** Folds one engine event into the lit tabs. Events for a tab that is not lit (a late one after a close) are dropped. */
+export function applyBrowserEvent(event: BrowserEvent): void {
+  if (event.kind === "discarded") {
+    const next = new Map(lit);
+    next.delete(event.tab);
+    publish(next);
+    return;
+  }
+  if (event.kind !== "state") {
+    return;
+  }
+  const held = lit.get(event.tab);
+  if (held === undefined) {
+    return;
+  }
+  publish(
+    new Map(lit).set(event.tab, {
+      url: event.url ?? held.url,
+      title: event.title ?? held.title,
+      loading: event.loading ?? held.loading,
+      can_back: event.can_back ?? held.can_back,
+      can_forward: event.can_forward ?? held.can_forward,
+      favicon: event.favicon ?? held.favicon,
+    }),
+  );
+}
+
+/** Forgets a tab whose page was closed. */
+export function markDim(tab: string): void {
+  if (lit.has(tab)) {
+    const next = new Map(lit);
+    next.delete(tab);
+    publish(next);
+  }
+}
+
+/** Empties the store (tests). */
+export function resetLocal(): void {
+  publish(new Map());
+}
+
+/**
+ * A tab as every piece of browser chrome should see it: a local tab is `live` with the page's own address, title and navigation state
+ * while its page runs here, and `frozen` (a dim pointer) while it does not. Box tabs pass through untouched.
+ */
+export function withLocalState(tab: NasWebTab): NasWebTab {
+  if (tab.where !== "local") {
+    return tab;
+  }
+  const page = lit.get(tab.id);
+  if (page === undefined) {
+    return { ...tab, state: "frozen", loading: false, can_back: false, can_forward: false };
+  }
+  return { ...tab, state: "live", url: page.url, title: page.title !== "" ? page.title : tab.title, loading: page.loading, can_back: page.can_back, can_forward: page.can_forward };
+}
+
+/** The tree with every local tab seen through {@link withLocalState}. */
+export function withLocalTree(tree: NasWebTree): NasWebTree {
+  return tree.tabs.some((tab) => tab.where === "local") ? { ...tree, tabs: tree.tabs.map(withLocalState) } : tree;
+}
