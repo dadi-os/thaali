@@ -15,7 +15,18 @@ export type BrowserEvent =
   | { kind: "audio"; tab: string; playing: boolean }
   | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
+  | { kind: "warm"; workspace: string; engine: EngineState; sync: SyncState }
+  | { kind: "open_failed"; tab: string; message: string }
   | { kind: "discarded"; tab: string; reason: string };
+
+/** Whether a workspace's spare page (and so its request context, DevTools plumbing and login capture) is up. */
+export type EngineState = { state: "warming" } | { state: "ready" } | { state: "failed"; code: string; message: string };
+
+/** Whether a workspace's sign-ins are in step with Nas: not tried yet, in step, or not (with the error code). */
+export type SyncState = { state: "pending" } | { state: "synced" } | { state: "unsynced"; code: string };
+
+/** One workspace's readiness, as the engine reports it. */
+export type WarmStatus = { workspace: string; engine: EngineState; sync: SyncState };
 
 /** One saved answer to a permission prompt. */
 export type SavedPermission = { workspace: string; origin: string; permission: string; allowed: boolean };
@@ -54,6 +65,8 @@ export type BrowserEngine = {
   show(tab: string): Promise<void>;
   hideAll(): Promise<void>;
   setRect(rect: PageRect): Promise<void>;
+  /** Names the workspaces on screen so the engine warms each one in the background; answers with where each stands. */
+  warm(workspaces: string[]): Promise<WarmStatus[]>;
   /** The pages that are lit now, for a UI that reloaded and lost track of them. */
   lit(): Promise<LitTab[]>;
   control(tab: string, control: BrowserControl): Promise<void>;
@@ -77,7 +90,8 @@ const tauriEngine: BrowserEngine = {
   show: (tab) => invoke("browser_show", { tab, seq: ++order }),
   hideAll: () => invoke("browser_hide_all", { seq: ++order }),
   lit: () => invoke("browser_lit", {}),
-  setRect: (rect) => invoke("browser_set_rect", { rect }),
+  warm: (workspaces) => invoke("browser_warm", { workspaces }),
+  setRect: (rect) => invoke("browser_set_rect", { rect, seq: ++order }),
   control: (tab, control) => invoke("browser_control", { tab, control }),
   close: (tab) => invoke("browser_close", { tab }),
   discard: (tab) => invoke("browser_discard", { tab }),

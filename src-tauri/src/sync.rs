@@ -59,7 +59,9 @@ pub struct SyncState {
     /// The blob version this device last saw, per workspace, for `If-Match`.
     versions: Mutex<HashMap<String, u64>>,
     /// The first open of each workspace in this run pulls once; every tab opened meanwhile waits on the same cell.
-    cells: Mutex<HashMap<String, std::sync::Arc<tokio::sync::OnceCell<Option<Payload>>>>>,
+    cells: Mutex<HashMap<String, std::sync::Arc<tokio::sync::OnceCell<()>>>>,
+    /// How each workspace's sign-ins stand: not tried yet, in step with Nas, or not (with the error code). Never waited on twice.
+    status: Mutex<HashMap<String, crate::warm::SyncReady>>,
     pub favicons: Mutex<HashMap<String, String>>,
     /// Workspaces with page loads since their last push, with a counter that tells a push whether more loads came during it.
     dirty: Mutex<HashMap<String, u64>>,
@@ -79,9 +81,12 @@ impl SyncState {
         self.dirty.lock().unwrap().keys().cloned().collect()
     }
 
-    /// What the first open of `workspace` restored: `Some` once that pull has finished (with the blob, if there was one).
-    pub fn restored(&self, workspace: &str) -> Option<Option<Payload>> {
-        self.cells.lock().unwrap().get(workspace).and_then(|c| c.get().cloned())
+    pub fn status_of(&self, workspace: &str) -> crate::warm::SyncReady {
+        self.status.lock().unwrap().get(workspace).cloned().unwrap_or(crate::warm::SyncReady::Pending)
+    }
+
+    fn set_status(&self, workspace: &str, status: crate::warm::SyncReady) {
+        self.status.lock().unwrap().insert(workspace.to_string(), status);
     }
 }
 
@@ -116,7 +121,7 @@ async fn collect(app: &AppHandle, workspace: &str) -> Result<Payload, String> {
     let Some(first) = tabs.first() else {
         return Err("no_lit_page: a workspace is exported through one of its running pages".into());
     };
-    let wv = app.get_webview(&crate::browser::label(first)).ok_or("tab is not lit")?;
+    let wv = crate::browser::webview(app, first).ok_or("tab is not lit")?;
     let cookies: Vec<SavedCookie> = {
         let wv = wv.clone();
         tokio::task::spawn_blocking(move || wv.cookies()).await.map_err(|e| e.to_string())?.map_err(|e| format!("cookies: {e}"))?.iter().filter_map(from_cookie).collect()
@@ -264,39 +269,54 @@ pub async fn pull(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
     })
 }
 
-/// The first open of a workspace in this run: pulls its blob (at most 3 s) and puts the cookies it lacks into the profile through `wv`, which is still on a blank page.
-/// Returns the blob, or `None` when there is none or the pull failed. A failure is logged, told to React, and retried by the next first open. Every tab opened meanwhile waits on the same answer.
-pub async fn first_open(app: &AppHandle, wv: &tauri::Webview, workspace: &str) -> Option<Payload> {
+/// What the last successful pull of `workspace` brought (the blob's localStorage reaches pages as they open).
+pub fn payload_of(app: &AppHandle, workspace: &str) -> Option<Payload> {
+    app.state::<SyncState>().restore.lock().unwrap().get(workspace).cloned()
+}
+
+/// One try at bringing `workspace`'s sign-ins in: the pull (3 s at most) and the cookies the profile lacks, put in through `wv`.
+async fn attempt(app: &AppHandle, wv: &tauri::Webview, workspace: &str) -> crate::warm::SyncReady {
+    use crate::warm::SyncReady;
+    let pulled = match tokio::time::timeout(Duration::from_secs(3), pull_payload(app, workspace)).await {
+        Ok(r) => r,
+        Err(_) => Err("sync_timeout: the pull took longer than 3 seconds".into()),
+    };
+    let ready = match pulled {
+        Ok(Some((p, _))) => match set_absent_cookies(wv, &p).await {
+            Ok(()) => SyncReady::Synced,
+            Err(e) => SyncReady::Unsynced { code: e.split(':').next().unwrap_or("cdp").to_string() },
+        },
+        Ok(None) => SyncReady::Synced,
+        Err(e) => {
+            logutil::emit_with("warn", &format!("sync pull for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
+            problem(app, workspace, &e);
+            SyncReady::Unsynced { code: e.split(':').next().unwrap_or("sync_failed").to_string() }
+        }
+    };
+    app.state::<SyncState>().set_status(workspace, ready.clone());
+    crate::warm::announce(app, workspace);
+    ready
+}
+
+/// The first attempt for `workspace` in this run. Whoever asks first runs it and everyone else waits for that one answer; a failure is recorded
+/// as `Unsynced` and not tried again by opens (the background retry does that), so a tab never waits on a dead Nas twice.
+pub async fn settle(app: &AppHandle, wv: &tauri::Webview, workspace: &str) -> crate::warm::SyncReady {
     let cell = app.state::<SyncState>().cells.lock().unwrap().entry(workspace.to_string()).or_default().clone();
-    let mut failed = false;
-    let payload = cell
-        .get_or_init(|| async {
-            let pulled = match tokio::time::timeout(Duration::from_secs(3), pull_payload(app, workspace)).await {
-                Ok(r) => r,
-                Err(_) => Err("sync_failed: the pull took longer than 3 seconds".into()),
-            };
-            match pulled {
-                Ok(Some((p, _))) => {
-                    if let Err(e) = set_absent_cookies(wv, &p).await {
-                        logutil::emit("warn", format!("restore cookies in workspace {workspace}: {e}"));
-                    }
-                    Some(p)
-                }
-                Ok(None) => None,
-                Err(e) => {
-                    failed = true;
-                    logutil::emit_with("warn", &format!("sync pull for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
-                    problem(app, workspace, &e);
-                    None
-                }
-            }
-        })
-        .await
-        .clone();
-    if failed {
-        app.state::<SyncState>().cells.lock().unwrap().remove(workspace);
+    cell.get_or_init(|| async {
+        attempt(app, wv, workspace).await;
+    })
+    .await;
+    app.state::<SyncState>().status_of(workspace)
+}
+
+/// Tries again for every workspace whose sign-ins did not come in, through any page of it that is running.
+pub async fn retry_unsynced(app: &AppHandle) {
+    let stuck: Vec<String> = app.state::<SyncState>().status.lock().unwrap().iter().filter(|(_, s)| matches!(s, crate::warm::SyncReady::Unsynced { .. })).map(|(w, _)| w.clone()).collect();
+    for ws in stuck {
+        if let Some(wv) = crate::warm::any_view(app, &ws) {
+            attempt(app, &wv, &ws).await;
+        }
     }
-    payload
 }
 
 /// Seals this device's sign-ins, merged over what Nas holds, and stores them.
@@ -408,13 +428,11 @@ pub(crate) async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Res
     }
 }
 
-/// Opens `then_open` in `wv`, which is on a blank page, with the blob's localStorage ready for every document it loads.
+/// Opens `then_open` in `wv`, which has finished loading its blank page, with the blob's localStorage ready for every document it loads.
 pub async fn open_restored(wv: &tauri::Webview, payload: Option<&Payload>, then_open: &str) -> Result<(), String> {
     if let Some(script) = payload.and_then(restore_script) {
         cdp(wv, "Page.addScriptToEvaluateOnNewDocument", json!({"source": script})).await?;
     }
-    // Let the blank page commit first, or its own load cancels this navigation.
-    tokio::time::sleep(Duration::from_millis(400)).await;
     cdp(wv, "Page.navigate", json!({"url": then_open})).await.map(|_| ())
 }
 
@@ -516,7 +534,7 @@ pub async fn browser_sync_apply(app: AppHandle, workspace: String, version: u64)
         return Ok(());
     };
     let payload = app.state::<SyncState>().restore.lock().unwrap().get(&workspace).cloned();
-    if let (Some(payload), Some(wv)) = (payload, app.get_webview(&crate::browser::label(&tab))) {
+    if let (Some(payload), Some(wv)) = (payload, crate::browser::webview(&app, &tab)) {
         set_cookies(&wv, &payload).await?;
     }
     Ok(())
@@ -543,7 +561,7 @@ async fn try_upload_favicon(app: &AppHandle, tab: &str, icon_url: &str) -> Resul
         "fetch({}).then(r=>r.ok?r.blob():Promise.reject(r.status)).then(b=>new Promise(res=>{{const f=new FileReader();f.onload=()=>res(JSON.stringify({{type:b.type,data:String(f.result).split(',')[1]||''}}));f.readAsDataURL(b)}})).catch(e=>JSON.stringify({{error:String(e)}}))",
         serde_json::to_string(icon_url).map_err(|e| e.to_string())?
     );
-    let wv = app.get_webview(&crate::browser::label(tab)).ok_or("favicon_failed: the tab is not lit")?;
+    let wv = crate::browser::webview(app, tab).ok_or("favicon_failed: the tab is not lit")?;
     let raw = cdp(&wv, "Runtime.evaluate", json!({"expression": script, "awaitPromise": true, "returnByValue": true})).await?;
     let answer: Value = serde_json::from_slice(&raw).map_err(|_| "favicon_failed: unreadable answer".to_string())?;
     let v: Value = serde_json::from_str(answer["result"]["value"].as_str().unwrap_or_default()).map_err(|_| "favicon_failed: unreadable answer".to_string())?;

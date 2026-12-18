@@ -5,7 +5,8 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -43,6 +44,11 @@ pub struct BrowserState {
     pub(crate) logins: Mutex<HashMap<String, crate::chaavi_fill::CapturedLogin>>,
     /// The newest show, hide or open React asked for. An older one that lands later is ignored, so a slow open cannot show its page over the view that replaced it.
     seq: Mutex<u64>,
+    /// The newest page region React reported, with the request number that carried it; an older report that arrives later is ignored.
+    rect_seq: Mutex<u64>,
+    /// tab -> the label of the view that shows it (a spare view keeps its own label when a tab claims it).
+    pub(crate) pages: Mutex<HashMap<String, String>>,
+    pub(crate) warm: crate::warm::WarmState,
 }
 
 impl BrowserState {
@@ -53,6 +59,17 @@ impl BrowserState {
             return false;
         }
         *last = seq;
+        true
+    }
+
+    /// Keeps `rect` as the page region unless a newer report (`seq`) has already been kept.
+    pub(crate) fn set_rect(&self, seq: u64, rect: PageRect) -> bool {
+        let mut last = self.rect_seq.lock().unwrap();
+        if seq < *last {
+            return false;
+        }
+        *last = seq;
+        *self.rect.lock().unwrap() = Some(rect);
         true
     }
 
@@ -86,6 +103,10 @@ pub enum BrowserEvent {
     Display { id: u64, origin: String, wants_audio: bool },
     /// Sign-in sync has a problem the person should know about, by error code.
     SyncProblem { workspace: String, code: String },
+    /// A workspace's browser changed readiness: its engine (spare page, request context) and its sign-in sync.
+    Warm { workspace: String, engine: crate::warm::Engine, sync: crate::warm::SyncReady },
+    /// A tab could not be navigated to its address after its page was claimed.
+    OpenFailed { tab: String, message: String },
     /// The tab's page was closed to save memory; its pointer stays and shows dim.
     Discarded { tab: String, reason: String },
 }
@@ -123,33 +144,62 @@ pub(crate) fn lit_tabs_of(app: &AppHandle, workspace: &str) -> Vec<String> {
     app.state::<BrowserState>().lit.lock().unwrap().iter().filter(|(_, l)| l.workspace == workspace).map(|(t, _)| t.clone()).collect()
 }
 
-fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
-    app.get_webview(&label(tab)).ok_or_else(|| format!("tab {tab} is not lit"))
+/// The view that shows `tab`, if it is lit.
+pub(crate) fn webview(app: &AppHandle, tab: &str) -> Option<Webview> {
+    let label = app.state::<BrowserState>().pages.lock().unwrap().get(tab).cloned()?;
+    app.get_webview(&label)
 }
 
-/// Lights `tab`: creates its page in `workspace`'s profile at `url` and shows it in the page region, unless a newer show or hide (`seq`) has been asked for since.
-/// A tab that is already lit is shown instead, which is what a reloaded UI asks for.
-/// The first page of a workspace in a run opens blank and navigates once its sign-ins are in the profile; the pull never holds the page back more than 3 s.
-#[tauri::command]
-pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect, seq: u64) -> Result<(), String> {
-    let parsed = url.parse::<tauri::Url>().map_err(|e| format!("bad url {url}: {e}"))?;
-    if !matches!(parsed.scheme(), "http" | "https" | "about") {
-        return Err(format!("scheme {} is not allowed in a tab", parsed.scheme()));
+fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
+    webview(app, tab).ok_or_else(|| format!("tab {tab} is not lit"))
+}
+
+/// The tab a page answers to. A spare page has none until a tab claims it; `live` turns on when the claim starts the real navigation,
+/// so the blank page that comes first is never reported as the tab's.
+#[derive(Clone, Default)]
+pub(crate) struct TabId(Arc<Mutex<Option<String>>>, Arc<AtomicBool>, Arc<(AtomicBool, tokio::sync::Notify)>);
+
+impl TabId {
+    pub(crate) fn get(&self) -> Option<String> {
+        self.0.lock().unwrap().clone()
     }
-    state.admit(seq);
-    *state.rect.lock().unwrap() = Some(rect);
-    if page(&app, &tab).is_ok() {
-        return if state.is_newest(seq) { show_only(&app, &state, &tab) } else { Ok(()) };
+    /// The tab, once its real navigation has begun.
+    fn live(&self) -> Option<String> {
+        if self.1.load(Ordering::SeqCst) { self.get() } else { None }
     }
-    let window = app.get_window("main").ok_or("main window is missing")?;
-    let restored = app.state::<crate::sync::SyncState>().restored(&workspace);
-    let first_url = parsed.clone();
-    let parsed = if restored.is_none() { "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())? } else { parsed };
+    pub(crate) fn claim(&self, tab: &str) {
+        *self.0.lock().unwrap() = Some(tab.to_string());
+    }
+    pub(crate) fn go_live(&self) {
+        self.1.store(true, Ordering::SeqCst);
+    }
+    fn mark_blank(&self) {
+        self.2 .0.store(true, Ordering::SeqCst);
+        self.2 .1.notify_waiters();
+    }
+    /// Resolves once the page's first, blank document has loaded, so a navigation sent after it cannot be swallowed by it.
+    async fn blank_loaded(&self) {
+        loop {
+            let notified = self.2 .1.notified();
+            if self.2 .0.load(Ordering::SeqCst) {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+/// A page view for `workspace`'s profile, hidden and blank, with everything a tab needs already running: its request context, the
+/// DevTools listener, the login-capture binding. Returns the view and the id a tab sets when it claims it.
+pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, rect: PageRect) -> Result<(Webview, TabId), String> {
+    let window = app.get_window("main").ok_or("engine_failed: the main window is missing")?;
+    let tabid = TabId::default();
     let (a_state, a_title, a_load, a_new, a_dl, a_perm) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let (t_nav, t_title, t_load, t_new, t_dl, t_perm) = (tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone());
-    let ws_perm = workspace.clone();
-    let ws_load = workspace.clone();
-    let mut builder = WebviewBuilder::new(label(&tab), WebviewUrl::External(parsed.clone()))
+    let (t_nav, t_title, t_load, t_new, t_dl, t_perm) = (tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone());
+    let ws_perm = workspace.to_string();
+    let ws_load = workspace.to_string();
+    let blank = "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    let mut builder = WebviewBuilder::new(label, WebviewUrl::External(blank))
         .data_directory(PathBuf::from(format!("ws-{workspace}")))
         .bounds(bounds(rect))
         .on_navigation(move |u| {
@@ -157,22 +207,30 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
                 logutil::emit("warn", format!("blocked a page from navigating to a {} address", u.scheme()));
                 return false;
             }
-            emit(&a_state, BrowserEvent::State { tab: t_nav.clone(), url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
+            if let Some(tab) = t_nav.live() {
+                emit(&a_state, BrowserEvent::State { tab, url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
+            }
             true
         })
         .on_document_title_changed(move |_, title| {
-            emit(&a_title, BrowserEvent::State { tab: t_title.clone(), url: None, title: Some(title), loading: None, can_back: None, can_forward: None, favicon: None });
+            if let Some(tab) = t_title.live() {
+                emit(&a_title, BrowserEvent::State { tab, url: None, title: Some(title), loading: None, can_back: None, can_forward: None, favicon: None });
+            }
         })
         .on_page_load(move |wv, payload| {
+            if payload.event() == PageLoadEvent::Finished && payload.url().as_str() == "about:blank" {
+                t_load.mark_blank();
+            }
+            let Some(tab) = t_load.live() else { return };
             let loading = payload.event() == PageLoadEvent::Started;
-            a_load.state::<BrowserState>().urls.lock().unwrap().insert(t_load.clone(), payload.url().to_string());
+            a_load.state::<BrowserState>().urls.lock().unwrap().insert(tab.clone(), payload.url().to_string());
             if !loading {
                 a_load.state::<crate::sync::SyncState>().mark_dirty(&ws_load);
             }
-            emit(&a_load, BrowserEvent::State { tab: t_load.clone(), url: Some(payload.url().to_string()), title: None, loading: Some(loading), can_back: None, can_forward: None, favicon: None });
+            emit(&a_load, BrowserEvent::State { tab: tab.clone(), url: Some(payload.url().to_string()), title: None, loading: Some(loading), can_back: None, can_forward: None, favicon: None });
             if !loading {
                 // Blocking getters must stay off CEF's UI thread.
-                let (app, tab) = (a_load.clone(), t_load.clone());
+                let app = a_load.clone();
                 std::thread::spawn(move || {
                     let (back, fwd) = (wv.can_go_back().ok(), wv.can_go_forward().ok());
                     emit(&app, BrowserEvent::State { tab: tab.clone(), url: None, title: None, loading: None, can_back: back, can_forward: fwd, favicon: None });
@@ -190,33 +248,37 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
             }
         })
         .on_new_window(move |url, _| {
-            emit(&a_new, BrowserEvent::Popup { opener: t_new.clone(), url: url.to_string() });
+            if let Some(opener) = t_new.get() {
+                emit(&a_new, BrowserEvent::Popup { opener, url: url.to_string() });
+            }
             NewWindowResponse::Deny
         })
         .on_download(move |_, event| {
+            let Some(tab) = t_dl.get() else { return false };
             match event {
                 DownloadEvent::Requested { url, destination } => {
                     let dir = a_dl.path().download_dir().unwrap_or_else(|_| std::env::temp_dir());
                     let name = destination.file_name().map(|n| n.to_os_string()).unwrap_or_else(|| "download".into());
                     *destination = unique_path(&dir, &name);
-                    emit(&a_dl, BrowserEvent::Download { tab: t_dl.clone(), url: url.to_string(), state: "started".into(), path: Some(destination.display().to_string()) });
+                    emit(&a_dl, BrowserEvent::Download { tab, url: url.to_string(), state: "started".into(), path: Some(destination.display().to_string()) });
                 }
                 DownloadEvent::Finished { url, path, success } => {
-                    emit(&a_dl, BrowserEvent::Download { tab: t_dl.clone(), url: url.to_string(), state: if success { "done" } else { "failed" }.into(), path: path.map(|p| p.display().to_string()) });
+                    emit(&a_dl, BrowserEvent::Download { tab, url: url.to_string(), state: if success { "done" } else { "failed" }.into(), path: path.map(|p| p.display().to_string()) });
                 }
                 _ => {}
             }
             true
         })
         .on_permission_request(move |_, kind| {
+            let Some(tab) = t_perm.get() else { return PermissionResponse::Deny };
             let name = permission_name(&kind);
-            let origin = a_perm.state::<BrowserState>().urls.lock().unwrap().get(&t_perm).and_then(|u| u.parse::<tauri::Url>().ok()).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+            let origin = a_perm.state::<BrowserState>().urls.lock().unwrap().get(&tab).and_then(|u| u.parse::<tauri::Url>().ok()).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
             let allowed = a_perm.state::<BrowserState>().permissions.lock().unwrap().get(&(ws_perm.clone(), origin.clone(), name.clone())).copied();
             match allowed {
                 Some(true) => PermissionResponse::Allow,
                 Some(false) => PermissionResponse::Deny,
                 None => {
-                    emit(&a_perm, BrowserEvent::Permission { tab: t_perm.clone(), workspace: ws_perm.clone(), origin, permission: name });
+                    emit(&a_perm, BrowserEvent::Permission { tab, workspace: ws_perm.clone(), origin, permission: name });
                     PermissionResponse::Deny
                 }
             }
@@ -224,31 +286,68 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
     let binding = format!("__dadi{}", &uuid_like());
     builder = builder.initialization_script(include_str!("login_capture.js").replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
-    if let Some(script) = restored.as_ref().and_then(Option::as_ref).and_then(crate::sync::restore_script) {
-        builder = builder.initialization_script(script);
+    let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
+    crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding).await;
+    tokio::time::timeout(std::time::Duration::from_secs(10), tabid.blank_loaded()).await.map_err(|_| format!("engine_failed: the page for workspace {workspace} never finished its first load"))?;
+    created.hide().map_err(|e| e.to_string())?;
+    Ok((created, tabid))
+}
+
+/// Lights `tab`: gives it a page in `workspace`'s profile at `url` and shows it in the page region, unless a newer show or hide (`seq`) has been asked for since.
+/// The page is the workspace's warm spare when there is one (created at start, hidden, blank), so this is a claim and a navigation, never a cold engine.
+/// The page opens once the workspace's sign-ins have settled, or after 400 ms if they have not: a slow or dead Nas never holds a tab back.
+/// A tab that is already lit is shown instead, which is what a reloaded UI asks for.
+#[tauri::command]
+pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect, seq: u64) -> Result<(), String> {
+    let parsed = url.parse::<tauri::Url>().map_err(|e| format!("bad url {url}: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https" | "about") {
+        return Err(format!("scheme {} is not allowed in a tab", parsed.scheme()));
     }
-    let created = window.add_child(builder).map_err(|e| format!("open tab {tab}: {e}"))?;
-    crate::chaavi_fill::watch_logins(&app, &created, &tab, &binding).await;
+    state.admit(seq);
+    state.set_rect(seq, rect);
+    if page(&app, &tab).is_ok() {
+        return if state.is_newest(seq) { show_only(&app, &state, &tab) } else { Ok(()) };
+    }
+    let lock = crate::warm::workspace_lock(&app, &workspace);
+    let guard = lock.lock().await;
+    if page(&app, &tab).is_ok() {
+        return if state.is_newest(seq) { show_only(&app, &state, &tab) } else { Ok(()) };
+    }
+    let rect = state.rect.lock().unwrap().unwrap_or(rect);
+    let (created, tabid) = match crate::warm::take_spare(&app, &workspace) {
+        Some(spare) => spare,
+        None => {
+            let fresh = format!("{}-{}", label(&tab), crate::warm::next_id(&app));
+            let (wv, id) = build_page(&app, &workspace, fresh, rect).await?;
+            (wv, id)
+        }
+    };
+    tabid.claim(&tab);
+    state.pages.lock().unwrap().insert(tab.clone(), created.label().to_string());
     state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace: workspace.clone(), last_shown: Instant::now() });
     if state.is_newest(seq) {
         show_only(&app, &state, &tab)?;
     } else {
         created.hide().map_err(|e| e.to_string())?;
     }
+    drop(guard);
     govern(&app, &state);
-    if restored.is_none() {
-        // Cookies go in while the page is still blank, so the first real request already carries them.
-        let (handle, wv, tab_id) = (app.clone(), created.clone(), tab.clone());
-        tauri::async_runtime::spawn(async move {
-            let payload = crate::sync::first_open(&handle, &wv, &workspace).await;
-            if let Err(e) = crate::sync::open_restored(&wv, payload.as_ref(), first_url.as_str()).await {
-                logutil::emit("warn", format!("open {tab_id} after restoring sign-ins: {e}"));
-                if let Err(e) = wv.navigate(first_url) {
-                    logutil::emit("error", format!("open {tab_id}: {e}"));
-                }
-            }
-        });
-    }
+    // The next tab in this workspace finds a spare waiting.
+    crate::warm::replenish(&app, &workspace);
+    let (handle, workspace_id) = (app.clone(), workspace.clone());
+    tauri::async_runtime::spawn(async move {
+        // Sign-ins that have not settled by now do not hold the page back: they land in the profile when they arrive and show on the next request.
+        let sync = match tokio::time::timeout(std::time::Duration::from_millis(400), crate::warm::settle_sync(&handle, &created, &workspace_id)).await {
+            Ok(done) => done,
+            Err(_) => crate::warm::SyncReady::Pending,
+        };
+        let payload = crate::sync::payload_of(&handle, &workspace_id);
+        tabid.go_live();
+        if let Err(e) = crate::sync::open_restored(&created, payload.as_ref(), parsed.as_str()).await {
+            logutil::emit_with("error", &format!("open {tab} (sign-ins {sync:?}): {e}"), Some("open_failed"));
+            emit(&handle, BrowserEvent::OpenFailed { tab: tab.clone(), message: e });
+        }
+    });
     Ok(())
 }
 
@@ -277,7 +376,7 @@ pub(crate) fn top_host(app: &AppHandle, tab: &str) -> Option<String> {
 pub(crate) fn hide_everything(app: &AppHandle) {
     let state = app.state::<BrowserState>();
     for tab in state.lit.lock().unwrap().keys() {
-        if let Some(wv) = app.get_webview(&label(tab)) {
+        if let Some(wv) = webview(app, tab) {
             if let Err(e) = wv.hide() {
                 logutil::emit("warn", format!("hide {tab} while the UI reloads: {e}"));
             }
@@ -305,7 +404,7 @@ fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), Str
     let rect = *state.rect.lock().unwrap();
     let lit: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
     for other in lit {
-        if let Some(wv) = app.get_webview(&label(&other)) {
+        if let Some(wv) = webview(app, &other) {
             if other == tab {
                 if let Some(rect) = rect {
                     wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
@@ -350,7 +449,7 @@ pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, se
         return Ok(());
     }
     for tab in state.lit.lock().unwrap().keys() {
-        if let Some(wv) = app.get_webview(&label(tab)) {
+        if let Some(wv) = webview(&app, tab) {
             wv.hide().map_err(|e| e.to_string())?;
         }
     }
@@ -360,11 +459,13 @@ pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, se
 
 /// React reports the page region whenever it resizes or moves (sidebars, window resize).
 #[tauri::command]
-pub async fn browser_set_rect(app: AppHandle, state: State<'_, BrowserState>, rect: PageRect) -> Result<(), String> {
-    *state.rect.lock().unwrap() = Some(rect);
+pub async fn browser_set_rect(app: AppHandle, state: State<'_, BrowserState>, rect: PageRect, seq: u64) -> Result<(), String> {
+    if !state.set_rect(seq, rect) {
+        return Ok(());
+    }
     let visible = state.visible.lock().unwrap().clone();
     if let Some(tab) = visible {
-        if let Some(wv) = app.get_webview(&label(&tab)) {
+        if let Some(wv) = webview(&app, &tab) {
             wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
         }
     }
@@ -423,13 +524,14 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
         crate::sync::flush_workspace(&app, &ws, std::time::Duration::from_secs(5)).await;
     }
     state.lit.lock().unwrap().remove(&tab);
+    let view = webview(&app, &tab);
     forget_tab(&app, &state, &tab);
     let mut visible = state.visible.lock().unwrap();
     if visible.as_deref() == Some(tab.as_str()) {
         *visible = None;
     }
     drop(visible);
-    match app.get_webview(&label(&tab)) {
+    match view {
         Some(wv) => wv.close().map_err(|e| e.to_string()),
         None => Ok(()),
     }
@@ -437,7 +539,9 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
 
 /// Drops what is kept about a page that is going away: its listener, address, captured login and favicon record.
 fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
-    crate::sync::forget_page(&label(tab));
+    if let Some(label) = state.pages.lock().unwrap().remove(tab) {
+        crate::sync::forget_page(&label);
+    }
     state.urls.lock().unwrap().remove(tab);
     state.logins.lock().unwrap().remove(tab);
     app.state::<crate::sync::SyncState>().favicons.lock().unwrap().remove(tab);
@@ -445,8 +549,9 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
 
 fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
     state.lit.lock().unwrap().remove(tab);
+    let view = webview(app, tab);
     forget_tab(app, state, tab);
-    if let Some(wv) = app.get_webview(&label(tab)) {
+    if let Some(wv) = view {
         if let Err(e) = wv.close() {
             logutil::emit("error", format!("discard {tab}: {e}"));
         }

@@ -4,6 +4,7 @@
 // The port exists in a release build only when THAALI_CI_SMOKE=1 is set, which only this script sets.
 //
 //   node scripts/smoke/launch.mjs [--expect-file <path>]... -- <command> [args...]
+import http from "node:http";
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -87,6 +88,8 @@ async function connect(target) {
     });
 }
 
+const FIRST_PAGE_MS = 5000;
+
 const ui = await until("the remote-debugging port and the UI page", 150, uiTarget);
 console.log(`ok: UI target ${ui.url}`);
 let evaluate = await connect(ui);
@@ -96,11 +99,30 @@ if (title !== "Dadi") fail(`the UI document title is ${JSON.stringify(title)}, e
 console.log(`ok: UI rendered, title ${title}`);
 
 const call = (cmd, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then((v) => JSON.stringify(v ?? null))`);
-await call("browser_open", { tab: "smoke", workspace: "smoke", url: "about:blank", rect: { x: 0, y: 0, width: 400, height: 300 }, seq: 1 });
+// The engine warms with the app: a named workspace gets its spare page and sign-in state without any tab asking.
+const warmStarted = Date.now();
+await call("browser_warm", { workspaces: ["smoke"] });
+const warm = await until("the workspace to be warm", 60, async () => {
+  const status = JSON.parse(await call("browser_warm_status", {})).find((w) => w.workspace === "smoke");
+  if (status?.engine.state === "failed") fail(`the engine failed to warm: ${JSON.stringify(status.engine)}`);
+  return status?.engine.state === "ready" && status.sync.state !== "pending" ? status : null;
+});
+console.log(`ok: warm in ${Date.now() - warmStarted} ms, engine ${warm.engine.state}, sign-ins ${warm.sync.state}`);
+
+// A tab then opens at once, to a real page served from here.
+const site = http.createServer((_, res) => res.end("<!doctype html><title>smoke page</title><p id=hello>hello</p>")).listen(0, "127.0.0.1");
+await new Promise((resolve) => site.once("listening", resolve));
+const address = `http://127.0.0.1:${site.address().port}/`;
+const opened = Date.now();
+await call("browser_open", { tab: "smoke", workspace: "smoke", url: address, rect: { x: 0, y: 0, width: 400, height: 300 }, seq: 1 });
 await until("a local tab to open", 30, async () => (await call("browser_lit", {})).includes('"smoke"'));
-console.log("ok: a local tab opened");
-const pageTarget = await until("the tab's page target", 30, async () => (await targets()).find((t) => t.url === "about:blank" && t.type === "page"));
-console.log(`ok: page target ${pageTarget.url}`);
+const pageTarget = await until("the tab's page target", 30, async () => (await targets()).find((t) => t.url === address && t.type === "page"));
+const pageEval = await connect(pageTarget);
+await until("the tab's page to load", 30, async () => (await pageEval("document.readyState")) === "complete" && (await pageEval("document.getElementById('hello') !== null")));
+const firstPage = Date.now() - opened;
+console.log(`ok: first page in ${firstPage} ms (budget ${FIRST_PAGE_MS} ms)`);
+if (firstPage > FIRST_PAGE_MS) fail(`the first tab took ${firstPage} ms to show its page, over the ${FIRST_PAGE_MS} ms budget`);
+site.close();
 
 // The hidden-window recycle reloads the UI; lit pages must survive it and be reported again.
 const reloading = (await connect(ui))("location.reload()").catch(() => undefined);

@@ -16,7 +16,7 @@ import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
 import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
-import { askOf, clearAsk, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -43,6 +43,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [finding, setFinding] = useState(false);
   const overlay = useOverlay(pointer.id);
   useSyncExternalStore(subscribeLocal, localVersion);
+  const engineState = warmOf(pointer.workspace_id)?.engine;
+  const shownFailure = failure ?? openFailure(pointer.id) ?? (engineState?.state === "failed" ? engineState.message : null);
   const ask = askOf(pointer.id);
   const offer = offerOf(pointer.id);
   const saveLogin = () =>
@@ -271,9 +273,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       {offer === undefined ? null : <LoginBar offer={offer} onSave={() => void saveLogin()} onDecline={declineLogin} />}
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
-        {failure === null ? null : (
+        {shownFailure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
-            {failure}
+            {shownFailure}
           </p>
         )}
       </div>

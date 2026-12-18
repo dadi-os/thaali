@@ -38,6 +38,7 @@ const engine: BrowserEngine = {
   hideAll: async () => void calls.push("hideAll"),
   setRect: async () => void calls.push("rect"),
   lit: async () => [],
+  warm: async () => [],
   control: async (tab, c) => void calls.push(`control ${tab} ${c.op}`),
   close: async (tab) => void calls.push(`close ${tab}`),
   discard: async () => undefined,

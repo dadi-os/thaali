@@ -1,4 +1,4 @@
-import type { BrowserEvent } from "../../../shared/desktop/browser";
+import type { BrowserEvent, WarmStatus } from "../../../shared/desktop/browser";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** What this device knows about a tab whose page is running here. A tab with no entry is a dim pointer. */
@@ -63,6 +63,25 @@ export function clearAsk(tab: string): void {
   }
 }
 
+const warmth = new Map<string, WarmStatus>();
+const openFailures = new Map<string, string>();
+
+/** Where a workspace's engine and sign-ins stand, once the engine has said. */
+export function warmOf(workspace: string): WarmStatus | undefined {
+  return warmth.get(workspace);
+}
+
+/** Why a tab's page could not be opened, if the engine said so. */
+export function openFailure(tab: string): string | undefined {
+  return openFailures.get(tab);
+}
+
+/** Takes the engine's answer about which workspaces are warm. */
+export function setWarm(statuses: WarmStatus[]): void {
+  statuses.forEach((s) => warmth.set(s.workspace, s));
+  publish(new Map(lit));
+}
+
 let displays: Array<{ id: number; origin: string }> = [];
 
 /** The oldest request to share the screen that is waiting for an answer, if any; later ones wait their turn. */
@@ -108,11 +127,21 @@ export function litPage(tab: string): LocalPage | undefined {
 
 /** Records that a tab's page is now running here, at `url`. */
 export function markLit(tab: string, url: string, title = ""): void {
+  openFailures.delete(tab);
   publish(new Map(lit).set(tab, { url, title, loading: true, can_back: false, can_forward: false, favicon: null }));
 }
 
 /** Folds one engine event into the lit tabs. Events for a tab that is not lit (a late one after a close) are dropped. */
 export function applyBrowserEvent(event: BrowserEvent): void {
+  if (event.kind === "warm") {
+    setWarm([{ workspace: event.workspace, engine: event.engine, sync: event.sync }]);
+    return;
+  }
+  if (event.kind === "open_failed") {
+    openFailures.set(event.tab, event.message);
+    publish(new Map(lit));
+    return;
+  }
   if (event.kind === "discarded") {
     const next = new Map(lit);
     next.delete(event.tab);

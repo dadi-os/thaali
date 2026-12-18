@@ -8,7 +8,7 @@ import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, 
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
-import { applyBrowserEvent, litPage, markLit } from "./store";
+import { applyBrowserEvent, litPage, markLit, setWarm } from "./store";
 
 const REPORT_MS = 1500;
 
@@ -107,6 +107,17 @@ export function useLocalEngine(): void {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree === undefined]);
+
+  // Every workspace on screen is warmed by the engine in the background, so its first tab opens at once.
+  const workspaceKey = (tree?.workspaces ?? []).map((w) => w.id).join(",");
+  useEffect(() => {
+    if (!localEngineAvailable() || workspaceKey === "") {
+      return;
+    }
+    browserEngine()
+      .warm(workspaceKey.split(","))
+      .then(setWarm, (error) => logLine("warn", `local engine warm: ${failureWords(error)}`));
+  }, [workspaceKey]);
 
   // Links other apps hand Dadi (it is the default browser) open as a new tab in the workspace he was last in.
   useEffect(() => {

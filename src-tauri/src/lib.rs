@@ -1,5 +1,6 @@
 mod browser;
 mod display;
+mod warm;
 mod overlay;
 mod widevine;
 mod sync;
@@ -143,6 +144,8 @@ pub fn run() {
             owner_auth::owner_authenticate,
             browser::browser_open,
             browser::browser_lit,
+            warm::browser_warm,
+            warm::browser_warm_status,
             browser::browser_show,
             browser::browser_hide_all,
             browser::browser_set_rect,
@@ -181,6 +184,7 @@ pub fn run() {
                 loop {
                     tick.tick().await;
                     sync::flush_dirty(&handle).await;
+                    sync::retry_unsynced(&handle).await;
                 }
             });
             #[cfg(windows)]
@@ -202,6 +206,13 @@ pub fn run() {
             // A reloading UI lost track of what is shown: pages are hidden until it asks for one again, so none stays on top of it.
             if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
                 browser::hide_everything(webview.app_handle());
+            }
+            // The first load of the main UI starts the browser warming.
+            if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Finished {
+                static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if !STARTED.swap(true, Ordering::SeqCst) {
+                    warm::start(webview.app_handle());
+                }
             }
         })
         .on_window_event(|window, event| {
