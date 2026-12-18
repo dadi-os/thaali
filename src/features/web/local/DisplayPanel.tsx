@@ -7,7 +7,7 @@ export function DisplayPanel({ origin, onAnswer }: { origin: string; onAnswer: (
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <span style={{ fontSize: 17, fontWeight: 600 }}>Share your screen</span>
         <span data-selectable style={{ fontSize: 13, color: "var(--ink-muted)", overflowWrap: "anywhere" }}>
-          {origin.replace(/^https?:\/\//, "")} wants to see your whole screen, without sound.
+          {origin.replace(/^https?:\/\//, "").replace(/\/$/, "")} wants to see your whole screen, without sound.
         </span>
       </div>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
