@@ -36,11 +36,31 @@ export function PermissionBar({ ask, onAnswer }: { ask: PermissionAsk; onAnswer:
   );
 }
 
-/** Find in the page: Enter goes to the next match, Shift+Enter the previous, Escape closes it. */
-export function FindBar({ onFind, onClose }: { onFind: (query: string, backwards: boolean) => void; onClose: () => void }) {
+/** A page script that counts the visible matches of `query`, ignoring case. The count is of text in the document, the same text `window.find` walks. */
+export function countScript(query: string): string {
+  return `(()=>{const q=${JSON.stringify(query.toLowerCase())};if(!q)return 0;let n=0;const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:(t)=>{const p=t.parentElement;if(!p||/^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName))return NodeFilter.FILTER_REJECT;const s=getComputedStyle(p);return s.display==="none"||s.visibility==="hidden"?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});for(let t=w.nextNode();t;t=w.nextNode()){const x=t.nodeValue.toLowerCase();for(let i=x.indexOf(q);i>=0;i=x.indexOf(q,i+q.length))n++}return n})()`;
+}
+
+/** The count line: "3 of 12", "No matches", or nothing before a search. */
+export function countWords(count: number | null, index: number): string {
+  return count === null ? "" : count === 0 ? "No matches" : `${index + 1} of ${count}`;
+}
+
+/** Find in the page: Enter goes to the next match, Shift+Enter the previous, Escape closes it. `count` says how many matches the page holds for a query. */
+export function FindBar({ onFind, onCount, onClose }: { onFind: (query: string, backwards: boolean) => void; onCount: (query: string) => Promise<number>; onClose: () => void }) {
   const [query, setQuery] = useState("");
+  const [count, setCount] = useState<number | null>(null);
+  const [index, setIndex] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
+  const search = async (backwards: boolean) => {
+    const total = count ?? (await onCount(query));
+    setCount(total);
+    setIndex((at) => (total === 0 ? 0 : count === null ? 0 : (at + (backwards ? -1 : 1) + total) % total));
+    if (total > 0) {
+      onFind(query, backwards);
+    }
+  };
   return (
     <div role="search" className="flex flex-none items-center gap-2 border-b border-rule px-4 py-1.5">
       <input
@@ -49,15 +69,22 @@ export function FindBar({ onFind, onClose }: { onFind: (query: string, backwards
         placeholder="Find in page"
         aria-label="Find in page"
         className="min-w-0 flex-1 bg-transparent text-[13px] outline-none"
-        onChange={(event) => setQuery(event.target.value)}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setCount(null);
+          setIndex(0);
+        }}
         onKeyDown={(event) => {
           if (event.key === "Escape") {
             onClose();
           } else if (event.key === "Enter" && query !== "") {
-            onFind(query, event.shiftKey);
+            void search(event.shiftKey);
           }
         }}
       />
+      <span aria-live="polite" className="flex-none text-[12px] text-ink-faint">
+        {countWords(count, index)}
+      </span>
     </div>
   );
 }
