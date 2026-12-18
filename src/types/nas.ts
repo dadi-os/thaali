@@ -88,6 +88,8 @@ export type NasWebTab = {
   /** A local tab only: the last pages visited, oldest first, at most 20. */
   history?: Array<{ url: string; title?: string }>;
   history_index?: number;
+  /** How many pages `history` holds; the list itself arrives only from `GET /web/tabs/:id`. */
+  history_len?: number;
   /** Position among the tabs of its workspace with the same `pinned`, ascending. */
   order: number;
   url: string;
@@ -156,6 +158,11 @@ export type NasWebTabPatch = {
   expires_at?: string;
   /** Absent (the key missing from the event) means no helper is working. */
   driving?: NasWebDriving;
+  /** A local tab only. The history list is not in the event: read `GET /web/tabs/:id` when `history_len` or `history_index` differs from the copy held. */
+  last_opened_at?: string;
+  scroll?: { x: number; y: number };
+  history_len?: number;
+  history_index?: number;
 };
 
 /** Nas PATCH /web/tabs/:id: the tab after the change. With a `workspace_id` it was closed in its profile and reopened in the destination's under a new id (`reopened`, with the old id as `previous_id`). */

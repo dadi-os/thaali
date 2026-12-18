@@ -34,6 +34,7 @@ const engine: BrowserEngine = {
   close: async (tab) => void calls.push(`close ${tab}`),
   discard: async () => undefined,
   setPermission: async () => undefined,
+  permissions: async () => [],
   evaluate: async () => "",
   subscribe: async () => () => undefined,
 };

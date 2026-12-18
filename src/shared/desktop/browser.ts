@@ -10,8 +10,11 @@ export type BrowserEvent =
   | { kind: "state"; tab: string; url: string | null; title: string | null; loading: boolean | null; can_back: boolean | null; can_forward: boolean | null; favicon: string | null }
   | { kind: "popup"; opener: string; url: string }
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
-  | { kind: "permission"; tab: string; workspace: string; permission: string }
+  | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   | { kind: "discarded"; tab: string; reason: string };
+
+/** One saved answer to a permission prompt. */
+export type SavedPermission = { workspace: string; origin: string; permission: string; allowed: boolean };
 
 /** What a lit tab can be told to do. */
 export type BrowserControl =
@@ -44,7 +47,9 @@ export type BrowserEngine = {
   control(tab: string, control: BrowserControl): Promise<void>;
   close(tab: string): Promise<void>;
   discard(tab: string): Promise<void>;
-  setPermission(workspace: string, permission: string, allowed: boolean): Promise<void>;
+  /** Saves the answer for an origin in a workspace (`null` forgets it); it applies to the page's next request. */
+  setPermission(workspace: string, origin: string, permission: string, allowed: boolean | null): Promise<void>;
+  permissions(): Promise<SavedPermission[]>;
   evaluate(tab: string, script: string): Promise<string>;
   subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
 };
@@ -57,7 +62,8 @@ const tauriEngine: BrowserEngine = {
   control: (tab, control) => invoke("browser_control", { tab, control }),
   close: (tab) => invoke("browser_close", { tab }),
   discard: (tab) => invoke("browser_discard", { tab }),
-  setPermission: (workspace, permission, allowed) => invoke("browser_set_permission", { workspace, permission, allowed }),
+  setPermission: (workspace, origin, permission, allowed) => invoke("browser_set_permission", { workspace, origin, permission, allowed }),
+  permissions: () => invoke("browser_permissions", {}),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
   subscribe: async (listener) => {
     const { listen } = await import("@tauri-apps/api/event");

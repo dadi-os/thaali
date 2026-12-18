@@ -13,6 +13,23 @@ export type LocalPage = {
 
 type Listener = () => void;
 
+/** A permission a page asked for that nothing has answered yet. */
+export type PermissionAsk = { workspace: string; origin: string; permission: string };
+let asks = new Map<string, PermissionAsk>();
+
+/** The question a tab's page is waiting on, if any. */
+export function askOf(tab: string): PermissionAsk | undefined {
+  return asks.get(tab);
+}
+
+/** Forgets a tab's question once it is answered or the page is gone. */
+export function clearAsk(tab: string): void {
+  if (asks.delete(tab)) {
+    asks = new Map(asks);
+    publish(new Map(lit));
+  }
+}
+
 let lit = new Map<string, LocalPage>();
 let version = 0;
 const listeners = new Set<Listener>();
@@ -54,6 +71,11 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     const next = new Map(lit);
     next.delete(event.tab);
     publish(next);
+    return;
+  }
+  if (event.kind === "permission") {
+    asks = new Map(asks).set(event.tab, { workspace: event.workspace, origin: event.origin, permission: event.permission });
+    publish(new Map(lit));
     return;
   }
   if (event.kind !== "state") {

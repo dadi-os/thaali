@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { nas } from "../../../shared/api";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -15,7 +15,9 @@ import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
 import { isSystemOwned, tabsOf } from "../tree";
 import { FillPopover, type FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
-import { litPage, markDim, markLit, withLocalState } from "./store";
+import { PermissionsDialog } from "./PermissionsDialog";
+import { FindBar, PermissionBar } from "./bars";
+import { askOf, clearAsk, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -38,6 +40,27 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const owned = isSystemOwned(tree, tab.workspace_id);
   const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
   const [isDefault, setIsDefault] = useState(true);
+  const [finding, setFinding] = useState(false);
+  const [sitePermissions, setSitePermissions] = useState(false);
+  useSyncExternalStore(subscribeLocal, localVersion);
+  const ask = askOf(pointer.id);
+  const answer = (allowed: boolean) => {
+    if (ask === undefined) {
+      return;
+    }
+    engine
+      .setPermission(ask.workspace, ask.origin, ask.permission, allowed)
+      .then(() => {
+        clearAsk(pointer.id);
+        // The request already got its refusal; asking again with the answer in place is what lets the page use it.
+        return allowed ? engine.control(pointer.id, { op: "reload" }) : undefined;
+      })
+      .catch((error) => pushToast({ key: "web-permission", tone: "error", title: "Couldn’t save the answer", body: failureWords(error) }));
+  };
+  const closeFind = () => {
+    setFinding(false);
+    void engine.control(pointer.id, { op: "clear_find" }).catch(() => undefined);
+  };
   useEffect(() => {
     defaultBrowserStatus().then((is) => setIsDefault(is), (error) => pushToast({ key: "web-default", tone: "error", title: "Couldn’t read the default browser", body: failureWords(error) }));
   }, []);
@@ -77,8 +100,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   }, [pointer.id]);
 
   useEffect(() => {
-    void (menu === null && fill === null ? engine.show(pointer.id) : engine.hideAll()).catch(() => undefined);
-  }, [menu, fill, engine, pointer.id]);
+    void (menu === null && fill === null && !sitePermissions ? engine.show(pointer.id) : engine.hideAll()).catch(() => undefined);
+  }, [menu, fill, sitePermissions, engine, pointer.id]);
 
   const pageHost = () => new URL(tab.url).hostname;
   const raiseFill = async () => {
@@ -108,6 +131,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       },
       (error) => pushToast({ key: "web-default", tone: "error", title: "Couldn’t do that", body: failureWords(error) }),
     );
+  const pageActions: ActionList = [
+    "separator",
+    { id: "find", label: "Find in page", icon: "search", shortcut: "mod+f", run: () => setFinding(true) },
+    { id: "print", label: "Print", icon: "download", run: () => void control({ op: "print" }) },
+    { id: "site-permissions", label: "Site permissions", icon: "shield", run: () => setSitePermissions(true) },
+  ];
   const defaultBrowserActions: ActionList = isDefault ? [] : ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: makeDefault }];
   const control = (action: BrowserControl) =>
     engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
@@ -138,6 +167,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
   useShortcut("mod+l", () => setEditRequest((n) => n + 1));
+  useShortcut("mod+f", () => setFinding(true));
   useShortcut("mod+r", () => step("reload"));
   useShortcut("mod+w", () => !owned && void closeTab());
   useShortcut("mod+[", () => tab.can_back && step("back"));
@@ -160,6 +190,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onMenu={setMenu}
         onLeave={() => setOpenTab(null)}
       />
+      {ask === undefined ? null : <PermissionBar ask={ask} onAnswer={answer} />}
+      {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
         {failure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
@@ -181,7 +213,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
           onDismiss={() => setFill(null)}
         />
       )}
-      <AnchoredMenu actions={[...menuActions(tab, deps), ...defaultBrowserActions]} anchor={menu} onClose={() => setMenu(null)} width={220} />
+      <PermissionsDialog open={sitePermissions} workspace={pointer.workspace_id} onClose={() => setSitePermissions(false)} />
+      <AnchoredMenu actions={[...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions]} anchor={menu} onClose={() => setMenu(null)} width={220} />
     </div>
   );
 }

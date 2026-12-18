@@ -52,7 +52,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     },
 
     /** POST /web/workspaces — a new workspace with a fresh, signed-out profile and a first tab. */
-    createWorkspace(body: { name: string; url?: string }): Promise<NasWebWorkspaceCreated> {
+    createWorkspace(body: { name: string; url?: string; where?: "box" | "local" }): Promise<NasWebWorkspaceCreated> {
       return call("POST", "/web/workspaces", body);
     },
 

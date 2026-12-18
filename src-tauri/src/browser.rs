@@ -35,8 +35,10 @@ pub struct BrowserState {
     lit: Mutex<HashMap<String, Lit>>,
     visible: Mutex<Option<String>>,
     rect: Mutex<Option<PageRect>>,
-    /// (workspace, permission name) -> allowed. Absent means the page is refused and React is told.
-    permissions: Mutex<HashMap<(String, String), bool>>,
+    /// (workspace, origin, permission name) -> allowed, kept in `permissions.json` beside the profiles. Absent means the page is refused and React is told.
+    permissions: Mutex<HashMap<(String, String, String), bool>>,
+    /// The address each lit tab is on, for the origin a permission request is about.
+    urls: Mutex<HashMap<String, String>>,
 }
 
 /// What React hears. `tab` is the id React gave `browser_open`.
@@ -55,7 +57,7 @@ pub enum BrowserEvent {
     /// A page asked for a new window (window.open, target=_blank): React adopts it as a tab.
     Popup { opener: String, url: String },
     Download { tab: String, url: String, state: String, path: Option<String> },
-    Permission { tab: String, workspace: String, permission: String },
+    Permission { tab: String, workspace: String, origin: String, permission: String },
     /// The tab's page was closed to save memory; its pointer stays and shows dim.
     Discarded { tab: String, reason: String },
 }
@@ -129,6 +131,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         })
         .on_page_load(move |wv, payload| {
             let loading = payload.event() == PageLoadEvent::Started;
+            a_load.state::<BrowserState>().urls.lock().unwrap().insert(t_load.clone(), payload.url().to_string());
             if !loading {
                 a_load.state::<crate::sync::SyncState>().dirty.lock().unwrap().insert(ws_load.clone());
             }
@@ -171,12 +174,13 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         })
         .on_permission_request(move |_, kind| {
             let name = permission_name(&kind);
-            let allowed = a_perm.state::<BrowserState>().permissions.lock().unwrap().get(&(ws_perm.clone(), name.clone())).copied();
+            let origin = a_perm.state::<BrowserState>().urls.lock().unwrap().get(&t_perm).and_then(|u| u.parse::<tauri::Url>().ok()).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
+            let allowed = a_perm.state::<BrowserState>().permissions.lock().unwrap().get(&(ws_perm.clone(), origin.clone(), name.clone())).copied();
             match allowed {
                 Some(true) => PermissionResponse::Allow,
                 Some(false) => PermissionResponse::Deny,
                 None => {
-                    emit(&a_perm, BrowserEvent::Permission { tab: t_perm.clone(), workspace: ws_perm.clone(), permission: name });
+                    emit(&a_perm, BrowserEvent::Permission { tab: t_perm.clone(), workspace: ws_perm.clone(), origin, permission: name });
                     PermissionResponse::Deny
                 }
             }
@@ -361,10 +365,62 @@ pub async fn browser_discard(app: AppHandle, state: State<'_, BrowserState>, tab
     Ok(())
 }
 
-/// Records Ankur's answer to a permission prompt for a workspace; it applies to the next request.
+/// One saved answer, as the settings list shows it.
+#[derive(Serialize)]
+pub struct SavedPermission {
+    workspace: String,
+    origin: String,
+    permission: String,
+    allowed: bool,
+}
+
+fn permissions_file(app: &AppHandle) -> Option<std::path::PathBuf> {
+    dirs::data_dir().map(|d| d.join("com.dadi.thaali").join("cef").join("permissions.json")).filter(|_| app.config().identifier.len() > 0)
+}
+
+/// Loads the saved answers at start. An unreadable file is logged and treated as empty: pages are then asked again, never silently allowed.
+pub fn load_permissions(app: &AppHandle) {
+    let Some(path) = permissions_file(app) else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    match serde_json::from_str::<Vec<(String, String, String, bool)>>(&text) {
+        Ok(rows) => {
+            let state = app.state::<BrowserState>();
+            let mut map = state.permissions.lock().unwrap();
+            for (w, o, p, a) in rows {
+                map.insert((w, o, p), a);
+            }
+        }
+        Err(e) => logutil::emit("error", format!("permissions.json is unreadable, starting empty: {e}")),
+    }
+}
+
+fn save_permissions(app: &AppHandle, state: &BrowserState) -> Result<(), String> {
+    let Some(path) = permissions_file(app) else { return Err("no data directory".into()) };
+    let rows: Vec<(String, String, String, bool)> = state.permissions.lock().unwrap().iter().map(|((w, o, p), a)| (w.clone(), o.clone(), p.clone(), *a)).collect();
+    let text = serde_json::to_string(&rows).map_err(|e| e.to_string())?;
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("save permissions: {e}"))
+}
+
+/// Records the answer to a permission prompt for an origin in a workspace, or forgets it when `allowed` is absent. It applies to the next request.
 #[tauri::command]
-pub fn browser_set_permission(state: State<BrowserState>, workspace: String, permission: String, allowed: bool) {
-    state.permissions.lock().unwrap().insert((workspace, permission), allowed);
+pub fn browser_set_permission(app: AppHandle, state: State<BrowserState>, workspace: String, origin: String, permission: String, allowed: Option<bool>) -> Result<(), String> {
+    {
+        let mut map = state.permissions.lock().unwrap();
+        match allowed {
+            Some(a) => map.insert((workspace, origin, permission), a),
+            None => map.remove(&(workspace, origin, permission)),
+        };
+    }
+    save_permissions(&app, &state)
+}
+
+/// Every saved answer, for the settings list.
+#[tauri::command]
+pub fn browser_permissions(state: State<BrowserState>) -> Vec<SavedPermission> {
+    let mut rows: Vec<SavedPermission> = state.permissions.lock().unwrap().iter().map(|((w, o, p), a)| SavedPermission { workspace: w.clone(), origin: o.clone(), permission: p.clone(), allowed: *a }).collect();
+    rows.sort_by(|a, b| (&a.origin, &a.permission).cmp(&(&b.origin, &b.permission)));
+    rows
 }
 
 /// Runs a script in a lit tab's page, for Chaavi fill and sync restore. The result comes back as JSON.

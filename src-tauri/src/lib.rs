@@ -113,6 +113,7 @@ pub fn run() {
             browser::browser_close,
             browser::browser_discard,
             browser::browser_set_permission,
+            browser::browser_permissions,
             browser::browser_eval,
             chaavi_fill::browser_fill,
             sync::browser_sync_pull,
@@ -122,6 +123,7 @@ pub fn run() {
             default_browser::default_browser_set,
         ])
         .setup(|app| {
+            browser::load_permissions(app.handle());
             // Sign-in sync: push the workspaces that changed every few minutes.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

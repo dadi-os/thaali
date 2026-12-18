@@ -42,7 +42,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
       let first: string | null = null;
       for (const space of parsed.spaces) {
         setProgress(space.name);
-        const { workspace } = await nas.web.createWorkspace({ name: space.name });
+        const { workspace } = await nas.web.createWorkspace({ name: space.name, where: "local" });
         first ??= workspace.id;
         for (const page of space.pinned) {
           await nas.web.createTab(workspace.id, { url: page.url, pinned: true, where: "local" });
