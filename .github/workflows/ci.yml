@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [main]
@@ -346,6 +347,222 @@ jobs:
           path: updater-sigs/*
           if-no-files-found: error
 
+  desktop-build-check:
+    needs: ci
+    # Compiles and bundles every platform with the CEF codec setup; publishes nothing.
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            net_target: linux-amd64
+            rust_targets: ""
+            build_args: "--bundles appimage"
+            installer_glob: "src-tauri/target/release/bundle/appimage/*.AppImage"
+            installer_name: thaali-linux-x86_64.AppImage
+            updater_glob: "src-tauri/target/release/bundle/appimage/*.AppImage.sig"
+            updater_name: thaali-linux-x86_64.AppImage.sig
+            updater_bundle: ""
+          - os: macos-latest
+            net_target: darwin-arm64
+            rust_targets: aarch64-apple-darwin
+            build_args: "--bundles app,dmg --target aarch64-apple-darwin"
+            installer_glob: "src-tauri/target/aarch64-apple-darwin/release/bundle/dmg/*.dmg"
+            installer_name: thaali-macos-aarch64.dmg
+            updater_glob: "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz.sig"
+            updater_name: thaali-macos-aarch64.app.tar.gz.sig
+            updater_bundle: "src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app.tar.gz"
+            updater_bundle_name: thaali-macos-aarch64.app.tar.gz
+          - os: windows-latest
+            net_target: windows-amd64
+            rust_targets: x86_64-pc-windows-msvc
+            build_args: "--bundles nsis --target x86_64-pc-windows-msvc"
+            installer_glob: "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe"
+            installer_name: thaali-windows-x86_64-setup.exe
+            updater_glob: "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe.sig"
+            updater_name: thaali-windows-x86_64-setup.exe.sig
+            updater_bundle: ""
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.24"
+          cache-dependency-path: net/build-tailscale.sh
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.rust_targets == ''
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: matrix.rust_targets != ''
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            curl \
+            wget \
+            file \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libssl-dev \
+            libgtk-3-dev \
+            libfuse2 \
+            cmake \
+            ninja-build \
+            clang \
+            libnss3 \
+            libnspr4 \
+            libatk1.0-0 \
+            libatk-bridge2.0-0 \
+            libcups2 \
+            libdrm2 \
+            libgbm1 \
+            libxkbcommon0 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxfixes3 \
+            libxrandr2 \
+            libxshmfence1 \
+            libpango-1.0-0 \
+            libasound2
+
+      - name: Install MinGW (Windows cross-tools for CI host)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          choco install mingw -y --no-progress
+          # Chocolatey layout varies by version; put every likely bin dir on PATH.
+          for d in \
+            /c/ProgramData/mingw64/mingw64/bin \
+            /c/ProgramData/chocolatey/lib/mingw/tools/install/mingw64/bin \
+            /c/tools/mingw64/bin
+          do
+            if [ -x "$d/gcc.exe" ] || [ -x "$d/gcc" ]; then
+              # Not on GITHUB_PATH: later steps build CEF with MSVC and must not find gcc. Only the mesh binaries use it.
+              echo "MINGW_BIN=$d" >> "$GITHUB_ENV"
+              echo "Found MinGW at $d"
+              export PATH="$d:$PATH"
+            fi
+          done
+          gcc --version
+          # Rust windows-gnu target uses this linker name.
+          if ! command -v x86_64-w64-mingw32-gcc >/dev/null 2>&1; then
+            gcc_path=$(command -v gcc)
+            ln -sf "$gcc_path" "$(dirname "$gcc_path")/x86_64-w64-mingw32-gcc"
+            ln -sf "$(dirname "$gcc_path")/g++" "$(dirname "$gcc_path")/x86_64-w64-mingw32-g++" || true
+          fi
+          x86_64-w64-mingw32-gcc --version
+
+      - name: Build system mesh binaries (macOS / Linux / Windows)
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${MINGW_BIN:-}" ]; then export PATH="$MINGW_BIN:$PATH"; fi
+          cd net && ./build-tailscale.sh ${{ matrix.net_target }}
+          if [ "${{ matrix.net_target }}" = "windows-amd64" ]; then
+            test -f ../src-tauri/bin/windows-amd64/wintun.dll
+            ls -la ../src-tauri/bin/windows-amd64
+          fi
+
+      - name: Install CEF build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja cmake
+
+      - name: Install CEF build tools (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: choco install ninja cmake -y --no-progress
+
+      - name: Use the MSVC toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Cache the codec CEF build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dadi-cef
+          key: dadi-cef-${{ runner.os }}-${{ hashFiles('scripts/cef-codec.sh') }}
+
+      - name: Fetch the codec CEF build
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DADI_CEF_CACHE="$HOME/.cache/dadi-cef"
+          path="$(scripts/cef-codec.sh)"
+          # CMake and cargo read this as a native path.
+          if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
+          echo "CEF_PATH=$path" >> "$GITHUB_ENV"
+
+      - run: npm ci
+        shell: bash
+
+      - name: Build desktop installer
+        shell: bash
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_ID_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "${APPLE_API_PRIVATE_KEY:-}" ] && [ -n "${APPLE_API_KEY:-}" ]; then
+            export APPLE_API_KEY_PATH="$HOME/private_keys/AuthKey_${APPLE_API_KEY}.p8"
+            mkdir -p "$(dirname "$APPLE_API_KEY_PATH")"
+            printf '%s' "$APPLE_API_PRIVATE_KEY" > "$APPLE_API_KEY_PATH"
+          fi
+          unset APPLE_API_PRIVATE_KEY
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY \
+                   APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_API_KEY APPLE_API_ISSUER \
+                   APPLE_API_KEY_PATH TAURI_SIGNING_PRIVATE_KEY_PASSWORD; do
+            eval "val=\${$v:-}"
+            if [ -z "$val" ]; then
+              unset "$v"
+            fi
+          done
+          # Without a Developer ID the macOS build is signed ad hoc (identity "-"); CEF's helper apps need a signature to launch at all.
+          if [ "$RUNNER_OS" = "macOS" ] && [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            export APPLE_SIGNING_IDENTITY="-"
+          fi
+          npm run tauri build -- ${{ matrix.build_args }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+
+      - name: Check the CEF runtime files are in the build (Windows, warns only)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The installer is made from the release folder; CEF fails to start without these beside the executable.
+          dir=src-tauri/target/x86_64-pc-windows-msvc/release
+          for f in libcef.dll libEGL.dll libGLESv2.dll d3dcompiler_47.dll icudtl.dat; do
+            test -f "$dir/$f" || echo "::warning::$f is not in $dir; the installer may not start CEF (unverified on CI, check the first release)"
+          done
+
+      # Vite writes the web build to dist/; do not glob that onto the GitHub
+      # Release (index.html, favicons). Installers go in release-assets/.
   release-updater-manifest:
     needs: release-desktop
     if: |
