@@ -6,11 +6,13 @@ import { copyText } from "../../../shared/desktop/clipboard";
 import { useShortcut } from "../../../shared/interaction/shortcuts";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
-import type { NasWebTab, NasWebTree } from "../../../types/nas";
+import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
 import { isSystemOwned, tabsOf } from "../tree";
+import { FillPopover, type FillState } from "../viewer/FillPopover";
+import { localFillSource } from "./fillSource";
 import { litPage, markDim, markLit, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
@@ -32,6 +34,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [editRequest, setEditRequest] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const owned = isSystemOwned(tree, tab.workspace_id);
+  const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
   const [isDefault, setIsDefault] = useState(true);
   useEffect(() => {
     defaultBrowserStatus().then((is) => setIsDefault(is), (error) => pushToast({ key: "web-default", tone: "error", title: "Couldn’t read the default browser", body: failureWords(error) }));
@@ -67,8 +70,26 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   }, [pointer.id]);
 
   useEffect(() => {
-    void (menu === null ? engine.show(pointer.id) : engine.hideAll()).catch(() => undefined);
-  }, [menu, engine, pointer.id]);
+    void (menu === null && fill === null ? engine.show(pointer.id) : engine.hideAll()).catch(() => undefined);
+  }, [menu, fill, engine, pointer.id]);
+
+  const pageHost = () => new URL(tab.url).hostname;
+  const raiseFill = async () => {
+    const box = region.current?.getBoundingClientRect();
+    if (box === undefined) {
+      return;
+    }
+    const anchor = new DOMRect(box.right - 372, box.top + 6, 1, 1);
+    try {
+      const found = await engine.evaluate(pointer.id, "(()=>{const v=(e)=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4};const i=[...document.querySelectorAll('input')].filter(v);const t=(e)=>(e.getAttribute('autocomplete')||'').toLowerCase();return JSON.stringify(i.some(e=>t(e).includes('cc-number'))?'payment':i.some(e=>t(e).includes('one-time-code'))&&!i.some(e=>e.type==='password')?'otp':'login')})()");
+      const kind = JSON.parse(JSON.parse(found) as string) as NasWebFieldFocus["kind"];
+      const offer = await localFillSource(pointer.id, pageHost).offer({ type: "tab_field_focus", tab: pointer.id, form: "", field: "", rect: { x: 0, y: 0, width: 0, height: 0 }, gesture: true, kind });
+      setFill({ anchor, state: { kind: "offer", offer } });
+    } catch (error) {
+      setFill({ anchor, state: { kind: "unreachable" } });
+      pushToast({ key: "web-fill", tone: "error", title: "Couldn’t reach Chaavi", body: failureWords(error) });
+    }
+  };
 
   const makeDefault = () =>
     void setDefaultBrowser().then(
@@ -122,12 +143,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         downloads={[]}
         blocked={null}
         zoom={1}
-        fillReady={false}
+        fillReady={tab.state === "live"}
         editRequest={editRequest}
         onNavigate={step}
         onGo={(url) => engine.control(tab.id, { op: "navigate", url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
         onFit={() => undefined}
-        onFill={() => undefined}
+        onFill={() => void raiseFill()}
         onDownloads={() => undefined}
         onMenu={setMenu}
         onLeave={() => setOpenTab(null)}
@@ -139,6 +160,20 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
           </p>
         )}
       </div>
+      {fill === null ? null : (
+        <FillPopover
+          state={fill.state}
+          anchor={fill.anchor}
+          host={(() => { try { return pageHost(); } catch { return ""; } })()}
+          now={Date.now()}
+          onFill={async (item, confirmOrigin) => {
+            if (fill.state.kind === "offer") {
+              await localFillSource(pointer.id, pageHost).fill(fill.state.offer.offer, item, confirmOrigin);
+            }
+          }}
+          onDismiss={() => setFill(null)}
+        />
+      )}
       <AnchoredMenu actions={[...menuActions(tab, deps), ...defaultBrowserActions]} anchor={menu} onClose={() => setMenu(null)} width={220} />
     </div>
   );

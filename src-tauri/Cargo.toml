@@ -38,6 +38,8 @@ tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
 tauri-plugin-notification = "=3.0.0-alpha.3"
 tauri-runtime-cef = { version = "=3.0.0-alpha.8", features = ["devtools", "unstable"] }
 dirs = "6"
+reqwest = { version = "0.13", default-features = false, features = ["json"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

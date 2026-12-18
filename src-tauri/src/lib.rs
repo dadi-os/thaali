@@ -1,4 +1,5 @@
 mod browser;
+mod chaavi_fill;
 mod default_browser;
 mod logutil;
 mod net;
@@ -111,6 +112,7 @@ pub fn run() {
             browser::browser_discard,
             browser::browser_set_permission,
             browser::browser_eval,
+            chaavi_fill::browser_fill,
             default_browser::browser_take_links,
             default_browser::default_browser_status,
             default_browser::default_browser_set,

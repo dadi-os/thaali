@@ -82,6 +82,7 @@ fn main() {
         cc::Build::new()
             .file(&default_browser)
             .flag("-fobjc-arc")
+            .flag("-Wno-deprecated-declarations")
             .flag("-mmacosx-version-min=11.0")
             .compile("thaali_default_browser");
     }
