@@ -111,3 +111,8 @@ export type FillResult = { filled: string[]; skipped: string[] };
 export function fillLocal(tab: string, item: string, kind: "login" | "card" | "totp", host: string): Promise<FillResult> {
   return invoke<FillResult>("browser_fill", { tab, item, kind, host });
 }
+
+/** Another device pushed `workspace`'s sign-ins at `version`: take them into the profile running here (a push of our own is recognised and ignored). */
+export function syncChanged(workspace: string, version: number): Promise<void> {
+  return invoke("browser_sync_apply", { workspace, version });
+}

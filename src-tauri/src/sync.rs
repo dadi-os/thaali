@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload as AeadPayload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
+use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -54,6 +55,7 @@ pub struct SyncState {
     /// The blob version this device last saw, per workspace, for `If-Match`.
     versions: Mutex<HashMap<String, u64>>,
     pulled: Mutex<std::collections::HashSet<String>>,
+    pub favicons: Mutex<HashMap<String, String>>,
     pub dirty: Mutex<std::collections::HashSet<String>>,
 }
 
@@ -300,6 +302,16 @@ async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Result<Vec<u8>
 /// Puts the blob's cookies into the profile of `wv` (still on a blank page) with `Network.setCookies`,
 /// which takes each cookie's own domain and path, then opens `then_open`.
 pub async fn restore_cookies(wv: &tauri::Webview, payload: &Payload, then_open: &str) -> Result<(), String> {
+    set_cookies(wv, payload).await?;
+    // Let the blank page commit first, or its own load cancels this navigation.
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    let answer = cdp(wv, "Page.navigate", json!({"url": then_open})).await?;
+    logutil::emit("info", format!("sync: restored {} cookies ({} bytes of navigation result)", payload.cookies.len(), answer.len()));
+    Ok(())
+}
+
+/// Puts the blob's cookies into the profile of `wv` with `Network.setCookies`.
+async fn set_cookies(wv: &tauri::Webview, payload: &Payload) -> Result<(), String> {
     let cookies: Vec<Value> = payload
         .cookies
         .iter()
@@ -314,12 +326,7 @@ pub async fn restore_cookies(wv: &tauri::Webview, payload: &Payload, then_open: 
             v
         })
         .collect();
-    cdp(wv, "Network.setCookies", json!({"cookies": cookies})).await?;
-    // Let the blank page commit first, or its own load cancels this navigation.
-    tokio::time::sleep(Duration::from_millis(400)).await;
-    let answer = cdp(wv, "Page.navigate", json!({"url": then_open})).await?;
-    logutil::emit("info", format!("sync: restored {} cookies ({} bytes of navigation result)", cookies.len(), answer.len()));
-    Ok(())
+    cdp(wv, "Network.setCookies", json!({"cookies": cookies})).await.map(|_| ())
 }
 
 /// A document-start script that fills localStorage for an origin from the blob, keeping any key the page already set.
@@ -369,4 +376,62 @@ pub async fn flush_all(app: &AppHandle, limit: Duration) {
     for ws in dirty {
         flush_workspace(app, &ws, limit).await;
     }
+}
+
+/// Another device pushed `workspace` at `version`. A push of ours is ignored; otherwise the blob is pulled, and the cookies go into the profile running here at once (localStorage is applied the next time a page opens).
+#[tauri::command]
+pub async fn browser_sync_apply(app: AppHandle, workspace: String, version: u64) -> Result<(), String> {
+    if app.state::<SyncState>().versions.lock().unwrap().get(&workspace) == Some(&version) {
+        return Ok(());
+    }
+    pull(&app, &workspace).await?;
+    let Some(tab) = crate::browser::lit_tabs_of(&app, &workspace).into_iter().next() else {
+        return Ok(());
+    };
+    let payload = app.state::<SyncState>().restore.lock().unwrap().get(&workspace).cloned();
+    if let (Some(payload), Some(wv)) = (payload, app.get_webview(&crate::browser::label(&tab))) {
+        set_cookies(&wv, &payload).await?;
+    }
+    Ok(())
+}
+
+/// Favicons already sent to Nas, by tab, so a page that reloads does not upload its icon again.
+pub async fn upload_favicon(app: &AppHandle, tab: &str, icon_url: &str) {
+    {
+        let state = app.state::<SyncState>();
+        let mut sent = state.favicons.lock().unwrap();
+        if sent.get(tab).map(String::as_str) == Some(icon_url) {
+            return;
+        }
+        sent.insert(tab.to_string(), icon_url.to_string());
+    }
+    if let Err(e) = try_upload_favicon(app, tab, icon_url).await {
+        logutil::emit_with("warn", &format!("favicon of tab {tab}: {e}"), Some(e.split(':').next().unwrap_or("favicon_failed")));
+    }
+}
+
+async fn try_upload_favicon(app: &AppHandle, tab: &str, icon_url: &str) -> Result<(), String> {
+    // The page fetches its own icon, so the request carries the site's cookies and no other host is contacted.
+    let script = format!(
+        "fetch({}).then(r=>r.ok?r.blob():Promise.reject(r.status)).then(b=>new Promise(res=>{{const f=new FileReader();f.onload=()=>res(JSON.stringify({{type:b.type,data:String(f.result).split(',')[1]||''}}));f.readAsDataURL(b)}})).catch(e=>JSON.stringify({{error:String(e)}}))",
+        serde_json::to_string(icon_url).map_err(|e| e.to_string())?
+    );
+    let wv = app.get_webview(&crate::browser::label(tab)).ok_or("favicon_failed: the tab is not lit")?;
+    let raw = cdp(&wv, "Runtime.evaluate", json!({"expression": script, "awaitPromise": true, "returnByValue": true})).await?;
+    let answer: Value = serde_json::from_slice(&raw).map_err(|_| "favicon_failed: unreadable answer".to_string())?;
+    let v: Value = serde_json::from_str(answer["result"]["value"].as_str().unwrap_or_default()).map_err(|_| "favicon_failed: unreadable answer".to_string())?;
+    if let Some(e) = v["error"].as_str() {
+        return Err(format!("favicon_failed: the page could not fetch it ({e})"));
+    }
+    let kind = v["type"].as_str().unwrap_or_default().to_string();
+    let bytes = base64::engine::general_purpose::STANDARD.decode(v["data"].as_str().unwrap_or_default()).map_err(|_| "favicon_failed: bad icon data".to_string())?;
+    if bytes.is_empty() || bytes.len() > 256 * 1024 || !matches!(kind.as_str(), "image/png" | "image/x-icon" | "image/vnd.microsoft.icon" | "image/svg+xml" | "image/jpeg") {
+        return Err(format!("favicon_skipped: {} bytes of {kind}", bytes.len()));
+    }
+    let nas = base(app, "nas.dadi", "THAALI_NAS_BASE")?;
+    let response = client()?.put(format!("{nas}/web/tabs/{tab}/favicon")).header("Content-Type", kind).body(bytes).send().await.map_err(|e| format!("nas_unreachable: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("favicon_failed: Nas answered {}", response.status()));
+    }
+    Ok(())
 }

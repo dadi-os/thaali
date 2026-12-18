@@ -117,6 +117,7 @@ pub fn run() {
             browser::browser_eval,
             chaavi_fill::browser_fill,
             sync::browser_sync_pull,
+            sync::browser_sync_apply,
             sync::browser_sync_push,
             default_browser::browser_take_links,
             default_browser::default_browser_status,

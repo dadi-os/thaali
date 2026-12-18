@@ -147,6 +147,8 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
                     let _ = wv.eval_with_callback(js, move |v| {
                         let icon: String = serde_json::from_str(&v).unwrap_or_default();
                         if !icon.is_empty() {
+                            let (handle, id, url) = (app2.clone(), tab2.clone(), icon.clone());
+                            tauri::async_runtime::spawn(async move { crate::sync::upload_favicon(&handle, &id, &url).await });
                             emit(&app2, BrowserEvent::State { tab: tab2.clone(), url: None, title: None, loading: None, can_back: None, can_forward: None, favicon: Some(icon) });
                         }
                     });

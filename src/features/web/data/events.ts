@@ -1,3 +1,5 @@
+import { localEngineAvailable, syncChanged } from "../../../shared/desktop/browser";
+import { logLine } from "../../../shared/lib/log";
 import type { QueryClient } from "@tanstack/react-query";
 import type { NasWebTree } from "../../../types/nas";
 import { WEB_TREE_KEY } from "./keys";
@@ -9,6 +11,14 @@ import { reduceTabEvent } from "./tabEvents";
  * this client. Returns whether the event was a browsing one, so the caller does not also refetch what it never changed.
  */
 export function reduceWebEvent(queryClient: QueryClient, event: unknown): boolean {
+  if (typeof event === "object" && event !== null && (event as { type?: unknown }).type === "workspace_sync_changed") {
+    // Another device pushed this workspace's sign-ins; take them into the profile running here.
+    const { id, version } = event as { id: string; version: number };
+    if (localEngineAvailable()) {
+      void syncChanged(id, version).catch((error) => logLine("warn", `web sync ${id}: ${String(error)}`));
+    }
+    return true;
+  }
   if (reduceTabEvent(queryClient, event)) {
     return true;
   }
