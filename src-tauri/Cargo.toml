@@ -39,6 +39,8 @@ tauri-plugin-notification = "=3.0.0-alpha.3"
 tauri-runtime-cef = { version = "=3.0.0-alpha.8", features = ["devtools", "unstable"] }
 dirs = "6"
 reqwest = { version = "0.13", default-features = false, features = ["json"] }
+aes-gcm = "0.10"
+sha2 = "0.10"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
 

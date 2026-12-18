@@ -1,4 +1,5 @@
 mod browser;
+mod sync;
 mod chaavi_fill;
 mod default_browser;
 mod logutil;
@@ -83,6 +84,7 @@ pub fn run() {
         .manage(radio::RadioState::default())
         .manage(HideCycle::default())
         .manage(browser::BrowserState::default())
+        .manage(sync::SyncState::default())
         .manage(default_browser::PendingLinks::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
@@ -113,11 +115,22 @@ pub fn run() {
             browser::browser_set_permission,
             browser::browser_eval,
             chaavi_fill::browser_fill,
+            sync::browser_sync_pull,
+            sync::browser_sync_push,
             default_browser::browser_take_links,
             default_browser::default_browser_status,
             default_browser::default_browser_set,
         ])
         .setup(|app| {
+            // Sign-in sync: push the workspaces that changed every few minutes.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_secs(180));
+                loop {
+                    tick.tick().await;
+                    sync::flush_dirty(&handle).await;
+                }
+            });
             #[cfg(windows)]
             {
                 let icon = app.default_window_icon().ok_or_else(|| {

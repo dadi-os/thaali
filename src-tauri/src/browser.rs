@@ -61,7 +61,7 @@ pub enum BrowserEvent {
     Discarded { tab: String, reason: String },
 }
 
-fn label(tab: &str) -> String {
+pub(crate) fn label(tab: &str) -> String {
     let safe: String = tab.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
     format!("page-{safe}")
 }
@@ -89,6 +89,11 @@ fn bounds(rect: PageRect) -> Rect {
     }
 }
 
+/// The lit tabs that run in `workspace`'s profile.
+pub(crate) fn lit_tabs_of(app: &AppHandle, workspace: &str) -> Vec<String> {
+    app.state::<BrowserState>().lit.lock().unwrap().iter().filter(|(_, l)| l.workspace == workspace).map(|(t, _)| t.clone()).collect()
+}
+
 fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     app.get_webview(&label(tab)).ok_or_else(|| format!("tab {tab} is not lit"))
 }
@@ -104,10 +109,16 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         return Err(format!("tab {tab} is already lit"));
     }
     let window = app.get_window("main").ok_or("main window is missing")?;
+    // The first page of a workspace in this run brings its signed-in cookies and localStorage with it.
+    crate::sync::pull_once(&app, &workspace).await;
+    let restore = if lit_tabs_of(&app, &workspace).is_empty() { app.state::<crate::sync::SyncState>().take_restore(&workspace) } else { None };
+    let first_url = parsed.clone();
+    let parsed = if restore.as_ref().is_some_and(|p| !p.cookies.is_empty()) { "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())? } else { parsed };
     let (a_state, a_title, a_load, a_new, a_dl, a_perm) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
     let (t_nav, t_title, t_load, t_new, t_dl, t_perm) = (tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone(), tab.clone());
     let ws_perm = workspace.clone();
-    let builder = WebviewBuilder::new(label(&tab), WebviewUrl::External(parsed))
+    let ws_load = workspace.clone();
+    let mut builder = WebviewBuilder::new(label(&tab), WebviewUrl::External(parsed.clone()))
         .data_directory(PathBuf::from(format!("ws-{workspace}")))
         .bounds(bounds(rect))
         .on_navigation(move |u| {
@@ -119,6 +130,9 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         })
         .on_page_load(move |wv, payload| {
             let loading = payload.event() == PageLoadEvent::Started;
+            if !loading {
+                a_load.state::<crate::sync::SyncState>().dirty.lock().unwrap().insert(ws_load.clone());
+            }
             emit(&a_load, BrowserEvent::State { tab: t_load.clone(), url: Some(payload.url().to_string()), title: None, loading: Some(loading), can_back: None, can_forward: None, favicon: None });
             if !loading {
                 // Blocking getters must stay off CEF's UI thread.
@@ -168,7 +182,17 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
                 }
             }
         });
-    window.add_child(builder).map_err(|e| format!("open tab {tab}: {e}"))?;
+    if let Some(script) = restore.as_ref().and_then(crate::sync::restore_script) {
+        builder = builder.initialization_script(script);
+    }
+    let created = window.add_child(builder).map_err(|e| format!("open tab {tab}: {e}"))?;
+    if let Some(restore) = restore.as_ref().filter(|p| !p.cookies.is_empty()) {
+        // Cookies go in while the page is still blank, so the first real request already carries them.
+        if let Err(e) = crate::sync::restore_cookies(&created, restore, first_url.as_str()).await {
+            logutil::emit("warn", format!("restore cookies in workspace {workspace}: {e}"));
+            created.navigate(first_url.clone()).map_err(|e| format!("open tab {tab}: {e}"))?;
+        }
+    }
     state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace, url, last_shown: Instant::now() });
     *state.rect.lock().unwrap() = Some(rect);
     show_only(&app, &state, &tab)?;
