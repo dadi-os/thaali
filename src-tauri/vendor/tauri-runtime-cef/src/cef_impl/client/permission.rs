@@ -179,6 +179,54 @@ enum AppDecision {
   NoOpinion,
 }
 
+/// A page asked to share the screen (`getDisplayMedia()`), waiting for the application's answer.
+///
+/// BRIDGE: the vendored runtime owns the one place that sees this request. Upstream gives no way to pick
+/// what is shared or to answer later, so the application registers one handler here. Delete with the vendor.
+pub struct DesktopCaptureRequest {
+  /// The origin of the page that asked.
+  pub origin: String,
+  /// Whether it asked for the system's audio too, which is never granted on macOS.
+  pub wants_audio: bool,
+  callback: MediaAccessCallback,
+  requested: u32,
+}
+
+// SAFETY: the callback is only used through `answer`, which posts the call to CEF's UI thread.
+unsafe impl Send for DesktopCaptureRequest {}
+
+wrap_task! {
+  struct AnswerCaptureTask {
+    callback: MediaAccessCallback,
+    granted: u32,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      self.callback.clone().cont(self.granted);
+    }
+  }
+}
+
+impl DesktopCaptureRequest {
+  /// Gives the page the whole screen (video only) when `share`, and refuses it otherwise.
+  pub fn answer(self, share: bool) {
+    let granted = if share { self.requested & DESKTOP_VIDEO_CAPTURE } else { 0 };
+    let mut task = AnswerCaptureTask::new(self.callback, granted);
+    cef::post_task(cef::sys::cef_thread_id_t::TID_UI.into(), Some(&mut task));
+  }
+}
+
+/// What the application does with a screen share request.
+pub type DesktopCaptureHandler = dyn Fn(DesktopCaptureRequest) + Send + Sync;
+
+static DESKTOP_CAPTURE_HANDLER: std::sync::OnceLock<Box<DesktopCaptureHandler>> = std::sync::OnceLock::new();
+
+/// Registers the application's handler for screen share requests; later calls are ignored.
+pub fn set_desktop_capture_handler(handler: impl Fn(DesktopCaptureRequest) + Send + Sync + 'static) {
+  let _ = DESKTOP_CAPTURE_HANDLER.set(Box::new(handler));
+}
+
 wrap_permission_handler! {
   pub struct TauriCefPermissionHandler {
     permission_request_handler: Option<Arc<PermissionRequestHandler>>,
@@ -194,6 +242,18 @@ wrap_permission_handler! {
       callback: Option<&mut MediaAccessCallback>,
     ) -> ::std::os::raw::c_int {
       let host = browser_host(browser);
+
+      if grants_desktop_capture(requested_permissions) {
+        if let (Some(handler), Some(callback)) = (DESKTOP_CAPTURE_HANDLER.get(), callback.as_ref()) {
+          handler(DesktopCaptureRequest {
+            origin: requesting_origin.map(|o| o.to_string()).unwrap_or_default(),
+            wants_audio: requested_permissions & DESKTOP_AUDIO_CAPTURE != 0,
+            callback: (*callback).clone(),
+            requested: requested_permissions,
+          });
+          return 1;
+        }
+      }
 
       match self.decide(requested_permissions, media_permission_kind) {
         // Answer for the application, whatever the runtime style: neither Chrome's

@@ -8,6 +8,8 @@ import type { NasWebFillItem } from "../../../types/nas";
 export type OverlayHandlers = {
   /** A menu row was chosen; the surface then asks to be dismissed unless the row keeps it open. */
   action?: (id: string) => void;
+  /** The screen share question was answered. */
+  answer?: (share: boolean) => void;
   /** A Chaavi item was chosen; a rejection is shown in the popover. */
   fill?: (item: NasWebFillItem, confirmOrigin?: string) => Promise<void>;
   /** The surface asked to go: Escape, a press outside, or a finished choice. */
@@ -44,6 +46,8 @@ export function useOverlay(tab: string) {
       const current = handlers.current;
       if (event.type === "action") {
         current.action?.(event.action);
+      } else if (event.type === "answer") {
+        current.answer?.(event.share);
       } else if (event.type === "dismiss") {
         current.dismiss();
       } else if (current.fill !== undefined) {

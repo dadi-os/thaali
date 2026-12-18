@@ -4,6 +4,7 @@ import { MenuSurface } from "../shared/overlay/Menu";
 import { menuPlacement } from "../shared/overlay/AnchoredMenu";
 import type { Action, ActionList } from "../shared/interaction/actions";
 import { FillPopover } from "../features/web/viewer/FillPopover";
+import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
 import { onOverlayReply, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayFrame, type OverlayRect, type OverlaySurface } from "../shared/desktop/overlay";
 
@@ -95,6 +96,9 @@ export function Overlay({ id }: { id: string }) {
           }
         />
       );
+      break;
+    case "display":
+      body = <DisplayPanel origin={surface.origin} onAnswer={(share) => void sendOverlayEvent({ id, type: "answer", share })} />;
       break;
     case "permissions":
       body = <PermissionsPanel workspace={surface.workspace} />;

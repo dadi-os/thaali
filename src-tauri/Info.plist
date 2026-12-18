@@ -34,6 +34,8 @@
 	</array>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Web pages you open in Dadi can use the microphone, for calls and recordings, when you allow it.</string>
+	<key>NSScreenCaptureUsageDescription</key>
+	<string>Web pages you open in Dadi can share your screen, for calls and recordings, when you choose to share it.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a Dadi setup QR to join the mesh, take a photo to send in a message, and let web pages you allow use the camera in calls.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

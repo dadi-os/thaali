@@ -63,6 +63,19 @@ export function clearAsk(tab: string): void {
   }
 }
 
+let display: { id: number; origin: string } | null = null;
+
+/** The page's request to share the screen that is waiting for an answer, if any. */
+export function displayAsk(): { id: number; origin: string } | null {
+  return display;
+}
+
+/** Forgets the screen share request once it is answered. */
+export function clearDisplay(): void {
+  display = null;
+  publish(new Map(lit));
+}
+
 let lit = new Map<string, LocalPage>();
 let version = 0;
 const listeners = new Set<Listener>();
@@ -110,6 +123,11 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     playing = new Set(playing);
     if (event.playing) playing.add(event.tab);
     else playing.delete(event.tab);
+    publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "display") {
+    display = { id: event.id, origin: event.origin };
     publish(new Map(lit));
     return;
   }

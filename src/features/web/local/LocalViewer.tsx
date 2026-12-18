@@ -16,7 +16,7 @@ import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
 import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
-import { askOf, clearAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -201,9 +201,31 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useShortcut("mod+[", () => tab.can_back && step("back"));
   useShortcut("mod+]", () => tab.can_forward && step("forward"));
 
+  const asked = displayAsk();
+  useEffect(() => {
+    if (asked === null) {
+      return undefined;
+    }
+    let answered = false;
+    const reply = (share: boolean) => {
+      if (answered) {
+        return;
+      }
+      answered = true;
+      clearDisplay();
+      engine.answerDisplay(asked.id, share).catch((error) => pushToast({ key: "web-display", tone: "error", title: "Couldn’t share the screen", body: failureWords(error) }));
+    };
+    void overlay.open({ kind: "display", origin: asked.origin }, null, { answer: reply, dismiss: () => reply(false) }).catch(() => reply(false));
+    return () => reply(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [asked?.id]);
+
   const menuList: ActionList = [...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions];
   useEffect(() => {
     const failed = (error: unknown) => pushToast({ key: "web-overlay", tone: "error", title: "Couldn’t open that", body: failureWords(error) });
+    if (asked !== null) {
+      return;
+    }
     if (menu !== null) {
       const { rows, run } = describeActions(menuList);
       void overlay.open({ kind: "menu", actions: rows, width: 220 }, menu, { action: run, dismiss: () => setMenu(null) }).catch(failed);
@@ -226,7 +248,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, fill, sitePermissions]);
+  }, [menu, fill, sitePermissions, asked === null]);
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">

@@ -10,12 +10,14 @@ export type OverlayAction = { id: string; label: string; detail?: string; icon?:
 export type OverlaySurface =
   | { kind: "menu"; actions: OverlayAction[]; width: number }
   | { kind: "fill"; state: FillState; host: string; now: number }
-  | { kind: "permissions"; workspace: string };
+  | { kind: "permissions"; workspace: string }
+  | { kind: "display"; origin: string };
 
 /** What an overlay reports to the window that opened it. */
 export type OverlayEvent =
   | { id: string; type: "action"; action: string }
   | { id: string; type: "fill"; request: number; item: NasWebFillItem; confirmOrigin?: string }
+  | { id: string; type: "answer"; share: boolean }
   | { id: string; type: "dismiss" };
 
 /** The window's answer to a `fill` report. */

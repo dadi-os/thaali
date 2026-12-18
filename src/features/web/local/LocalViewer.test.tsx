@@ -28,7 +28,8 @@ import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/br
 
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true }));
 import { LocalViewer } from "./LocalViewer";
-import { litPage, resetLocal } from "./store";
+import { applyBrowserEvent, litPage, resetLocal } from "./store";
+import { openOverlay } from "../../../shared/desktop/overlay";
 
 const calls: string[] = [];
 const engine: BrowserEngine = {
@@ -43,6 +44,7 @@ const engine: BrowserEngine = {
   permissions: async () => [],
   saveLogin: async () => undefined,
   setMuted: async () => undefined,
+  answerDisplay: async (id, share) => void calls.push(`display ${id} ${share}`),
   dropLogin: async () => undefined,
   evaluate: async () => "",
   subscribe: async () => () => undefined,
@@ -82,5 +84,13 @@ describe("LocalViewer", () => {
     calls.length = 0;
     await mount();
     expect(calls[0]).toBe("show t1");
+  });
+
+  it("asks about a screen share in an overlay and refuses it when the view goes away unanswered", async () => {
+    await mount();
+    await act(async () => applyBrowserEvent({ kind: "display", id: 7, origin: "https://meet.example", wants_audio: false }));
+    expect(vi.mocked(openOverlay).mock.calls.some(([, surface]) => surface.kind === "display" && surface.origin === "https://meet.example")).toBe(true);
+    await act(async () => root.unmount());
+    expect(calls).toContain("display 7 false");
   });
 });

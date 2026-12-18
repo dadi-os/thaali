@@ -22,7 +22,7 @@ mod frame;
 mod keyboard;
 mod life_span;
 mod load;
-mod permission;
+pub(crate) mod permission;
 mod process;
 
 use command::{TauriCefCommandHandler, TauriCefCommandHandlerArgs};

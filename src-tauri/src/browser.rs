@@ -64,6 +64,8 @@ pub enum BrowserEvent {
     LoginSubmitted { tab: String, host: String, username: String },
     /// Whether the page is making sound.
     Audio { tab: String, playing: bool },
+    /// A page asked to share the screen; answered with `browser_display_answer`.
+    Display { id: u64, origin: String, wants_audio: bool },
     /// The tab's page was closed to save memory; its pointer stays and shows dim.
     Discarded { tab: String, reason: String },
 }
@@ -462,6 +464,10 @@ fn uuid_like() -> String {
 }
 
 /// Tells React a page submitted a login worth offering to save.
+pub(crate) fn emit_event(app: &AppHandle, event: BrowserEvent) {
+    emit(app, event);
+}
+
 pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: String) {
     emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
 }

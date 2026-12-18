@@ -36,6 +36,7 @@ mod switches;
 mod tauri_ext;
 mod webview;
 pub use devtools::{DevToolsMessageIdExhausted, allocate_devtools_message_id};
+pub use cef_impl::client::permission::{set_desktop_capture_handler, DesktopCaptureHandler, DesktopCaptureRequest};
 pub use frame::{FrameEvent, FrameEventHandler, FrameEventKind};
 pub use frame_navigation::{FrameNavigationState, NativeDocumentToken};
 mod window;

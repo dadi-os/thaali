@@ -13,6 +13,7 @@ export type BrowserEvent =
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   | { kind: "login_submitted"; tab: string; host: string; username: string }
   | { kind: "audio"; tab: string; playing: boolean }
+  | { kind: "display"; id: number; origin: string; wants_audio: boolean }
   | { kind: "discarded"; tab: string; reason: string };
 
 /** One saved answer to a permission prompt. */
@@ -55,6 +56,8 @@ export type BrowserEngine = {
   /** Saves the login the page just submitted as a Chaavi item (the password goes from this device's process to Chaavi, never through the UI). */
   saveLogin(tab: string): Promise<void>;
   setMuted(tab: string, muted: boolean): Promise<void>;
+  /** Answers a page's request to share the screen. Sharing asks macOS for Screen Recording permission and rejects with `screen_recording_denied` without it. */
+  answerDisplay(id: number, share: boolean): Promise<void>;
   dropLogin(tab: string): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
   subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
@@ -71,6 +74,7 @@ const tauriEngine: BrowserEngine = {
   setPermission: (workspace, origin, permission, allowed) => invoke("browser_set_permission", { workspace, origin, permission, allowed }),
   permissions: () => invoke("browser_permissions", {}),
   setMuted: (tab, muted) => invoke("browser_set_muted", { tab, muted }),
+  answerDisplay: (id, share) => invoke("browser_display_answer", { id, share }),
   saveLogin: (tab) => invoke("browser_save_login", { tab }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),

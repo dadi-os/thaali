@@ -1,4 +1,5 @@
 mod browser;
+mod display;
 mod overlay;
 mod widevine;
 mod sync;
@@ -95,6 +96,7 @@ pub fn run() {
         .manage(browser::BrowserState::default())
         .manage(sync::SyncState::default())
         .manage(overlay::OverlayState::default())
+        .manage(display::DisplayState::default())
         .manage(default_browser::PendingLinks::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
@@ -125,6 +127,7 @@ pub fn run() {
             browser::browser_set_permission,
             browser::browser_permissions,
             browser::browser_set_muted,
+            display::browser_display_answer,
             overlay::overlay_open,
             overlay::overlay_surface,
             overlay::overlay_place,
@@ -145,6 +148,7 @@ pub fn run() {
         ])
         .setup(|app| {
             browser::load_permissions(app.handle());
+            display::install(app.handle());
             // Sign-in sync: push the workspaces that changed every few minutes.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
