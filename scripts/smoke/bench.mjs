@@ -31,7 +31,7 @@ const isMain = (t) => t.type === "page" && t.url.startsWith("http://127.0.0.1:51
 
 async function launch() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), "dadi-bench-"));
-  const child = spawn(APP, [], { detached: true, stdio: "ignore", env: { ...process.env, HOME: home, THAALI_MULTI_INSTANCE: "1", THAALI_CHAAVI_BASE: NAS_BASE, THAALI_NAS_BASE: NAS_BASE, THAALI_DEBUG_PORT: String(PORT) } });
+  const child = spawn(APP, [], { detached: true, stdio: process.env.APPLOG ? ["ignore", fs.openSync(process.env.APPLOG, "a"), fs.openSync(process.env.APPLOG, "a")] : "ignore", env: { ...process.env, HOME: home, THAALI_MULTI_INSTANCE: "1", THAALI_CHAAVI_BASE: NAS_BASE, THAALI_NAS_BASE: NAS_BASE, THAALI_DEBUG_PORT: String(PORT) } });
   return { child, home, t0: now(), stop() { try { process.kill(-child.pid, "SIGKILL"); } catch {} fs.rmSync(home, { recursive: true, force: true }); } };
 }
 
@@ -61,7 +61,7 @@ async function run() {
       await click(label);
       for (;;) {
         const p = await pageOf(needle);
-        if (p) { try { if ((await p.ev("document.readyState")) === "complete") { const size = await p.ev("innerWidth+'x'+innerHeight"); const ms = Math.round(now() - t1); await sleep(700); const later = await p.ev("innerWidth+'x'+innerHeight"); p.close(); return { ms, size, later }; } } catch {} p.close(); }
+        if (p) { try { if ((await p.ev("document.readyState")) === "complete") { const size = await p.ev("innerWidth+'x'+innerHeight"); const ms = Math.round(now() - t1); await sleep(2500); const later = await p.ev("innerWidth+'x'+innerHeight"); p.close(); return { ms, size, later }; } } catch {} p.close(); }
         if (now() - t1 > 20000) return { ms: -1, size: null };
         await sleep(25);
       }

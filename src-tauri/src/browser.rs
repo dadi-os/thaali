@@ -46,6 +46,11 @@ pub struct BrowserState {
     seq: Mutex<u64>,
     /// The newest page region React reported, with the request number that carried it; an older report that arrives later is ignored.
     rect_seq: Mutex<u64>,
+    /// The tab the newest show, hide or open asked to have on screen (none for a hide), with that request's number. Commands run concurrently
+    /// and arrive in any order; this is what the newest of them wanted, whether or not its tab is lit yet.
+    want: Mutex<(u64, Option<String>)>,
+    /// Tabs whose open is in flight; a show for one of them waits on that open instead of failing.
+    opening: Mutex<std::collections::HashSet<String>>,
     /// tab -> the label of the view that shows it (a spare view keeps its own label when a tab claims it).
     pub(crate) pages: Mutex<HashMap<String, String>>,
     pub(crate) warm: crate::warm::WarmState,
@@ -62,6 +67,18 @@ impl BrowserState {
         true
     }
 
+    /// Notes what request `seq` asked for, unless a newer request has already said.
+    fn intend(&self, seq: u64, tab: Option<&str>) {
+        let mut want = self.want.lock().unwrap();
+        if seq >= want.0 {
+            *want = (seq, tab.map(str::to_string));
+        }
+    }
+
+    fn wanted(&self, tab: &str) -> bool {
+        self.want.lock().unwrap().1.as_deref() == Some(tab)
+    }
+
     /// Keeps `rect` as the page region unless a newer report (`seq`) has already been kept.
     pub(crate) fn set_rect(&self, seq: u64, rect: PageRect) -> bool {
         let mut last = self.rect_seq.lock().unwrap();
@@ -71,10 +88,6 @@ impl BrowserState {
         *last = seq;
         *self.rect.lock().unwrap() = Some(rect);
         true
-    }
-
-    fn is_newest(&self, seq: u64) -> bool {
-        *self.seq.lock().unwrap() == seq
     }
 }
 
@@ -304,14 +317,23 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         return Err(format!("scheme {} is not allowed in a tab", parsed.scheme()));
     }
     state.admit(seq);
+    state.intend(seq, Some(&tab));
     state.set_rect(seq, rect);
     if page(&app, &tab).is_ok() {
-        return if state.is_newest(seq) { show_only(&app, &state, &tab) } else { Ok(()) };
+        return if state.wanted(&tab) { show_only(&app, &state, &tab) } else { Ok(()) };
     }
+    struct Opening<'a>(&'a BrowserState, String);
+    impl Drop for Opening<'_> {
+        fn drop(&mut self) {
+            self.0.opening.lock().unwrap().remove(&self.1);
+        }
+    }
+    state.opening.lock().unwrap().insert(tab.clone());
+    let _opening = Opening(&state, tab.clone());
     let lock = crate::warm::workspace_lock(&app, &workspace);
     let guard = lock.lock().await;
     if page(&app, &tab).is_ok() {
-        return if state.is_newest(seq) { show_only(&app, &state, &tab) } else { Ok(()) };
+        return if state.wanted(&tab) { show_only(&app, &state, &tab) } else { Ok(()) };
     }
     let rect = state.rect.lock().unwrap().unwrap_or(rect);
     let (created, tabid) = match crate::warm::take_spare(&app, &workspace) {
@@ -325,15 +347,13 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     tabid.claim(&tab);
     state.pages.lock().unwrap().insert(tab.clone(), created.label().to_string());
     state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace: workspace.clone(), last_shown: Instant::now() });
-    if state.is_newest(seq) {
+    if state.wanted(&tab) {
         show_only(&app, &state, &tab)?;
     } else {
         created.hide().map_err(|e| e.to_string())?;
     }
     drop(guard);
     govern(&app, &state);
-    // The next tab in this workspace finds a spare waiting.
-    crate::warm::replenish(&app, &workspace);
     let (handle, workspace_id) = (app.clone(), workspace.clone());
     tauri::async_runtime::spawn(async move {
         // Sign-ins that have not settled by now do not hold the page back: they land in the profile when they arrive and show on the next request.
@@ -343,10 +363,19 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         };
         let payload = crate::sync::payload_of(&handle, &workspace_id);
         tabid.go_live();
+        // The view was sized when it was shown; sizing it again once the profile is settled keeps it on the page region however late the engine applied the first.
+        let state = handle.state::<BrowserState>();
+        if state.visible.lock().unwrap().as_deref() == Some(tab.as_str()) {
+            if let Some(rect) = *state.rect.lock().unwrap() {
+                let _ = created.set_bounds(bounds(rect));
+            }
+        }
         if let Err(e) = crate::sync::open_restored(&created, payload.as_ref(), parsed.as_str()).await {
             logutil::emit_with("error", &format!("open {tab} (sign-ins {sync:?}): {e}"), Some("open_failed"));
             emit(&handle, BrowserEvent::OpenFailed { tab: tab.clone(), message: e });
         }
+        // The next tab in this workspace finds a spare waiting; made last so creating it never disturbs this page's first sizing.
+        crate::warm::replenish(&handle, &workspace_id);
     });
     Ok(())
 }
@@ -429,7 +458,11 @@ pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: S
     if !state.admit(seq) {
         return Ok(());
     }
-    page(&app, &tab)?;
+    state.intend(seq, Some(&tab));
+    if page(&app, &tab).is_err() {
+        // A tab still being lit is shown by its open when that finishes.
+        return if state.opening.lock().unwrap().contains(&tab) { Ok(()) } else { Err(format!("tab {tab} is not lit")) };
+    }
     // Leaving a workspace pushes what changed in it, without holding the switch up.
     let (from, to) = {
         let lit = state.lit.lock().unwrap();
@@ -449,6 +482,7 @@ pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, se
     if !state.admit(seq) {
         return Ok(());
     }
+    state.intend(seq, None);
     for tab in state.lit.lock().unwrap().keys() {
         if let Some(wv) = webview(&app, tab) {
             wv.hide().map_err(|e| e.to_string())?;
@@ -740,6 +774,5 @@ mod tests {
         assert!(state.admit(5));
         assert!(!state.admit(4));
         assert!(state.admit(5));
-        assert!(state.is_newest(5));
     }
 }
