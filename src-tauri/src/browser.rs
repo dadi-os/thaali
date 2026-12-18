@@ -406,10 +406,11 @@ fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), Str
     for other in lit {
         if let Some(wv) = webview(app, &other) {
             if other == tab {
+                // Shown first: a hidden view does not take new bounds.
+                wv.show().map_err(|e| e.to_string())?;
                 if let Some(rect) = rect {
                     wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
                 }
-                wv.show().map_err(|e| e.to_string())?;
                 wv.set_focus().map_err(|e| e.to_string())?;
             } else {
                 wv.hide().map_err(|e| e.to_string())?;

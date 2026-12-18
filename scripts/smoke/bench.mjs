@@ -61,7 +61,7 @@ async function run() {
       await click(label);
       for (;;) {
         const p = await pageOf(needle);
-        if (p) { try { if ((await p.ev("document.readyState")) === "complete") { const size = await p.ev("innerWidth+'x'+innerHeight"); p.close(); return { ms: Math.round(now() - t1), size }; } } catch {} p.close(); }
+        if (p) { try { if ((await p.ev("document.readyState")) === "complete") { const size = await p.ev("innerWidth+'x'+innerHeight"); const ms = Math.round(now() - t1); await sleep(700); const later = await p.ev("innerWidth+'x'+innerHeight"); p.close(); return { ms, size, later }; } } catch {} p.close(); }
         if (now() - t1 > 20000) return { ms: -1, size: null };
         await sleep(25);
       }
