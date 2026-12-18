@@ -8,6 +8,7 @@ import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, 
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
+import { replayPageKey } from "./pageKeys";
 import { applyBrowserEvent, litPage, markLit, setWarm } from "./store";
 
 const REPORT_MS = 1500;
@@ -84,6 +85,9 @@ export function useLocalEngine(): void {
     void browserEngine()
       .subscribe((event) => {
         applyBrowserEvent(event);
+        if (event.kind === "key") {
+          replayPageKey(event.key);
+        }
         announce(event);
         if (event.kind === "state") {
           report(event);

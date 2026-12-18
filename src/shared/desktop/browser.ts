@@ -12,6 +12,7 @@ export type BrowserEvent =
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   | { kind: "login_submitted"; tab: string; host: string; username: string }
+  | { kind: "key"; tab: string; key: string }
   | { kind: "audio"; tab: string; playing: boolean }
   | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }

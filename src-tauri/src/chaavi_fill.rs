@@ -203,6 +203,12 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 }
                 let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
                 let Some(tab_id) = tab.get() else { return };
+                if c["t"] == "key" {
+                    if let Some(key) = c["key"].as_str().filter(|k| crate::browser::PAGE_CHORDS.contains(k)) {
+                        crate::browser::emit_key(&handle, &tab_id, key);
+                    }
+                    return;
+                }
                 if c["t"] == "audio" {
                     crate::browser::emit_audio(&handle, &tab_id, c["playing"].as_bool().unwrap_or(false));
                     return;

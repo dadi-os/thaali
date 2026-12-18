@@ -110,6 +110,8 @@ pub enum BrowserEvent {
     Permission { tab: String, workspace: String, origin: String, permission: String },
     /// A page submitted a login that Chaavi does not hold. Only the site and username are told; the password stays in this process until saved or dropped.
     LoginSubmitted { tab: String, host: String, username: String },
+    /// A browser-level chord (the modifier plus `key`) pressed while a page had focus; React runs it as it would a press in its own window.
+    Key { tab: String, key: String },
     /// Whether the page is making sound.
     Audio { tab: String, playing: bool },
     /// A page asked to share the screen; answered with `browser_display_answer`.
@@ -298,7 +300,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
         });
     // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
     let binding = format!("__dadi{}", &uuid_like());
-    builder = builder.initialization_script(include_str!("login_capture.js").replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
+    let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
+    let script = format!("{}\n{}", include_str!("login_capture.js"), include_str!("page_keys.js").replace("__CHORDS__", &chords));
+    builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), tabid.blank_loaded()).await.map_err(|_| format!("engine_failed: the page for workspace {workspace} never finished its first load"))?;
@@ -714,6 +718,14 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
     emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
 }
 
+/// The keys that, with Cmd (macOS) or Ctrl (elsewhere), are the browser's and not the page's: address, new tab, close, reload, find, back, forward.
+pub(crate) const PAGE_CHORDS: [&str; 7] = ["l", "t", "w", "r", "f", "[", "]"];
+
+/// Tells React a browser chord was pressed in a page.
+pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
+    emit(app, BrowserEvent::Key { tab: tab.to_string(), key: key.to_string() });
+}
+
 /// Tells React whether a page is making sound.
 pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
     emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
@@ -767,6 +779,14 @@ mod tests {
     fn a_hidden_page_scheme_is_refused_for_tabs() {
         for bad in ["file:///etc/passwd", "tauri://localhost/", "chrome://gpu"] {
             assert!(!matches!(bad.parse::<tauri::Url>().unwrap().scheme(), "http" | "https" | "about"), "{bad}");
+        }
+    }
+
+    #[test]
+    fn page_chords_are_single_lowercase_keys() {
+        for key in PAGE_CHORDS {
+            assert_eq!(key.chars().count(), 1, "{key}");
+            assert_eq!(key, key.to_lowercase());
         }
     }
 
