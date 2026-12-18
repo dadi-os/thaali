@@ -105,11 +105,11 @@ jobs:
             updater_bundle_name: thaali-macos-aarch64.app.tar.gz
           - os: windows-latest
             net_target: windows-amd64
-            rust_targets: ""
-            build_args: "--bundles nsis"
-            installer_glob: "src-tauri/target/release/bundle/nsis/*setup.exe"
+            rust_targets: x86_64-pc-windows-msvc
+            build_args: "--bundles nsis --target x86_64-pc-windows-msvc"
+            installer_glob: "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe"
             installer_name: thaali-windows-x86_64-setup.exe
-            updater_glob: "src-tauri/target/release/bundle/nsis/*setup.exe.sig"
+            updater_glob: "src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*setup.exe.sig"
             updater_name: thaali-windows-x86_64-setup.exe.sig
             updater_bundle: ""
     runs-on: ${{ matrix.os }}
@@ -150,7 +150,25 @@ jobs:
             patchelf \
             libssl-dev \
             libgtk-3-dev \
-            libfuse2
+            libfuse2 \
+            cmake \
+            ninja-build \
+            clang \
+            libnss3 \
+            libnspr4 \
+            libatk1.0-0 \
+            libatk-bridge2.0-0 \
+            libcups2 \
+            libdrm2 \
+            libgbm1 \
+            libxkbcommon0 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxfixes3 \
+            libxrandr2 \
+            libxshmfence1 \
+            libpango-1.0-0 \
+            libasound2
 
       - name: Install MinGW (Windows cross-tools for CI host)
         if: runner.os == 'Windows'
@@ -165,8 +183,10 @@ jobs:
             /c/tools/mingw64/bin
           do
             if [ -x "$d/gcc.exe" ] || [ -x "$d/gcc" ]; then
-              echo "$d" >> "$GITHUB_PATH"
-              echo "Using MinGW at $d"
+              # Not on GITHUB_PATH: later steps build CEF with MSVC and must not find gcc. Only the mesh binaries use it.
+              echo "MINGW_BIN=$d" >> "$GITHUB_ENV"
+              echo "Found MinGW at $d"
+              export PATH="$d:$PATH"
             fi
           done
           gcc --version
@@ -205,11 +225,43 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [ -n "${MINGW_BIN:-}" ]; then export PATH="$MINGW_BIN:$PATH"; fi
           cd net && ./build-tailscale.sh ${{ matrix.net_target }}
           if [ "${{ matrix.net_target }}" = "windows-amd64" ]; then
             test -f ../src-tauri/bin/windows-amd64/wintun.dll
             ls -la ../src-tauri/bin/windows-amd64
           fi
+
+      - name: Install CEF build tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja cmake
+
+      - name: Install CEF build tools (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: choco install ninja cmake -y --no-progress
+
+      - name: Use the MSVC toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Cache the codec CEF build
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/dadi-cef
+          key: dadi-cef-${{ runner.os }}-${{ hashFiles('scripts/cef-codec.sh') }}
+
+      - name: Fetch the codec CEF build
+        shell: bash
+        run: |
+          set -euo pipefail
+          export DADI_CEF_CACHE="$HOME/.cache/dadi-cef"
+          path="$(scripts/cef-codec.sh)"
+          # CMake and cargo read this as a native path.
+          if command -v cygpath >/dev/null 2>&1; then path="$(cygpath -m "$path")"; fi
+          echo "CEF_PATH=$path" >> "$GITHUB_ENV"
 
       - run: npm ci
         shell: bash
@@ -244,7 +296,22 @@ jobs:
               unset "$v"
             fi
           done
+          # Without a Developer ID the macOS build is signed ad hoc (identity "-"); CEF's helper apps need a signature to launch at all.
+          if [ "$RUNNER_OS" = "macOS" ] && [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            export APPLE_SIGNING_IDENTITY="-"
+          fi
           npm run tauri build -- ${{ matrix.build_args }}
+
+      - name: Check the CEF runtime files are in the build (Windows, warns only)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          # The installer is made from the release folder; CEF fails to start without these beside the executable.
+          dir=src-tauri/target/x86_64-pc-windows-msvc/release
+          for f in libcef.dll libEGL.dll libGLESv2.dll d3dcompiler_47.dll icudtl.dat; do
+            test -f "$dir/$f" || echo "::warning::$f is not in $dir; the installer may not start CEF (unverified on CI, check the first release)"
+          done
 
       # Vite writes the web build to dist/; do not glob that onto the GitHub
       # Release (index.html, favicons). Installers go in release-assets/.
