@@ -484,3 +484,13 @@ pub async fn browser_set_muted(app: AppHandle, tab: String, muted: bool) -> Resu
     })
     .map_err(|e| e.to_string())
 }
+
+/// The page as it looks now, as a JPEG data URL, for the moment a menu or dialog is drawn over it. The native page cannot sit under DOM, so this picture holds its place and the page itself keeps running underneath.
+#[tauri::command]
+pub async fn browser_snapshot(app: AppHandle, tab: String) -> Result<String, String> {
+    let wv = page(&app, &tab)?;
+    let raw = crate::sync::cdp(&wv, "Page.captureScreenshot", serde_json::json!({"format": "jpeg", "quality": 80})).await?;
+    let v: serde_json::Value = serde_json::from_slice(&raw).map_err(|_| "snapshot_failed: unreadable answer".to_string())?;
+    let data = v["data"].as_str().ok_or("snapshot_failed: the page returned no picture")?;
+    Ok(format!("data:image/jpeg;base64,{data}"))
+}

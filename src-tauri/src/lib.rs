@@ -123,6 +123,7 @@ pub fn run() {
             browser::browser_set_permission,
             browser::browser_permissions,
             browser::browser_set_muted,
+            browser::browser_snapshot,
             browser::browser_eval,
             widevine::widevine_status,
             chaavi_fill::browser_fill,

@@ -41,6 +41,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
+  const [backdrop, setBackdrop] = useState<string | null>(null);
   const [sitePermissions, setSitePermissions] = useState(false);
   useSyncExternalStore(subscribeLocal, localVersion);
   const ask = askOf(pointer.id);
@@ -110,7 +111,20 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   }, [pointer.id]);
 
   useEffect(() => {
-    void (menu === null && fill === null && !sitePermissions ? engine.show(pointer.id) : engine.hideAll()).catch(() => undefined);
+    let cancelled = false;
+    if (menu === null && fill === null && !sitePermissions) {
+      void engine.show(pointer.id).then(() => !cancelled && setBackdrop(null), () => undefined);
+    } else {
+      // A native page cannot sit under DOM, so a picture of it holds its place while the page keeps running beneath.
+      void engine
+        .snapshot(pointer.id)
+        .then((picture) => !cancelled && setBackdrop(picture))
+        .catch(() => undefined)
+        .finally(() => !cancelled && void engine.hideAll().catch(() => undefined));
+    }
+    return () => {
+      cancelled = true;
+    };
   }, [menu, fill, sitePermissions, engine, pointer.id]);
 
   const pageHost = () => new URL(tab.url).hostname;
@@ -204,6 +218,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       {offer === undefined ? null : <LoginBar offer={offer} onSave={() => void saveLogin()} onDecline={declineLogin} />}
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
+        {backdrop === null ? null : <img src={backdrop} alt="" aria-hidden className="absolute inset-0 h-full w-full object-fill" draggable={false} />}
         {failure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
             {failure}

@@ -37,6 +37,7 @@ const engine: BrowserEngine = {
   permissions: async () => [],
   saveLogin: async () => undefined,
   setMuted: async () => undefined,
+  snapshot: async () => "data:image/jpeg;base64,AAAA",
   dropLogin: async () => undefined,
   evaluate: async () => "",
   subscribe: async () => () => undefined,

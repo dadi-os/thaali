@@ -55,6 +55,8 @@ export type BrowserEngine = {
   /** Saves the login the page just submitted as a Chaavi item (the password goes from this device's process to Chaavi, never through the UI). */
   saveLogin(tab: string): Promise<void>;
   setMuted(tab: string, muted: boolean): Promise<void>;
+  /** The page as a JPEG data URL, to hold its place while a menu or dialog covers it. */
+  snapshot(tab: string): Promise<string>;
   dropLogin(tab: string): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
   subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
@@ -70,6 +72,7 @@ const tauriEngine: BrowserEngine = {
   discard: (tab) => invoke("browser_discard", { tab }),
   setPermission: (workspace, origin, permission, allowed) => invoke("browser_set_permission", { workspace, origin, permission, allowed }),
   permissions: () => invoke("browser_permissions", {}),
+  snapshot: (tab) => invoke("browser_snapshot", { tab }),
   setMuted: (tab, muted) => invoke("browser_set_muted", { tab, muted }),
   saveLogin: (tab) => invoke("browser_save_login", { tab }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
