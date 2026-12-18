@@ -512,6 +512,7 @@ pub async fn browser_set_rect(app: AppHandle, state: State<'_, BrowserState>, re
 pub enum Control {
     Navigate { url: String },
     Reload,
+    Stop,
     Back,
     Forward,
     Zoom { scale: f64 },
@@ -533,6 +534,7 @@ pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> R
             wv.navigate(url)
         }
         Control::Reload => wv.reload(),
+        Control::Stop => wv.eval("window.stop()"),
         Control::Back => wv.go_back(),
         Control::Forward => wv.go_forward(),
         Control::Zoom { scale } => wv.set_zoom(scale.clamp(0.25, 5.0)),

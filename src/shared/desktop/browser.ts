@@ -35,6 +35,7 @@ export type SavedPermission = { workspace: string; origin: string; permission: s
 export type BrowserControl =
   | { op: "navigate"; url: string }
   | { op: "reload" }
+  | { op: "stop" }
   | { op: "back" }
   | { op: "forward" }
   | { op: "zoom"; scale: number }

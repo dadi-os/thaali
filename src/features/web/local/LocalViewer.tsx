@@ -170,7 +170,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const defaultBrowserActions: ActionList = isDefault ? [] : ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: makeDefault }];
   const control = (action: BrowserControl) =>
     engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
-  const step = (action: "back" | "forward" | "reload" | "stop") => void control(action === "stop" ? { op: "reload" } : { op: action });
+  const step = (action: "back" | "forward" | "reload" | "stop") => void control({ op: action });
   const siblings = (() => {
     const sections = tabsOf(tree, tab.workspace_id);
     return owned ? [] : [...sections.pinned, ...sections.temporary];
@@ -187,6 +187,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
     }
   };
+  const newTab = () =>
+    void actions
+      .createTab(tab.workspace_id, "about:blank")
+      .then((created) => setOpenTab(created.id))
+      .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
   const deps: ViewerActionDeps = {
     blocked: null,
     navigate: step,
@@ -200,6 +205,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useShortcut("mod+f", () => setFinding(true));
   useShortcut("mod+r", () => step("reload"));
   useShortcut("mod+w", () => !owned && void closeTab());
+  useShortcut("mod+t", () => !owned && newTab());
   useShortcut("mod+[", () => tab.can_back && step("back"));
   useShortcut("mod+]", () => tab.can_forward && step("forward"));
 
