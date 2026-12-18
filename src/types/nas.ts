@@ -81,6 +81,13 @@ export type NasWebTab = {
   favorite: boolean;
   /** Where the page runs: on the box, or in this device's own webview. */
   where: "box" | "local";
+  /** A local tab only: when a device last lit the pointer; the 36 hours of an unpinned tab count from it. */
+  last_opened_at?: string;
+  /** A local tab only: where the page was scrolled. */
+  scroll?: { x: number; y: number };
+  /** A local tab only: the last pages visited, oldest first, at most 20. */
+  history?: Array<{ url: string; title?: string }>;
+  history_index?: number;
   /** Position among the tabs of its workspace with the same `pinned`, ascending. */
   order: number;
   url: string;
@@ -272,3 +279,15 @@ export type NasWebFillItem = {
 
 /** The offer for one focused field: single-use, naming the logins that match the page's exact domain (`exact`), cards and one-time codes, and anything else the vault holds for other sites. There is no gate in v1; one can sit behind the same fill call later. */
 export type NasWebFillOffer = { offer: string; items: NasWebFillItem[] };
+
+/** What a device reports about a local tab (`PATCH /web/tabs/:id/local`): any subset. */
+export type NasWebLocalPatch = {
+  url?: string;
+  title?: string;
+  can_back?: boolean;
+  can_forward?: boolean;
+  loading?: boolean;
+  scroll?: { x: number; y: number };
+  history?: Array<{ url: string; title?: string }>;
+  history_index?: number;
+};

@@ -1,4 +1,4 @@
-import type { NasWebDeleteResult, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebDeleteResult, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
@@ -139,6 +139,21 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     /** POST /tasks/browser/:run/interrupt — stops the helper run working in an agent's tab after the action it is in; its agent hears `interrupted by Ankur`. `conflict` (409) when the run is no longer working. `driving` is the tab's `driving.task` address. */
     interrupt(driving: string): Promise<void> {
       return call("POST", `/tasks/browser/${encodeURIComponent(driving.replace(/^task\/browser\//, ""))}/interrupt`);
+    },
+
+    /** PATCH /web/tabs/:id/local — a device reports what its page shows; does not restart the tab's expiry clock. */
+    patchLocal(id: string, change: NasWebLocalPatch): Promise<NasWebTab> {
+      return call("PATCH", `/web/tabs/${encodeURIComponent(id)}/local`, change);
+    },
+
+    /** POST /web/tabs/:id/opened — a device lit the pointer: restarts the 36 hours of an unpinned tab. */
+    opened(id: string): Promise<NasWebTab> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/opened`);
+    },
+
+    /** DELETE /web/tabs/:id — removes a local tab's record. A box tab is closed with {@link closeTab}; a local one answers `tab_not_on_box` to that. */
+    deleteTab(id: string): Promise<void> {
+      return call("DELETE", `/web/tabs/${encodeURIComponent(id)}`);
     },
 
     /** POST /web/tabs/:id/close — closes the tab as the page allows: resolves with null once it is closed, or with the tab when a beforeunload prompt (or a page that does not answer within 2 s) keeps it open. */

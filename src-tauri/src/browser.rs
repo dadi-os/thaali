@@ -226,6 +226,16 @@ fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), Str
 #[tauri::command]
 pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
     page(&app, &tab)?;
+    // Leaving a workspace pushes what changed in it, without holding the switch up.
+    let (from, to) = {
+        let lit = state.lit.lock().unwrap();
+        let from = state.visible.lock().unwrap().as_ref().and_then(|t| lit.get(t).map(|l| l.workspace.clone()));
+        (from, lit.get(&tab).map(|l| l.workspace.clone()))
+    };
+    if let Some(from) = from.filter(|f| Some(f) != to.as_ref()) {
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move { crate::sync::flush_workspace(&handle, &from, std::time::Duration::from_secs(10)).await });
+    }
     show_only(&app, &state, &tab)
 }
 
@@ -300,6 +310,11 @@ pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> R
 /// Closes the tab's page. The pointer is React's to keep or drop.
 #[tauri::command]
 pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
+    // The last page of a workspace takes its sign-ins with it to Nas before it goes.
+    let workspace = state.lit.lock().unwrap().get(&tab).map(|l| l.workspace.clone());
+    if let Some(ws) = workspace.filter(|ws| lit_tabs_of(&app, ws).len() == 1) {
+        crate::sync::flush_workspace(&app, &ws, std::time::Duration::from_secs(5)).await;
+    }
     state.lit.lock().unwrap().remove(&tab);
     let mut visible = state.visible.lock().unwrap();
     if visible.as_deref() == Some(tab.as_str()) {

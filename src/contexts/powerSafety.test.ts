@@ -8,7 +8,9 @@ const sources = readdirSync(RUST).filter((f) => f.endsWith(".rs")).map((f) => ({
 describe("powering off or on never quits the app", () => {
   it("no Rust source exits or aborts the process", () => {
     for (const { file, text } of sources) {
-      expect(text, file).not.toMatch(/process::exit|process::abort|\bapp\.exit\(|\.restart\(|\bexit\(\d/);
+      // The one exit the app makes is finishing a quit the person asked for, marked `user quit`, after sign-ins are pushed.
+      const code = text.split("\n").filter((line) => !line.includes("// user quit")).join("\n");
+      expect(code, file).not.toMatch(/process::exit|process::abort|\bapp\.exit\(|\.restart\(|\bexit\(\d/);
     }
   });
 

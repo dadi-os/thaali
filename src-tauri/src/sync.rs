@@ -14,7 +14,6 @@ use std::time::Duration;
 
 use aes_gcm::aead::{Aead, AeadCore, KeyInit, OsRng, Payload as AeadPayload};
 use aes_gcm::{Aes256Gcm, Key, Nonce};
-use base64::Engine as _;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -123,17 +122,16 @@ async fn collect(app: &AppHandle, workspace: &str) -> Result<Payload, String> {
     Ok(Payload { v: 1, cookies, local_storage })
 }
 
-fn seal(key: &[u8; 32], aad: &str, plain: &[u8]) -> Result<String, String> {
+fn seal(key: &[u8; 32], aad: &str, plain: &[u8]) -> Result<Vec<u8>, String> {
     let cipher = Aes256Gcm::new(Key::<Aes256Gcm>::from_slice(key));
     let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
     let ct = cipher.encrypt(&nonce, AeadPayload { msg: plain, aad: aad.as_bytes() }).map_err(|_| "sync_crypto: encryption failed".to_string())?;
     let mut out = nonce.to_vec();
     out.extend(ct);
-    Ok(base64::engine::general_purpose::STANDARD.encode(out))
+    Ok(out)
 }
 
-fn open(key: &[u8; 32], aad: &str, sealed: &str) -> Result<Vec<u8>, String> {
-    let raw = base64::engine::general_purpose::STANDARD.decode(sealed).map_err(|_| "sync_crypto: the blob is not base64".to_string())?;
+fn open(key: &[u8; 32], aad: &str, raw: &[u8]) -> Result<Vec<u8>, String> {
     if raw.len() < 13 {
         return Err("sync_crypto: the blob is too short".into());
     }
@@ -187,6 +185,10 @@ fn report(p: &Payload, version: u64) -> SyncReport {
     SyncReport { cookies: p.cookies.len(), origins: p.local_storage.len(), version }
 }
 
+fn etag_version(headers: &reqwest::header::HeaderMap) -> Option<u64> {
+    headers.get(reqwest::header::ETAG)?.to_str().ok()?.trim_matches('"').parse().ok()
+}
+
 async fn fetch(app: &AppHandle, workspace: &str, key: &[u8; 32]) -> Result<Option<(Payload, u64)>, String> {
     let nas = base(app, "nas.dadi", "THAALI_NAS_BASE")?;
     let response = client()?.get(format!("{nas}/web/workspaces/{workspace}/sync")).send().await.map_err(|e| format!("nas_unreachable: {e}"))?;
@@ -196,9 +198,10 @@ async fn fetch(app: &AppHandle, workspace: &str, key: &[u8; 32]) -> Result<Optio
     if !response.status().is_success() {
         return Err(format!("sync_failed: Nas answered {}", response.status()));
     }
-    let v: Value = response.json().await.map_err(|_| "sync_failed: unreadable blob".to_string())?;
-    let plain = open(key, workspace, v["ciphertext"].as_str().ok_or("sync_failed: no ciphertext")?)?;
-    Ok(Some((serde_json::from_slice(&plain).map_err(|_| "sync_failed: the blob holds no sign-ins".to_string())?, v["version"].as_u64().unwrap_or(0))))
+    let version = etag_version(response.headers()).ok_or("sync_failed: Nas sent no version")?;
+    let sealed = response.bytes().await.map_err(|_| "sync_failed: unreadable blob".to_string())?;
+    let plain = open(key, workspace, &sealed)?;
+    Ok(Some((serde_json::from_slice(&plain).map_err(|_| "sync_failed: the blob holds no sign-ins".to_string())?, version)))
 }
 
 /// Reads the workspace's blob and keeps it for the next open (and for lit pages, below).
@@ -237,8 +240,8 @@ pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
             Some((r, v)) => (merge(r, local.clone()), Some(v)),
             None => (local.clone(), None),
         };
-        let body = json!({"device": "thaali", "ciphertext": seal(&k, workspace, &serde_json::to_vec(&merged).map_err(|e| e.to_string())?)?});
-        let mut req = client()?.put(format!("{nas}/web/workspaces/{workspace}/sync")).json(&body);
+        let body = seal(&k, workspace, &serde_json::to_vec(&merged).map_err(|e| e.to_string())?)?;
+        let mut req = client()?.put(format!("{nas}/web/workspaces/{workspace}/sync")).header("Content-Type", "application/octet-stream").header("X-Dadi-Device", "thaali").body(body);
         req = match version {
             Some(v) => req.header("If-Match", v.to_string()),
             None => req.header("If-None-Match", "*"),
@@ -250,8 +253,7 @@ pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
         if !response.status().is_success() {
             return Err(format!("sync_failed: Nas answered {}", response.status()));
         }
-        let v: Value = response.json().await.unwrap_or(Value::Null);
-        let new_version = v["version"].as_u64().unwrap_or(0);
+        let new_version = etag_version(response.headers()).unwrap_or(0);
         state.versions.lock().unwrap().insert(workspace.to_string(), new_version);
         state.dirty.lock().unwrap().remove(workspace);
         return Ok(report(&merged, new_version));
@@ -346,5 +348,25 @@ pub async fn flush_dirty(app: &AppHandle) {
         if let Err(e) = push(app, &ws).await {
             logutil::emit_with("warn", &format!("sync push for workspace {ws}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
         }
+    }
+}
+
+/// Pushes `workspace` if it changed since its last push, giving up after `limit`. Used when its last page closes, when the person leaves it, and at quit.
+pub async fn flush_workspace(app: &AppHandle, workspace: &str, limit: Duration) {
+    if !app.state::<SyncState>().dirty.lock().unwrap().contains(workspace) {
+        return;
+    }
+    match tokio::time::timeout(limit, push(app, workspace)).await {
+        Ok(Ok(_)) => {}
+        Ok(Err(e)) => logutil::emit_with("warn", &format!("sync push for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed"))),
+        Err(_) => logutil::emit_with("warn", &format!("sync push for workspace {workspace} timed out"), Some("sync_timeout")),
+    }
+}
+
+/// Every changed workspace, in order, for quit.
+pub async fn flush_all(app: &AppHandle, limit: Duration) {
+    let dirty: Vec<String> = app.state::<SyncState>().dirty.lock().unwrap().iter().cloned().collect();
+    for ws in dirty {
+        flush_workspace(app, &ws, limit).await;
     }
 }

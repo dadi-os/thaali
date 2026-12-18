@@ -164,6 +164,18 @@ pub fn run() {
                 show_main_window(app);
                 default_browser::deliver(app, urls.iter().map(ToString::to_string).collect());
             }
+            RunEvent::ExitRequested { api, code, .. } => {
+                // The first request holds the exit while changed workspaces push (at most 6 s each); the second goes through.
+                static FLUSHED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                if !FLUSHED.swap(true, Ordering::SeqCst) && code.is_none() {
+                    api.prevent_exit();
+                    let handle = app.clone();
+                    tauri::async_runtime::spawn(async move {
+                        sync::flush_all(&handle, Duration::from_secs(6)).await;
+                        handle.exit(0); // user quit
+                    });
+                }
+            }
             RunEvent::Exit => logutil::emit("info", "thaali exiting"),
             _ => {}
         });

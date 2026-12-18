@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { nas } from "../../../shared/api";
+import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
@@ -48,7 +50,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     let cancelled = false;
     const rect = measure(element);
     const light = litPage(pointer.id) === undefined ? engine.open(pointer.id, pointer.workspace_id, pointer.url === "" ? "about:blank" : pointer.url, rect).then(() => markLit(pointer.id, pointer.url)) : engine.show(pointer.id).then(() => engine.setRect(rect));
-    light.then(() => setFailure(null)).catch((error) => !cancelled && setFailure(failureWords(error)));
+    light
+      .then(() => {
+        setFailure(null);
+        nas.web.opened(pointer.id).catch((error) => logLine("warn", `web opened ${pointer.id}: ${failureWords(error)}`));
+      })
+      .catch((error) => !cancelled && setFailure(failureWords(error)));
     let frame = 0;
     const report = () => {
       cancelAnimationFrame(frame);

@@ -5,7 +5,8 @@ import { webErrorType } from "../../../shared/api/nas/web";
 import type { NasWebDeleteResult, NasWebTab, NasWebTree } from "../../../types/nas";
 import { afterOf, favoritesOf, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { findOpenTab } from "../resolveOpen";
-import { localEngineAvailable } from "../../../shared/desktop/browser";
+import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
+import { markDim } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 
 /** The words of a failure that a person can read: Nas's own message when it sent one, with its code. */
@@ -83,7 +84,16 @@ export function useWebActions() {
       return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? waited(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url }));
     },
     /** Closes a tab as its page allows; resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab). */
-    closeTab: async (id: string): Promise<boolean> => (await waited(() => nas.web.closeTab(id))) === null,
+    closeTab: async (id: string): Promise<boolean> => {
+      if (held()?.tabs.find((tab) => tab.id === id)?.where === "local") {
+        // A local page has nothing to ask the box: the page on this device goes, then the pointer.
+        await browserEngine().close(id).catch(() => undefined);
+        markDim(id);
+        await waited(() => nas.web.deleteTab(id));
+        return true;
+      }
+      return (await waited(() => nas.web.closeTab(id))) === null;
+    },
     /** Reopens a tab in another workspace; resolves with the tab's new id. */
     moveTab: (id: string, workspace: string) => waited(() => nas.web.moveTab(id, { workspace_id: workspace })),
   };
