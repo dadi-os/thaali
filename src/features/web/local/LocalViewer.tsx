@@ -16,8 +16,8 @@ import { isSystemOwned, tabsOf } from "../tree";
 import { FillPopover, type FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { PermissionsDialog } from "./PermissionsDialog";
-import { countScript, FindBar, PermissionBar } from "./bars";
-import { askOf, clearAsk, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
+import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
+import { askOf, clearAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -44,6 +44,16 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [sitePermissions, setSitePermissions] = useState(false);
   useSyncExternalStore(subscribeLocal, localVersion);
   const ask = askOf(pointer.id);
+  const offer = offerOf(pointer.id);
+  const saveLogin = () =>
+    engine.saveLogin(pointer.id).then(
+      () => {
+        clearOffer(pointer.id);
+        pushToast({ key: "web-login-saved", tone: "info", title: "Saved to Chaavi" });
+      },
+      (error) => pushToast({ key: "web-login-saved", tone: "error", title: "Couldn’t save the login", body: failureWords(error) }),
+    );
+  const declineLogin = () => void engine.dropLogin(pointer.id).finally(() => clearOffer(pointer.id));
   const answer = (allowed: boolean) => {
     if (ask === undefined) {
       return;
@@ -191,6 +201,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onLeave={() => setOpenTab(null)}
       />
       {ask === undefined ? null : <PermissionBar ask={ask} onAnswer={answer} />}
+      {offer === undefined ? null : <LoginBar offer={offer} onSave={() => void saveLogin()} onDecline={declineLogin} />}
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
         {failure === null ? null : (

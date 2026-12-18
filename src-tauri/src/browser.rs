@@ -39,6 +39,8 @@ pub struct BrowserState {
     permissions: Mutex<HashMap<(String, String, String), bool>>,
     /// The address each lit tab is on, for the origin a permission request is about.
     urls: Mutex<HashMap<String, String>>,
+    /// Logins captured on submit and not yet saved, by tab. Never logged, never sent to React.
+    pub(crate) logins: Mutex<HashMap<String, crate::chaavi_fill::CapturedLogin>>,
 }
 
 /// What React hears. `tab` is the id React gave `browser_open`.
@@ -58,6 +60,8 @@ pub enum BrowserEvent {
     Popup { opener: String, url: String },
     Download { tab: String, url: String, state: String, path: Option<String> },
     Permission { tab: String, workspace: String, origin: String, permission: String },
+    /// A page submitted a login that Chaavi does not hold. Only the site and username are told; the password stays in this process until saved or dropped.
+    LoginSubmitted { tab: String, host: String, username: String },
     /// The tab's page was closed to save memory; its pointer stays and shows dim.
     Discarded { tab: String, reason: String },
 }
@@ -187,10 +191,14 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
                 }
             }
         });
+    // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
+    let binding = format!("__dadi{}", &uuid_like());
+    builder = builder.initialization_script(include_str!("login_capture.js").replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     if let Some(script) = restore.as_ref().and_then(crate::sync::restore_script) {
         builder = builder.initialization_script(script);
     }
     let created = window.add_child(builder).map_err(|e| format!("open tab {tab}: {e}"))?;
+    crate::chaavi_fill::watch_logins(&app, &created, &tab, &binding).await;
     if let Some(restore) = restore.as_ref().filter(|p| !p.cookies.is_empty()) {
         // Cookies go in while the page is still blank, so the first real request already carries them.
         if let Err(e) = crate::sync::restore_cookies(&created, restore, first_url.as_str()).await {
@@ -441,4 +449,17 @@ pub async fn browser_eval(app: AppHandle, tab: String, script: String) -> Result
         .await
         .map_err(|_| "page did not answer".to_string())?
         .map_err(|_| "page closed".to_string())
+}
+
+/// A short unguessable suffix for a per-page binding name.
+fn uuid_like() -> String {
+    use aes_gcm::aead::{rand_core::RngCore, OsRng};
+    let mut bytes = [0u8; 8];
+    OsRng.fill_bytes(&mut bytes);
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Tells React a page submitted a login worth offering to save.
+pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: String) {
+    emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
 }

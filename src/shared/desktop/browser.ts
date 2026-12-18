@@ -11,6 +11,7 @@ export type BrowserEvent =
   | { kind: "popup"; opener: string; url: string }
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
+  | { kind: "login_submitted"; tab: string; host: string; username: string }
   | { kind: "discarded"; tab: string; reason: string };
 
 /** One saved answer to a permission prompt. */
@@ -50,6 +51,9 @@ export type BrowserEngine = {
   /** Saves the answer for an origin in a workspace (`null` forgets it); it applies to the page's next request. */
   setPermission(workspace: string, origin: string, permission: string, allowed: boolean | null): Promise<void>;
   permissions(): Promise<SavedPermission[]>;
+  /** Saves the login the page just submitted as a Chaavi item (the password goes from this device's process to Chaavi, never through the UI). */
+  saveLogin(tab: string): Promise<void>;
+  dropLogin(tab: string): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
   subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
 };
@@ -64,6 +68,8 @@ const tauriEngine: BrowserEngine = {
   discard: (tab) => invoke("browser_discard", { tab }),
   setPermission: (workspace, origin, permission, allowed) => invoke("browser_set_permission", { workspace, origin, permission, allowed }),
   permissions: () => invoke("browser_permissions", {}),
+  saveLogin: (tab) => invoke("browser_save_login", { tab }),
+  dropLogin: (tab) => invoke("browser_drop_login", { tab }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
   subscribe: async (listener) => {
     const { listen } = await import("@tauri-apps/api/event");

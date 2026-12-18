@@ -36,6 +36,24 @@ export function PermissionBar({ ask, onAnswer }: { ask: PermissionAsk; onAnswer:
   );
 }
 
+/** The strip offered after a page submits a login Chaavi does not hold. Saving sends the password from this device's process straight to Chaavi; it never reaches this screen. */
+export function LoginBar({ offer, onSave, onDecline }: { offer: { host: string; username: string }; onSave: () => void; onDecline: () => void }) {
+  return (
+    <div role="alertdialog" aria-label="Save login" className="flex flex-none items-center gap-3 border-b border-rule px-4 py-2 text-[13px]">
+      <span className="min-w-0 flex-1 truncate" data-selectable>
+        Save the login for <strong>{offer.host}</strong>
+        {offer.username === "" ? "" : ` (${offer.username})`} in Chaavi?
+      </span>
+      <Button tone="quiet" size="md" onClick={onDecline}>
+        Not now
+      </Button>
+      <Button tone="fill" size="md" onClick={onSave}>
+        Save
+      </Button>
+    </div>
+  );
+}
+
 /** A page script that counts the visible matches of `query`, ignoring case. The count is of text in the document, the same text `window.find` walks. */
 export function countScript(query: string): string {
   return `(()=>{const q=${JSON.stringify(query.toLowerCase())};if(!q)return 0;let n=0;const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT,{acceptNode:(t)=>{const p=t.parentElement;if(!p||/^(SCRIPT|STYLE|NOSCRIPT)$/.test(p.tagName))return NodeFilter.FILTER_REJECT;const s=getComputedStyle(p);return s.display==="none"||s.visibility==="hidden"?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT}});for(let t=w.nextNode();t;t=w.nextNode()){const x=t.nodeValue.toLowerCase();for(let i=x.indexOf(q);i>=0;i=x.indexOf(q,i+q.length))n++}return n})()`;

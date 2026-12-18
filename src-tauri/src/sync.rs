@@ -265,7 +265,7 @@ pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
 
 /// One DevTools call on `wv`, answered with its raw result. The browser is created asynchronously, so
 /// the first send is retried for up to two seconds.
-async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Result<Vec<u8>, String> {
+pub(crate) async fn cdp(wv: &tauri::Webview, method: &str, params: Value) -> Result<Vec<u8>, String> {
     use tauri_runtime_cef::{allocate_devtools_message_id, DevToolsProtocol, WebviewCefExt};
     let id = allocate_devtools_message_id().map_err(|e| format!("cdp: {e}"))?;
     let (tx, rx) = tokio::sync::oneshot::channel::<(bool, Vec<u8>)>();

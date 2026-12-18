@@ -116,6 +116,8 @@ pub fn run() {
             browser::browser_permissions,
             browser::browser_eval,
             chaavi_fill::browser_fill,
+            chaavi_fill::browser_save_login,
+            chaavi_fill::browser_drop_login,
             sync::browser_sync_pull,
             sync::browser_sync_apply,
             sync::browser_sync_push,

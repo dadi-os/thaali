@@ -35,6 +35,8 @@ const engine: BrowserEngine = {
   discard: async () => undefined,
   setPermission: async () => undefined,
   permissions: async () => [],
+  saveLogin: async () => undefined,
+  dropLogin: async () => undefined,
   evaluate: async () => "",
   subscribe: async () => () => undefined,
 };

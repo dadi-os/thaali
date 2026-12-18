@@ -65,7 +65,7 @@ const PAGE_SCRIPT: &str = r#"(() => {
   return JSON.stringify({ filled, skipped });
 })()"#;
 
-fn proxy_url(app: &AppHandle, path: &str) -> Result<String, String> {
+pub(crate) fn proxy_url(app: &AppHandle, path: &str) -> Result<String, String> {
     // Development builds only: a stand-in vault on loopback for the fill check, never a real one.
     if cfg!(debug_assertions) {
         if let Ok(base) = std::env::var("THAALI_CHAAVI_BASE") {
@@ -145,4 +145,93 @@ pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: Stri
     }
     let names = |key: &str| parsed.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
     Ok(FillResult { filled: names("filled"), skipped: names("skipped") })
+}
+
+/// A login a page submitted. The password is held only here until it is saved or dropped.
+pub struct CapturedLogin {
+    pub host: String,
+    pub username: String,
+    password: String,
+}
+
+/// Listens on the page's DevTools binding for submitted logins. When Chaavi has none for this site and username, the tab is told to offer saving it.
+pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &str, binding: &str) {
+    use tauri_runtime_cef::{DevToolsProtocol, WebviewCefExt};
+    let (handle, tab_id, name) = (app.clone(), tab.to_string(), binding.to_string());
+    let registered = wv.on_dev_tools_protocol(move |p| {
+        let DevToolsProtocol::Event { method, params } = p else { return };
+        if method != "Runtime.bindingCalled" {
+            return;
+        }
+        let Ok(v) = serde_json::from_slice::<Value>(&params) else { return };
+        if v["name"] != name {
+            return;
+        }
+        let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
+        let (host, username, password) = (text(&c, "host"), text(&c, "username"), text(&c, "password"));
+        if host.is_empty() || password.is_empty() {
+            return;
+        }
+        let (handle, tab_id) = (handle.clone(), tab_id.clone());
+        tauri::async_runtime::spawn(async move {
+            match known(&handle, &host, &username).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    handle.state::<crate::browser::BrowserState>().logins.lock().unwrap().insert(tab_id.clone(), CapturedLogin { host: host.clone(), username: username.clone(), password });
+                    crate::browser::emit_login(&handle, &tab_id, host, username);
+                }
+                Err(e) => crate::logutil::emit_with("warn", &format!("save-login check: {e}"), Some(e.split(':').next().unwrap_or("chaavi_error"))),
+            }
+        });
+    });
+    if registered.is_err() {
+        return;
+    }
+    for (method, params) in [("Runtime.addBinding", serde_json::json!({ "name": binding })), ("Runtime.enable", serde_json::json!({}))] {
+        if let Err(e) = crate::sync::cdp(wv, method, params).await {
+            crate::logutil::emit_with("warn", &format!("save-login capture is off for this tab: {e}"), Some("login_capture_off"));
+            return;
+        }
+    }
+}
+
+/// Whether Chaavi already holds a login for `host` with this username.
+async fn known(app: &AppHandle, host: &str, username: &str) -> Result<bool, String> {
+    let response = reqwest::Client::new()
+        .get(proxy_url(app, &format!("/v1/items?type=login&uri={}", urlencode(&format!("https://{host}"))))?)
+        .header("X-Dadi-Actor", "thaali")
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await
+        .map_err(|e| format!("chaavi_unreachable: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("chaavi_error: Chaavi answered {}", response.status()));
+    }
+    let v: Value = response.json().await.map_err(|_| "chaavi_error: unreadable item list".to_string())?;
+    Ok(v["items"].as_array().is_some_and(|items| items.iter().any(|i| i["login"]["username"].as_str().unwrap_or_default() == username && i["login"]["uris"].as_array().is_some_and(|u| u.iter().any(|u| u["uri"].as_str().is_some_and(|u| u.contains(host)))))))
+}
+
+/// Saves the login the tab's page submitted as a new Chaavi item named for the site.
+#[tauri::command]
+pub async fn browser_save_login(app: AppHandle, tab: String) -> Result<(), String> {
+    let captured = app.state::<crate::browser::BrowserState>().logins.lock().unwrap().remove(&tab).ok_or("no_pending_login: there is no login to save")?;
+    let body = serde_json::json!({"type": "login", "name": captured.host, "login": {"username": captured.username, "password": captured.password, "uris": [{"uri": format!("https://{}", captured.host)}]}});
+    let response = reqwest::Client::new()
+        .post(proxy_url(&app, "/v1/items")?)
+        .header("X-Dadi-Actor", "thaali")
+        .json(&body)
+        .timeout(std::time::Duration::from_secs(8))
+        .send()
+        .await
+        .map_err(|e| format!("chaavi_unreachable: {e}"))?;
+    if !response.status().is_success() {
+        return Err(format!("chaavi_error: Chaavi answered {}", response.status()));
+    }
+    Ok(())
+}
+
+/// Drops the login the tab's page submitted without saving it.
+#[tauri::command]
+pub fn browser_drop_login(state: State<'_, crate::browser::BrowserState>, tab: String) {
+    state.logins.lock().unwrap().remove(&tab);
 }

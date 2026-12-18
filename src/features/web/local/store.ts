@@ -17,6 +17,23 @@ type Listener = () => void;
 export type PermissionAsk = { workspace: string; origin: string; permission: string };
 let asks = new Map<string, PermissionAsk>();
 
+/** A login a page submitted that Chaavi does not hold: the site and username only. */
+export type LoginOffer = { host: string; username: string };
+let offers = new Map<string, LoginOffer>();
+
+/** The login a tab's page just submitted, offered for saving. */
+export function offerOf(tab: string): LoginOffer | undefined {
+  return offers.get(tab);
+}
+
+/** Forgets the offer once it is saved or declined. */
+export function clearOffer(tab: string): void {
+  if (offers.delete(tab)) {
+    offers = new Map(offers);
+    publish(new Map(lit));
+  }
+}
+
 /** The question a tab's page is waiting on, if any. */
 export function askOf(tab: string): PermissionAsk | undefined {
   return asks.get(tab);
@@ -71,6 +88,11 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     const next = new Map(lit);
     next.delete(event.tab);
     publish(next);
+    return;
+  }
+  if (event.kind === "login_submitted") {
+    offers = new Map(offers).set(event.tab, { host: event.host, username: event.username });
+    publish(new Map(lit));
     return;
   }
   if (event.kind === "permission") {
