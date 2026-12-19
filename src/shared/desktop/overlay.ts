@@ -11,7 +11,9 @@ export type OverlaySurface =
   | { kind: "menu"; actions: OverlayAction[]; width: number }
   | { kind: "fill"; state: FillState; host: string; now: number }
   | { kind: "permissions"; workspace: string }
-  | { kind: "display"; origin: string };
+  | { kind: "display"; origin: string }
+  /** The inline suggestion beside a sign-in field: this site's Chaavi logins. It never takes focus from the page. */
+  | { kind: "chip"; items: NasWebFillItem[]; host: string };
 
 /** What an overlay reports to the window that opened it. */
 export type OverlayEvent =
@@ -58,8 +60,8 @@ export async function readOverlaySurface(id: string): Promise<OverlaySurface & {
 }
 
 /** From inside an overlay: resizes and moves its own view once its content is measured. */
-export function placeOverlay(id: string, rect: OverlayRect): Promise<void> {
-  return invoke("overlay_place", { id, rect });
+export function placeOverlay(id: string, rect: OverlayRect, focus = true): Promise<void> {
+  return invoke("overlay_place", { id, rect, focus });
 }
 
 /** From inside an overlay: tells the window that opened it what happened. */
@@ -84,4 +86,18 @@ export async function sendOverlayReply(reply: OverlayReply): Promise<void> {
 export async function onOverlayReply(listener: (reply: OverlayReply) => void): Promise<() => void> {
   const { listen } = await import("@tauri-apps/api/event");
   return listen<OverlayReply>(REPLY, (message) => listener(message.payload));
+}
+
+const CHIP_KEY = "chip-key";
+
+/** From the window: passes an arrow, Enter or Escape pressed in the page's field on to the suggestion shown beside it. */
+export async function sendChipKey(key: string): Promise<void> {
+  const { emit } = await import("@tauri-apps/api/event");
+  await emit(CHIP_KEY, key);
+}
+
+/** From inside the suggestion: hears the keys pressed in the page's field. Returns the function that stops listening. */
+export async function onChipKey(listener: (key: string) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>(CHIP_KEY, (message) => listener(message.payload));
 }

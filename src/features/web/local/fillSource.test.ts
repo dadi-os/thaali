@@ -4,7 +4,7 @@ vi.mock("../../../shared/api", () => ({ chaavi: {} }));
 vi.mock("../../../shared/desktop/browser", () => ({ fillLocal: vi.fn() }));
 
 import type { ChaaviItem } from "../../../types/chaavi";
-import { matchOf, toFillItem } from "./fillSource";
+import { matchOf, registrableDomain, toFillItem } from "./fillSource";
 
 describe("local fill offers", () => {
   it("relates a saved address to the page host", () => {
@@ -12,6 +12,21 @@ describe("local fill offers", () => {
     expect(matchOf("gist.github.com", "github.com")).toBe("parent");
     expect(matchOf("github.com", "https://gitlab.com")).toBe("other");
     expect(matchOf("github.com", "not a url ::")).toBe("other");
+  });
+
+  it("matches sibling hosts of one registrable domain, as an SSO page of the saved site", () => {
+    expect(matchOf("auth.msu.edu", "https://student.msu.edu")).toBe("parent");
+    expect(matchOf("auth.msu.edu", "msu.edu")).toBe("parent");
+    expect(matchOf("auth.msu.edu", "https://evil-msu.edu")).toBe("other");
+    expect(matchOf("a.example.co.uk", "https://b.example.co.uk")).toBe("parent");
+    expect(matchOf("a.example.co.uk", "https://b.other.co.uk")).toBe("other");
+  });
+
+  it("reads the registrable domain", () => {
+    expect(registrableDomain("auth.msu.edu")).toBe("msu.edu");
+    expect(registrableDomain("www.bbc.co.uk")).toBe("bbc.co.uk");
+    expect(registrableDomain("localhost")).toBe("localhost");
+    expect(registrableDomain("10.0.0.1")).toBe("10.0.0.1");
   });
 
   it("offers a login with only non-secret facts", () => {

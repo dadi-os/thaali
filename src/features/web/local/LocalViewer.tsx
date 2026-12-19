@@ -16,8 +16,9 @@ import { isSystemOwned, tabsOf } from "../tree";
 import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
+import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
-import { askOf, clearAsk, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -290,6 +291,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [menu, fill, sitePermissions, asked === null]);
+
+  useFieldChip({ tab: pointer.id, region, host: hostOf(), field: fieldOf(pointer.id), busy: menu !== null || fill !== null || sitePermissions || asked !== null });
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">

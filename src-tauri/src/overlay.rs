@@ -51,14 +51,18 @@ pub fn overlay_surface(state: State<'_, OverlayState>, id: String) -> Result<Str
     state.surfaces.lock().unwrap().get(&id).cloned().ok_or_else(|| format!("not_found: no overlay {id}"))
 }
 
-/// Moves, sizes and shows surface `id`; the overlay's page calls it once it has measured its content.
+/// Moves, sizes and shows surface `id`; the overlay's page calls it once it has measured its content. It takes focus unless `focus` is false.
 #[tauri::command]
-pub async fn overlay_place(app: AppHandle, id: String, rect: PageRect) -> Result<(), String> {
+pub async fn overlay_place(app: AppHandle, id: String, rect: PageRect, focus: Option<bool>) -> Result<(), String> {
     match app.get_webview(&label(&id)) {
         Some(wv) => {
             wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
             wv.show().map_err(|e| e.to_string())?;
-            wv.set_focus().map_err(|e| e.to_string())
+            // A notice or a suggestion beside a field never takes the keyboard from the page under it.
+            if focus.unwrap_or(true) {
+                wv.set_focus().map_err(|e| e.to_string())?;
+            }
+            Ok(())
         }
         None => Ok(()),
     }

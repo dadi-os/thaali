@@ -38,6 +38,22 @@ export function markMuted(tab: string, value: boolean): void {
 export type LoginOffer = { host: string; username: string };
 let offers = new Map<string, LoginOffer>();
 
+/** Where the sign-in field with focus is, in the page's own viewport. */
+export type FocusedField = { field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number };
+let fields = new Map<string, FocusedField>();
+const chipKeys = new Set<(tab: string, key: "up" | "down" | "enter" | "esc") => void>();
+
+/** The sign-in field that has focus on a lit tab, if any. */
+export function fieldOf(tab: string): FocusedField | undefined {
+  return fields.get(tab);
+}
+
+/** Hears the keys pressed in the page's field while a suggestion is shown; returns the unsubscribe function. */
+export function onChipKey(listener: (tab: string, key: "up" | "down" | "enter" | "esc") => void): () => void {
+  chipKeys.add(listener);
+  return () => void chipKeys.delete(listener);
+}
+
 /** The login a tab's page just submitted, offered for saving. */
 export function offerOf(tab: string): LoginOffer | undefined {
   return offers.get(tab);
@@ -146,6 +162,7 @@ export function applyBrowserEvent(event: BrowserEvent): void {
   if (event.kind === "discarded") {
     const next = new Map(lit);
     next.delete(event.tab);
+    fields.delete(event.tab);
     publish(next);
     return;
   }
@@ -154,6 +171,23 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     if (event.playing) playing.add(event.tab);
     else playing.delete(event.tab);
     publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "field") {
+    fields = new Map(fields).set(event.tab, { field: event.field, x: event.x, y: event.y, w: event.w, h: event.h });
+    publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "field_blur") {
+    if (fields.has(event.tab)) {
+      fields = new Map(fields);
+      fields.delete(event.tab);
+      publish(new Map(lit));
+    }
+    return;
+  }
+  if (event.kind === "chip_key") {
+    chipKeys.forEach((listener) => listener(event.tab, event.key));
     return;
   }
   if (event.kind === "passkey") {
@@ -182,6 +216,11 @@ export function applyBrowserEvent(event: BrowserEvent): void {
   if (held === undefined) {
     return;
   }
+  if (event.url !== undefined && event.url !== held.url && fields.has(event.tab)) {
+    // A new page has no focused field until it takes one.
+    fields = new Map(fields);
+    fields.delete(event.tab);
+  }
   publish(
     new Map(lit).set(event.tab, {
       url: event.url ?? held.url,
@@ -199,6 +238,7 @@ export function markDim(tab: string): void {
   if (lit.has(tab)) {
     const next = new Map(lit);
     next.delete(tab);
+    fields.delete(tab);
     publish(next);
   }
 }

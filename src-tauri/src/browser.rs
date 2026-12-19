@@ -114,6 +114,11 @@ pub enum BrowserEvent {
     Key { tab: String, key: String },
     /// Whether the page is making sound.
     Audio { tab: String, playing: bool },
+    /// A sign-in field has focus (or stopped having it) at this box of the page's own viewport, for the inline suggestion.
+    Field { tab: String, field: String, x: f64, y: f64, w: f64, h: f64 },
+    FieldBlur { tab: String },
+    /// An arrow, Enter or Escape pressed in the field while the suggestion is shown.
+    ChipKey { tab: String, key: String },
     /// A page asked for a passkey, which this build cannot provide; the page was told so at once.
     Passkey { tab: String },
     /// A page asked to share the screen; answered with `browser_display_answer`.
@@ -305,7 +310,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
     let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
-    let script = format!("{}\n{}", include_str!("login_capture.js"), keys);
+    let script = format!("{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), keys);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
@@ -737,6 +742,23 @@ pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
 /// Tells React whether a page is making sound.
 pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
     emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
+}
+
+/// Tells React where the focused sign-in field is.
+pub(crate) fn emit_field(app: &AppHandle, tab: &str, c: &serde_json::Value) {
+    let n = |k: &str| c[k].as_f64().unwrap_or(0.0);
+    let kind = c["kind"].as_str().filter(|k| ["username", "password", "otp"].contains(k)).unwrap_or("username").to_string();
+    emit(app, BrowserEvent::Field { tab: tab.to_string(), field: kind, x: n("x"), y: n("y"), w: n("w"), h: n("h") });
+}
+
+pub(crate) fn emit_field_blur(app: &AppHandle, tab: &str) {
+    emit(app, BrowserEvent::FieldBlur { tab: tab.to_string() });
+}
+
+pub(crate) fn emit_chip_key(app: &AppHandle, tab: &str, key: &str) {
+    if ["up", "down", "enter", "esc"].contains(&key) {
+        emit(app, BrowserEvent::ChipKey { tab: tab.to_string(), key: key.to_string() });
+    }
 }
 
 /// Tells React a page asked for a passkey.

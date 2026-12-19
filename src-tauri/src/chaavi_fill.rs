@@ -33,14 +33,24 @@ const PAGE_SCRIPT: &str = r#"(() => {
   if (location.protocol !== "https:" && page !== "localhost" && page !== "127.0.0.1") return JSON.stringify({ error: "insecure_page" });
   if (page !== host && !page.endsWith("." + host)) return JSON.stringify({ error: "origin_changed" });
   const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 4 && r.height > 4 && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && !el.readOnly; };
-  const inputs = [...document.querySelectorAll("input,select,textarea")].filter(visible);
+  // The fields of the page, also in open shadow roots and in frames of the same origin (a frame of another origin is not reachable from here).
+  const collect = (root, out) => {
+    for (const el of root.querySelectorAll("input,select,textarea")) out.push(el);
+    for (const el of root.querySelectorAll("*")) {
+      if (el.shadowRoot) collect(el.shadowRoot, out);
+      if (el.tagName === "IFRAME") { try { if (el.contentDocument) collect(el.contentDocument, out); } catch (e) { /* another origin */ } }
+    }
+    return out;
+  };
+  const inputs = collect(document, []).filter(visible);
   const token = (el) => (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
   const hint = (el) => ((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.placeholder || "")).toLowerCase();
   const set = (el, value) => {
-    const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    const win = el.ownerDocument.defaultView || window;
+    const proto = el.tagName === "SELECT" ? win.HTMLSelectElement.prototype : el.tagName === "TEXTAREA" ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-    el.dispatchEvent(new Event("change", { bubbles: true }));
+    el.dispatchEvent(new win.Event("input", { bubbles: true, composed: true }));
+    el.dispatchEvent(new win.Event("change", { bubbles: true, composed: true }));
   };
   const filled = [], skipped = [];
   const put = (name, el, value) => { if (el && value) { set(el, value); filled.push(name); } else { skipped.push(name); } };
@@ -208,6 +218,12 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                         crate::browser::emit_key(&handle, &tab_id, key);
                     }
                     return;
+                }
+                match c["t"].as_str() {
+                    Some("field") => return crate::browser::emit_field(&handle, &tab_id, &c),
+                    Some("field_blur") => return crate::browser::emit_field_blur(&handle, &tab_id),
+                    Some("chipkey") => return crate::browser::emit_chip_key(&handle, &tab_id, c["key"].as_str().unwrap_or_default()),
+                    _ => {}
                 }
                 if c["t"] == "passkey" {
                     crate::browser::emit_passkey(&handle, &tab_id);

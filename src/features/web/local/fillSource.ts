@@ -4,7 +4,21 @@ import type { ChaaviItem } from "../../../types/chaavi";
 import type { NasWebFieldFocus, NasWebFillItem } from "../../../types/nas";
 import type { FillSource } from "../viewer/fill";
 
-/** How an item's saved address relates to the page's host: the same host, a parent or sibling of it under one registrable name, or another site. */
+/** Second-level labels under which a registered name takes three labels (`example.co.uk`); the few that matter, since there is no public-suffix list in the app. */
+const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "edu", "gov"]);
+
+/** The registrable domain of a host: `auth.msu.edu` and `student.msu.edu` are both `msu.edu`; `www.bbc.co.uk` is `bbc.co.uk`. An address (IP) or a name with no dot is its own. */
+export function registrableDomain(host: string): string {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  if (/^[\d.]+$/.test(name) || name.includes(":") || !name.includes(".")) {
+    return name;
+  }
+  const labels = name.split(".");
+  const take = labels.length > 2 && labels[labels.length - 1]!.length === 2 && SECOND_LEVEL.has(labels[labels.length - 2]!) ? 3 : 2;
+  return labels.slice(-take).join(".");
+}
+
+/** How an item's saved address relates to the page's host: the same host, another host under the same registrable domain (a sign-in page of the same institution), or another site. */
 export function matchOf(pageHost: string, savedUri: string): NasWebFillItem["match"] {
   let saved: string;
   try {
@@ -16,7 +30,7 @@ export function matchOf(pageHost: string, savedUri: string): NasWebFillItem["mat
   if (saved === page) {
     return "exact";
   }
-  return page.endsWith(`.${saved}`) || saved.endsWith(`.${page}`) ? "parent" : "other";
+  return registrableDomain(saved) === registrableDomain(page) ? "parent" : "other";
 }
 
 /** The best relation among an item's addresses. */

@@ -6,6 +6,7 @@ import { MenuSurface } from "../shared/overlay/Menu";
 import { menuPlacement } from "../shared/overlay/AnchoredMenu";
 import type { Action, ActionList } from "../shared/interaction/actions";
 import { FillPopover } from "../features/web/viewer/FillPopover";
+import { ChipList } from "../features/web/local/ChipList";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
 import { onOverlayReply, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayFrame, type OverlayRect, type OverlaySurface } from "../shared/desktop/overlay";
@@ -62,7 +63,7 @@ export function Overlay({ id }: { id: string }) {
     }
     const place = () => {
       const size = { width: Math.ceil(element.offsetWidth), height: Math.ceil(element.offsetHeight) };
-      void placeOverlay(id, placeSurface(loaded.frame, size));
+      void placeOverlay(id, placeSurface(loaded.frame, size), loaded.surface.kind !== "chip");
     };
     window.scrollTo(0, 0);
     place();
@@ -104,6 +105,20 @@ export function Overlay({ id }: { id: string }) {
       break;
     case "display":
       body = <DisplayPanel origin={surface.origin} onAnswer={(share) => void sendOverlayEvent({ id, type: "answer", share })} />;
+      break;
+    case "chip":
+      body = (
+        <ChipList
+          items={surface.items}
+          onChoose={(item) =>
+            new Promise<void>((resolve, reject) => {
+              const request = Date.now();
+              replies.current.set(request, (error) => (error === null ? resolve() : reject(new Error(error))));
+              void sendOverlayEvent({ id, type: "fill", request, item });
+            }).then(dismiss, () => dismiss())
+          }
+        />
+      );
       break;
     case "permissions":
       body = <PermissionsPanel workspace={surface.workspace} />;
