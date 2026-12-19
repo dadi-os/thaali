@@ -12,7 +12,11 @@ use std::sync::Mutex;
 use serde::Deserialize;
 use serde_json::Value;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, DynRuntime, Emitter, Manager};
+
+type Item = MenuItem<DynRuntime>;
+type Sub = Submenu<DynRuntime>;
+type Predefined = PredefinedMenuItem<DynRuntime>;
 
 use crate::logutil;
 use crate::shell::UpdatePhase;
@@ -68,15 +72,15 @@ pub struct UiState {
 }
 
 struct Slot {
-    submenu: Submenu,
+    submenu: Sub,
     action: String,
     empty: String,
-    held: Vec<MenuItem>,
+    held: Vec<Item>,
     shown: Option<Vec<Row>>,
 }
 
 struct Item {
-    item: MenuItem,
+    item: Item,
     text: String,
     native: bool,
 }
@@ -110,7 +114,7 @@ fn accel_of(def: &Def) -> Option<String> {
     }
 }
 
-fn plain_item(app: &AppHandle, id: &str, text: &str, enabled: bool, accel: Option<&str>) -> tauri::Result<MenuItem> {
+fn plain_item(app: &AppHandle, id: &str, text: &str, enabled: bool, accel: Option<&str>) -> tauri::Result<Item> {
     match MenuItem::with_id(app, id, text, enabled, accel) {
         Ok(item) => Ok(item),
         Err(e) if accel.is_some() => {
@@ -121,7 +125,7 @@ fn plain_item(app: &AppHandle, id: &str, text: &str, enabled: bool, accel: Optio
     }
 }
 
-fn predefined(app: &AppHandle, name: &str) -> tauri::Result<PredefinedMenuItem> {
+fn predefined(app: &AppHandle, name: &str) -> tauri::Result<Predefined> {
     match name {
         "about" => PredefinedMenuItem::about(app, Some("About Dadi"), None),
         "services" => PredefinedMenuItem::services(app, None),
@@ -144,8 +148,8 @@ fn predefined(app: &AppHandle, name: &str) -> tauri::Result<PredefinedMenuItem> 
 }
 
 /// Builds the entries of one menu level, recording the plain items and the list submenus in `reg`.
-fn build_level(app: &AppHandle, defs: &[Def], reg: &mut Registry) -> tauri::Result<Vec<Box<dyn IsMenuItem<tauri::Wry>>>> {
-    let mut out: Vec<Box<dyn IsMenuItem<tauri::Wry>>> = Vec::new();
+fn build_level(app: &AppHandle, defs: &[Def], reg: &mut Registry) -> tauri::Result<Vec<Box<dyn IsMenuItem<DynRuntime>>>> {
+    let mut out: Vec<Box<dyn IsMenuItem<DynRuntime>>> = Vec::new();
     for def in defs.iter().filter(|d| listed(d)) {
         if def.separator {
             out.push(Box::new(PredefinedMenuItem::separator(app)?));
@@ -160,7 +164,7 @@ fn build_level(app: &AppHandle, defs: &[Def], reg: &mut Registry) -> tauri::Resu
             out.push(Box::new(submenu));
         } else if let Some(children) = &def.items {
             let built = build_level(app, children, reg)?;
-            let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = built.iter().map(|b| &**b).collect();
+            let refs: Vec<&dyn IsMenuItem<DynRuntime>> = built.iter().map(|b| &**b).collect();
             let submenu = Submenu::with_items(app, def.text.clone().unwrap_or_default(), true, &refs)?;
             out.push(Box::new(submenu));
         } else if let Some(id) = &def.id {
@@ -183,10 +187,10 @@ fn parse_table() -> Result<Table, String> {
 pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     let table = parse_table()?;
     let mut reg = Registry::default();
-    let mut tops: Vec<Submenu> = Vec::new();
+    let mut tops: Vec<Sub> = Vec::new();
     for def in table.menus.iter().filter(|d| listed(d)) {
         let built = build_level(app, def.items.as_deref().unwrap_or_default(), &mut reg)?;
-        let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = built.iter().map(|b| &**b).collect();
+        let refs: Vec<&dyn IsMenuItem<DynRuntime>> = built.iter().map(|b| &**b).collect();
         let submenu = Submenu::with_id_and_items(app, def.id.clone().unwrap_or_default(), def.text.clone().unwrap_or_default(), true, &refs)?;
         #[cfg(target_os = "macos")]
         match def.id.as_deref() {
@@ -206,15 +210,15 @@ pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(windows)]
     {
         let open = MenuItem::with_id(app, "app.show", "Open Dadi", true, None::<&str>)?;
-        let mut all: Vec<&dyn IsMenuItem<tauri::Wry>> = vec![&open];
-        all.extend(tops.iter().map(|s| s as &dyn IsMenuItem<tauri::Wry>));
+        let mut all: Vec<&dyn IsMenuItem<DynRuntime>> = vec![&open];
+        all.extend(tops.iter().map(|s| s as &dyn IsMenuItem<DynRuntime>));
         let menu = Menu::with_items(app, &all)?;
         let icon = app.default_window_icon().ok_or("default window icon is missing for the tray")?;
         tauri::tray::TrayIconBuilder::with_id("dadi-tray").icon(icon.clone()).tooltip("Dadi").menu(&menu).show_menu_on_left_click(true).build(app)?;
     }
     #[cfg(not(windows))]
     {
-        let refs: Vec<&dyn IsMenuItem<tauri::Wry>> = tops.iter().map(|s| s as &dyn IsMenuItem<tauri::Wry>).collect();
+        let refs: Vec<&dyn IsMenuItem<DynRuntime>> = tops.iter().map(|s| s as &dyn IsMenuItem<DynRuntime>).collect();
         app.set_menu(Menu::with_items(app, &refs)?)?;
     }
     app.on_menu_event(|app, event| run(app, event.id().as_ref()));
