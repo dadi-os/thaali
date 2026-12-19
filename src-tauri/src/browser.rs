@@ -720,8 +720,12 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
     emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
 }
 
-/// The keys that, with Cmd (macOS) or Ctrl (elsewhere), are the browser's and not the page's: address, new tab, close, reload, find, back, forward.
-pub(crate) const PAGE_CHORDS: [&str; 7] = ["l", "t", "w", "r", "f", "[", "]"];
+/// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
+/// back, forward, pin, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
+pub(crate) const PAGE_CHORDS: [&str; 23] = [
+    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+shift+t", "mod+=", "mod+-", "mod+0",
+    "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
+];
 
 /// Tells React a browser chord was pressed in a page.
 pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
@@ -785,10 +789,11 @@ mod tests {
     }
 
     #[test]
-    fn page_chords_are_single_lowercase_keys() {
-        for key in PAGE_CHORDS {
-            assert_eq!(key.chars().count(), 1, "{key}");
-            assert_eq!(key, key.to_lowercase());
+    fn page_chords_are_lowercase_and_unique() {
+        for combo in PAGE_CHORDS {
+            assert_eq!(combo, combo.to_lowercase());
+            assert!(combo.starts_with("mod+") || combo.starts_with("ctrl+"), "{combo}");
+            assert_eq!(PAGE_CHORDS.iter().filter(|c| **c == combo).count(), 1, "{combo}");
         }
     }
 

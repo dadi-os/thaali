@@ -1,25 +1,36 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { matchesShortcut } from "../../../shared/interaction/shortcuts";
-import { replayPageKey } from "./pageKeys";
+import { PAGE_CHORDS, replayPageKey } from "./pageKeys";
 
 afterEach(() => vi.restoreAllMocks());
 
-it.each(["l", "t", "w", "r", "f", "[", "]"])("replays mod+%s as the shortcut the UI binds", (key) => {
-  const seen: boolean[] = [];
-  const listen = (event: KeyboardEvent) => seen.push(matchesShortcut(event, `mod+${key}`));
-  window.addEventListener("keydown", listen);
-  replayPageKey(key);
-  window.removeEventListener("keydown", listen);
-  expect(seen).toEqual([true]);
-});
-
-it("uses Command on a Mac", () => {
-  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+function replayed(combo: string): KeyboardEvent {
   let event: KeyboardEvent | undefined;
   const listen = (e: KeyboardEvent) => (event = e);
   window.addEventListener("keydown", listen);
-  replayPageKey("l");
+  replayPageKey(combo);
   window.removeEventListener("keydown", listen);
-  expect([event?.metaKey, event?.ctrlKey]).toEqual([true, false]);
+  return event!;
+}
+
+it.each(PAGE_CHORDS)("replays %s as the shortcut the UI binds", (combo) => {
+  expect(matchesShortcut(replayed(combo), combo)).toBe(true);
+});
+
+it.each(PAGE_CHORDS)("replays %s on a Mac too", (combo) => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  expect(matchesShortcut(replayed(combo), combo)).toBe(true);
+});
+
+it("uses Command for mod and Control for ctrl on a Mac", () => {
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  expect([replayed("mod+l").metaKey, replayed("mod+l").ctrlKey]).toEqual([true, false]);
+  expect([replayed("ctrl+tab").metaKey, replayed("ctrl+tab").ctrlKey]).toEqual([false, true]);
+});
+
+it("keeps one press to one combination", () => {
+  for (const a of PAGE_CHORDS) {
+    expect(PAGE_CHORDS.filter((b) => matchesShortcut(replayed(a), b))).toEqual([a]);
+  }
 });

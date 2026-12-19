@@ -7,12 +7,16 @@
   const mac = navigator.platform.startsWith("Mac");
   const bind = (payload) => { const f = globalThis[__BINDING__]; if (typeof f === "function") f(payload); };
   window.addEventListener("keydown", (event) => {
-    if (!event.isTrusted || event.isComposing || event.shiftKey || event.altKey) return;
-    if (mac ? !(event.metaKey && !event.ctrlKey) : !(event.ctrlKey && !event.metaKey)) return;
+    if (!event.isTrusted || event.isComposing || event.altKey) return;
     const key = event.key.toLowerCase();
-    if (!chords.includes(key)) return;
+    // Ctrl+Tab is Control on every platform; every other chord is Command on a Mac and Control elsewhere, alone.
+    const tabbing = key === "tab" && event.ctrlKey && !event.metaKey;
+    const modded = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
+    if (!tabbing && !modded) return;
+    const combo = (tabbing ? "ctrl+" : "mod+") + (event.shiftKey ? "shift+" : "") + key;
+    if (!chords.includes(combo)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (!event.repeat) bind(JSON.stringify({ t: "key", key, n: nonce }));
+    if (!event.repeat) bind(JSON.stringify({ t: "key", key: combo, n: nonce }));
   }, true);
 })();

@@ -1,5 +1,5 @@
 import type { BrowserEvent, WarmStatus } from "../../../shared/desktop/browser";
-import type { NasWebTab, NasWebTree } from "../../../types/nas";
+import type { NasWebLocalPatch, NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** What this device knows about a tab whose page is running here. A tab with no entry is a dim pointer. */
 export type LocalPage = {
@@ -221,4 +221,55 @@ export function withLocalState(tab: NasWebTab): NasWebTab {
 /** The tree with every local tab seen through {@link withLocalState}. */
 export function withLocalTree(tree: NasWebTree): NasWebTree {
   return tree.tabs.some((tab) => tab.where === "local") ? { ...tree, tabs: tree.tabs.map(withLocalState) } : tree;
+}
+
+/** What each lit tab last said, folded until a quiet moment and then told to Nas. */
+export const pendingReports = new Map<string, { change: NasWebLocalPatch; timer: ReturnType<typeof setTimeout> }>();
+
+/** Forgets a tab's report that has not been sent yet, for a tab that is going away. */
+export function dropReport(tab: string): void {
+  const held = pendingReports.get(tab);
+  if (held !== undefined) {
+    clearTimeout(held.timer);
+    pendingReports.delete(tab);
+  }
+}
+
+const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
+const zooms = new Map<string, number>();
+
+/** How far a tab's page is zoomed on this device (1 is the page's own size). */
+export function zoomOf(tab: string): number {
+  return zooms.get(tab) ?? 1;
+}
+
+/** Moves a tab's zoom one step in or out (`direction` 1 or -1), or back to 1 (0); returns the new zoom, and tells the lit tabs so the toolbar shows it. */
+export function stepZoom(tab: string, direction: 1 | 0 | -1): number {
+  const now = zoomOf(tab);
+  const next = direction === 0 ? 1 : direction === 1 ? (ZOOM_STEPS.find((z) => z > now + 1e-6) ?? now) : ([...ZOOM_STEPS].reverse().find((z) => z < now - 1e-6) ?? now);
+  if (next === 1) {
+    zooms.delete(tab);
+  } else {
+    zooms.set(tab, next);
+  }
+  publish(new Map(lit));
+  return next;
+}
+
+const closed = new Map<string, string[]>();
+
+/** Remembers the address of a local tab that was closed in `workspace`, so it can be reopened (the last ten). */
+export function rememberClosed(workspace: string, url: string): void {
+  if (url === "" || url === "about:blank") {
+    return;
+  }
+  closed.set(workspace, [...(closed.get(workspace) ?? []), url].slice(-10));
+}
+
+/** The address of the tab most recently closed in `workspace`, taken off the list; undefined when there is none. */
+export function takeClosed(workspace: string): string | undefined {
+  const stack = closed.get(workspace) ?? [];
+  const url = stack.pop();
+  closed.set(workspace, stack);
+  return url;
 }

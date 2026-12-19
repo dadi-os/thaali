@@ -6,7 +6,7 @@ import type { NasWebDeleteResult, NasWebTab, NasWebTree } from "../../../types/n
 import { afterOf, favoritesOf, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { findOpenTab } from "../resolveOpen";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
-import { markDim } from "../local/store";
+import { dropReport, litPage, markDim, rememberClosed } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 
 /** The words of a failure that a person can read: Nas's own message when it sent one, with its code. */
@@ -85,8 +85,11 @@ export function useWebActions() {
     },
     /** Closes a tab as its page allows; resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab). */
     closeTab: async (id: string): Promise<boolean> => {
-      if (held()?.tabs.find((tab) => tab.id === id)?.where === "local") {
+      const local = held()?.tabs.find((tab) => tab.id === id);
+      if (local?.where === "local") {
         // A local page has nothing to ask the box: the page on this device goes, then the pointer.
+        rememberClosed(local.workspace_id, litPage(id)?.url ?? local.url);
+        dropReport(id);
         await browserEngine().close(id).catch(() => undefined);
         markDim(id);
         await waited(() => nas.web.deleteTab(id));

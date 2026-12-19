@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { PAGE_CHORD_KEYS } from "../features/web/local/pageKeys";
+import { PAGE_CHORDS } from "../features/web/local/pageKeys";
 import { useDismiss } from "../shared/interaction/dismiss";
 import { useChords } from "../shared/interaction/shortcuts";
 import { MenuSurface } from "../shared/overlay/Menu";
@@ -35,7 +35,7 @@ export function Overlay({ id }: { id: string }) {
 
   useDismiss({ open: true, onDismiss: dismiss, surface: box, outside: false });
   // Browser chords pressed while this view has focus run in the window that opened it.
-  useChords(PAGE_CHORD_KEYS, (key) => void sendOverlayEvent({ id, type: "key", key }));
+  useChords(PAGE_CHORDS, (key) => void sendOverlayEvent({ id, type: "key", key }));
 
   useEffect(() => {
     document.body.style.background = "var(--bone)";

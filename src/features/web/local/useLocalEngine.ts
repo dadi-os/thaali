@@ -9,12 +9,9 @@ import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
 import { replayPageKey } from "./pageKeys";
-import { applyBrowserEvent, litPage, markLit, setWarm } from "./store";
+import { pendingReports, applyBrowserEvent, litPage, markLit, setWarm } from "./store";
 
 const REPORT_MS = 1500;
-
-/** What each lit tab last said, folded until a quiet moment and then told to Nas, so the pointer shows where the page is on other devices. */
-const pending = new Map<string, { change: NasWebLocalPatch; timer: ReturnType<typeof setTimeout> }>();
 
 function report(event: Extract<BrowserEvent, { kind: "state" }>): void {
   const change: NasWebLocalPatch = {};
@@ -26,16 +23,16 @@ function report(event: Extract<BrowserEvent, { kind: "state" }>): void {
   if (Object.keys(change).length === 0) {
     return;
   }
-  const held = pending.get(event.tab);
+  const held = pendingReports.get(event.tab);
   if (held !== undefined) {
     clearTimeout(held.timer);
   }
   const merged = { ...held?.change, ...change };
   const timer = setTimeout(() => {
-    pending.delete(event.tab);
+    pendingReports.delete(event.tab);
     nas.web.patchLocal(event.tab, merged).catch((error) => logLine("warn", `web local report ${event.tab}: ${failureWords(error)}`));
   }, REPORT_MS);
-  pending.set(event.tab, { change: merged, timer });
+  pendingReports.set(event.tab, { change: merged, timer });
 }
 
 const SYNC_WORDS: Record<string, { title: string; body: string }> = {
@@ -89,7 +86,7 @@ export function useLocalEngine(): void {
           replayPageKey(event.key);
         }
         announce(event);
-        if (event.kind === "state") {
+        if (event.kind === "state" && litPage(event.tab) !== undefined) {
           report(event);
         }
         if (event.kind === "discarded") {

@@ -5,7 +5,7 @@ import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { copyText } from "../../../shared/desktop/clipboard";
-import { useShortcut } from "../../../shared/interaction/shortcuts";
+import { useChords, useShortcut } from "../../../shared/interaction/shortcuts";
 import type { ActionList } from "../../../shared/interaction/actions";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -16,7 +16,7 @@ import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
 import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
-import { askOf, clearAsk, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -179,26 +179,42 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     const at = siblings.findIndex((other) => other.id === tab.id);
     const next = siblings[at + 1] ?? siblings[at - 1] ?? null;
     try {
-      await engine.close(tab.id);
-      markDim(tab.id);
       await actions.closeTab(tab.id);
       setOpenTab(next?.id ?? null);
     } catch (error) {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
     }
   };
+  const zoomBy = (direction: 1 | 0 | -1) => void control({ op: "zoom", scale: stepZoom(pointer.id, direction) });
   const newTab = () =>
     void actions
       .createTab(tab.workspace_id, "about:blank")
       .then((created) => setOpenTab(created.id))
       .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
+  const goToTab = (step: 1 | -1) => {
+    const at = siblings.findIndex((other) => other.id === tab.id);
+    const target = siblings.length < 2 || at < 0 ? undefined : siblings[(at + step + siblings.length) % siblings.length];
+    if (target !== undefined) {
+      setOpenTab(target.id);
+    }
+  };
+  const reopenTab = () => {
+    const url = takeClosed(tab.workspace_id);
+    if (url === undefined) {
+      return;
+    }
+    actions
+      .createTab(tab.workspace_id, url)
+      .then((created) => setOpenTab(created.id))
+      .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t reopen the tab", body: failureWords(error) }));
+  };
   const deps: ViewerActionDeps = {
     blocked: null,
     navigate: step,
     copyAddress: () => void copyText(tab.url),
-    zoomIn: () => void control({ op: "zoom", scale: 1.1 }),
-    zoomOut: () => void control({ op: "zoom", scale: 0.9 }),
-    fit: () => void control({ op: "zoom", scale: 1 }),
+    zoomIn: () => zoomBy(1),
+    zoomOut: () => zoomBy(-1),
+    fit: () => zoomBy(0),
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
   useShortcut("mod+l", () => setEditRequest((n) => n + 1));
@@ -206,6 +222,20 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useShortcut("mod+r", () => step("reload"));
   useShortcut("mod+w", () => !owned && void closeTab());
   useShortcut("mod+t", () => !owned && newTab());
+  useShortcut("mod+=", () => zoomBy(1));
+  useShortcut("mod+-", () => zoomBy(-1));
+  useShortcut("mod+0", () => zoomBy(0));
+  useShortcut("mod+d", () => !owned && deps.pin?.(!tab.pinned));
+  useShortcut("mod+shift+t", () => !owned && reopenTab());
+  useShortcut("ctrl+tab", () => goToTab(1));
+  useShortcut("ctrl+shift+tab", () => goToTab(-1));
+  useChords(["mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9"], (combo) => {
+    const n = Number(combo.slice(-1));
+    const target = n === 9 ? siblings[siblings.length - 1] : siblings[n - 1];
+    if (target !== undefined) {
+      setOpenTab(target.id);
+    }
+  });
   useShortcut("mod+[", () => tab.can_back && step("back"));
   useShortcut("mod+]", () => tab.can_forward && step("forward"));
 
@@ -264,12 +294,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         tab={tab}
         downloads={[]}
         blocked={null}
-        zoom={1}
+        zoom={zoomOf(pointer.id)}
         fillReady={tab.state === "live"}
         editRequest={editRequest}
         onNavigate={step}
         onGo={(url) => engine.control(tab.id, { op: "navigate", url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
-        onFit={() => undefined}
+        onFit={() => zoomBy(0)}
         onFill={() => void raiseFill()}
         onDownloads={() => undefined}
         onMenu={setMenu}

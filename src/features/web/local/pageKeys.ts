@@ -1,11 +1,18 @@
-/** The keys that, with the modifier, are the browser's and not the page's. The same list is `PAGE_CHORDS` in `browser.rs`. */
-export const PAGE_CHORD_KEYS = ["l", "t", "w", "r", "f", "[", "]"];
+/** The combinations that are the browser's and not the page's, pressed while a page has focus. The same list is `PAGE_CHORDS` in `browser.rs`. */
+export const PAGE_CHORDS = [
+  "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+shift+t", "mod+=", "mod+-", "mod+0",
+  "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
+];
 
 /**
  * Runs a browser chord pressed while a page had focus as a press in the app's own window, so the shortcuts bound with `useShortcut` stay the only table.
- * The page side swallows only `mod` plus a plain key; the modifier here is the one `matchesShortcut` reads.
+ * The page side swallows only these combinations; the modifiers here are the ones `matchesShortcut` reads.
  */
-export function replayPageKey(key: string): void {
+export function replayPageKey(combo: string): void {
   const mac = navigator.platform.startsWith("Mac");
-  window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: mac, ctrlKey: !mac, cancelable: true }));
+  const parts = combo.split("+");
+  const mod = parts.includes("mod");
+  const ctrl = parts.includes("ctrl");
+  const key = parts[parts.length - 1] === "tab" ? "Tab" : parts[parts.length - 1]!;
+  window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: mac && mod, ctrlKey: mac ? ctrl : mod || ctrl, shiftKey: parts.includes("shift"), cancelable: true }));
 }
