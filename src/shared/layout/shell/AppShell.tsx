@@ -13,19 +13,19 @@ import { ProvisionOverlay } from "../../../features/onboarding/ProvisionOverlay"
 import { FieldBloom } from "../FieldBloom";
 import { PowerButton } from "./PowerButton";
 import { TitleBar } from "./TitleBar";
-import { useShortcut } from "../../interaction/shortcuts";
 import { ContextMenuHost } from "../../overlay/ContextMenuHost";
 import { TooltipHost } from "../../overlay/Tooltip";
 import { Toaster } from "./Toaster";
 import { bootstrapMesh } from "../../../contexts/connection";
 import { useConnection } from "../../hooks/useConnection";
 import { useActivityToasts } from "../../../features/chat/useActivityToasts";
-import { useDesktopTray } from "../../desktop/useDesktopTray";
+import { useDesktopMenu } from "../../desktop/useDesktopMenu";
+import { SkewBanner } from "./SkewBanner";
+import { ShortcutsDialog } from "./ShortcutsDialog";
 import { useEvents } from "../../hooks/useEvents";
 import { useLiveQueries } from "../../hooks/useLiveQueries";
 import { useDeviceRemote } from "../../desktop/useDeviceRemote";
 import { useNeedsProvisioning } from "../../../features/onboarding/useNeedsProvisioning";
-import { requestDock } from "../../../contexts/dock";
 import { usingMesh } from "../../api";
 import { ErrorBoundary } from "../../states/ErrorBoundary";
 
@@ -45,6 +45,7 @@ export function AppShell() {
   const navigate = useNavigate();
   const [provisionOpen, setProvisionOpen] = useState(false);
   const [forgetOpen, setForgetOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const needsProvisioning = useNeedsProvisioning();
   const [boot, setBoot] = useState<BootState>({ status: usingMesh ? "pending" : "ready" });
 
@@ -52,7 +53,8 @@ export function AppShell() {
   useLiveQueries();
   useActivityToasts();
   useDeviceRemote();
-  useDesktopTray({
+  useDesktopMenu({
+    onShortcuts: () => setShortcutsOpen(true),
     onProvision: () => {
       setProvisionOpen(true);
     },
@@ -65,8 +67,6 @@ export function AppShell() {
     settleBoot(bootstrapMesh(), setBoot);
   }, []);
 
-  useShortcut("mod+k", requestDock);
-
   const showOnboarding = usingMesh && (boot.status !== "ready" || needsProvisioning || link !== "connected");
 
   return (
@@ -76,20 +76,27 @@ export function AppShell() {
       </div>
       <TitleBar wordmark={!showOnboarding} notice={<OfflinePill />} power={usingMesh && !showOnboarding ? <PowerButton /> : null} onHome={() => navigate("/")} />
 
+      <SkewBanner />
       <div className="relative flex min-h-0 flex-1">
         {/* One wrapper, one CSS transition (blur and opacity together, 560 ms) each way: the app blurs out gradually when the mark screen takes over, and resolves in from blur to sharp when it connects. Interruptible; reduced motion cross-fades. */}
         <div className="app-resolve" data-away={showOnboarding ? "" : undefined} inert={showOnboarding}>
-        <ChatSidebar />
+        <ErrorBoundary label="The chat sidebar" reload>
+          <ChatSidebar />
+        </ErrorBoundary>
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ErrorBoundary key={location.pathname} label={location.pathname === "/" ? "Home" : location.pathname.slice(1)}>
+          <ErrorBoundary key={location.pathname} reload label={location.pathname === "/" ? "Home" : location.pathname.slice(1)}>
             <motion.div key={location.pathname} style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }} {...RISE}>
               <Outlet />
             </motion.div>
           </ErrorBoundary>
-          <PageRegion />
+          <ErrorBoundary label="The browser" reload>
+            <PageRegion />
+          </ErrorBoundary>
         </div>
-        <WebSidebar />
+        <ErrorBoundary label="The browser sidebar" reload>
+          <WebSidebar />
+        </ErrorBoundary>
         </div>
 
         <AnimatePresence>
@@ -107,6 +114,7 @@ export function AppShell() {
         open={provisionOpen}
         onClose={() => setProvisionOpen(false)}
       />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
       <ForgetDeviceDialog open={forgetOpen} onClose={() => setForgetOpen(false)} />
     </div>
   );

@@ -14,6 +14,90 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // The recovery panel. It is plain HTML and script, outside React, so it works when the app failed to start or crashed. Every button runs a
+      // Rust command (the same ones as the native menu), so none depends on the app's state, the tunnel or the box.
+      (function () {
+        var invoke = function (command) {
+          var internals = window.__TAURI_INTERNALS__;
+          if (!internals) return Promise.reject(new Error("This is not the desktop app."));
+          return internals.invoke(command);
+        };
+        var panel, status;
+        var words = function (p) {
+          if (!p) return "";
+          switch (p.phase) {
+            case "checking": return "Checking for updates…";
+            case "up_to_date": return "Dadi " + p.version + " is up to date.";
+            case "downloading": return "Downloading " + p.version + (p.percent == null ? "" : " (" + p.percent + "%)") + "…";
+            case "installing": return "Installing " + p.version + "; Dadi restarts.";
+            case "failed": return "Update failed: " + p.reason;
+            default: return "";
+          }
+        };
+        var poll = function () {
+          invoke("shell_update_status").then(function (p) { status.textContent = words(p) || status.textContent; }, function () {});
+        };
+        var button = function (label, run) {
+          var b = document.createElement("button");
+          b.type = "button";
+          b.textContent = label;
+          b.style.cssText = "font:inherit;padding:8px 14px;border-radius:10px;border:1px solid #c9d1c0;background:#fff;color:#1f2a1c;cursor:pointer";
+          b.onclick = function () {
+            run(b);
+          };
+          return b;
+        };
+        var failed = function (e) { status.textContent = String((e && e.message) || e); };
+        var build = function (reason) {
+          panel = document.createElement("div");
+          panel.setAttribute("role", "alertdialog");
+          panel.style.cssText = "position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:#f7f9f4;color:#1f2a1c;font:14px/1.45 -apple-system,system-ui,sans-serif";
+          var card = document.createElement("div");
+          card.style.cssText = "max-width:420px;padding:24px;display:flex;flex-direction:column;gap:12px";
+          var title = document.createElement("div");
+          title.style.cssText = "font-size:17px;font-weight:600";
+          title.textContent = "Dadi could not start";
+          var why = document.createElement("div");
+          why.id = "dadi-recovery-reason";
+          why.style.cssText = "color:#5b6657;overflow-wrap:anywhere";
+          why.textContent = reason || "The app did not load. This version may be out of date.";
+          status = document.createElement("div");
+          status.style.cssText = "min-height:20px";
+          var row = document.createElement("div");
+          row.style.cssText = "display:flex;flex-wrap:wrap;gap:8px";
+          row.append(
+            button("Check for Updates", function () { status.textContent = "Checking for updates…"; invoke("shell_update_check").then(poll, failed); }),
+            button("Reload", function () { invoke("shell_reload").catch(failed); }),
+            button("Disconnect", function () { status.textContent = "Disconnecting…"; invoke("shell_disconnect").catch(failed); }),
+            button("Open Logs", function () { invoke("shell_open_logs").catch(failed); }),
+            button("Quit", function () { invoke("shell_quit").catch(failed); })
+          );
+          card.append(title, why, status, row);
+          panel.append(card);
+          document.body.append(panel);
+          setInterval(poll, 600);
+        };
+        window.__dadiRecovery = {
+          show: function (reason) {
+            if (panel) {
+              if (reason) document.getElementById("dadi-recovery-reason").textContent = reason;
+              return;
+            }
+            build(reason);
+          },
+        };
+        window.addEventListener("error", function (event) {
+          if (!document.documentElement.hasAttribute("data-booted")) window.__dadiRecovery.show(event.message);
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          if (!document.documentElement.hasAttribute("data-booted")) window.__dadiRecovery.show(String(event.reason && event.reason.message || event.reason));
+        });
+        setTimeout(function () {
+          if (!document.documentElement.hasAttribute("data-booted")) window.__dadiRecovery.show("Dadi did not finish starting in 30 seconds.");
+        }, 30000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

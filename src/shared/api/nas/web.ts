@@ -1,5 +1,6 @@
 import type { NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
+import { decodeWebTree } from "../decode";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
 const READ_TIMEOUT_MS = 15_000;
@@ -44,7 +45,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
   return {
     /** GET /web/tree — workspaces (the user's, then the agents') and tabs at one `rev`. A Nas without browsing answers 404. */
     tree(): Promise<NasWebTree> {
-      return call("GET", "/web/tree");
+      return call<unknown>("GET", "/web/tree").then(decodeWebTree);
     },
 
     /** POST /web/workspaces — a new workspace with a fresh, signed-out profile and a first tab. */

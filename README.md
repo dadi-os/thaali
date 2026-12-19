@@ -158,7 +158,7 @@ docker build --target production -t thaali .
 
 ### Testing the update path
 
-- Unit (`npm test`): `src/shared/desktop/updateCheck.test.ts` (up to date, found, error shown, failed install does not restart, only `useDesktopUpdate` touches the updater plugin, so nothing checks or installs without a click) and `src/shared/desktop/updateFeed.test.ts` (minisign verification, version compare, feed rules).
+- Unit (`npm test`): `src/shared/desktop/menu.test.ts` (update words) and `src/shared/desktop/updateFeed.test.ts` (minisign verification, version compare, feed rules). The check, download and install run in Rust (`src-tauri/src/shell.rs`, 20 s bound on the feed, 10 min on the download) and only start from a click, the native menu or the recovery panel.
 - Release gate: `verify-update-feed` above, on every release.
 - Not covered: the real Tauri updater's `check()` and `downloadAndInstall` running inside an installed previous build, and the menu click itself. They need a signed previous build on a desktop session; the gate proves the feed and the artifacts the updater would consume.
 
@@ -183,6 +183,28 @@ Plain HTTP on the WireGuard mesh. No localhost fallback.
 On the box: `dadi devices add NAME` mints a Nas `POST /provision` setup code (add `--qr` to draw it as a QR). The bundle embeds the live LAN Headscale URL (`http://<lan>:8080`). New Tauri Thaali: paste the code (or scan it with the camera) on that LAN → connect to dadi. Credentials store in app data. Browser Thaali has no provisioning.
 
 Upgrading from the app when it was named Hath: the bundle ID is now `com.dadi.thaali`, so its app data (credentials) starts empty; add this computer as a device again. The first connect boots out and deletes the old `com.dadi.hath.sysmesh` LaunchDaemon so only one `tailscaled` owns the TUN.
+
+## Menus, recovery and version skew
+
+The menu is one table, `src/shared/desktop/menu.json` (names, nesting, accelerators). Rust builds it (`menu.rs`); the page reads the same table for its chords, so a menu item and its shortcut run one handler. Native items (Check for Updates, Disconnect, Reload Dadi, Open Logs, Recovery Options, Quit, window and full screen) run in Rust and never depend on the page, the tunnel or the box. Every other item is enabled only while the page has registered a handler for it (`useMenuAction`), so none is dead. Windows has no menu bar: the same tree is the tray menu.
+
+| Menu | Items |
+| --- | --- |
+| Dadi | About, Check for Updates… (with a status line under it), Settings… (System), Provision Client…, Disconnect from Dadi, Forget This Device…, Services, Hide, Hide Others, Show All, Quit |
+| File | New Tab, New Workspace…, Open Location…, Close Tab, Close Window, Reopen Closed Tab, Import from Arc…, Print… |
+| Edit (macOS) | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All, Find…, Emoji & Symbols, Start Dictation |
+| View | Reload Page, Stop Loading, Zoom In, Zoom Out, Actual Size, Enter Full Screen, Reload Dadi |
+| Go | Home, Hath, Yaad, Planner, Chaavi, Ghar |
+| Browser | Back, Forward, Pin/Unpin Tab, Copy Page Link, Move Tab to Workspace ▸, Site Permissions…, Next/Previous Tab, Select Tab ▸ (1 to 8, Last) |
+| Agents | Talk to Dadi, Open Working Agent ▸, Return Control to Agent |
+| Window | Minimize, Zoom, Show Dadi, Bring All to Front |
+| Help | Keyboard Shortcuts…, Open Logs, Recovery Options… |
+
+`menu.test.ts` checks that ids and accelerators are unique per platform, that every UI action has a handler in the page, that every native item is handled in `menu.rs`, and that the browser chords are among the chords a focused page hands back. Not offered because the app has no such capability: New Window, Duplicate Tab, Developer Tools and View Source, Clear Site Data, Hard Reload, Find Next/Previous.
+
+Failure isolation: the sidebar, the page, the browser and the browser sidebar each have an error boundary with a Reload button, and a last one around the app opens the recovery panel in `index.html` (plain HTML, outside React: Check for Updates, Reload, Disconnect, Open Logs, Quit). The panel also opens when the app has not started in 30 s. Logs are `thaali.log` (and last run's `thaali.log.1`) in the machine-local data folder, `com.dadi.thaali/logs`.
+
+Version skew: `shared/api/decode.ts` reads thread pages and the web tree at the boundary. An unknown work entry, tab state or tab place is shown as unsupported; an item or message that cannot be placed is left out; either one raises the strip "This version of Dadi is out of date. Update". A payload without its envelope throws a `ContractError` and does the same. Nas and Hath carry no contract version today, so decoding is the only signal.
 
 ## Window, menus and background
 
@@ -260,7 +282,7 @@ What the desktop app does today, read from the code (paths are from the reposito
 | Joining dadi | Provisioned device: tries to join at launch; on failure or after a power-off a power button and Forget appear; the title bar's power button powers off, remembered across launches; the wordmark button asks for a fresh attempt | `src/features/onboarding/index.tsx`, `src/contexts/connection.ts`, `src/shared/layout/shell/PowerButton.tsx` | Tauri mesh_start (tailscaled) | L X |
 | Forget this device | Confirmed removal of saved credentials; offered under the mark when joining failed or dadi is off, and from the Dadi menu / tray | `src/features/onboarding/ForgetDevice.tsx` | Tauri mesh_forget | X |
 | Provision client | Name a new device and mint a single-use setup code shown as branded QR and text, with Copy | `src/features/onboarding/ProvisionOverlay.tsx`, `src/features/system/ProvisionDevice.tsx` | Nas POST /provision | X |
-| Leave mesh | Leave dadi from the Dadi menu or tray; the app returns to the connect screen | `src/shared/desktop/tray.ts`, `src/shared/desktop/useDesktopTray.ts` | Tauri mesh_stop | - |
+| Leave mesh | Disconnect from Dadi (Dadi menu, native, or the recovery panel): the mesh goes down (bounded at 5 s), power-off is remembered and the page reloads onto the connect screen | `src-tauri/src/shell.rs` (`shell_disconnect`), `src-tauri/src/menu.rs` | Tauri mesh_stop | - |
 
 ### Home
 
@@ -452,8 +474,8 @@ The cause is read from the block's first entry only, and Ankur's message wins ov
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
 | Close to background | Closing hides the window; reopen from Dock (macOS), tray (Windows) or launching again (single instance); a window hidden 20 min reloads to free memory | `src-tauri/src/lib.rs` | none | - |
-| Menu bar and tray | Dadi menu (Provision client, connect/leave, Forget This Device, Check for Updates, Show Dadi, Quit), Agents menu of running agents, Open Hath, Edit and View; Windows gets a tray; unread dot on the tray mark | `src/shared/desktop/tray.ts`, `src/shared/desktop/useDesktopTray.ts` | Hath GET /agents | - |
-| Auto-update | Check for Updates... downloads, installs and relaunches a newer signed release (user-initiated) | `src/shared/desktop/useDesktopUpdate.ts` | GitHub releases latest.json | X |
+| Menu bar and tray | Native menu built in Rust from `src/shared/desktop/menu.json` (see Menus); Windows gets the same tree in the tray; unread dot on the tray mark | `src-tauri/src/menu.rs`, `src/shared/desktop/menu.ts`, `src/shared/desktop/useDesktopMenu.ts`, `src/shared/desktop/trayMark.ts` | Hath GET /agents | - |
+| Auto-update | Check for Updates… runs natively and shows its result on the menu itself (checking, up to date, downloading %, failed with the reason), then installs and restarts (user-initiated) | `src-tauri/src/shell.rs`, `src/shared/desktop/useDesktopUpdate.ts` | GitHub releases latest.json | X |
 | Mesh and sleep assertion | Bundled tailscaled joins dadi; macOS holds an idle-sleep assertion while joined and on AC power | `src-tauri/src/net.rs`, `src-tauri/src/sysmesh.rs`, `src-tauri/src/meshproxy.rs`, `src-tauri/src/power.rs` | Tauri mesh_* | X |
 | Device tools for agents | This computer answers Hath's device_get_info / battery / location / network and reports presence | `src/shared/desktop/useDeviceRemote.ts`, `src/shared/desktop/deviceCommands.ts`, `src-tauri/src/device.rs` | Hath POST /devices/presence, POST /devices/commands/:id/result, GET /events (device_command) | X |
 | Native services | Clipboard, open links in the system browser, save to Downloads, OS notifications, owner check | `src/shared/desktop/clipboard.ts`, `src/shared/desktop/open.ts`, `src/shared/desktop/download.ts`, `src/shared/desktop/notify.ts`, `src/shared/desktop/owner.ts` | Tauri plugins | X |

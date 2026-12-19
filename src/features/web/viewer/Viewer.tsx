@@ -8,7 +8,8 @@ import { webErrorType } from "../../../shared/api/nas/web";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useSize } from "../../../shared/hooks/useSize";
-import { useShortcut } from "../../../shared/interaction/shortcuts";
+import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
+import { useTabSelect } from "../useTabSelect";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -25,12 +26,6 @@ import { useDownloadToasts, useDownloads, useFieldFocus, usePrompts } from "./us
 import { useViewerSession } from "./useViewerSession";
 import { menuActions, pageActions, type ViewerActionDeps } from "./viewerActions";
 import { Viewport } from "./Viewport";
-
-/** `mod+1` to `mod+9` open the nth tab of the workspace; nine hooks, one per digit, so the count never changes between renders. */
-function NumberShortcut({ n, onOpen }: { n: number; onOpen: (n: number) => void }) {
-  useShortcut(`mod+${n}`, () => onOpen(n - 1));
-  return null;
-}
 
 type FillOpen = { state: FillState; anchor: DOMRect; focus: NasWebFieldFocus };
 
@@ -123,15 +118,22 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
 
-  useShortcut("mod+l", () => setEditRequest((n) => n + 1));
-  useShortcut("mod+r", () => blocked === null && step("reload"));
-  useShortcut("mod+w", () => !owned && void closeTab());
-  useShortcut("mod+t", () => !owned && newTab());
-  useShortcut("mod+[", () => blocked === null && tab.can_back && step("back"));
-  useShortcut("mod+]", () => blocked === null && tab.can_forward && step("forward"));
-  useShortcut("mod+=", () => zoomBy(1));
-  useShortcut("mod+-", () => zoomBy(-1));
-  useShortcut("mod+0", fit);
+  useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
+  useMenuAction("tab.reload", () => step("reload"), blocked === null);
+  useMenuAction("tab.close", () => void closeTab(), !owned);
+  useMenuAction("tab.new", newTab, !owned);
+  useMenuAction("tab.back", () => step("back"), blocked === null && tab.can_back);
+  useMenuAction("tab.forward", () => step("forward"), blocked === null && tab.can_forward);
+  useMenuAction("tab.zoomIn", () => zoomBy(1));
+  useMenuAction("tab.zoomOut", () => zoomBy(-1));
+  useMenuAction("tab.zoomActual", fit);
+  useMenuAction("tab.pin", () => deps.pin?.(!tab.pinned), !owned);
+  useEffect(() => {
+    setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
+    return () => setMenuLabel("tab.pin", null);
+  }, [tab.pinned]);
+  useMenuAction("tab.copyLink", () => void copyText(tab.url), tab.url !== "");
+  useTabSelect(siblings);
 
   const [filled, setFilled] = useState<NasWebRect | null>(null);
   const toRegion = (box: NasWebRect): NasWebRect => ({ x: rect.x + box.x * rect.scale, y: rect.y + box.y * rect.scale, width: box.width * rect.scale, height: box.height * rect.scale });
@@ -191,9 +193,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
-      {Array.from({ length: 9 }, (_, i) => (
-        <NumberShortcut key={i} n={i + 1} onOpen={(at) => siblings[at] !== undefined && setOpenTab(siblings[at]!.id)} />
-      ))}
       <Toolbar
         tab={tab}
         downloads={downloads}

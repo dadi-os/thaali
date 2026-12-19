@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-shell"
+description = "Allows the UI and the recovery panel to run the shell actions that also live in the native menu: update, disconnect, reload, open logs, quit."
+commands.allow = ["shell_update_check", "shell_update_status", "shell_disconnect", "shell_reload", "shell_open_logs", "shell_show_recovery", "shell_quit", "menu_state"]

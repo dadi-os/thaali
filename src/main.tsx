@@ -5,6 +5,7 @@ import { initApi } from "./shared/api";
 import { prepareTarget } from "./shared/desktop/os";
 import { installInteraction } from "./shared/interaction";
 import { loadMarkFont } from "./shared/lib/fonts";
+import { RootFailure } from "./shared/states/RootFailure";
 import "./shared/theme/index.css";
 
 async function bootOverlay(id: string): Promise<void> {
@@ -47,10 +48,15 @@ async function boot(): Promise<void> {
   root.render(
     <React.StrictMode>
       <MotionConfig reducedMotion="user">
-        <App />
+        <RootFailure>
+          <App />
+        </RootFailure>
       </MotionConfig>
     </React.StrictMode>,
   );
 }
 
-void boot();
+boot().then(
+  () => document.documentElement.setAttribute("data-booted", ""),
+  (error: unknown) => window.__dadiRecovery?.show(error instanceof Error ? error.message : String(error)),
+);

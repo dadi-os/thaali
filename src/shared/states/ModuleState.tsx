@@ -22,6 +22,8 @@ export type StateViewProps = {
   requestId?: string;
   /** Try again; the button shows when this is given and the state is not `empty`. */
   onRetry?: () => void;
+  /** The retry button's word; Retry unless the failure needs more than another try. */
+  retryLabel?: string;
   /** One row (mark, text, retry) for a short strip. */
   compact?: boolean;
   /** A short tile: the mark, the title and one line, centred. */
@@ -45,11 +47,11 @@ function Mark({ kind, size }: { kind: StateKind; size: number }) {
  * A module's stand-in for content it cannot show, in three sizes: a centred panel, a one-row strip (`compact`)
  * and a short centred tile (`dense`). A failure names its service, status and request so the log line is findable.
  */
-export function StateView({ kind, title, detail, service, status, requestId, onRetry, compact = false, dense = false }: StateViewProps) {
+export function StateView({ kind, title, detail, service, status, requestId, onRetry, retryLabel = "Retry", compact = false, dense = false }: StateViewProps) {
   const retry =
     onRetry !== undefined && kind !== "empty" ? (
       <Button tone="sage" size="md" pill icon="retry" className="text-sage-text" onClick={onRetry}>
-        Retry
+        {retryLabel}
       </Button>
     ) : null;
   const role = kind === "error" || kind === "module-offline" ? "alert" : "status";

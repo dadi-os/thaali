@@ -303,7 +303,9 @@ export type WorkEntry =
       calls: WorkToolCall[];
     }
   | { ord: number; at: string; type: "message"; message: ThreadMessage }
-  | { ord: number; at: string; type: "failure" };
+  | { ord: number; at: string; type: "failure" }
+  /** Set by this app, never by Hath, for an entry it cannot read (a newer type): drawn as a quiet "not supported" row. */
+  | { ord: number; at: string; type: "unsupported"; what: string };
 
 /** The model call a running block has out: all of its summarized thinking so far. */
 export type WorkInFlight = { step: number; thinking: string; started_at: string };

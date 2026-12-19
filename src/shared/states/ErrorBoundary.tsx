@@ -9,6 +9,8 @@ export type ErrorBoundaryProps = {
   label: string;
   /** Tile scale for the failure view. */
   compact?: boolean;
+  /** The button reloads the whole page instead of rendering the unit again: for a region whose failure is its data, which a re-render would meet again. */
+  reload?: boolean;
   children: ReactNode;
 };
 
@@ -48,7 +50,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
         status={error instanceof ApiError ? error.status : undefined}
         requestId={error instanceof ApiError ? error.requestId : undefined}
         compact={this.props.compact}
-        onRetry={() => this.setState({ caught: null })}
+        retryLabel={this.props.reload === true ? "Reload" : "Retry"}
+        onRetry={() => (this.props.reload === true ? window.location.reload() : this.setState({ caught: null }))}
       />
     );
   }

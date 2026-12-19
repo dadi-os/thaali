@@ -43,7 +43,7 @@ import { getDockRequests, subscribeDock } from "../../contexts/dock";
 import { getReplyRequest, getReplyRequests, subscribeReply } from "../../contexts/reply";
 import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote";
 import { useDismiss } from "../../shared/interaction/dismiss";
-import { useShortcut } from "../../shared/interaction/shortcuts";
+import { useMenuAction } from "../../shared/desktop/menu";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import {
   getPresence,
@@ -254,11 +254,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     setSearchQuery((query) => query ?? "");
     requestAnimationFrame(() => searchInputRef.current?.select());
   };
-  useShortcut("mod+f", () => {
-    if (viewingThread) {
-      openSearch();
-    }
-  });
+  useMenuAction("find.open", openSearch, viewingThread);
 
   const openPresence = openAgentId ? presences[openAgentId] : undefined;
   const busy = viewingThread && openPresence?.state === "working";

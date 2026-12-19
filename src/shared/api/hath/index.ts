@@ -1,3 +1,4 @@
+import { decodeThreadPage } from "../decode";
 import type { Transport } from "../transport";
 import type {
   AgentDetail,
@@ -150,11 +151,13 @@ export function createHathClient(transport: Transport, baseUrl: string) {
         params.set("before", query.before);
       }
       const search = params.toString();
-      return transport.request({
-        baseUrl,
-        path: `/agents/${agentId}/thread${search === "" ? "" : `?${search}`}`,
-        method: "GET",
-      });
+      return transport
+        .request<unknown>({
+          baseUrl,
+          path: `/agents/${agentId}/thread${search === "" ? "" : `?${search}`}`,
+          method: "GET",
+        })
+        .then(decodeThreadPage);
     },
 
     /** GET /agents/:id/logs/:log_id — one raw log row, for a tool result the run cut short. */

@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
-import { setOpenTab } from "../../../contexts/webTab";
+import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
+import { setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
 import { useSize } from "../../../shared/hooks/useSize";
@@ -21,7 +22,7 @@ import { tabActions, workspaceActions, type WebActionHandlers } from "../actions
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { agentTabTip, tabTip, workspaceTip } from "../tips";
-import { agentTabGroups, tabsOf, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { tintOf } from "../workspaceLook";
 import { ImportDialog } from "./ImportDialog";
@@ -255,6 +256,21 @@ export function WebSidebar() {
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={agentTipOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
   const newWorkspace = () => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) });
+  const openId = useSyncExternalStore(subscribeOpenTab, getOpenTab);
+  const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
+  const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id);
+  useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
+  useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
+  useMenuAction("web.import", () => setImporting(true), state.kind === "ready" || state.kind === "empty");
+  useMenuAction(
+    "tab.moveTo",
+    (to) => {
+      if (openId !== null && to !== undefined) {
+        void web.moveTab(openId, to).catch(failed("Couldn’t move the tab"));
+      }
+    },
+    targets.length > 0,
+  );
 
   return (
     <aside className="web-side" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">

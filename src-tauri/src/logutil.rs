@@ -7,6 +7,30 @@ use serde_json::{Map, Value};
 
 static LOG_LOCK: Mutex<()> = Mutex::new(());
 
+/// The folder Open Logs shows: `thaali.log` (these lines, appended) beside the previous run's `thaali.log.1`. It sits next to the
+/// browser profiles' folder, in the machine-local data folder.
+pub fn log_dir() -> Option<std::path::PathBuf> {
+    dirs::data_local_dir().map(|dir| dir.join("com.dadi.thaali").join("logs"))
+}
+
+/// Keeps the last run's log as `thaali.log.1` and starts a fresh `thaali.log`. A folder that cannot be written is reported on stdout and logging to the file stays off.
+pub fn start_file() {
+    let Some(dir) = log_dir() else { return };
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        println!("could not create the log folder {}: {e}", dir.display());
+        return;
+    }
+    let current = dir.join("thaali.log");
+    if current.exists() {
+        if let Err(e) = std::fs::rename(&current, dir.join("thaali.log.1")) {
+            println!("could not rotate {}: {e}", current.display());
+        }
+    }
+    FILE_ON.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+static FILE_ON: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 fn rfc3339_now() -> String {
     let duration = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -58,6 +82,15 @@ pub fn emit_with(level: &str, msg: &str, code: Option<&str>) {
     let line = Value::Object(obj).to_string();
 
     println!("{line}");
+
+    if FILE_ON.load(std::sync::atomic::Ordering::SeqCst) {
+        if let Some(path) = log_dir().map(|dir| dir.join("thaali.log")) {
+            let _guard = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+            if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+                let _ = writeln!(file, "{line}");
+            }
+        }
+    }
 
     if let Ok(path) = std::env::var("THAALI_LOG_FILE") {
         let _guard = LOG_LOCK.lock().expect("thaali log lock");

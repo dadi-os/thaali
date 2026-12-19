@@ -13,6 +13,8 @@ mod download;
 mod radio;
 mod owner_auth;
 mod power;
+mod menu;
+mod shell;
 
 #[cfg(windows)]
 mod device_location_windows;
@@ -96,6 +98,7 @@ fn cef_runtime() -> tauri_runtime_cef::Cef {
 struct HideCycle(AtomicU64);
 
 pub fn run() {
+    logutil::start_file();
     logutil::emit("info", "thaali starting");
     let builder = tauri::Builder::default().runtime(cef_runtime());
     // Development builds can run next to an installed Thaali (THAALI_MULTI_INSTANCE=1), which the
@@ -118,6 +121,7 @@ pub fn run() {
         .manage(MeshState::default())
         .manage(radio::RadioState::default())
         .manage(HideCycle::default())
+        .manage(shell::ShellState::default())
         .manage(browser::BrowserState::default())
         .manage(sync::SyncState::default())
         .manage(overlay::OverlayState::default())
@@ -173,6 +177,14 @@ pub fn run() {
             default_browser::browser_take_links,
             default_browser::default_browser_status,
             default_browser::default_browser_set,
+            menu::menu_state,
+            shell::shell_update_check,
+            shell::shell_update_status,
+            shell::shell_disconnect,
+            shell::shell_reload,
+            shell::shell_open_logs,
+            shell::shell_show_recovery,
+            shell::shell_quit,
         ])
         .setup(|app| {
             browser::load_permissions(app.handle());
@@ -187,34 +199,13 @@ pub fn run() {
                     sync::retry_unsynced(&handle).await;
                 }
             });
-            #[cfg(windows)]
-            {
-                let icon = app.default_window_icon().ok_or_else(|| {
-                    tauri::Error::AssetNotFound("default window icon is missing for tray".into())
-                })?;
-                // Closing the window only hides it, so the tray is how it comes back and how Dadi quits.
-                let open = tauri::menu::MenuItem::with_id(app, "tray-open", "Open Dadi", true, None::<&str>)?;
-                let quit = tauri::menu::MenuItem::with_id(app, "tray-quit", "Quit Dadi", true, None::<&str>)?;
-                let menu = tauri::menu::Menu::with_items(app, &[&open, &quit])?;
-                tauri::tray::TrayIconBuilder::with_id("dadi-tray")
-                    .icon(icon.clone())
-                    .tooltip("Dadi")
-                    .menu(&menu)
-                    .show_menu_on_left_click(true)
-                    .on_menu_event(|app, event| match event.id().as_ref() {
-                        "tray-open" => show_main_window(app),
-                        "tray-quit" => app.exit(0), // user quit
-                        _ => {}
-                    })
-                    .build(app)?;
-            }
-            #[cfg(not(windows))]
-            let _ = app;
+            menu::install(app.handle())?;
             Ok(())
         })
         .on_page_load(|webview, payload| {
             // A reloading UI lost track of what is shown: pages are hidden until it asks for one again, so none stays on top of it.
             if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Started {
+                menu::ui_gone(webview.app_handle());
                 browser::hide_everything(webview.app_handle());
             }
             // The first load of the main UI starts the browser warming.

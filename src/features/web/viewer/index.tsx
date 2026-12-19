@@ -1,3 +1,5 @@
+import { useDesktopUpdate } from "../../../shared/desktop/useDesktopUpdate";
+import { Button } from "../../../shared/ui/Button";
 import { useEffect, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLocation } from "react-router-dom";
@@ -41,9 +43,23 @@ export function PageRegion() {
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
         <motion.div key="page" {...FADE} className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
-          {shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
+          {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** A tab in a state or place this version of Dadi does not know: it cannot be shown, and the way forward is the update. */
+function UnsupportedTab() {
+  const { check } = useDesktopUpdate();
+  return (
+    <div role="alert" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+      <span className="text-[15px] font-semibold text-ink">This tab is not supported by this version of Dadi</span>
+      <span className="text-[13px] text-ink-muted">This version of Dadi is out of date.</span>
+      <Button tone="sage" size="md" pill onClick={check}>
+        Update
+      </Button>
+    </div>
   );
 }

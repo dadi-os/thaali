@@ -39,7 +39,7 @@ export function WorkEntryList({ entries, agentId }: WorkEntryListProps) {
         .filter((entry) => !(entry.ord === 0 && entry.type === "message" && entry.message.kind === "reminder"))
         .map((entry) => (
           <div key={entry.ord} className="work-entry">
-            {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : <FailureRow />}
+            {entry.type === "turn" ? <TurnBlock entry={entry} agentId={agentId} /> : entry.type === "message" ? <ArrivalRow message={entry.message} /> : entry.type === "unsupported" ? <UnsupportedRow what={entry.what} /> : <FailureRow />}
           </div>
         ))}
     </div>
@@ -69,6 +69,15 @@ function ArrivalRow({ message }: { message: Extract<WorkEntry, { type: "message"
         {arrivalLabel(message)}
       </span>
       <ThoughtRow text={message.content} quiet />
+    </div>
+  );
+}
+
+/** An entry of a kind this version of Dadi does not know: named, never drawn as something else. */
+function UnsupportedRow({ what }: { what: string }) {
+  return (
+    <div className="px-1.5 py-0.5 text-[12px] text-ink-ghost" title={what}>
+      Not supported by this version of Dadi. Update to see it.
     </div>
   );
 }

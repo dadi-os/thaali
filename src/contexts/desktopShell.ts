@@ -1,21 +1,12 @@
-/** Desktop shell actions from the tray / app menu into the React UI. */
+/** Desktop shell actions from inside the page (the onboarding's Forget link) to the shell that owns the confirmation. */
 
-export type DesktopShellAction =
-  | { type: "show_window" }
-  | { type: "provision" }
-  | { type: "check_update" }
-  | { type: "install_update" }
-  | { type: "leave_mesh" }
-  | { type: "forget_device" }
-  | { type: "navigate"; path: string }
-  | { type: "open_agent"; agentId: string }
-  | { type: "quit" };
+export type DesktopShellAction = { type: "forget_device" };
 
 type Listener = (action: DesktopShellAction) => void;
 
 const listeners = new Set<Listener>();
 
-/** Subscribe to tray / menu actions. Returns unsubscribe. */
+/** Subscribe to shell actions. Returns unsubscribe. */
 export function subscribeDesktopShell(listener: Listener): () => void {
   listeners.add(listener);
   return () => {
@@ -23,7 +14,7 @@ export function subscribeDesktopShell(listener: Listener): () => void {
   };
 }
 
-/** Dispatch a desktop shell action to all listeners. */
+/** Dispatch a shell action to all listeners. */
 export function dispatchDesktopShell(action: DesktopShellAction): void {
   for (const listener of listeners) {
     listener(action);

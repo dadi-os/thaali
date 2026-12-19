@@ -8,7 +8,7 @@ import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { PreviewModal } from "../../../shared/overlay/PreviewModal";
 import { MODAL_HELPER } from "../../../shared/overlay/Modal";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { useShortcut } from "../../../shared/interaction/shortcuts";
+import { useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { setTakeover } from "../../../contexts/takeover";
 import { type Activity } from "./activity";
@@ -82,11 +82,7 @@ export function TaskFrame({ task, resource, open, state, onTakeover, onReturn, o
   const [stopping, setStopping] = useState(false);
   const [stopError, setStopError] = useState<string | null>(null);
 
-  useShortcut("mod+.", () => {
-    if (open && state === "in-control") {
-      onReturn();
-    }
-  });
+  useMenuAction("takeover.return", onReturn, open && state === "in-control");
 
   const stop = async () => {
     setStopping(true);

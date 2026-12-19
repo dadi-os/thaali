@@ -1,0 +1,63 @@
+/**
+ * The shell actions that also live in the native menu and the recovery panel (`src-tauri/src/shell.rs`): update, disconnect, reload,
+ * logs. They run in Rust, so they work whatever state the page is in; this is only how the page asks for them and reads the update's progress.
+ */
+
+import { isTauriRuntime } from "./runtime";
+
+/** Where an update check stands, as Rust reports it (`shell-update`). */
+export type UpdatePhase =
+  | { phase: "idle" }
+  | { phase: "checking" }
+  | { phase: "up_to_date"; version: string }
+  | { phase: "downloading"; version: string; percent: number | null }
+  | { phase: "installing"; version: string }
+  | { phase: "failed"; reason: string };
+
+async function invokeShell<T>(command: string): Promise<T> {
+  if (!isTauriRuntime()) {
+    throw new Error("Updates and the shell actions need the desktop app.");
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  return invoke<T>(command);
+}
+
+/** Starts an update check; a newer signed release is downloaded, installed and restarted into. Progress arrives as {@link UpdatePhase}. */
+export function checkForUpdates(): Promise<void> {
+  return invokeShell("shell_update_check");
+}
+
+/** Where the update stands now. */
+export function updateStatus(): Promise<UpdatePhase> {
+  return invokeShell("shell_update_status");
+}
+
+/** Reloads the app's own page. */
+export function reloadApp(): Promise<void> {
+  return invokeShell("shell_reload");
+}
+
+/** Listens for update progress. Returns the stop function. */
+export async function listenUpdate(listener: (phase: UpdatePhase) => void): Promise<() => void> {
+  if (!isTauriRuntime()) {
+    return () => undefined;
+  }
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<UpdatePhase>("shell-update", (event) => listener(event.payload));
+}
+
+/** The words an update phase is shown in (a toast, a banner line), or null for the quiet phases. */
+export function updateWords(phase: UpdatePhase): { tone: "info" | "ok" | "error"; title: string; body?: string } | null {
+  switch (phase.phase) {
+    case "up_to_date":
+      return { tone: "ok", title: "Dadi is up to date", body: phase.version };
+    case "downloading":
+      return phase.percent === null || phase.percent === 0 ? { tone: "info", title: `Updating to ${phase.version}`, body: "Dadi restarts when it is installed." } : null;
+    case "failed":
+      return { tone: "error", title: "Could not update", body: phase.reason };
+    case "idle":
+    case "checking":
+    case "installing":
+      return null;
+  }
+}

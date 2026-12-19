@@ -59,8 +59,8 @@ export type NasWebWorkspace = {
   permissions?: Record<string, "granted" | "denied">;
 };
 
-/** Whether a tab holds a live page, is frozen to a snapshot, is being woken (set by Nas) or lost its page involuntarily. */
-export type NasWebTabState = "live" | "frozen" | "waking" | "crashed";
+/** Whether a tab holds a live page, is frozen to a snapshot, is being woken (set by Nas) or lost its page involuntarily. `unsupported` is set by this app, never by Nas, for a state it does not know (see `shared/api/decode.ts`). */
+export type NasWebTabState = "live" | "frozen" | "waking" | "crashed" | "unsupported";
 
 /** The helper run working in an agent's tab; present only while it works, and never stored. */
 export type NasWebDriving = {
@@ -78,7 +78,7 @@ export type NasWebTab = {
   workspace_id: string;
   pinned: boolean;
   /** Where the page runs: on the box, or in this device's own webview. */
-  where: "box" | "local";
+  where: "box" | "local" | "unsupported";
   /** A local tab only, set on this device from its page, never by Nas: it is making sound, or has been muted here. */
   audio?: "playing" | "muted";
   /** A local tab only: when a device last lit the pointer; the 36 hours of an unpinned tab count from it. */

@@ -5,7 +5,8 @@ import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { copyText } from "../../../shared/desktop/clipboard";
-import { useChords, useShortcut } from "../../../shared/interaction/shortcuts";
+import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
+import { useTabSelect } from "../useTabSelect";
 import type { ActionList } from "../../../shared/interaction/actions";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -217,27 +218,29 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     fit: () => zoomBy(0),
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
-  useShortcut("mod+l", () => setEditRequest((n) => n + 1));
-  useShortcut("mod+f", () => setFinding(true));
-  useShortcut("mod+r", () => step("reload"));
-  useShortcut("mod+w", () => !owned && void closeTab());
-  useShortcut("mod+t", () => !owned && newTab());
-  useShortcut("mod+=", () => zoomBy(1));
-  useShortcut("mod+-", () => zoomBy(-1));
-  useShortcut("mod+0", () => zoomBy(0));
-  useShortcut("mod+d", () => !owned && deps.pin?.(!tab.pinned));
-  useShortcut("mod+shift+t", () => !owned && reopenTab());
-  useShortcut("ctrl+tab", () => goToTab(1));
-  useShortcut("ctrl+shift+tab", () => goToTab(-1));
-  useChords(["mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9"], (combo) => {
-    const n = Number(combo.slice(-1));
-    const target = n === 9 ? siblings[siblings.length - 1] : siblings[n - 1];
-    if (target !== undefined) {
-      setOpenTab(target.id);
-    }
-  });
-  useShortcut("mod+[", () => tab.can_back && step("back"));
-  useShortcut("mod+]", () => tab.can_forward && step("forward"));
+  useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
+  useMenuAction("find.open", () => setFinding(true));
+  useMenuAction("tab.reload", () => step("reload"));
+  useMenuAction("tab.stop", () => step("stop"), tab.loading);
+  useMenuAction("tab.close", () => void closeTab(), !owned);
+  useMenuAction("tab.new", newTab, !owned);
+  useMenuAction("tab.zoomIn", () => zoomBy(1));
+  useMenuAction("tab.zoomOut", () => zoomBy(-1));
+  useMenuAction("tab.zoomActual", () => zoomBy(0));
+  useMenuAction("tab.pin", () => deps.pin?.(!tab.pinned), !owned);
+  useEffect(() => {
+    setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
+    return () => setMenuLabel("tab.pin", null);
+  }, [tab.pinned]);
+  useMenuAction("tab.reopen", reopenTab, !owned);
+  useMenuAction("tab.next", () => goToTab(1), siblings.length > 1);
+  useMenuAction("tab.prev", () => goToTab(-1), siblings.length > 1);
+  useMenuAction("tab.back", () => step("back"), tab.can_back);
+  useMenuAction("tab.forward", () => step("forward"), tab.can_forward);
+  useMenuAction("tab.print", () => void control({ op: "print" }));
+  useMenuAction("site.permissions", () => setSitePermissions(true));
+  useMenuAction("tab.copyLink", () => void copyText(tab.url), tab.url !== "");
+  useTabSelect(siblings);
 
   const asked = displayAsk();
   useEffect(() => {
