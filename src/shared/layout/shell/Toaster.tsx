@@ -73,16 +73,27 @@ export function Toaster() {
   const route = shown.length === 0 ? "dom" : routeLayer(stack, page, overlaysAvailable());
   const latest = useRef({ toasts, navigate });
   latest.current = { toasts, navigate };
+  /** What the overlay shows now, without the time left (which only counts down): the view is opened again only when this changes. */
+  const drawn = useRef<string | null>(null);
   useEffect(() => {
     if (route !== "overlay" || page === null) {
-      void overlay.close().catch(() => undefined);
-      return;
+      if (drawn.current !== null) {
+        drawn.current = null;
+        void overlay.close().catch(() => undefined);
+      }
+      return undefined;
     }
     const now = Date.now();
+    const surface = shown.map((toast) => describeToast(toast, now));
+    const signature = JSON.stringify([page.x, page.y, page.width, page.height, surface.map(({ remainingMs: _gone, ...rest }) => rest)]);
+    if (signature === drawn.current) {
+      return undefined;
+    }
+    drawn.current = signature;
     const find = (id: number) => latest.current.toasts.find((toast) => toast.id === id);
     void overlay
       .open(
-        { kind: "toasts", toasts: shown.map((toast) => describeToast(toast, now)) },
+        { kind: "toasts", toasts: surface },
         null,
         {
           toast: (id, op, index, value) => {
@@ -105,6 +116,7 @@ export function Toaster() {
         { top: INSET + page.y, right: window.innerWidth - page.x - page.width + INSET },
       )
       .catch(() => undefined);
+    return undefined;
     // The stack is described again when a toast comes, goes or is pushed again, or the page moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route, toasts, page?.x, page?.y, page?.width, page?.height]);
@@ -115,6 +127,9 @@ export function Toaster() {
       }
     }
   }, [toasts]);
+  if (route === "overlay" || shown.length === 0) {
+    return null;
+  }
   return (
     <div
       role="region"
@@ -122,7 +137,7 @@ export function Toaster() {
       style={{ position: "fixed", right: INSET, top: INSET, zIndex: "var(--z-toast)", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, pointerEvents: "none" }}
     >
       <AnimatePresence mode="popLayout" initial={false}>
-        {(route === "overlay" ? [] : shown).map((toast) => (
+        {shown.map((toast) => (
             <motion.div key={toast.id} layout style={{ pointerEvents: "auto" }} {...TOAST}>
               <Toast
                 kind={toast.tone}

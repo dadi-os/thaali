@@ -209,13 +209,6 @@ pub fn run() {
                 menu::ui_gone(webview.app_handle());
                 browser::hide_everything(webview.app_handle());
             }
-            // The first load of the main UI starts the browser warming.
-            if webview.label() == "main" && payload.event() == tauri::webview::PageLoadEvent::Finished {
-                static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-                if !STARTED.swap(true, Ordering::SeqCst) {
-                    warm::start(webview.app_handle());
-                }
-            }
         })
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

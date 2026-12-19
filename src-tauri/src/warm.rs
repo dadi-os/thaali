@@ -117,9 +117,26 @@ async fn ensure_spare(app: &AppHandle, workspace: &str) {
 /// Warms `workspace`: its spare page, then its sign-ins through that page.
 async fn warm_workspace(app: &AppHandle, workspace: &str) {
     ensure_spare(app, workspace).await;
+    if !wait_for_mesh(app).await {
+        logutil::emit_with("warn", &format!("sign-in sync for workspace {workspace} waits: the mesh did not come up"), Some("mesh_offline"));
+        return;
+    }
     if let Some(wv) = any_view(app, workspace) {
         settle_sync(app, &wv, workspace).await;
     }
+}
+
+/// Waits for the mesh to be connected, with a growing pause and a bound of about two minutes; sign-ins are pulled through the mesh, so a pull before it is up can only fail.
+async fn wait_for_mesh(app: &AppHandle) -> bool {
+    let mut pause = std::time::Duration::from_millis(500);
+    for _ in 0..14 {
+        if app.state::<crate::net::MeshState>().port.lock().map(|p| p.is_some()).unwrap_or(false) {
+            return true;
+        }
+        tokio::time::sleep(pause).await;
+        pause = (pause * 2).min(std::time::Duration::from_secs(15));
+    }
+    false
 }
 
 /// Puts a new spare in place after a tab claimed the old one.
@@ -128,45 +145,10 @@ pub(crate) fn replenish(app: &AppHandle, workspace: &str) {
     tauri::async_runtime::spawn(async move { ensure_spare(&app, &workspace).await });
 }
 
-fn list_file() -> std::path::PathBuf {
-    crate::cef_root().join("warm.json")
-}
-
-fn load_list() -> Vec<String> {
-    std::fs::read_to_string(list_file()).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
-}
-
-fn save_list(list: &[String]) {
-    let path = list_file();
-    let tmp = path.with_extension("json.tmp");
-    let result = serde_json::to_string(list).map_err(|e| e.to_string()).and_then(|t| std::fs::write(&tmp, t).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| e.to_string()));
-    if let Err(e) = result {
-        logutil::emit("warn", format!("save the warm list: {e}"));
-    }
-}
-
-/// Starts warming the workspaces this device used last time, once the main UI has loaded (so warming never competes with its first paint).
-pub fn start(app: &AppHandle) {
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let list = load_list();
-        logutil::emit("info", format!("browser warm start: {} workspaces", list.len()));
-        for workspace in list {
-            warm_workspace(&app, &workspace).await;
-        }
-    });
-}
-
 /// React names every workspace it shows; each not yet warm is warmed in the background. Answers with where each stands now.
 #[tauri::command]
 pub fn browser_warm(app: AppHandle, workspaces: Vec<String>) -> Vec<WarmStatus> {
-    let mut known = load_list();
-    let fresh: Vec<String> = workspaces.iter().filter(|w| !known.contains(w)).cloned().collect();
     let cold: Vec<String> = workspaces.iter().filter(|w| !app.state::<BrowserState>().warm.engines.lock().unwrap().contains_key(*w)).cloned().collect();
-    if !fresh.is_empty() {
-        known.extend(fresh);
-        save_list(&known);
-    }
     for workspace in cold {
         app.state::<BrowserState>().warm.engines.lock().unwrap().insert(workspace.clone(), Engine::Warming);
         let handle = app.clone();

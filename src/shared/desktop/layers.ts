@@ -56,6 +56,12 @@ const rectOf = (el: Element): LayerRect => {
   return { x: box.left, y: box.top, width: box.width, height: box.height };
 };
 
+/** Whether an element is drawn and takes the pointer: a transparent or click-through wrapper (a tooltip host, an empty portal) covers nothing. */
+function isDrawn(el: Element): boolean {
+  const style = getComputedStyle(el);
+  return style.display !== "none" && style.visibility !== "hidden" && style.pointerEvents !== "none" && (style.opacity === "" || Number(style.opacity) > 0);
+}
+
 /**
  * Whether any popover, menu, tooltip or modal of the app is drawn over the page view `pageRect`. A layer is anything the app portals into the body (every
  * primitive does) or marks by role, so nothing has to register: a new primitive is covered the day it is written. Elements with no size are not drawn.
@@ -68,7 +74,7 @@ export function coversPage(root: ParentNode, body: HTMLElement, pageRect: LayerR
   const found = [...portals.flatMap((el) => [el, ...el.querySelectorAll("*")]), ...root.querySelectorAll(LAYER_SELECTOR)];
   return found.slice(0, 600).some((el) => {
     const rect = rectOf(el);
-    return rect.width > 0 && rect.height > 0 && overlaps(rect, pageRect);
+    return rect.width > 0 && rect.height > 0 && overlaps(rect, pageRect) && isDrawn(el);
   });
 }
 

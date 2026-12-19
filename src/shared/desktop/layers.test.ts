@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { overlaps, routeLayer } from "./layers";
 
 const page = { x: 240, y: 90, width: 800, height: 600 };
@@ -56,5 +56,27 @@ describe("what covers the page", () => {
     document.body.innerHTML = "";
     document.body.append(fake({ left: 300, top: 120, width: 220, height: 80 }));
     expect(coversPage(document, document.body, null)).toBe(false);
+  });
+});
+
+import { checkCovered, setPageLayer, subscribeCovered } from "./layers";
+
+describe("a steady page does not flip", () => {
+  it("tells listeners once for a change and never again while nothing changes", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const layer = document.createElement("div");
+    layer.setAttribute("role", "dialog");
+    layer.getBoundingClientRect = () => ({ left: 300, top: 120, width: 100, height: 100, right: 400, bottom: 220, x: 300, y: 120, toJSON: () => ({}) });
+    document.getElementById("root")!.append(layer);
+    const heard = vi.fn();
+    const stop = subscribeCovered(heard);
+    setPageLayer(page);
+    checkCovered();
+    checkCovered();
+    setPageLayer({ ...page });
+    checkCovered();
+    expect(heard).toHaveBeenCalledTimes(1);
+    stop();
+    setPageLayer(null);
   });
 });
