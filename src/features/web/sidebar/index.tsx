@@ -12,7 +12,7 @@ import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { FADE, listSwitchMotion } from "../../../shared/motion";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
-import { Button, IconButton } from "../../../shared/ui/Button";
+import { Button } from "../../../shared/ui/Button";
 import { DragGhost } from "../../../shared/ui/DragGhost";
 import { Icon } from "../../../shared/ui/Icon";
 import { Skeleton } from "../../../shared/ui/Skeleton";
@@ -27,7 +27,7 @@ import { Expandable } from "../../../shared/ui/Expandable";
 import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
-import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
+import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { neighbourAfterClose, tabOrder } from "../paging";
 import { selectedWorkspace, useSidebarChoices } from "./state";
@@ -92,7 +92,6 @@ export function WebSidebar() {
   const room = windowWidth - railWidth;
   const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end" });
   const [bodyRef, body] = useSize<HTMLDivElement>();
-  const lists = useSplit({ storageKey: WORKSPACES_HEIGHT_KEY, container: body.height, bounds: workspacesBounds, side: "end", axis: "y" });
   const [now, setNow] = useState(() => Date.now());
   const [field, setField] = useState<FieldAsk | null>(null);
   const [removal, setRemoval] = useState<NasWebWorkspace | null>(null);
@@ -256,7 +255,7 @@ export function WebSidebar() {
   const keepRoom = dragsTab ? 32 : undefined;
   const workspaceRow = (member: NasWebWorkspace) => {
     const memberList = () => workspaceActions(tree, member, handlers);
-    return <WorkspaceRow key={member.id} workspace={member} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
+    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={agentTipOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
@@ -318,20 +317,24 @@ export function WebSidebar() {
                 </motion.div>
               </AnimatePresence>
             </div>
-            <div className="web-section relative flex flex-none flex-col border-t border-rule" style={{ height: lists.width }}>
-              <Splitter split={lists} label="Resize workspace list" />
-              <div className="flex h-9 flex-none items-center gap-1 pr-2 pl-4">
+            <div className="web-section relative flex flex-none flex-col border-t border-rule" style={{ maxHeight: workspacesMaxHeight(body.height) }}>
+              <div className="flex h-8 flex-none items-center gap-1 pr-3 pl-4">
                 <AnimatePresence initial={false} mode="wait">
                   <motion.span key={ghost === null ? "label" : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-muted" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
                     {ghost === null ? "Workspaces" : dragHint(ghost.id, plan)}
                   </motion.span>
                 </AnimatePresence>
-                <IconButton icon="plus" label="New workspace" className="web-quiet" onClick={newWorkspace} />
               </div>
-              <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
+              <div className="scroll flex min-h-0 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 {mine.map(workspaceRow)}
+                <button type="button" data-nav="" onClick={newWorkspace} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
+                  <span className="web-ws-mark" style={{ width: 22, height: 22 }} aria-hidden>
+                    <Icon name="plus" size={14} />
+                  </span>
+                  <span className="web-title text-[13.5px]">New workspace</span>
+                </button>
                 <div data-agent-folder="" className="flex flex-none flex-col">
-                  <Expandable look="folder" title="Agents" open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
+                  <Expandable look="folder" title="Agents" trailing={groups.length === 0 ? undefined : groups.length} open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
                     {groups.length === 0 ? <span className="px-3 py-2.5 text-[12.5px] text-ink-faint">No agent is browsing</span> : groups.map((group) => agentWorkspaceRow(group.workspace))}
                   </Expandable>
                 </div>

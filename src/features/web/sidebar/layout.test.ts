@@ -17,3 +17,13 @@ describe("the sidebar's room beside the page", () => {
     expect(sidebarBounds(1000 - 300)).toMatchObject({ min: SIDEBAR_MIN_PX, max: SIDEBAR_MIN_PX });
   });
 });
+
+import { workspacesMaxHeight } from "./layout";
+
+describe("workspaces section height", () => {
+  it("is content-sized, capped at half the sidebar body so the tab list keeps its room", () => {
+    expect(workspacesMaxHeight(800)).toBe(400);
+    expect(workspacesMaxHeight(100)).toBe(120);
+    expect(workspacesMaxHeight(0)).toBeUndefined();
+  });
+});

@@ -6,9 +6,6 @@ export const SIDEBAR_MAX_PX = 360;
 export const SIDEBAR_DEFAULT_PX = 264;
 /** Where the sidebar's chosen width is kept between launches. */
 export const SIDEBAR_WIDTH_KEY = "thaali.webSidebarWidth";
-/** Where the height of the workspace list under the tabs is kept. */
-export const WORKSPACES_HEIGHT_KEY = "thaali.webWorkspacesHeight";
-
 /**
  * The least the main area keeps beside the sidebar, in px: enough for a page to be read and its chrome to stay on one line. At 1280 with the conversation
  * rail at its default 300 that leaves the sidebar up to 260; a wider rail, or a narrower window, narrows the sidebar to its minimum.
@@ -20,7 +17,7 @@ export function sidebarBounds(room: number): SplitBounds {
   return { min: SIDEBAR_MIN_PX, max: Math.max(SIDEBAR_MIN_PX, Math.min(SIDEBAR_MAX_PX, room - PAGE_MIN_PX)), fallback: SIDEBAR_DEFAULT_PX };
 }
 
-/** The height of the workspace list in a sidebar body of `height` px: half of it until chosen, and the tabs above always keep room for a few rows. */
-export function workspacesBounds(height: number): SplitBounds {
-  return { min: 120, max: Math.max(120, height - 168), fallback: Math.round(height * 0.5) };
+/** The most the workspaces section may take of a sidebar body of `height` px: it is as tall as its rows, and scrolls inside this rather than eat the tab list. */
+export function workspacesMaxHeight(height: number): number | undefined {
+  return height <= 0 ? undefined : Math.max(120, Math.round(height * 0.5));
 }

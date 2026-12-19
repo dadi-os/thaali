@@ -169,7 +169,7 @@ export function WorkspaceMark({ workspace, size = 22 }: { workspace: NasWebWorks
 }
 
 /** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place; it takes a dropped tab (which reopens there). */
-export function WorkspaceRow({ workspace, tip, selected, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
+export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; live?: number; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   return (
     <motion.div {...REORDER} className="relative">
@@ -187,6 +187,7 @@ export function WorkspaceRow({ workspace, tip, selected, actions, drag, onChoose
         >
           <WorkspaceMark workspace={workspace} />
           <span className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
+          {live > 0 ? <span className="web-count" aria-label={`${live} loaded`}>{live}</span> : null}
         </button>
       </Tooltip>
     </motion.div>
