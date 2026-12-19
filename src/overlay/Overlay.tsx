@@ -98,6 +98,7 @@ export function Overlay({ id }: { id: string }) {
           host={surface.host}
           now={surface.now}
           onDismiss={dismiss}
+          onUnlock={() => void sendOverlayEvent({ id, type: "action", action: "unlock" })}
           onFill={(item, confirmOrigin) =>
             new Promise<void>((resolve, reject) => {
               const request = Date.now();

@@ -4,6 +4,7 @@ import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { dismissToastKey, pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
+import { confirmOwner } from "../../../shared/desktop/owner";
 import { isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
 import { copyAddress } from "../actions";
 import { pinUpdateCase } from "../pin";
@@ -182,12 +183,17 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       return;
     }
     const anchor = new DOMRect(box.right - 372, box.top + 6, 1, 1);
+    setFill({ anchor, state: { kind: "loading" } });
     try {
       const found = await engine.evaluate(pointer.id, "(()=>{const v=(e)=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4};const i=[...document.querySelectorAll('input')].filter(v);const t=(e)=>(e.getAttribute('autocomplete')||'').toLowerCase();return JSON.stringify(i.some(e=>t(e).includes('cc-number'))?'payment':i.some(e=>t(e).includes('one-time-code'))&&!i.some(e=>e.type==='password')?'otp':'login')})()");
       const kind = JSON.parse(JSON.parse(found) as string) as NasWebFieldFocus["kind"];
       const offer = await localFillSource(pointer.id, pageHost).offer({ type: "tab_field_focus", tab: pointer.id, form: "", field: "", rect: { x: 0, y: 0, width: 0, height: 0 }, gesture: true, kind });
       setFill({ anchor, state: { kind: "offer", offer } });
     } catch (error) {
+      if (/locked/i.test(failureWords(error))) {
+        setFill({ anchor, state: { kind: "locked" } });
+        return;
+      }
       setFill({ anchor, state: { kind: "unreachable" } });
       pushToast({ key: "web-fill", tone: "error", title: "Couldn’t reach Chaavi", body: failureWords(error) });
     }
@@ -347,6 +353,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
           fill: async (item, confirmOrigin) => {
             if (state.kind === "offer") {
               await localFillSource(pointer.id, pageHost).fill(state.offer.offer, item, confirmOrigin);
+            }
+          },
+          action: (id) => {
+            if (id === "unlock") {
+              void confirmOwner("Unlock Chaavi to fill a login").then(() => raiseFill(), (error) => pushToast({ key: "web-fill", tone: "error", title: "Couldn’t unlock Chaavi", body: failureWords(error) }));
             }
           },
           dismiss: () => setFill(null),

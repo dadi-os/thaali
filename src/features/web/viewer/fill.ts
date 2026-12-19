@@ -42,3 +42,22 @@ export function planFill(kind: NasWebFieldFocus["kind"], items: readonly NasWebF
   }
   return items.length === 0 ? { kind: "none" } : { kind: "choose" };
 }
+
+/** What the list shows, in the order it shows it: this site's own logins, logins of the same registrable domain, cards, and logins for other sites; each most recently used first. */
+export type FillGroup = { id: "exact" | "parent" | "card" | "other"; title: string; items: NasWebFillItem[] };
+
+/** The popover's groups for `items`, those matching `query` (name, username or hint, any case) only, and no group that is empty. */
+export function groupByMatch(items: readonly NasWebFillItem[], query = ""): FillGroup[] {
+  const needle = query.trim().toLowerCase();
+  const kept = needle === "" ? items : items.filter((item) => [item.name, item.username, item.hint].some((field) => field?.toLowerCase().includes(needle)));
+  const latest = (item: NasWebFillItem) => (item.last_used === undefined ? 0 : Date.parse(item.last_used.at));
+  const byUse = (a: NasWebFillItem, b: NasWebFillItem) => latest(b) - latest(a) || a.name.localeCompare(b.name);
+  const pick = (test: (item: NasWebFillItem) => boolean) => kept.filter(test).sort(byUse);
+  const groups: FillGroup[] = [
+    { id: "exact", title: "This site", items: pick((i) => i.type !== "card" && i.match === "exact") },
+    { id: "parent", title: "Same domain", items: pick((i) => i.type !== "card" && i.match === "parent") },
+    { id: "card", title: "Cards", items: pick((i) => i.type === "card") },
+    { id: "other", title: "Other sites", items: pick((i) => i.type !== "card" && i.match === "other") },
+  ];
+  return groups.filter((group) => group.items.length > 0);
+}

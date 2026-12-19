@@ -38,3 +38,28 @@ describe("grouping", () => {
     expect(groupItems([login("far", "other")]).other.map((item) => item.id)).toEqual(["far"]);
   });
 });
+
+import { groupByMatch } from "./fill";
+
+describe("fill groups", () => {
+  const at = (iso: string) => ({ at: iso, by: "ankur" }) as unknown as NasWebFillItem["last_used"];
+  const items: NasWebFillItem[] = [
+    { ...login("older"), last_used: at("2026-01-01T00:00:00Z") },
+    { ...login("newer"), last_used: at("2026-02-01T00:00:00Z") },
+    login("sibling", "parent"),
+    login("elsewhere", "other"),
+    card,
+  ];
+
+  it("groups by how well a login matches, newest use first", () => {
+    const groups = groupByMatch(items);
+    expect(groups.map((g) => g.id)).toEqual(["exact", "parent", "card", "other"]);
+    expect(groups[0]!.items.map((i) => i.id)).toEqual(["newer", "older"]);
+  });
+
+  it("filters by name, username or hint and drops empty groups", () => {
+    expect(groupByMatch(items, "4242").map((g) => g.id)).toEqual(["card"]);
+    expect(groupByMatch(items, "ELSE").flatMap((g) => g.items.map((i) => i.id))).toEqual(["elsewhere"]);
+    expect(groupByMatch(items, "zzz")).toEqual([]);
+  });
+});
