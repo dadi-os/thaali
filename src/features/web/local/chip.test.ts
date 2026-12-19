@@ -33,7 +33,7 @@ describe("field suggestion", () => {
     markLit("t1", "https://a.example/login");
     applyBrowserEvent({ kind: "field", tab: "t1", field: "password", x: 1, y: 2, w: 3, h: 4 });
     expect(fieldOf("t1")).toEqual({ field: "password", x: 1, y: 2, w: 3, h: 4 });
-    applyBrowserEvent({ kind: "state", tab: "t1", url: "https://a.example/next" });
+    applyBrowserEvent({ kind: "state", tab: "t1", url: "https://a.example/next", title: null, loading: null, can_back: null, can_forward: null, favicon: null });
     expect(fieldOf("t1")).toBeUndefined();
     applyBrowserEvent({ kind: "field", tab: "t1", field: "username", x: 1, y: 2, w: 3, h: 4 });
     applyBrowserEvent({ kind: "field_blur", tab: "t1" });
