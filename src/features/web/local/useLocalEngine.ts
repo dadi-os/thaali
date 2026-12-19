@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { nas } from "../../../shared/api";
+import { placeAfterOpener } from "../paging";
 import { logLine } from "../../../shared/lib/log";
 import type { NasWebLocalPatch } from "../../../types/nas";
 import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, takeOpenedLinks } from "../../../shared/desktop/browser";
@@ -107,7 +108,7 @@ export function useLocalEngine(): void {
           const opener = held.current?.tabs.find((tab) => tab.id === event.opener);
           if (opener !== undefined) {
             actions
-              .createTab(opener.workspace_id, event.url)
+              .createTab(opener.workspace_id, event.url, placeAfterOpener(opener))
               .then((created) => setOpenTab(created.id))
               .catch((error) => pushToast({ key: "web-popup", tone: "error", title: "Couldn’t open the link", body: failureWords(error) }));
           }

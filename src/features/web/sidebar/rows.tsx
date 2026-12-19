@@ -75,7 +75,7 @@ export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
   }
   const host = tab.url === "" || tab.url === "about:blank" ? "" : tabHost(tab);
   return (
-    <span className="web-mark" style={{ width: size, height: size, opacity: frozen ? 0.5 : 1 }} aria-hidden>
+    <span className="web-mark" data-unloaded={frozen ? "" : undefined} style={{ width: size, height: size }} aria-hidden>
       <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
         {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
       </span>
@@ -90,11 +90,12 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, tip, actions, drag, onClose, onHome, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   const name = tabName(tab);
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
+  const unloaded = tab.state === "frozen";
   return (
     <Tooltip content={<TipBody lines={tip} />} className="block w-full">
       <motion.div
@@ -135,7 +136,22 @@ export function TabRow({ tab, tip, actions, drag, onClose, onHome, onNudge }: { 
             onPointerDown={(event) => event.stopPropagation()}
           />
         )}
-        <IconButton icon="close" label={`Close ${name}`} size={24} iconSize={12} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
+        <button
+          type="button"
+          className="web-close ui-trans ui-hover-fill"
+          aria-label={unloaded ? `Delete ${name}` : `Close ${name}`}
+          title={unloaded ? "Delete tab" : "Close tab"}
+          onClick={(event) => {
+            event.stopPropagation();
+            (unloaded ? onDelete : onClose)();
+          }}
+          onPointerDown={(event) => event.stopPropagation()}
+        >
+          <span className="web-morph" data-x={unloaded ? "" : undefined} aria-hidden>
+            <i />
+            <i />
+          </span>
+        </button>
       </motion.div>
     </Tooltip>
   );

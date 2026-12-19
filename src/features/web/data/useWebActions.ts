@@ -3,7 +3,7 @@ import { nas } from "../../../shared/api";
 import { pushToast } from "../../../contexts/toasts";
 import { webErrorType } from "../../../shared/api/nas/web";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { afterOf, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { afterOf, tabName, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
@@ -80,32 +80,65 @@ export function useWebActions() {
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
     deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)),
     /** A tab of Ankur's runs on this device when it has the local engine, else on the box. */
-    createTab: (workspace: string, url: string) => waited(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url })),
+    createTab: (workspace: string, url: string, after?: string) => waited(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local", after } : { url, after })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();
       return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? waited(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url }));
     },
-    /** Closes a tab as its page allows; resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab). */
+    /**
+     * Closes a tab: its page is unloaded and the tab stays as a pointer (a pinned one back at its bookmark). A tab that is already only a pointer is left alone: deleting is
+     * {@link deleteTab}. A box tab is closed on the box. Resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab).
+     */
     closeTab: async (id: string): Promise<boolean> => {
       const local = held()?.tabs.find((tab) => tab.id === id);
       if (local?.where === "local") {
-        // A local page has nothing to ask the box: the page on this device goes, then the pointer.
-        rememberClosed(local.workspace_id, litPage(id)?.url ?? local.url);
+        const page = litPage(id);
+        if (page === undefined) {
+          return true;
+        }
+        rememberClosed(local.workspace_id, page.url);
         dropReport(id);
         await browserEngine().close(id).catch(() => undefined);
         markDim(id);
-        if (local.pinned) {
-          // A pinned tab stays as a bookmark. Closing its page here sends the pointer back to the bookmark (Nas has no close route for a local tab, so the device reports it).
-          if (local.pinned_url !== undefined && local.pinned_url !== "") {
-            await waited(() => nas.web.patchLocal(id, { url: local.pinned_url, history: [{ url: local.pinned_url! }], history_index: 0 }));
-          }
-          return true;
+        // Nas has no close route for a local tab, so the device reports where the pointer now stands: its bookmark for a pinned tab, else the page it was on.
+        const home = local.pinned && local.pinned_url !== undefined && local.pinned_url !== "" ? local.pinned_url : page.url;
+        if (home !== "" && home !== local.url) {
+          await waited(() => nas.web.patchLocal(id, local.pinned ? { url: home, history: [{ url: home }], history_index: 0 } : { url: home, title: page.title }));
+        } else {
+          void settle();
         }
-        await waited(() => nas.web.deleteTab(id));
         return true;
       }
       return (await waited(() => nas.web.closeTab(id))) === null;
+    },
+    /** Deletes a tab for good, after unloading its page. A local tab can be had back for a few seconds: the toast's Undo makes it again where it was. */
+    deleteTab: async (tab: NasWebTab): Promise<void> => {
+      if (tab.where !== "local") {
+        await waited(() => nas.web.closeTab(tab.id));
+        return;
+      }
+      if (litPage(tab.id) !== undefined) {
+        dropReport(tab.id);
+        await browserEngine().close(tab.id).catch(() => undefined);
+        markDim(tab.id);
+      }
+      const siblings = held() === undefined ? [] : tabsOf(held()!, tab.workspace_id)[tab.pinned ? "pinned" : "temporary"];
+      const before = siblings[siblings.findIndex((other) => other.id === tab.id) - 1];
+      await waited(() => nas.web.deleteTab(tab.id));
+      pushToast({
+        key: `web-deleted-${tab.id}`,
+        tone: "info",
+        title: `Deleted ${tabName(tab)}`,
+        visibleMs: 6_000,
+        action: {
+          label: "Undo",
+          run: () =>
+            void waited(() => nas.web.createTab(tab.workspace_id, { url: tab.url === "" ? "about:blank" : tab.url, where: "local", pinned: tab.pinned, after: before?.id })).catch((error) =>
+              pushToast({ key: `web-deleted-${tab.id}`, tone: "error", title: "Couldn’t bring the tab back", body: failureWords(error) }),
+            ),
+        },
+      });
     },
     /** Reopens a tab in another workspace; resolves with the tab's new id. */
     moveTab: (id: string, workspace: string) => waited(() => nas.web.moveTab(id, { workspace_id: workspace })),

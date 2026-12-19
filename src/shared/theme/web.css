@@ -172,10 +172,56 @@
 
   /* The close control of a tab row has a slot of its own at the row's end, so it never covers the title; it shows while the row is hovered or focused. */
   .web-row .web-close {
+    display: flex;
     flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
     margin-inline-end: -2px;
+    color: var(--ink-muted);
     opacity: 0;
     pointer-events: none;
+  }
+
+  /* The minus of a loaded tab and the X of an unloaded one are the same two bars: flat and overlapping, or turned a quarter-eighth each way. */
+  .web-morph {
+    position: relative;
+    display: block;
+    width: 12px;
+    height: 12px;
+  }
+
+  .web-morph i {
+    position: absolute;
+    left: 0;
+    top: 5px;
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+    background: currentColor;
+    transition: transform var(--fast) cubic-bezier(0, 0, 0.2, 1);
+  }
+
+  .web-morph[data-x] i:first-child {
+    transform: rotate(45deg);
+  }
+
+  .web-morph[data-x] i:last-child {
+    transform: rotate(-45deg);
+  }
+
+  /* A tab that is only a pointer: its page's icon grayed and dimmed, to read at a glance beside the loaded ones in full colour. */
+  .web-mark[data-unloaded] {
+    filter: grayscale(1);
+    opacity: 0.45;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .web-morph i {
+      transition: none;
+    }
   }
 
   .web-row:hover .web-close,

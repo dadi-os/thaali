@@ -310,7 +310,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
     let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
-    let script = format!("{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), keys);
+    let script = format!("{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), include_str!("links.js"), keys);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;

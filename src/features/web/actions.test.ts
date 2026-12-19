@@ -4,7 +4,7 @@ import { webTree } from "../../dev/fixtures/web";
 import { tabActions, workspaceActions, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop } satisfies WebActionHandlers;
+const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 const has = (list: ReturnType<typeof tabActions>, id: string) => list.some((a) => a !== "separator" && a.id === id);
 

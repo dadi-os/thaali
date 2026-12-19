@@ -19,6 +19,7 @@ vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ clos
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t) }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
+import { markDim, markLit } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 import { useWebActions, type WebActions } from "./useWebActions";
 
@@ -42,15 +43,50 @@ beforeEach(() => {
   act(() => createRoot(document.createElement("div")).render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>));
 });
 
-describe("closing a pinned local tab", () => {
-  it("keeps the bookmark and sends the pointer back to it, as the device's own report", async () => {
-    const local = { ...tab("p", true, 0), where: "local" as const, url: "https://a.example/deep", pinned_url: "https://a.example/home" };
-    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local] });
-    patchLocal.mockResolvedValue(local);
+describe("closing and deleting local tabs", () => {
+  const local = (extra: Partial<NasWebTab>): NasWebTab => ({ ...tab("p", true, 0), where: "local" as const, url: "https://a.example/deep", pinned_url: "https://a.example/home", ...extra });
+  beforeEach(() => {
+    patchLocal.mockReset().mockResolvedValue({});
+    deleteTab.mockReset().mockResolvedValue(undefined);
+    engineClose.mockClear();
+    markDim("p");
+  });
+
+  it("closing a loaded pinned tab unloads it and sends the pointer back to the bookmark", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local({})] });
+    markLit("p", "https://a.example/deep");
     expect(await actions.closeTab("p")).toBe(true);
     expect(engineClose).toHaveBeenCalledWith("p");
     expect(patchLocal).toHaveBeenCalledWith("p", { url: "https://a.example/home", history: [{ url: "https://a.example/home" }], history_index: 0 });
     expect(deleteTab).not.toHaveBeenCalled();
+  });
+
+  it("closing a loaded unpinned tab keeps it as a pointer at the page it was on", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local({ pinned: false, pinned_url: undefined, url: "https://old.example/" })] });
+    markLit("p", "https://new.example/page", "New");
+    await actions.closeTab("p");
+    expect(patchLocal).toHaveBeenCalledWith("p", { url: "https://new.example/page", title: "New" });
+    expect(deleteTab).not.toHaveBeenCalled();
+  });
+
+  it("closing a tab that is only a pointer does nothing", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local({})] });
+    expect(await actions.closeTab("p")).toBe(true);
+    expect(engineClose).not.toHaveBeenCalled();
+    expect(patchLocal).not.toHaveBeenCalled();
+    expect(deleteTab).not.toHaveBeenCalled();
+  });
+
+  it("deleting removes the record and offers Undo that makes the tab again", async () => {
+    const pointer = local({ pinned: false, pinned_url: undefined, url: "https://a.example/x" });
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [pointer] });
+    createTab.mockResolvedValue(pointer);
+    await actions.deleteTab(pointer);
+    expect(deleteTab).toHaveBeenCalledWith("p");
+    const toast = toasts[toasts.length - 1] as { title: string; visibleMs: number; action: { run: () => void } };
+    expect(toast).toMatchObject({ title: "Deleted p", visibleMs: 6000 });
+    toast.action.run();
+    await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ url: "https://a.example/x", where: "local" })));
   });
 });
 

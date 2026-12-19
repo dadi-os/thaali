@@ -29,6 +29,7 @@ import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } fr
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { neighbourAfterClose, tabOrder } from "../paging";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [] };
@@ -149,6 +150,12 @@ export function WebSidebar() {
       .createTab(target.id, "about:blank")
       .then((created) => setOpenTab(created.id))
       .catch(failed("Couldn’t open a tab"));
+  /** A tab that was open and is gone or unloaded gives way to its neighbour, as in a browser. */
+  const leave = (tab: NasWebTab) => {
+    if (getOpenTab() === tab.id) {
+      setOpenTab(neighbourAfterClose(tabOrder(tree, tab.workspace_id).map((other) => other.id), tab.id));
+    }
+  };
   const handlers: WebActionHandlers = {
     newTab,
     rename: (target) => setField({ title: "Rename workspace", label: "Name", initial: target.name, confirm: "Rename", submit: (value) => web.renameWorkspace(target.id, value) }),
@@ -157,8 +164,13 @@ export function WebSidebar() {
     closeTab: (tab) =>
       void web
         .closeTab(tab.id)
-        .then((closed) => closed || pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." }))
+        .then((closed) => (closed ? leave(tab) : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
         .catch(failed("Couldn’t close the tab")),
+    deleteTab: (tab) =>
+      void web
+        .deleteTab(tab)
+        .then(() => leave(tab))
+        .catch(failed("Couldn’t delete the tab")),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index) => void web.placeTab(id, tier, index),
     openTab: (tab) => setOpenTab(tab.id),
@@ -236,7 +248,7 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
-    return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const zoneMark = (zone: Tier) => (drag.markOf("zone", zone).hot === true ? "" : undefined);
   const emptyTabs = workspace !== null && tabs.pinned.length + tabs.temporary.length === 0;

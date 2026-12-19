@@ -21,6 +21,7 @@ import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
 import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
+import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
 import { loginKey, loginNotice, permissionKey, permissionNotice } from "./notices";
 import { askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
@@ -224,11 +225,14 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     return owned ? [] : [...sections.pinned, ...sections.temporary];
   })();
   const closeTab = async () => {
-    const at = siblings.findIndex((other) => other.id === tab.id);
-    const next = siblings[at + 1] ?? siblings[at - 1] ?? null;
+    // Close unloads the page and keeps the tab; a tab that is only a pointer has nothing to close, and deleting it is an explicit act.
+    if (litPage(pointer.id) === undefined) {
+      return;
+    }
+    const next = neighbourAfterClose(siblings.map((other) => other.id), tab.id);
     try {
       await actions.closeTab(tab.id);
-      setOpenTab(next?.id ?? null);
+      setOpenTab(next);
     } catch (error) {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
     }
@@ -236,14 +240,13 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const zoomBy = (direction: 1 | 0 | -1) => void control({ op: "zoom", scale: stepZoom(pointer.id, direction) });
   const newTab = () =>
     void actions
-      .createTab(tab.workspace_id, "about:blank")
+      .createTab(tab.workspace_id, "about:blank", placeAfterOpener(pointer))
       .then((created) => setOpenTab(created.id))
       .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
   const goToTab = (step: 1 | -1) => {
-    const at = siblings.findIndex((other) => other.id === tab.id);
-    const target = siblings.length < 2 || at < 0 ? undefined : siblings[(at + step + siblings.length) % siblings.length];
-    if (target !== undefined) {
-      setOpenTab(target.id);
+    const target = tabAtStep(siblings.map((other) => other.id), tab.id, step);
+    if (target !== null) {
+      setOpenTab(target);
     }
   };
   const reopenTab = () => {

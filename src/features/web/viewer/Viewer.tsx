@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { copyAddress } from "../actions";
+import { neighbourAfterClose, placeAfterOpener } from "../paging";
 import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -90,19 +91,18 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   };
   const step = (action: "back" | "forward" | "reload" | "stop") => void navigate({ action });
   const closeTab = async () => {
-    const at = siblings.findIndex((other) => other.id === tab.id);
-    const next = siblings[at + 1] ?? siblings[at - 1] ?? null;
+    const next = neighbourAfterClose(siblings.map((other) => other.id), tab.id);
     const closed = await actions.closeTab(tab.id).catch((error) => {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
       return false;
     });
     if (closed) {
-      setOpenTab(next?.id ?? null);
+      setOpenTab(next);
     }
   };
   const newTab = () =>
     void actions
-      .createTab(tab.workspace_id, "about:blank")
+      .createTab(tab.workspace_id, "about:blank", placeAfterOpener(tab))
       .then((created) => setOpenTab(created.id))
       .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
 

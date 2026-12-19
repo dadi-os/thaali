@@ -17,6 +17,8 @@ export type WebActionHandlers = {
   remove: (workspace: NasWebWorkspace) => void;
   moveTab: (tab: NasWebTab) => void;
   closeTab: (tab: NasWebTab) => void;
+  /** Deletes a tab for good (its toast offers Undo). */
+  deleteTab: (tab: NasWebTab) => void;
   /** Update pinned tab: the page it is on becomes the bookmark, or the bookmark's address is asked for. */
   updatePinned: (tab: NasWebTab) => void;
   placeWorkspace: (id: string, index: number) => void;
@@ -67,7 +69,8 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     "separator",
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) },
     "separator",
-    { id: "close", label: "Close tab", icon: "close", destructive: true, run: () => handlers.closeTab(tab) },
+    ...(tab.state === "frozen" ? [] : [{ id: "close", label: "Close tab", detail: tab.pinned ? "Back to its pinned address, unloaded" : "Unloads the page; the tab stays", icon: "close" as const, run: () => handlers.closeTab(tab) }]),
+    { id: "delete", label: "Delete tab", icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) },
   ]);
 }
 
