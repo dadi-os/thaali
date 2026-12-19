@@ -203,7 +203,7 @@ pub fn run() {
                     .show_menu_on_left_click(true)
                     .on_menu_event(|app, event| match event.id().as_ref() {
                         "tray-open" => show_main_window(app),
-                        "tray-quit" => app.exit(0),
+                        "tray-quit" => app.exit(0), // user quit
                         _ => {}
                     })
                     .build(app)?;
