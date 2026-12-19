@@ -28,8 +28,7 @@
     transition-duration: var(--hover-out);
   }
 
-  .web-row:hover,
-  .web-tile:hover {
+  .web-row:hover {
     transition-duration: 0ms;
   }
 
@@ -86,71 +85,6 @@
     line-height: 1;
   }
 
-  /* The Favorites row: icon tiles of one size that wrap, the open one ringed. */
-  .web-tiles {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
-    gap: 6px;
-    padding: 0 8px;
-  }
-
-  .web-tile {
-    position: relative;
-    display: flex;
-    height: 40px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 10px;
-    background: color-mix(in srgb, var(--ink) 6%, transparent);
-    touch-action: none;
-    user-select: none;
-    transition-duration: var(--hover-out);
-  }
-
-  .web-tile:hover {
-    background: color-mix(in srgb, var(--ink) 11%, transparent);
-  }
-
-  .web-tile[data-open] {
-    box-shadow: inset 0 0 0 2px var(--sage-deep);
-  }
-
-  .web-tile[data-edge="before"]::before,
-  .web-tile[data-edge="after"]::after {
-    content: "";
-    position: absolute;
-    top: 4px;
-    bottom: 4px;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--sage-deep);
-    pointer-events: none;
-  }
-
-  .web-tile[data-edge="before"]::before {
-    left: -4px;
-  }
-
-  .web-tile[data-edge="after"]::after {
-    right: -4px;
-  }
-
-  .web-tile[data-lifted] {
-    opacity: 0.4;
-  }
-
-  /* Nothing to say yet: the row an empty Favorites shows only while a tab is dragged, as the place to drop it. */
-  .web-tiles-empty {
-    display: flex;
-    height: 40px;
-    align-items: center;
-    justify-content: center;
-    margin: 0 8px;
-    border: 1px dashed var(--sage-line);
-    border-radius: 10px;
-    color: var(--ink-faint);
-  }
-
   /* The workspace tile: a soft square in the workspace's own tint. */
   .web-ws-mark {
     display: flex;
@@ -198,8 +132,7 @@
 
   /* A row that takes the item as a whole (a workspace, a group, a section of tabs) washes sage with a soft ring. */
   .web-row[data-hot],
-  .web-zone[data-hot],
-  .web-tiles[data-hot] {
+  .web-zone[data-hot] {
     background-color: var(--sage-active);
     box-shadow: 0 0 0 3px var(--sage-faint);
   }
@@ -222,8 +155,7 @@
     filter: saturate(0.5);
   }
 
-  .web-zone,
-  .web-tiles {
+  .web-zone {
     border-radius: 10px;
     transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
   }
@@ -244,7 +176,6 @@
 
   @media (prefers-reduced-motion: reduce) {
     .web-zone,
-    .web-tiles,
     .web-side,
     .web-quiet {
       transition: none;

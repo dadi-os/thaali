@@ -53,7 +53,7 @@ const engine: BrowserEngine = {
 };
 
 const pointer: NasWebTab = { ...fixtureTab("t1", "w", 0, true, "A", "https://a.example/"), where: "local", state: "frozen" };
-const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [pointer], favorites: [] };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [pointer] };
 let root: Root;
 let host: HTMLDivElement;
 

@@ -77,8 +77,6 @@ export type NasWebTab = {
   id: string;
   workspace_id: string;
   pinned: boolean;
-  /** A favorite is a pinned tab that also sits in the Favorites row, shown from every workspace. */
-  favorite: boolean;
   /** Where the page runs: on the box, or in this device's own webview. */
   where: "box" | "local";
   /** A local tab only, set on this device from its page, never by Nas: it is making sound, or has been muted here. */
@@ -127,12 +125,7 @@ export type NasWebTree = {
   rev: number;
   workspaces: NasWebWorkspace[];
   tabs: NasWebTab[];
-  /** The favorite tabs in display order, across every workspace. */
-  favorites: string[];
 };
-
-/** Nas DELETE /web/workspaces/:id: how many favorites went with the workspace. */
-export type NasWebDeleteResult = { favorites_removed: number };
 
 /** Nas event `web_changed`: the tree changed in structure; read it again when `rev` is ahead of the one held. */
 export type NasWebChanged = {

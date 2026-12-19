@@ -26,11 +26,11 @@ const sample = {
 };
 
 describe("Arc import dry run", () => {
-  it("reads spaces, pinned pages in order and favorites", () => {
+  it("reads spaces, pinned pages in order and counts the Arc favorites it skips", () => {
     const parsed = parseArc(sample);
     expect(parsed.spaces).toEqual([{ name: "College", pinned: [{ url: "https://b.example/", title: "B" }, { url: "https://a.example/", title: "A" }], unpinned: 1 }]);
-    expect(parsed.favorites).toEqual([{ url: "https://mail.example/", title: "Mail" }]);
-    expect(summary(parsed)).toContain("1 workspaces, 2 pinned pages, 1 favorites");
+    expect(parsed.skippedFavorites).toBe(1);
+    expect(summary(parsed)).toContain("1 workspaces, 2 pinned pages");
   });
 
   it("refuses a file that is not an Arc sidebar", () => {

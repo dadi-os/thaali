@@ -4,7 +4,7 @@ import { fixtureAgentWorkspace, fixtureTab } from "../../../dev/fixtures/web";
 import { applyWebEvent, isWebEvent } from "./reducer";
 
 const tab = (id: string): NasWebTab => fixtureTab(id, "w", 0, true, "A", "https://a.example");
-const tree: NasWebTree = { rev: 5, workspaces: [], tabs: [tab("t1"), tab("t2")], favorites: [] };
+const tree: NasWebTree = { rev: 5, workspaces: [], tabs: [tab("t1"), tab("t2")] };
 
 describe("applyWebEvent", () => {
   it("recognises only browsing events", () => {

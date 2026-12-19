@@ -1,7 +1,7 @@
 import { copyText } from "../../shared/desktop/clipboard";
 import { tidyActions, type ActionList } from "../../shared/interaction/actions";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { favoritesOf, isSystemOwned, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
+import { isSystemOwned, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
 
 /** What the sidebar's actions ask of the sidebar: each opens a dialog or sends a change, so the lists stay plain data about one noun. */
 export type WebActionHandlers = {
@@ -37,25 +37,22 @@ function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionLis
   ]);
 }
 
-/** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, favorite, move up, move down, move to another workspace. */
+/** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, move up, move down, move to another workspace. */
 export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHandlers): ActionList {
   if (isSystemOwned(tree, tab.workspace_id)) {
     return agentTabActions(tab, handlers);
   }
   const sections = tabsOf(tree, tab.workspace_id);
   const tier = tierOf(tab);
-  const section = tier === "favorites" ? favoritesOf(tree) : sections[tier];
+  const section = sections[tier];
   const at = section.findIndex((other) => other.id === tab.id);
   const alone = workspacesOf(tree).length < 2;
   return usable([
     tier === "temporary"
       ? { id: "pin", label: "Pin", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
       : { id: "unpin", label: "Unpin", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
-    tier === "favorites"
-      ? { id: "unfavorite", label: "Remove from favorites", detail: "It stays pinned in its workspace", icon: "star", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
-      : { id: "favorite", label: "Add to favorites", detail: "Shown above every workspace", icon: "star", run: () => handlers.placeTab(tab.id, "favorites", favoritesOf(tree).length) },
-    { id: "move-up", label: tier === "favorites" ? "Move earlier" : "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
-    { id: "move-down", label: tier === "favorites" ? "Move later" : "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
+    { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
+    { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
     { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
     "separator",
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyText(tab.url) },

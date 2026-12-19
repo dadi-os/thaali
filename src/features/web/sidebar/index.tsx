@@ -21,7 +21,7 @@ import { tabActions, workspaceActions, type WebActionHandlers } from "../actions
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { agentTabTip, tabTip, workspaceTip } from "../tips";
-import { agentTabGroups, favoritesOf, tabsOf, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, tabsOf, workspacesOf, type Tier } from "../tree";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { tintOf } from "../workspaceLook";
 import { ImportDialog } from "./ImportDialog";
@@ -29,10 +29,10 @@ import { localEngineAvailable } from "../../../shared/desktop/browser";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
-import { AgentTabRow, AgentWorkspaceRow, FavoriteTile, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
-const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [], favorites: [] };
+const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [] };
 /** How often the expiry words are re-read, in ms. */
 const TICK_MS = 30_000;
 
@@ -44,11 +44,9 @@ function runAction(list: ActionList, id: string): void {
   }
 }
 
-/** Arrow keys, Home and End move focus among the rows (`data-nav`) of a list; Left and Right do the same from a favorite's tile, which sits beside its neighbours. */
+/** Arrow keys, Home and End move focus among the rows (`data-nav`) of a list. */
 function navigate(event: KeyboardEvent<HTMLElement>): void {
-  const onTile = document.activeElement instanceof HTMLElement && document.activeElement.hasAttribute("data-tile");
-  const across = onTile && !event.altKey && (event.key === "ArrowLeft" || event.key === "ArrowRight");
-  if (event.altKey || event.metaKey || event.ctrlKey || !(across || ["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key))) {
+  if (event.altKey || event.metaKey || event.ctrlKey || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
     return;
   }
   const rows = [...event.currentTarget.querySelectorAll<HTMLElement>("[data-nav]")];
@@ -57,7 +55,7 @@ function navigate(event: KeyboardEvent<HTMLElement>): void {
     return;
   }
   event.preventDefault();
-  const to = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, at + (event.key === "ArrowUp" || event.key === "ArrowLeft" ? -1 : 1)));
+  const to = event.key === "Home" ? 0 : event.key === "End" ? rows.length - 1 : Math.max(0, Math.min(rows.length - 1, at + (event.key === "ArrowUp" ? -1 : 1)));
   rows[to]?.focus();
 }
 
@@ -67,7 +65,7 @@ function dragHint(ghostId: string, plan: DropPlan | null): string {
     return plan.hint;
   }
   const kind = parseDrop(ghostId)?.kind;
-  return kind === "tab" ? "Drop in the favorites, between tabs, or on a workspace to move it" : "Drop between workspaces";
+  return kind === "tab" ? "Drop between tabs, or on a workspace to move it" : "Drop between workspaces";
 }
 
 /** The sidebar's one line of heading: the workspace on show. */
@@ -126,7 +124,7 @@ export function WebSidebar() {
     previous.current = workspaceId;
   }, [workspaceId]);
 
-  const planFor = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge, workspaceId);
+  const planFor = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge);
   const perform = (plan: DropPlan | null) => {
     if (plan === null || plan.kind === "blocked") return;
     if (plan.kind === "tab-place") void web.placeTab(plan.tab, plan.tier, plan.index);
@@ -199,8 +197,6 @@ export function WebSidebar() {
   const agentTipOf = (tab: NasWebTab) => agentTabTip(tab, { now, owner: workspaceOf(tab)?.name ?? "An agent" });
   const tint = tintOf(workspace?.color);
   const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
-  const favorites = favoritesOf(tree);
-  
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind;
   let content: React.ReactNode;
   switch (kindOfFailure) {
@@ -248,10 +244,6 @@ export function WebSidebar() {
     const list = () => tabActions(tree, tab, handlers);
     return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
-  const tile = (tab: NasWebTab) => {
-    const list = () => tabActions(tree, tab, handlers);
-    return <FavoriteTile key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
-  };
   const zoneMark = (zone: Tier) => (drag.markOf("zone", zone).hot === true ? "" : undefined);
   const emptyTabs = workspace !== null && tabs.pinned.length + tabs.temporary.length === 0;
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
@@ -274,15 +266,6 @@ export function WebSidebar() {
           <div className="flex min-h-0 flex-1 flex-col">{content}</div>
         ) : (
           <>
-            {favorites.length === 0 && !dragsTab ? null : favorites.length === 0 ? (
-              <div className="web-tiles-empty flex-none" data-drop="zone:favorites" data-hot={zoneMark("favorites")} aria-hidden>
-                <Icon name="star" size={16} />
-              </div>
-            ) : (
-              <div className="web-tiles mb-2 flex-none" role="list" aria-label="Favorites" data-drop="zone:favorites" data-hot={zoneMark("favorites")} onKeyDown={navigate}>
-                {favorites.map(tile)}
-              </div>
-            )}
             <div className="relative min-h-0 flex-1 overflow-hidden">
               <AnimatePresence initial={false} mode="popLayout">
                 <motion.div key={workspaceId ?? "none"} {...listSwitchMotion(direction)} className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>

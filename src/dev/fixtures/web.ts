@@ -19,7 +19,6 @@ export function fixtureTab(id: string, workspace: string, order: number, pinned:
     id,
     workspace_id: workspace,
     pinned,
-    favorite: false,
     where: "box",
     order,
     url,
@@ -56,8 +55,6 @@ export const fixtureAgentWorkspace = (id: string, agent: string, order: number, 
 const tab = (id: string, workspace: string, order: number, pinned: boolean, title: string, url: string, extra: Partial<NasWebTab> = {}): NasWebTab =>
   fixtureTab(id, workspace, order, pinned, title, url, url === "about:blank" ? extra : { favicon_url: `/web/tabs/${id}/favicon?v=1`, ...extra });
 const workspace = fixtureWorkspace;
-/** The same tab as a favorite. */
-const favorite = (made: NasWebTab): NasWebTab => ({ ...made, pinned: true, favorite: true, expires_at: undefined });
 
 function standard(): NasWebTree {
   return {
@@ -72,17 +69,16 @@ function standard(): NasWebTree {
       fixtureAgentWorkspace("w-finance", "finance-specialist", 1, true),
       fixtureAgentWorkspace("w-research", "research-specialist", 2, false),
     ],
-    favorites: ["t1", "t7", "t11"],
     tabs: [
-      favorite(tab("t1", "w-bio", 0, true, "Canvas · Biology 201", "https://canvas.example.edu/courses/201")),
+      tab("t1", "w-bio", 0, true, "Canvas · Biology 201", "https://canvas.example.edu/courses/201"),
       tab("t2", "w-bio", 1, true, "Gradebook", "https://canvas.example.edu/courses/201/grades"),
       tab("t12", "w-bio", 2, true, "Syllabus", "https://canvas.example.edu/courses/201/syllabus"),
       tab("t3", "w-bio", 0, false, "Cell respiration, a worked example", "https://khanacademy.example/bio/respiration"),
       tab("t4", "w-bio", 1, false, "Lab 4 handout (PDF)", "https://canvas.example.edu/files/lab4.pdf", { expires_at: ago(-(40 * MIN)) }),
       tab("t5", "w-bio", 2, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen", snapshot_version: 3 }),
       tab("t6", "w-lit", 0, false, "The Waves, chapter 3", "https://archive.example/virginia-woolf/the-waves"),
-      favorite(tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0")),
-      favorite(tab("t11", "w-personal", 1, true, "Calendar", "https://calendar.example.com/week")),
+      tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0"),
+      tab("t11", "w-personal", 1, true, "Calendar", "https://calendar.example.com/week"),
       tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", agentTab(1, "application-manager", { task: "task/browser/4b7c10", instruction: "Fill in the work history and education sections from the resume, then stop before the final submit and tell me which fields the form asked for." })),
       tab("t10", "w-scratch", 0, false, "New tab", "about:blank"),
       tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", agentTab(0, "finance-specialist", { task: "task/browser/3f2a91", instruction: "Read only. Chase checking and Sapphire card: October statement, then the two pending charges and their merchants." })),
@@ -112,7 +108,7 @@ function states(): NasWebTree {
 function many(): NasWebTree {
   const workspaces = Array.from({ length: 50 }, (_, i) => workspace(`w${i}`, i === 7 ? "A workspace named in a very long and unreasonable way for testing" : `Workspace ${i + 1}`, i));
   const tabs = workspaces.flatMap((w, i) => (i % 4 === 0 ? [tab(`m${i}a`, w.id, 0, true, `Pinned ${i}`, `https://site${i}.example.com`), tab(`m${i}b`, w.id, 0, false, `Page ${i}`, `https://site${i}.example.com/page`)] : []));
-  return { rev: 40, workspaces, tabs, favorites: [] };
+  return { rev: 40, workspaces, tabs };
 }
 
 function agents(): NasWebTree {
@@ -122,7 +118,6 @@ function agents(): NasWebTree {
   const base = standard();
   return {
     rev: 60,
-    favorites: base.favorites,
     workspaces: [...base.workspaces.filter((w) => w.owner === undefined), ...agentWorkspaces],
     tabs: [...base.tabs.filter((t) => t.workspace_id !== "w-finance" && t.workspace_id !== "w-appmgr"), ...agentWorkspaces.slice(0, 12).map((w, i) => tab(`at${i}`, w.id, 0, false, `Task ${i + 1} page`, `https://site${i}.example.com/agent/${i}`, agentTab((i * 5) % 55, w.owner!.agent_id, i % 3 === 0 ? { task: `task/browser/a${i}`, instruction: `Check page ${i + 1} and report what it says.` } : undefined)))],
   };
@@ -133,9 +128,9 @@ export function webTree(scenario: Scenario): NasWebTree {
   switch (scenario) {
     case "empty":
     case "web-empty":
-      return { rev: 1, workspaces: [], tabs: [], favorites: [] };
+      return { rev: 1, workspaces: [], tabs: [] };
     case "web-fresh":
-      return { rev: 3, workspaces: [workspace("w1", "New workspace", 0)], tabs: [], favorites: [] };
+      return { rev: 3, workspaces: [workspace("w1", "New workspace", 0)], tabs: [] };
     case "web-no-agents": {
       const base = standard();
       return { ...base, workspaces: base.workspaces.map((w) => (w.owner === undefined ? w : { ...w, live: false })), tabs: base.tabs.filter((t) => t.workspace_id !== "w-appmgr" && t.workspace_id !== "w-finance") };
@@ -150,7 +145,6 @@ export function webTree(scenario: Scenario): NasWebTree {
       return {
         rev: 2,
         workspaces: [workspace("w-local", "On this device", 0, { icon: "home", color: "green" }), workspace("w-local2", "Second", 1, { icon: "globe", color: "blue" })],
-        favorites: [],
         tabs: [
           fixtureTab("tl1", "w-local", 0, true, "Site One", "http://127.0.0.1:8765/index.html", { where: "local", state: "frozen" }),
           fixtureTab("tl2", "w-local", 1, true, "Sign in", "http://127.0.0.1:8765/login.html", { where: "local", state: "frozen" }),

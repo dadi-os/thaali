@@ -87,7 +87,7 @@ export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
 const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 
 /**
- * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, favorite, or onto a workspace.
+ * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
 export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
@@ -133,41 +133,6 @@ export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: Nas
           />
         )}
         <IconButton icon="close" label={`Close ${name}`} size={24} iconSize={12} className="web-close" onClick={(event) => { event.stopPropagation(); onClose(); }} onPointerDown={(event) => event.stopPropagation()} />
-      </motion.div>
-    </Tooltip>
-  );
-}
-
-/** One favorite: an icon tile of one size, with its title and workspace in the tooltip. Opening it does not change the workspace the sidebar shows. Draggable along the row and back into the lists. */
-export function FavoriteTile({ tab, tip, actions, drag, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onNudge: Nudge }) {
-  const context = useContextActions(actions);
-  const name = tabName(tab);
-  const open = useOpenTabId() === tab.id;
-  return (
-    <Tooltip content={<TipBody lines={tip} />} className="block w-full">
-      <motion.div
-        {...REORDER}
-        role="listitem"
-        tabIndex={0}
-        aria-label={name}
-        aria-current={open ? "true" : undefined}
-        data-nav=""
-        data-tile=""
-        data-open={open ? "" : undefined}
-        className="web-tile ui-trans w-full outline-none focus-visible:outline-2 focus-visible:outline-sage-line"
-        onClick={() => !drag.wasDragged() && setOpenTab(open ? null : tab.id)}
-        onKeyDown={(event) => {
-          nudgeOnKey(onNudge)(event);
-          if (event.key === "Enter" && event.target === event.currentTarget) {
-            setOpenTab(open ? null : tab.id);
-          }
-        }}
-        {...dragAttrs(drag, "tab", tab.id, name)}
-        {...context}
-      >
-        <span className={busy(tab) ? "dot-pulse" : undefined}>
-          <TabMark tab={tab} size={20} />
-        </span>
       </motion.div>
     </Tooltip>
   );

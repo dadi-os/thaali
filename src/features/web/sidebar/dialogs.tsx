@@ -7,8 +7,7 @@ import { TextField } from "../../../shared/ui/Field";
 import { Truncate } from "../../../shared/ui/Truncate";
 import { failureWords } from "../data/useWebActions";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
-import { favoritesLost } from "../tips";
-import { tabHost, tabName, workspacesOf } from "../tree";
+import { tabHost, workspacesOf } from "../tree";
 
 /** What the field dialog is asking for. */
 export type FieldAsk = { title: string; label: string; initial: string; confirm: string; submit: (value: string) => Promise<unknown>; placeholder?: string };
@@ -60,23 +59,12 @@ export function FieldDialog({ ask, onClose }: { ask: FieldAsk | null; onClose: (
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-/** The sentence that names the favorites a delete takes with it: "Its 2 favorites go with it: Inbox and Canvas."; empty when it takes none. */
-function favoritesSentence(tree: NasWebTree, workspaces: readonly string[], owner: string): string {
-  const lost = favoritesLost(tree, workspaces);
-  if (lost.length === 0) {
-    return "";
-  }
-  const names = lost.slice(0, 4).map(tabName);
-  const listed = lost.length > 4 ? `${names.join(", ")} and ${lost.length - 4} more` : names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0]!;
-  return `${owner} ${plural(lost.length, "favorite")} go${lost.length === 1 ? "es" : ""} with it: ${listed}. `;
-}
-
-/** What deleting a workspace names that is lost, from the tree as it stands: its tabs, its sign-ins and profile, and the favorites that live in it. */
+/** What deleting a workspace names that is lost, from the tree as it stands: its tabs, its sign-ins and profile. */
 export function deleteWords(tree: NasWebTree, workspace: NasWebWorkspace): { title: string; detail: string; confirm: string } {
   const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
   return {
     title: `Delete ${workspace.name}?`,
-    detail: `${tabs === 0 ? "It has no tabs open" : `Its ${plural(tabs, "tab")} will close`}, and its cookies, sign-ins and saved profile are erased from the box. ${favoritesSentence(tree, [workspace.id], "Its")}This cannot be undone.`,
+    detail: `${tabs === 0 ? "It has no tabs open" : `Its ${plural(tabs, "tab")} will close`}, and its cookies, sign-ins and saved profile are erased from the box. This cannot be undone.`,
     confirm: "Delete workspace",
   };
 }
@@ -162,7 +150,7 @@ export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; a
         <span>
           {tab === null
             ? ""
-            : `It reopens in the other workspace, which has its own profile: you will be signed out of ${tabHost(tab)}, and the page loses its form data and back history.${tab.favorite ? " It stays a favorite, and the tile now opens that workspace's profile." : ""}`}
+            : `It reopens in the other workspace, which has its own profile: you will be signed out of ${tabHost(tab)}, and the page loses its form data and back history.`}
         </span>
       </div>
       {error === null ? null : (

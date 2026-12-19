@@ -9,7 +9,7 @@ import { parseArc, summary, type ArcImport } from "../import/arc";
 
 /**
  * Brings an Arc sidebar into Dadi. The person picks `StorableSidebar.json`; it is read in memory and never written. A dry run says what would be made, and nothing is made until
- * they confirm: one workspace per space with its pinned pages as pointer tabs (unopened, so no page loads), and the favorites row pinned and favorited in the first workspace.
+ * they confirm: one workspace per space with its pinned pages as pointer tabs (unopened, so no page loads). Arc favorites (top apps) are not imported.
  */
 export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
@@ -39,20 +39,11 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
       return;
     }
     try {
-      let first: string | null = null;
       for (const space of parsed.spaces) {
         setProgress(space.name);
         const { workspace } = await nas.web.createWorkspace({ name: space.name, where: "local" });
-        first ??= workspace.id;
         for (const page of space.pinned) {
           await nas.web.createTab(workspace.id, { url: page.url, pinned: true, where: "local" });
-        }
-      }
-      if (first !== null) {
-        setProgress("Favorites");
-        for (const page of parsed.favorites) {
-          const tab = await nas.web.createTab(first, { url: page.url, pinned: true, where: "local" });
-          await nas.web.patchTab(tab.id, { favorite: true, favorite_after: null });
         }
       }
       await queryClient.invalidateQueries({ queryKey: WEB_TREE_KEY });

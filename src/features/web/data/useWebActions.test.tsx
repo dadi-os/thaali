@@ -19,7 +19,7 @@ import { WEB_TREE_KEY } from "./keys";
 import { useWebActions, type WebActions } from "./useWebActions";
 
 const tab = (id: string, pinned: boolean, order: number): NasWebTab => fixtureTab(id, "w", order, pinned, id, "https://a.example");
-const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [tab("a", false, 0), tab("b", false, 1)], favorites: [] };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [tab("a", false, 0), tab("b", false, 1)] };
 
 let actions: WebActions;
 const client = new QueryClient();
@@ -46,7 +46,7 @@ describe("useWebActions", () => {
     await vi.waitFor(() => expect(pinned()).toBe(true));
     finish();
     await done;
-    expect(patchTab).toHaveBeenCalledWith("b", { pinned: true, favorite: false, after: "" });
+    expect(patchTab).toHaveBeenCalledWith("b", { pinned: true, after: "" });
     expect(toasts).toEqual([]);
   });
 
@@ -55,18 +55,6 @@ describe("useWebActions", () => {
     await actions.placeTab("b", "pinned", 0);
     expect(pinned()).toBe(false);
     expect(toasts[0]).toMatchObject({ tone: "error", body: "stale (conflict)" });
-  });
-
-  it("favorites a tab at once, after the favorite it lands behind, and rolls the row back when refused", async () => {
-    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [{ ...tab("a", true, 0), favorite: true }, tab("b", false, 1)], favorites: ["a"] });
-    patchTab.mockRejectedValue(new Error("no"));
-    const row = () => client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.favorites;
-    await actions.placeTab("b", "favorites", 1);
-    expect(patchTab).toHaveBeenCalledWith("b", { favorite: true, favorite_after: "a" });
-    expect(row()).toEqual(["a"]);
-    patchTab.mockResolvedValue({});
-    await actions.placeTab("b", "favorites", 0);
-    expect(patchTab).toHaveBeenLastCalledWith("b", { favorite: true, favorite_after: null });
   });
 
   it("opens a page by switching to the tab that already shows it, and makes a tab only when none does", async () => {

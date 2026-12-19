@@ -1,4 +1,4 @@
-import type { NasWebDeleteResult, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 
 /** How long a tree call may take before it is reported as unanswered; creating a workspace starts a browser, so writes get longer. */
@@ -18,13 +18,9 @@ export function webErrorType(error: unknown): string | null {
   return match === null ? null : match[1]!;
 }
 
-/** What a PATCH of a tab may carry: pinning, favoriting and position in place, or `workspace_id` to move it to another profile. */
+/** What a PATCH of a tab may carry: pinning and position in place, or `workspace_id` to move it to another profile. */
 export type NasWebTabChange = {
   pinned?: boolean;
-  /** Joins (true) or leaves (false) the Favorites row; Nas pins the tab when it favorites it and un-favorites it when it is unpinned. */
-  favorite?: boolean;
-  /** The favorite to sit after in the Favorites row; null puts it first, absent last. */
-  favorite_after?: string | null;
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */
   after?: string;
   workspace_id?: string;
@@ -62,7 +58,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
     },
 
     /** DELETE /web/workspaces/:id — deletes the workspace with its tabs, cookies, sign-ins and profile folder. */
-    deleteWorkspace(id: string): Promise<NasWebDeleteResult> {
+    deleteWorkspace(id: string): Promise<unknown> {
       return call("DELETE", `/web/workspaces/${encodeURIComponent(id)}`);
     },
 

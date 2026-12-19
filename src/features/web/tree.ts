@@ -30,23 +30,18 @@ export function isSystemOwned(tree: NasWebTree, id: string): boolean {
   return found !== undefined && isAgentWorkspace(found);
 }
 
-/** A workspace's tabs in order, the pinned ones above the divider and the temporary ones below it. Its favorites sit in the Favorites row, not here. */
+/** A workspace's tabs in order, the pinned ones above the divider and the temporary ones below it. */
 export function tabsOf(tree: NasWebTree, workspaceId: string): { pinned: NasWebTab[]; temporary: NasWebTab[] } {
   const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspaceId).sort(byOrder);
-  return { pinned: tabs.filter((tab) => tab.pinned && !tab.favorite), temporary: tabs.filter((tab) => !tab.pinned) };
+  return { pinned: tabs.filter((tab) => tab.pinned), temporary: tabs.filter((tab) => !tab.pinned) };
 }
 
-/** The favorite tabs of every workspace in the order of the Favorites row. */
-export function favoritesOf(tree: NasWebTree): NasWebTab[] {
-  return tree.favorites.flatMap((id) => tree.tabs.find((tab) => tab.id === id && tab.favorite) ?? []);
-}
-
-/** The three places a tab can sit: the Favorites row, the pinned list, or the temporary list. */
-export type Tier = "favorites" | "pinned" | "temporary";
+/** The two places a tab can sit in its workspace: the pinned list or the temporary list. */
+export type Tier = "pinned" | "temporary";
 
 /** The tier a tab sits in. */
 export function tierOf(tab: NasWebTab): Tier {
-  return tab.favorite ? "favorites" : tab.pinned ? "pinned" : "temporary";
+  return tab.pinned ? "pinned" : "temporary";
 }
 
 /** Where `id` goes among `ids` once it is taken out, so that it sits before or after `target`. */
@@ -76,21 +71,18 @@ export function withWorkspaceAt(tree: NasWebTree, id: string, index: number): Na
   return { ...tree, workspaces: renumbered(tree.workspaces, placed(workspacesOf(tree).map((workspace) => workspace.id), id, index)) };
 }
 
-/** The tree with a tab in `tier` at position `index` among that tier's tabs (a workspace's own, except for the Favorites row, which is shared by every workspace). */
+/** The tree with a tab in `tier` at position `index` among that tier's tabs of its workspace. */
 export function withTabIn(tree: NasWebTree, id: string, tier: Tier, index: number): NasWebTree {
   const moving = tree.tabs.find((tab) => tab.id === id);
   if (moving === undefined) {
     return tree;
   }
-  const home = tree.tabs.map((tab) => (tab.id === id ? { ...tab, pinned: tier !== "temporary", favorite: tier === "favorites" } : tab));
+  const home = tree.tabs.map((tab) => (tab.id === id ? { ...tab, pinned: tier === "pinned" } : tab));
   const held = { ...tree, tabs: home };
-  const section = (of: "pinned" | "temporary") => tabsOf(held, moving.workspace_id)[of].map((tab) => tab.id);
+  const section = (of: Tier) => tabsOf(held, moving.workspace_id)[of].map((tab) => tab.id);
   const origin = tierOf(moving);
-  const left = origin === tier || origin === "favorites" ? [] : section(origin).filter((other) => other !== id);
-  if (tier === "favorites") {
-    return { ...held, favorites: placed(favoritesOf(held).filter((tab) => tab.id !== id).map((tab) => tab.id), id, index), tabs: renumbered(home, left) };
-  }
-  return { ...held, favorites: tree.favorites.filter((other) => other !== id), tabs: renumbered(renumbered(home, placed(section(tier), id, index)), left) };
+  const left = origin === tier ? [] : section(origin).filter((other) => other !== id);
+  return { ...held, tabs: renumbered(renumbered(home, placed(section(tier), id, index)), left) };
 }
 
 /** The tab the one at `index` of a section sits after, for Nas's `after`; null when it is first. */

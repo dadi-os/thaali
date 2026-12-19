@@ -1,5 +1,5 @@
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { favoritesOf, leftWords, tabName, tabsOf, tierOf } from "./tree";
+import { leftWords, tabName, tabsOf, tierOf } from "./tree";
 
 /** The lines a tooltip shows: the first is the name, the rest are details in the order they matter. */
 export type TipLines = string[];
@@ -69,9 +69,4 @@ export function workspaceTip(tree: NasWebTree, workspace: NasWebWorkspace): TipL
     lines.push(`${kept} pinned`);
   }
   return lines;
-}
-
-/** The favorites a delete of these workspaces takes with it, in the Favorites row's order. */
-export function favoritesLost(tree: NasWebTree, workspaces: readonly string[]): NasWebTab[] {
-  return favoritesOf(tree).filter((tab) => workspaces.includes(tab.workspace_id));
 }

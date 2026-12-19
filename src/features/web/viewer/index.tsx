@@ -14,8 +14,7 @@ import { Viewer } from "./Viewer";
 
 /**
  * The open tab, Ankur's or an agent's, as a region of the main area beside the sidebar and over whatever page the app is on, which stays where it was; the conversation rail and the sidebar stay usable.
- * It carries the tint of the tab's workspace (an agent's tab the gray of the Agents area), and goes when the route changes or the tab is closed, expires or is removed (and says so). Opening a tab of
- * another workspace (a favorite) leaves the sidebar on the workspace it shows.
+ * It carries the tint of the tab's workspace (an agent's tab the gray of the Agents area), and goes when the route changes or the tab is closed, expires or is removed (and says so).
  */
 export function PageRegion() {
   const id = useSyncExternalStore(subscribeOpenTab, getOpenTab);

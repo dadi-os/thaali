@@ -1,7 +1,7 @@
-/** What an Arc sidebar export holds that Dadi can take: one entry per space, its pinned pages in sidebar order, and the favorites row. */
+/** What an Arc sidebar export holds that Dadi can take: one entry per space, its pinned pages in sidebar order, and how many Arc favorites (top apps) it leaves behind: Dadi has no favorites. */
 export type ArcSpace = { name: string; pinned: ArcPage[]; /** Pages in the space's "today" list, which Arc itself discards; they are counted and left behind. */ unpinned: number };
 export type ArcPage = { url: string; title: string };
-export type ArcImport = { spaces: ArcSpace[]; favorites: ArcPage[] };
+export type ArcImport = { spaces: ArcSpace[]; skippedFavorites: number };
 
 type Item = { id: string; title?: string | null; parentID?: string | null; childrenIds?: string[]; data?: { tab?: { savedURL?: string; savedTitle?: string } } };
 
@@ -51,13 +51,13 @@ export function parseArc(json: unknown): ArcImport {
     const unpinnedRoot = containerOf("unpinned");
     return [{ name: title ?? "Untitled", pinned: pinnedRoot === undefined ? [] : pagesUnder(pinnedRoot), unpinned: unpinnedRoot === undefined ? 0 : pagesUnder(unpinnedRoot).length }];
   });
-  const favorites = (main.topAppsContainerIDs ?? []).filter((id): id is string => typeof id === "string").flatMap((id) => pagesUnder(id));
-  return { spaces, favorites };
+  const skippedFavorites = (main.topAppsContainerIDs ?? []).filter((id): id is string => typeof id === "string").flatMap((id) => pagesUnder(id)).length;
+  return { spaces, skippedFavorites };
 }
 
 /** A one-line account of what an import would create, for the dialog before anything is made. */
 export function summary(parsed: ArcImport): string {
   const pinned = parsed.spaces.reduce((n, s) => n + s.pinned.length, 0);
   const left = parsed.spaces.reduce((n, s) => n + s.unpinned, 0);
-  return `${parsed.spaces.length} workspaces, ${pinned} pinned pages, ${parsed.favorites.length} favorites. ${left} open pages in "today" lists are left behind.`;
+  return `${parsed.spaces.length} workspaces, ${pinned} pinned pages, ${left} open pages in "today" lists and ${parsed.skippedFavorites} Arc favorites are skipped.`;
 }
