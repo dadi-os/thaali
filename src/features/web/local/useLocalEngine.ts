@@ -6,6 +6,8 @@ import { logLine } from "../../../shared/lib/log";
 import type { NasWebLocalPatch } from "../../../types/nas";
 import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, takeOpenedLinks } from "../../../shared/desktop/browser";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
+import type { NasWebTree } from "../../../types/nas";
+import { workspacesOf } from "../tree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
 import { replayPageKey } from "./pageKeys";
@@ -54,6 +56,11 @@ function announce(event: BrowserEvent): void {
     const words = SYNC_WORDS[event.code] ?? { title: "Sign-ins aren’t syncing", body: event.code };
     pushToast({ key: `web-sync-${event.code}`, tone: "error", ...words });
   }
+}
+
+/** The workspaces whose browser this device warms: Ankur's own. An agent's workspace is system-owned and Nas refuses every sync call about it. */
+export function workspacesToWarm(tree: NasWebTree | undefined): string[] {
+  return tree === undefined ? [] : workspacesOf(tree).map((workspace) => workspace.id);
 }
 
 /**
@@ -110,7 +117,7 @@ export function useLocalEngine(): void {
   }, [tree === undefined]);
 
   // Every workspace on screen is warmed by the engine in the background, so its first tab opens at once.
-  const workspaceKey = (tree?.workspaces ?? []).map((w) => w.id).join(",");
+  const workspaceKey = workspacesToWarm(tree).join(",");
   useEffect(() => {
     if (!localEngineAvailable() || workspaceKey === "") {
       return;
