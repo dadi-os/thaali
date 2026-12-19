@@ -16,12 +16,13 @@ class FakeObserver {
 
 vi.mock("../../../shared/api", () => ({ nas: { web: {} }, isMeshOnline: () => true }));
 vi.mock("../../../shared/desktop/overlay", () => ({
+  overlaysAvailable: () => true,
   onOverlayEvent: async () => () => undefined,
   openOverlay: vi.fn(async () => undefined),
   closeOverlay: vi.fn(async () => undefined),
   sendOverlayReply: vi.fn(async () => undefined),
 }));
-vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn() }));
+vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey: vi.fn() }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
@@ -49,6 +50,7 @@ const engine: BrowserEngine = {
   answerDisplay: async (id, share) => void calls.push(`display ${id} ${share}`),
   dropLogin: async () => undefined,
   evaluate: async () => "",
+  snapshot: async (tab) => (calls.push(`snapshot ${tab}`), "data:image/jpeg;base64,AAAA"),
   subscribe: async () => () => undefined,
 };
 

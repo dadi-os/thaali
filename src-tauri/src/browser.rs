@@ -710,6 +710,17 @@ pub async fn browser_eval(app: AppHandle, tab: String, script: String) -> Result
         .map_err(|_| "page closed".to_string())
 }
 
+/// A picture of what a lit tab's page shows now, as a `data:` URL, so the page view can be hidden while the app draws something over its area and
+/// the picture stands in for it. A frozen frame: sound keeps playing, the picture does not move.
+#[tauri::command]
+pub async fn browser_snapshot(app: AppHandle, tab: String) -> Result<String, String> {
+    let wv = page(&app, &tab)?;
+    let answer = crate::sync::cdp(&wv, "Page.captureScreenshot", serde_json::json!({"format": "jpeg", "quality": 70, "fromSurface": true})).await?;
+    let v: serde_json::Value = serde_json::from_slice(&answer).map_err(|e| format!("snapshot: unreadable answer: {e}"))?;
+    let data = v["data"].as_str().ok_or("snapshot: the page gave no picture")?;
+    Ok(format!("data:image/jpeg;base64,{data}"))
+}
+
 /// A short unguessable suffix for a per-page binding name.
 fn uuid_like() -> String {
     use aes_gcm::aead::{rand_core::RngCore, OsRng};

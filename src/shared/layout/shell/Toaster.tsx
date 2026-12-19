@@ -1,11 +1,14 @@
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { TOAST } from "../../motion";
 import { useNavigate, type NavigateFunction } from "react-router-dom";
 import { Toast } from "../../overlay/Toast";
 import { openAgent } from "../../../contexts/chat";
 import { requestDock } from "../../../contexts/dock";
-import { dismissToast, getToasts, removeToast, subscribeToasts, type ToastTarget } from "../../../contexts/toasts";
+import { closeToast, dismissToast, getToasts, pressToast, removeToast, submitToast, subscribeToasts, type Toast as ToastData, type ToastTarget } from "../../../contexts/toasts";
+import { getPageLayer, routeLayer, subscribePageLayer } from "../../desktop/layers";
+import { overlaysAvailable, type OverlayToast } from "../../desktop/overlay";
+import { useOverlay } from "../../../features/web/local/useOverlay";
 
 /** How long a toast stays up after its last push; hovering or focusing it holds the clock. */
 const VISIBLE_MS = 6_000;
@@ -34,10 +37,77 @@ export function openTarget(target: ToastTarget, navigate: NavigateFunction): voi
   }
 }
 
-/** The stack of toasts from the toast store, bottom-right of the window above everything but dialogs, newest last. */
+/** Gap from the top and right edge of the content area, where the stack is anchored. */
+const INSET = 16;
+const WIDTH = 340;
+/** The most a toast stack is taken to be tall, for deciding whether it meets the page. */
+const ROW = 64;
+
+/** What a toast looks like to the overlay view: its words and the labels of its buttons, with the time it has left. */
+export function describeToast(toast: ToastData, now: number): OverlayToast {
+  const marked = toast.actions.some((action) => action.fill === true);
+  return {
+    id: toast.id,
+    tone: toast.tone,
+    module: toast.module,
+    title: toast.count > 1 ? `${toast.title} ×${toast.count}` : toast.title,
+    body: toast.body,
+    actions: toast.actions.map((action) => ({ label: action.label, fill: marked ? action.fill === true : undefined })),
+    edit: toast.edit === null ? null : { value: toast.edit.value, confirmLabel: toast.edit.confirmLabel, error: toast.edit.error },
+    remainingMs: toast.persistent ? null : Math.max(800, (toast.visibleMs ?? VISIBLE_MS) - (now - toast.at)),
+    at: toast.at,
+  };
+}
+
+/**
+ * The stack of toasts from the toast store, anchored top-right of the content area, newest last. It never takes room from the page. While a local page is shown the
+ * stack would sit under the native page view, so it is drawn in an overlay view above the page instead (the same toasts, the same store); otherwise it is drawn here.
+ */
 export function Toaster() {
   const toasts = useSyncExternalStore(subscribeToasts, getToasts);
+  const page = useSyncExternalStore(subscribePageLayer, getPageLayer);
   const navigate = useNavigate();
+  const overlay = useOverlay("toasts");
+  const shown = toasts.filter((toast) => !toast.leaving);
+  const stack = { x: (page === null ? window.innerWidth : page.x + page.width) - INSET - WIDTH, y: (page?.y ?? 0) + INSET, width: WIDTH, height: Math.max(1, shown.length) * ROW };
+  const route = shown.length === 0 ? "dom" : routeLayer(stack, page, overlaysAvailable());
+  const latest = useRef({ toasts, navigate });
+  latest.current = { toasts, navigate };
+  useEffect(() => {
+    if (route !== "overlay" || page === null) {
+      void overlay.close().catch(() => undefined);
+      return;
+    }
+    const now = Date.now();
+    const find = (id: number) => latest.current.toasts.find((toast) => toast.id === id);
+    void overlay
+      .open(
+        { kind: "toasts", toasts: shown.map((toast) => describeToast(toast, now)) },
+        null,
+        {
+          toast: (id, op, index, value) => {
+            const toast = find(id);
+            if (op === "submit") {
+              void submitToast(id, value ?? "");
+            } else if (op === "press" && index !== undefined) {
+              pressToast(id, index);
+            } else if (op === "close") {
+              closeToast(id);
+            } else if (toast !== undefined) {
+              if (toast.target) {
+                openTarget(toast.target, latest.current.navigate);
+              }
+              dismissToast(id);
+            }
+          },
+          dismiss: () => undefined,
+        },
+        { top: INSET + page.y, right: window.innerWidth - page.x - page.width + INSET },
+      )
+      .catch(() => undefined);
+    // The stack is described again when a toast comes, goes or is pushed again, or the page moves.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [route, toasts, page?.x, page?.y, page?.width, page?.height]);
   useEffect(() => {
     for (const toast of toasts) {
       if (toast.leaving) {
@@ -49,20 +119,19 @@ export function Toaster() {
     <div
       role="region"
       aria-label="Notifications"
-      style={{ position: "fixed", right: 20, bottom: 20, zIndex: "var(--z-toast)", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, pointerEvents: "none" }}
+      style={{ position: "fixed", right: INSET, top: INSET, zIndex: "var(--z-toast)", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, pointerEvents: "none" }}
     >
       <AnimatePresence mode="popLayout" initial={false}>
-        {toasts
-          .filter((toast) => !toast.leaving)
-          .map((toast) => (
+        {(route === "overlay" ? [] : shown).map((toast) => (
             <motion.div key={toast.id} layout style={{ pointerEvents: "auto" }} {...TOAST}>
               <Toast
                 kind={toast.tone}
                 module={toast.module}
                 title={toast.count > 1 ? `${toast.title} ×${toast.count}` : toast.title}
                 body={toast.body}
-                action={toast.action === null ? undefined : { label: toast.action.label, onRun: () => { toast.action!.run(); dismissToast(toast.id); } }}
-                visibleMs={toast.persistent ? null : VISIBLE_MS}
+                actions={toast.actions.map((action, index) => ({ label: action.label, fill: toast.actions.some((a) => a.fill === true) ? action.fill === true : undefined, onRun: () => pressToast(toast.id, index) }))}
+                edit={toast.edit === null ? undefined : { value: toast.edit.value, confirmLabel: toast.edit.confirmLabel, error: toast.edit.error, onSubmit: (value) => void submitToast(toast.id, value) }}
+                visibleMs={toast.persistent ? null : (toast.visibleMs ?? VISIBLE_MS)}
                 restartKey={toast.at}
                 style={{ animation: "none" }}
                 onActivate={() => {
@@ -71,8 +140,8 @@ export function Toaster() {
                   }
                   dismissToast(toast.id);
                 }}
-                onDismiss={() => dismissToast(toast.id)}
-                onExpire={() => dismissToast(toast.id)}
+                onDismiss={() => closeToast(toast.id)}
+                onExpire={() => closeToast(toast.id)}
               />
             </motion.div>
           ))}

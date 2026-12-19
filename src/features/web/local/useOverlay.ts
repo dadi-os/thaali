@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { tidyActions } from "../../../shared/interaction/actions";
-import { closeOverlay, onOverlayEvent, openOverlay, sendOverlayReply, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
+import { closeOverlay, onOverlayEvent, openOverlay, overlaysAvailable, sendOverlayReply, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
 import { replayPageKey } from "./pageKeys";
 import type { NasWebFillItem } from "../../../types/nas";
 
@@ -13,6 +13,8 @@ export type OverlayHandlers = {
   answer?: (share: boolean) => void;
   /** A Chaavi item was chosen; a rejection is shown in the popover. */
   fill?: (item: NasWebFillItem, confirmOrigin?: string) => Promise<void>;
+  /** A toast in the stack reported a press, a close or a click. */
+  toast?: (toast: number, op: "press" | "close" | "activate" | "submit", index?: number, value?: string) => void;
   /** The surface asked to go: Escape, a press outside, or a finished choice. */
   dismiss: () => void;
 };
@@ -40,6 +42,9 @@ export function useOverlay(tab: string) {
   const id = `tab-${tab.replace(/[^a-zA-Z0-9-]/g, "-")}`;
   const handlers = useRef<OverlayHandlers | null>(null);
   useEffect(() => {
+    if (!overlaysAvailable()) {
+      return undefined;
+    }
     const stop = onOverlayEvent((event) => {
       if (event.id !== id || handlers.current === null) {
         return;
@@ -53,6 +58,8 @@ export function useOverlay(tab: string) {
         current.dismiss();
       } else if (event.type === "key") {
         replayPageKey(event.key);
+      } else if (event.type === "toast") {
+        current.toast?.(event.toast, event.op, event.index, event.value);
       } else if (current.fill !== undefined) {
         void current.fill(event.item, event.confirmOrigin).then(
           () => sendOverlayReply({ id, request: event.request, error: null }),
@@ -67,9 +74,9 @@ export function useOverlay(tab: string) {
     };
   }, [id]);
   return {
-    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers) => {
+    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { top: number; right: number }) => {
       handlers.current = next;
-      const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, win: { width: window.innerWidth, height: window.innerHeight } };
+      const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, win: { width: window.innerWidth, height: window.innerHeight } };
       return openOverlay(id, surface, frame, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight });
     },
     close: () => {

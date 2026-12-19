@@ -167,6 +167,7 @@ pub fn run() {
             #[cfg(debug_assertions)]
             browser::browser_debug_cdp,
             browser::browser_eval,
+            browser::browser_snapshot,
             widevine::widevine_status,
             chaavi_fill::browser_fill,
             chaavi_fill::browser_save_login,

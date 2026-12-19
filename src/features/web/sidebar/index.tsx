@@ -162,6 +162,7 @@ export function WebSidebar() {
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index) => void web.placeTab(id, tier, index),
     openTab: (tab) => setOpenTab(tab.id),
+    updatePinned: (tab) => void web.updatePinned(tab),
   };
 
   const dialogs = (
@@ -235,7 +236,7 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
-    return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    return <TabRow key={tab.id} tab={tab} tip={tipOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const zoneMark = (zone: Tier) => (drag.markOf("zone", zone).hot === true ? "" : undefined);
   const emptyTabs = workspace !== null && tabs.pinned.length + tabs.temporary.length === 0;

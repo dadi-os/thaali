@@ -13,7 +13,25 @@ export type OverlaySurface =
   | { kind: "permissions"; workspace: string }
   | { kind: "display"; origin: string }
   /** The inline suggestion beside a sign-in field: this site's Chaavi logins. It never takes focus from the page. */
-  | { kind: "chip"; items: NasWebFillItem[]; host: string };
+  | { kind: "chip"; items: NasWebFillItem[]; host: string }
+  /** The stack of toasts, drawn above a running page. It never takes focus. */
+  | { kind: "toasts"; toasts: OverlayToast[] };
+
+/** A toast as the overlay draws it; the buttons and what they do stay in the window that owns the toast. */
+export type OverlayToast = {
+  id: number;
+  tone: "info" | "error" | "ok";
+  module: string | null;
+  title: string;
+  body: string | null;
+  actions: { label: string; fill?: boolean }[];
+  /** A line to change in the toast, as it stands. */
+  edit: { value: string; confirmLabel: string; error: string | null } | null;
+  /** Time left in ms, or null for a toast that stays. */
+  remainingMs: number | null;
+  /** Changes when the toast was pushed again. */
+  at: number;
+};
 
 /** What an overlay reports to the window that opened it. */
 export type OverlayEvent =
@@ -21,13 +39,19 @@ export type OverlayEvent =
   | { id: string; type: "fill"; request: number; item: NasWebFillItem; confirmOrigin?: string }
   | { id: string; type: "answer"; share: boolean }
   | { id: string; type: "dismiss" }
-  | { id: string; type: "key"; key: string };
+  | { id: string; type: "key"; key: string }
+  | { id: string; type: "toast"; toast: number; op: "press" | "close" | "activate" | "submit"; index?: number; value?: string };
 
 /** The window's answer to a `fill` report. */
 export type OverlayReply = { id: string; request: number; error: string | null };
 
 /** Where a surface opens from and how big the window that opened it is, so the overlay can place itself once measured. */
-export type OverlayFrame = { anchor: { top: number; bottom: number; left: number } | null; win: { width: number; height: number } };
+export type OverlayFrame = {
+  anchor: { top: number; bottom: number; left: number } | null;
+  /** Pins the surface this far from the window's top and right edges, in place of an anchor. */
+  pin?: { top: number; right: number };
+  win: { width: number; height: number };
+};
 
 export type OverlayRect = { x: number; y: number; width: number; height: number };
 

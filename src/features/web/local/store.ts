@@ -38,6 +38,23 @@ export function markMuted(tab: string, value: boolean): void {
 export type LoginOffer = { host: string; username: string };
 let offers = new Map<string, LoginOffer>();
 
+const NEVER_KEY = "thaali.neverSaveLogin";
+
+/** Sites the person said Chaavi should never offer to save a login for, on this device. */
+export function neverSavedHosts(): string[] {
+  try {
+    const list: unknown = JSON.parse(localStorage.getItem(NEVER_KEY) ?? "[]");
+    return Array.isArray(list) ? list.filter((h): h is string => typeof h === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Remembers that no login should be offered for `host` again. */
+export function neverSaveFor(host: string): void {
+  localStorage.setItem(NEVER_KEY, JSON.stringify([...new Set([...neverSavedHosts(), host])]));
+}
+
 /** Where the sign-in field with focus is, in the page's own viewport. */
 export type FocusedField = { field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number };
 let fields = new Map<string, FocusedField>();

@@ -88,6 +88,8 @@ export type BrowserEngine = {
   answerDisplay(id: number, share: boolean): Promise<void>;
   dropLogin(tab: string): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
+  /** A picture (a `data:` URL) of what the tab's page shows now, to stand in for the page view while something is drawn over its area. */
+  snapshot(tab: string): Promise<string>;
   subscribe(listener: (event: BrowserEvent) => void): Promise<() => void>;
 };
 
@@ -108,6 +110,7 @@ const tauriEngine: BrowserEngine = {
   saveLogin: (tab) => invoke("browser_save_login", { tab }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
+  snapshot: (tab) => invoke("browser_snapshot", { tab }),
   subscribe: async (listener) => {
     const { listen } = await import("@tauri-apps/api/event");
     return listen<BrowserEvent>("browser-event", (event) => listener(event.payload));

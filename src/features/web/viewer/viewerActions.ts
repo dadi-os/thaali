@@ -16,6 +16,8 @@ export type ViewerActionDeps = {
   /** Absent for a tab of an agent's workspace, which cannot be pinned or closed from here. */
   pin?: (pinned: boolean) => void;
   close?: () => void;
+  /** Update pinned tab; absent when the tab is not pinned or is already at its bookmark. */
+  updatePinned?: () => void;
 };
 
 /** The few things a right click over the page offers: history, reload and the address. The page keeps the rest; a richer menu waits for Nas to describe the page's own. */
@@ -52,6 +54,7 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
           tab.pinned
             ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack" as const, run: () => deps.pin?.(false) }
             : { id: "pin", label: "Pin tab", detail: "A pinned tab never closes on its own", icon: "thumbtack" as const, run: () => deps.pin?.(true) },
+          ...(deps.updatePinned === undefined ? [] : [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, run: deps.updatePinned }]),
           { id: "close", label: "Close tab", icon: "close" as const, shortcut: "mod+w", destructive: true, run: deps.close },
         ]),
   ]);

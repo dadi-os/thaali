@@ -11,6 +11,7 @@ import { toggleMute } from "../local/audio";
 import { Icon } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
+import { isAway } from "../pin";
 import { tabHost, tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { glyphOf, tintOf } from "../workspaceLook";
@@ -89,7 +90,7 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, tip, actions, drag, onClose, onHome, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onHome: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   const name = tabName(tab);
   const open = useOpenTabId() === tab.id;
@@ -106,6 +107,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: Nas
         data-open={open ? "" : undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
         onClick={() => !drag.wasDragged() && toggle()}
+        onDoubleClick={() => tab.pinned && onHome()}
         onKeyDown={(event) => {
           nudgeOnKey(onNudge)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
@@ -119,6 +121,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onNudge }: { tab: Nas
           <TabMark tab={tab} />
         </span>
         <span className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        {isAway(tab) ? <span className="web-away" aria-label="Away from its pinned page" /> : null}
         {tab.audio === undefined ? null : (
           <IconButton
             icon={tab.audio === "muted" ? "volume-off" : "volume"}

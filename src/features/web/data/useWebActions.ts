@@ -4,6 +4,7 @@ import { pushToast } from "../../../contexts/toasts";
 import { webErrorType } from "../../../shared/api/nas/web";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { afterOf, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
 import { dropReport, litPage, markDim, rememberClosed } from "../local/store";
@@ -65,6 +66,16 @@ export function useWebActions() {
       const change = { pinned: tier === "pinned", after };
       return optimistic(title, (current) => withTabIn(current, id, tier, index), () => nas.web.patchTab(id, change));
     },
+    /** Changes a pinned tab's bookmark; the page it is on is left alone. */
+    setPinnedUrl: (id: string, url: string) => waited(() => nas.web.patchTab(id, { pinned_url: url })),
+    /** Double-clicking a pinned tab: the page running here goes back to the bookmark. A tab not running here is already at it when opened, so nothing is done. */
+    goHome: async (tab: NasWebTab): Promise<void> => {
+      if (tab.pinned_url !== undefined && tab.pinned_url !== "" && litPage(tab.id) !== undefined) {
+        await browserEngine().control(tab.id, { op: "navigate", url: tab.pinned_url });
+      }
+    },
+    /** Update pinned tab, in whichever of its cases the tab is in. */
+    updatePinned: (tab: NasWebTab) => updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     createWorkspace: (body: { name: string; url?: string }) => waited(() => nas.web.createWorkspace(body)),
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
     deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)),
@@ -84,6 +95,13 @@ export function useWebActions() {
         dropReport(id);
         await browserEngine().close(id).catch(() => undefined);
         markDim(id);
+        if (local.pinned) {
+          // A pinned tab stays as a bookmark. Closing its page here sends the pointer back to the bookmark (Nas has no close route for a local tab, so the device reports it).
+          if (local.pinned_url !== undefined && local.pinned_url !== "") {
+            await waited(() => nas.web.patchLocal(id, { url: local.pinned_url, history: [{ url: local.pinned_url! }], history_index: 0 }));
+          }
+          return true;
+        }
         await waited(() => nas.web.deleteTab(id));
         return true;
       }

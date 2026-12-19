@@ -10,8 +10,12 @@ import type { NasWebTab, NasWebTree } from "../../../types/nas";
 const patchTab = vi.fn();
 const createTab = vi.fn();
 const moveTab = vi.fn();
+const patchLocal = vi.fn();
+const deleteTab = vi.fn();
+const engineClose = vi.fn(async () => undefined);
 const toasts: unknown[] = [];
-vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a) } } }));
+vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
+vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => false }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t) }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
@@ -36,6 +40,18 @@ beforeEach(() => {
   toasts.length = 0;
   client.setQueryData(WEB_TREE_KEY, tree);
   act(() => createRoot(document.createElement("div")).render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>));
+});
+
+describe("closing a pinned local tab", () => {
+  it("keeps the bookmark and sends the pointer back to it, as the device's own report", async () => {
+    const local = { ...tab("p", true, 0), where: "local" as const, url: "https://a.example/deep", pinned_url: "https://a.example/home" };
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local] });
+    patchLocal.mockResolvedValue(local);
+    expect(await actions.closeTab("p")).toBe(true);
+    expect(engineClose).toHaveBeenCalledWith("p");
+    expect(patchLocal).toHaveBeenCalledWith("p", { url: "https://a.example/home", history: [{ url: "https://a.example/home" }], history_index: 0 });
+    expect(deleteTab).not.toHaveBeenCalled();
+  });
 });
 
 describe("useWebActions", () => {

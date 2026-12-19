@@ -40,6 +40,16 @@
   }
 
   /* A long title fades at its end instead of ending in an ellipsis. */
+  /* A pinned tab that is away from its bookmark: one quiet dot after the title, in no space of its own beyond its width. */
+  .web-away {
+    flex: none;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--sage-text);
+    opacity: 0.55;
+  }
+
   .web-title {
     display: block;
     min-width: 0;

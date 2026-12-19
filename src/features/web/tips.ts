@@ -1,4 +1,5 @@
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import { isAway, pinWords } from "./pin";
 import { leftWords, tabName, tabsOf, tierOf } from "./tree";
 
 /** The lines a tooltip shows: the first is the name, the rest are details in the order they matter. */
@@ -42,6 +43,9 @@ export function agentTabTip(tab: NasWebTab, context: { now: number; owner: strin
 /** The facts a tab holds about its own use, only those it has: when it was last used and, for a page on this device, when it was last opened, whether it is making sound and how long its history is. */
 export function usageLines(tab: NasWebTab, now: number): TipLines {
   const lines: TipLines = [];
+  if (isAway(tab)) {
+    lines.push(`Pinned to ${pinWords(tab.pinned_url!)}`);
+  }
   const used = Date.parse(tab.last_used_at);
   if (!Number.isNaN(used)) {
     lines.push(`Last used ${agoWords(Math.max(0, now - used))}`);

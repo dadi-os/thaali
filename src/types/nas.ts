@@ -77,6 +77,8 @@ export type NasWebTab = {
   id: string;
   workspace_id: string;
   pinned: boolean;
+  /** A pinned tab's bookmark: the address it goes back to, while `url` is the page it is on now. Absent on an unpinned tab (and, until the box that sets it is deployed, on a pinned one). */
+  pinned_url?: string;
   /** Where the page runs: on the box, or in this device's own webview. */
   where: "box" | "local" | "unsupported";
   /** A local tab only, set on this device from its page, never by Nas: it is making sound, or has been muted here. */

@@ -40,16 +40,25 @@ export type Toast = {
   target: ToastTarget | null;
   /** The part of dadi it is about; null for a notice that belongs to none. */
   module: ToastModule | null;
-  /** A button on the toast that undoes or follows up what it reports; null for a toast with none. */
-  action: ToastAction | null;
+  /** Buttons on the toast that answer it, undo it or follow it up; none for a plain notice. */
+  actions: ToastAction[];
+  /** How long it stays up before it goes by itself, in ms; null for the usual time. A persistent toast ignores it. */
+  visibleMs: number | null;
+  /** Runs when the toast goes without one of its buttons being pressed: dismissed, or its time ran out. */
+  onClose: (() => void) | null;
+  /** A line to edit in the toast, with its Confirm button; null for a toast with none. */
+  edit: ToastEdit | null;
   /** Stays until Ankur dismisses it: a partial failure or a decision he has to see, not a passing notice. */
   persistent: boolean;
   /** Set once it is on its way out; the Toaster removes it when the exit animation ends. */
   leaving: boolean;
 };
 
-/** A button on a toast: its label and what it does. */
-export type ToastAction = { label: string; run: () => void };
+/** A line a toast lets the person change: `submit` answers null when it took the value (the toast goes) or the words of why it did not (they show in the toast, which stays). */
+export type ToastEdit = { value: string; confirmLabel: string; error: string | null; submit: (value: string) => Promise<string | null> | string | null };
+
+/** A button on a toast: its label and what it does. `fill` marks the one the toast hopes for; the rest are quiet. A pressed button dismisses the toast unless `keep` is set. */
+export type ToastAction = { label: string; run: () => void; fill?: boolean; keep?: boolean };
 
 /** What a caller supplies; the store fills in id, count and time. */
 export type ToastInput = Pick<Toast, "key" | "tone" | "title"> & {
@@ -59,6 +68,14 @@ export type ToastInput = Pick<Toast, "key" | "tone" | "title"> & {
   module?: ToastModule;
   /** A button on the toast, such as Undo. */
   action?: ToastAction;
+  /** Several buttons, the answers to a question the toast asks. */
+  actions?: ToastAction[];
+  /** Time on screen in ms instead of the usual. */
+  visibleMs?: number;
+  /** Runs when the toast goes without a button being pressed. */
+  onClose?: () => void;
+  /** A line to change in the toast. */
+  edit?: Omit<ToastEdit, "error">;
   /** Keep it up until dismissed; only for a partial failure or a decision Ankur has to see. */
   persistent?: boolean;
 };
@@ -128,7 +145,10 @@ export function pushToast(input: ToastInput, now: number = Date.now()): void {
     at: now,
     target: input.target ?? null,
     module: moduleOf(input),
-    action: input.action ?? null,
+    actions: input.actions ?? (input.action === undefined ? [] : [input.action]),
+    visibleMs: input.visibleMs ?? null,
+    onClose: input.onClose ?? null,
+    edit: input.edit === undefined ? null : { ...input.edit, error: null },
     persistent: input.persistent ?? false,
   };
   const existing = toasts.find((t) => t.key === input.key);
@@ -147,6 +167,52 @@ export function pushToast(input: ToastInput, now: number = Date.now()): void {
  */
 export function failureTarget(err: unknown): ToastTarget | null {
   return err instanceof ApiError ? { kind: "logs", service: err.service, q: err.requestId, at: err.at } : null;
+}
+
+/** Dismisses the toast pushed under `key`, if it is still up; its `onClose` does not run. */
+export function dismissToastKey(key: string): void {
+  const up = toasts.find((t) => t.key === key && !t.leaving);
+  if (up !== undefined) {
+    dismissToast(up.id);
+  }
+}
+
+/** The toast goes without an answer: dismissed, or its time ran out. Its `onClose` runs once. */
+export function closeToast(id: number): void {
+  const up = toasts.find((t) => t.id === id && !t.leaving);
+  if (up === undefined) {
+    return;
+  }
+  dismissToast(id);
+  up.onClose?.();
+}
+
+/** Press button `index` of a toast: it runs, and the toast is dismissed unless the button keeps it. */
+export function pressToast(id: number, index: number): void {
+  const up = toasts.find((t) => t.id === id && !t.leaving);
+  const action = up?.actions[index];
+  if (up === undefined || action === undefined) {
+    return;
+  }
+  if (action.keep !== true) {
+    dismissToast(id);
+  }
+  action.run();
+}
+
+/** Confirms the edited line of a toast: its value goes to `submit`, and the toast goes when it was taken, or shows why not. */
+export async function submitToast(id: number, value: string): Promise<void> {
+  const up = toasts.find((t) => t.id === id && !t.leaving);
+  if (up === undefined || up.edit === null) {
+    return;
+  }
+  const refused = await up.edit.submit(value);
+  if (refused === null) {
+    dismissToast(id);
+    return;
+  }
+  toasts = toasts.map((t) => (t.id === id && t.edit !== null ? { ...t, edit: { ...t.edit, value, error: refused } } : t));
+  emit();
 }
 
 /** Start a toast's exit: it stays up, marked leaving, until {@link removeToast}. */

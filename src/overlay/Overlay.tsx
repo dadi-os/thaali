@@ -4,8 +4,10 @@ import { useDismiss } from "../shared/interaction/dismiss";
 import { useChords } from "../shared/interaction/shortcuts";
 import { MenuSurface } from "../shared/overlay/Menu";
 import { menuPlacement } from "../shared/overlay/AnchoredMenu";
+import type { ToastModule } from "../contexts/toasts";
 import type { Action, ActionList } from "../shared/interaction/actions";
 import { FillPopover } from "../features/web/viewer/FillPopover";
+import { Toast } from "../shared/overlay/Toast";
 import { ChipList } from "../features/web/local/ChipList";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
@@ -16,6 +18,9 @@ const asActions = (rows: OverlayAction[], id: string): ActionList =>
 
 /** Where the surface goes, from its measured size: next to its anchor, or centred in the window when it has none. */
 export function placeSurface(frame: OverlayFrame, size: { width: number; height: number }): OverlayRect {
+  if (frame.pin !== undefined) {
+    return { x: Math.max(0, Math.round(frame.win.width - frame.pin.right - size.width)), y: frame.pin.top, ...size };
+  }
   if (frame.anchor === null) {
     return { x: Math.max(0, Math.round((frame.win.width - size.width) / 2)), y: Math.max(0, Math.round((frame.win.height - size.height) / 2)), ...size };
   }
@@ -63,7 +68,7 @@ export function Overlay({ id }: { id: string }) {
     }
     const place = () => {
       const size = { width: Math.ceil(element.offsetWidth), height: Math.ceil(element.offsetHeight) };
-      void placeOverlay(id, placeSurface(loaded.frame, size), loaded.surface.kind !== "chip");
+      void placeOverlay(id, placeSurface(loaded.frame, size), loaded.surface.kind !== "chip" && loaded.surface.kind !== "toasts");
     };
     window.scrollTo(0, 0);
     place();
@@ -118,6 +123,29 @@ export function Overlay({ id }: { id: string }) {
             }).then(dismiss, () => dismiss())
           }
         />
+      );
+      break;
+    case "toasts":
+      body = (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, padding: 1 }}>
+          {surface.toasts.map((toast) => (
+            <Toast
+              key={toast.id}
+              kind={toast.tone}
+              module={(toast.module ?? null) as ToastModule | null}
+              title={toast.title}
+              body={toast.body}
+              actions={toast.actions.map((action, index) => ({ label: action.label, fill: action.fill, onRun: () => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "press", index }) }))}
+              edit={toast.edit === null ? undefined : { ...toast.edit, onSubmit: (value) => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "submit", value }) }}
+              visibleMs={toast.remainingMs}
+              restartKey={toast.at}
+              style={{ animation: "none" }}
+              onActivate={() => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "activate" })}
+              onDismiss={() => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "close" })}
+              onExpire={() => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "close" })}
+            />
+          ))}
+        </div>
       );
       break;
     case "permissions":

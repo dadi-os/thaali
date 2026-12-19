@@ -2,9 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { nas } from "../../../shared/api";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
-import { pushToast } from "../../../contexts/toasts";
+import { dismissToastKey, pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
-import { copyText } from "../../../shared/desktop/clipboard";
+import { isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
+import { copyAddress } from "../actions";
+import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import { useTabSelect } from "../useTabSelect";
 import type { ActionList } from "../../../shared/interaction/actions";
@@ -17,8 +19,9 @@ import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
 import { useFieldChip } from "./useFieldChip";
-import { countScript, FindBar, LoginBar, PermissionBar } from "./bars";
-import { askOf, clearAsk, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { countScript, FindBar } from "./bars";
+import { loginKey, loginNotice, permissionKey, permissionNotice } from "./notices";
+import { askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -44,6 +47,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
   const overlay = useOverlay(pointer.id);
+  const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
+  const [standIn, setStandIn] = useState<string | null>(null);
   useSyncExternalStore(subscribeLocal, localVersion);
   const engineState = warmOf(pointer.workspace_id)?.engine;
   const shownFailure = failure ?? openFailure(pointer.id) ?? (engineState?.state === "failed" ? engineState.message : null);
@@ -89,14 +94,17 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // The tab is marked lit before the page is created: the engine reports its load as it goes, and a report for a tab not yet marked would be dropped.
     let light: Promise<unknown>;
     if (litPage(pointer.id) === undefined) {
-      markLit(pointer.id, pointer.url);
-      light = engine.open(pointer.id, pointer.workspace_id, pointer.url === "" ? "about:blank" : pointer.url, rect).catch((error) => {
+      // A pinned tab opens at its bookmark, whatever page it was left on.
+      const start = pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url;
+      markLit(pointer.id, start);
+      light = engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
         markDim(pointer.id);
         throw error;
       });
     } else {
       light = engine.show(pointer.id).then(() => engine.setRect(rect));
     }
+    setPageLayer(rect);
     light
       .then(() => {
         setFailure(null);
@@ -106,7 +114,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     let frame = 0;
     const report = () => {
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => void engine.setRect(measure(element)).catch(() => undefined));
+      frame = requestAnimationFrame(() => {
+        const rect = measure(element);
+        setPageLayer(rect);
+        void engine.setRect(rect).catch(() => undefined);
+      });
     };
     const observer = new ResizeObserver(report);
     observer.observe(element);
@@ -117,6 +129,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       cancelAnimationFrame(frame);
       observer.disconnect();
       window.removeEventListener("resize", report);
+      setPageLayer(null);
       void engine.hideAll();
     };
     // The page is lit once per opening of this tab; later address changes arrive as engine events.
@@ -127,6 +140,31 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useEffect(() => {
     void engine.show(pointer.id).catch(() => undefined);
   }, [engine, pointer.id]);
+
+  // The native page view is above everything the app draws. While a popover, menu, tooltip or modal of the app is over its area, a picture of the page stands in for it
+  // and the view is hidden (sound goes on playing); when the layer goes, the view comes back and takes the keyboard again.
+  useEffect(() => {
+    if (!covered) {
+      return undefined;
+    }
+    let current = true;
+    engine
+      .snapshot(pointer.id)
+      .then((picture) => {
+        if (current) {
+          setStandIn(picture);
+          return engine.hideAll();
+        }
+        return undefined;
+      })
+      .catch((error) => logLine("warn", `page stand-in: ${failureWords(error)}`));
+    return () => {
+      current = false;
+      setStandIn(null);
+      void engine.show(pointer.id).catch(() => undefined);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [covered, pointer.id]);
 
   const pageHost = () => new URL(tab.url).hostname;
   const hostOf = () => {
@@ -213,7 +251,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const deps: ViewerActionDeps = {
     blocked: null,
     navigate: step,
-    copyAddress: () => void copyText(tab.url),
+    copyAddress: () => void copyAddress(tab.url),
+    updatePinned: pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit" ? () => void actions.updatePinned(tab) : undefined,
     zoomIn: () => zoomBy(1),
     zoomOut: () => zoomBy(-1),
     fit: () => zoomBy(0),
@@ -240,7 +279,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("tab.forward", () => step("forward"), tab.can_forward);
   useMenuAction("tab.print", () => void control({ op: "print" }));
   useMenuAction("site.permissions", () => setSitePermissions(true));
-  useMenuAction("tab.copyLink", () => void copyText(tab.url), tab.url !== "");
+  useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
+  useMenuAction("tab.copyLink", () => void copyAddress(tab.url), tab.url !== "");
   useTabSelect(siblings);
 
   const asked = displayAsk();
@@ -261,6 +301,33 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     return () => reply(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked?.id]);
+
+  // A login the page submitted, and a permission it asked for, are toasts: they never take room from the page, and they go when answered or when the page moves on.
+  useEffect(() => {
+    if (offer === undefined) {
+      dismissToastKey(loginKey(pointer.id));
+    } else if (neverSavedHosts().includes(offer.host)) {
+      declineLogin();
+    } else {
+      pushToast(loginNotice(offer, pointer.id, { save: () => void saveLogin(), later: declineLogin, never: () => { neverSaveFor(offer.host); declineLogin(); } }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer?.host, offer?.username]);
+  useEffect(() => {
+    if (ask === undefined) {
+      dismissToastKey(permissionKey(pointer.id));
+    } else {
+      pushToast(permissionNotice(ask, pointer.id, { answer, dropped: () => clearAsk(pointer.id) }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask?.origin, ask?.permission]);
+  useEffect(
+    () => () => {
+      dismissToastKey(loginKey(pointer.id));
+      dismissToastKey(permissionKey(pointer.id));
+    },
+    [pointer.id],
+  );
 
   const menuList: ActionList = [...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions];
   useEffect(() => {
@@ -311,10 +378,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onMenu={setMenu}
         onLeave={() => setOpenTab(null)}
       />
-      {ask === undefined ? null : <PermissionBar ask={ask} onAnswer={answer} />}
-      {offer === undefined ? null : <LoginBar offer={offer} onSave={() => void saveLogin()} onDecline={declineLogin} />}
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
+        {standIn === null ? null : <img src={standIn} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />}
         {shownFailure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
             {shownFailure}

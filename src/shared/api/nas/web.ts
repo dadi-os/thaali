@@ -22,6 +22,8 @@ export function webErrorType(error: unknown): string | null {
 /** What a PATCH of a tab may carry: pinning and position in place, or `workspace_id` to move it to another profile. */
 export type NasWebTabChange = {
   pinned?: boolean;
+  /** Sets only the bookmark of a pinned tab: it loads nothing and opens nothing (409 `tab_not_pinned` on a tab that is not pinned, 400 `invalid_url` for a bad address). */
+  pinned_url?: string;
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */
   after?: string;
   workspace_id?: string;

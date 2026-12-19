@@ -115,6 +115,14 @@ export function tabDomain(tab: NasWebTab): string {
 
 /** What to call a tab: its title, else its address's host, else "New tab". */
 export function tabName(tab: NasWebTab): string {
+  // A pinned tab at its bookmark is called by the bookmark's site; away from it, by the page it is on.
+  if (tab.pinned && tab.pinned_url !== undefined && tab.pinned_url !== "" && tab.url === tab.pinned_url) {
+    try {
+      return new URL(tab.pinned_url).host.replace(/^www\./, "") || tab.title;
+    } catch {
+      // not an address: the title below
+    }
+  }
   if (tab.title !== "") {
     return tab.title;
   }

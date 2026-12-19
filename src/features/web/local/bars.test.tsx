@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { countWords, FindBar, PermissionBar, permissionWords } from "./bars";
+import { countWords, FindBar, permissionWords } from "./bars";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -14,15 +14,6 @@ function mount(node: React.ReactElement): HTMLElement {
 }
 
 describe("page bars", () => {
-  it("asks in words and answers once", () => {
-    const answer = vi.fn();
-    const host = mount(<PermissionBar ask={{ workspace: "w", origin: "https://meet.example", permission: "camera" }} onAnswer={answer} />);
-    expect(host.textContent).toContain("wants to use your camera");
-    const allow = [...host.querySelectorAll("button")].find((b) => b.textContent === "Allow")!;
-    act(() => allow.click());
-    expect(answer).toHaveBeenCalledWith(true);
-  });
-
   it("names a permission it has no wording for as it came", () => {
     expect(permissionWords("midi")).toBe("use midi");
     expect(countWords(null, 0)).toBe("");

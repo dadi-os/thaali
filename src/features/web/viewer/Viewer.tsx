@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
+import { copyAddress } from "../actions";
+import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { setOpenBoxPath } from "../../../contexts/files";
 import { pushToast } from "../../../contexts/toasts";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { webErrorType } from "../../../shared/api/nas/web";
-import { copyText } from "../../../shared/desktop/clipboard";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useSize } from "../../../shared/hooks/useSize";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
@@ -111,7 +112,8 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const deps: ViewerActionDeps = {
     blocked,
     navigate: step,
-    copyAddress: () => void copyText(tab.url),
+    copyAddress: () => void copyAddress(tab.url),
+    updatePinned: pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit" ? () => void actions.updatePinned(tab) : undefined,
     zoomIn: view.zoom >= ZOOM_MAX ? undefined : () => zoomBy(1),
     zoomOut: view.zoom <= ZOOM_MIN ? undefined : () => zoomBy(-1),
     fit: view.zoom === 1 ? undefined : fit,
@@ -132,7 +134,8 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
     return () => setMenuLabel("tab.pin", null);
   }, [tab.pinned]);
-  useMenuAction("tab.copyLink", () => void copyText(tab.url), tab.url !== "");
+  useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
+  useMenuAction("tab.copyLink", () => void copyAddress(tab.url), tab.url !== "");
   useTabSelect(siblings);
 
   const [filled, setFilled] = useState<NasWebRect | null>(null);

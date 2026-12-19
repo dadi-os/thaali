@@ -96,6 +96,7 @@
         { "id": "tab.forward", "text": "Forward", "accel": "CmdOrCtrl+]" },
         { "separator": true },
         { "id": "tab.pin", "text": "Pin Tab", "accel": "CmdOrCtrl+D" },
+        { "id": "tab.updatePinned", "text": "Update Pinned Tab" },
         { "id": "tab.copyLink", "text": "Copy Page Link" },
         { "id": "menu.moveTab", "text": "Move Tab to Workspace", "rows": { "source": "workspaces", "action": "tab.moveTo", "empty": "No other workspace" } },
         { "id": "site.permissions", "text": "Site Permissions…" },
