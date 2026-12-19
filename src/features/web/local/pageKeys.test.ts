@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { matchesShortcut } from "../../../shared/interaction/shortcuts";
-import { chordOf, replayPageKey } from "./pageKeys";
+import { replayPageKey } from "./pageKeys";
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -22,12 +22,4 @@ it("uses Command on a Mac", () => {
   replayPageKey("l");
   window.removeEventListener("keydown", listen);
   expect([event?.metaKey, event?.ctrlKey]).toEqual([true, false]);
-});
-
-it("names a chord from a key press and ignores the rest", () => {
-  const press = (init: KeyboardEventInit) => new KeyboardEvent("keydown", init);
-  expect(chordOf(press({ key: "t", ctrlKey: true }))).toBe("t");
-  expect(chordOf(press({ key: "t" }))).toBeNull();
-  expect(chordOf(press({ key: "c", ctrlKey: true }))).toBeNull();
-  expect(chordOf(press({ key: "t", ctrlKey: true, shiftKey: true }))).toBeNull();
 });

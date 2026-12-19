@@ -37,3 +37,21 @@ export function useShortcut(combo: string, handler: () => void, options: { unles
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [combo, unlessTyping]);
 }
+
+/** Like {@link useShortcut} for a set of `mod+<key>` chords: `handler` hears which key was pressed. The default action is prevented. */
+export function useChords(keys: readonly string[], handler: (key: string) => void): void {
+  const latest = useRef(handler);
+  latest.current = handler;
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const key = keys.find((k) => matchesShortcut(event, `mod+${k}`));
+      if (key !== undefined) {
+        event.preventDefault();
+        latest.current(key);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keys.join("")]);
+}
