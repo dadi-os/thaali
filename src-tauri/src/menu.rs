@@ -14,7 +14,7 @@ use serde_json::Value;
 use tauri::menu::{IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, DynRuntime, Emitter, Manager};
 
-type Item = MenuItem<DynRuntime>;
+type Plain = MenuItem<DynRuntime>;
 type Sub = Submenu<DynRuntime>;
 type Predefined = PredefinedMenuItem<DynRuntime>;
 
@@ -75,12 +75,12 @@ struct Slot {
     submenu: Sub,
     action: String,
     empty: String,
-    held: Vec<Item>,
+    held: Vec<Plain>,
     shown: Option<Vec<Row>>,
 }
 
 struct Item {
-    item: Item,
+    item: Plain,
     text: String,
     native: bool,
 }
@@ -114,7 +114,7 @@ fn accel_of(def: &Def) -> Option<String> {
     }
 }
 
-fn plain_item(app: &AppHandle, id: &str, text: &str, enabled: bool, accel: Option<&str>) -> tauri::Result<Item> {
+fn plain_item(app: &AppHandle, id: &str, text: &str, enabled: bool, accel: Option<&str>) -> tauri::Result<Plain> {
     match MenuItem::with_id(app, id, text, enabled, accel) {
         Ok(item) => Ok(item),
         Err(e) if accel.is_some() => {
