@@ -85,7 +85,7 @@ impl SyncState {
         self.status.lock().unwrap().get(workspace).cloned().unwrap_or(crate::warm::SyncReady::Pending)
     }
 
-    fn set_status(&self, workspace: &str, status: crate::warm::SyncReady) {
+    pub(crate) fn set_status(&self, workspace: &str, status: crate::warm::SyncReady) {
         self.status.lock().unwrap().insert(workspace.to_string(), status);
     }
 }

@@ -118,7 +118,10 @@ async fn ensure_spare(app: &AppHandle, workspace: &str) {
 async fn warm_workspace(app: &AppHandle, workspace: &str) {
     ensure_spare(app, workspace).await;
     if !wait_for_mesh(app).await {
-        logutil::emit_with("warn", &format!("sign-in sync for workspace {workspace} waits: the mesh did not come up"), Some("mesh_offline"));
+        // Not a failure: the background retry pulls once the mesh is up. The workspace is left unsynced and one line says why.
+        logutil::emit("info", format!("sign-in sync for workspace {workspace} waits for the mesh"));
+        app.state::<crate::sync::SyncState>().set_status(workspace, SyncReady::Unsynced { code: "mesh_offline".into() });
+        announce(app, workspace);
         return;
     }
     if let Some(wv) = any_view(app, workspace) {
@@ -126,10 +129,10 @@ async fn warm_workspace(app: &AppHandle, workspace: &str) {
     }
 }
 
-/// Waits for the mesh to be connected, with a growing pause and a bound of about two minutes; sign-ins are pulled through the mesh, so a pull before it is up can only fail.
+/// Waits for the mesh to be connected, with a growing pause and a bound of about ten seconds; sign-ins are pulled through the mesh, so a pull before it is up can only fail.
 async fn wait_for_mesh(app: &AppHandle) -> bool {
     let mut pause = std::time::Duration::from_millis(500);
-    for _ in 0..14 {
+    for _ in 0..5 {
         if app.state::<crate::net::MeshState>().port.lock().map(|p| p.is_some()).unwrap_or(false) {
             return true;
         }
