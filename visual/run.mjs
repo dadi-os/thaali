@@ -1076,7 +1076,7 @@ function webAgentsJobs(home, row) {
 }
 
 /**
- * The browsing sidebar as Arc draws it and the page region beside it (`--flow web-look`): the sidebar at rest at 1280, 1440 and 1920, a tab open as the page region at
+ * The browsing sidebar as drawn and the page region beside it (`--flow web-look`): the sidebar at rest at 1280, 1440 and 1920, a tab open as the page region at
  * 1280 and 1440, a pinned tab dragged down over the temporary tabs. Reads back the page
  * region's and the sidebar's widths so the 720 px minimum is seen holding.
  */

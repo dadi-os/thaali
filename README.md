@@ -191,7 +191,7 @@ The menu is one table, `src/shared/desktop/menu.json` (names, nesting, accelerat
 | Menu | Items |
 | --- | --- |
 | Dadi | About, Check for Updates… (with a status line under it), Settings… (System), Provision Client…, Disconnect from Dadi, Forget This Device…, Services, Hide, Hide Others, Show All, Quit |
-| File | New Tab, New Workspace…, Open Location…, Close Tab, Close Window, Reopen Closed Tab, Import from Arc…, Print… |
+| File | New Tab, New Workspace…, Open Location…, Close Tab, Close Window, Reopen Closed Tab, Print… |
 | Edit (macOS) | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All, Find…, Emoji & Symbols, Start Dictation |
 | View | Reload Page, Stop Loading, Zoom In, Zoom Out, Actual Size, Enter Full Screen, Reload Dadi |
 | Go | Home, Hath, Yaad, Planner, Chaavi, Ghar |

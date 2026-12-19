@@ -36,7 +36,6 @@
         { "id": "window.close", "text": "Close Window", "accel": "CmdOrCtrl+Shift+W", "native": true },
         { "id": "tab.reopen", "text": "Reopen Closed Tab", "accel": "CmdOrCtrl+Shift+T" },
         { "separator": true },
-        { "id": "web.import", "text": "Import from Arc…" },
         { "id": "tab.print", "text": "Print…", "accel": "CmdOrCtrl+P" }
       ]
     },

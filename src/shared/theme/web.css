@@ -1,4 +1,4 @@
-/* The browsing sidebar (features/web): its pane, rows and the marks a drag leaves on them. Arc's restraint: an icon and a title per row, hover that arrives at once, the workspace's tint. */
+/* The browsing sidebar (features/web): its pane, rows and the marks a drag leaves on them. Restrained: an icon and a title per row, hover that arrives at once, the workspace's tint. */
 @layer components {
   .web-side {
     display: flex;
@@ -32,7 +32,7 @@
     transition-duration: 0ms;
   }
 
-  /* The tab that is open is raised on the ground, as Arc's selected tab is. */
+  /* The tab that is open is raised on the ground, as a selected tab is. */
   .web-row[data-open],
   .web-row[data-open]:hover {
     background-color: color-mix(in srgb, var(--paper) 72%, transparent) !important;
@@ -278,7 +278,7 @@
     background: var(--paper);
   }
 
-  /* The user's open tab: a region of the main area over the page the app is on, tinted by its workspace; the page sits in a framed, rounded inset like Arc's. */
+  /* The user's open tab: a region of the main area over the page the app is on, tinted by its workspace; the page sits in a framed, rounded inset . */
   .web-region {
     position: absolute;
     inset: 0;

@@ -25,8 +25,6 @@ import { agentTabTip, tabTip, workspaceTip } from "../tips";
 import { agentTabGroups, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { tintOf } from "../workspaceLook";
-import { ImportDialog } from "./ImportDialog";
-import { localEngineAvailable } from "../../../shared/desktop/browser";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, WORKSPACES_HEIGHT_KEY, sidebarBounds, workspacesBounds } from "./layout";
@@ -98,7 +96,6 @@ export function WebSidebar() {
   const [field, setField] = useState<FieldAsk | null>(null);
   const [removal, setRemoval] = useState<NasWebWorkspace | null>(null);
   const [moving, setMoving] = useState<MoveAsk | null>(null);
-  const [importing, setImporting] = useState(false);
   const [agentsOpen, setAgentsOpen] = useState(false);
 
   useEffect(() => {
@@ -174,7 +171,6 @@ export function WebSidebar() {
   const dialogs = (
     <>
       <FieldDialog ask={field} onClose={() => setField(null)} />
-      <ImportDialog open={importing} onClose={() => setImporting(false)} />
       <DeleteDialog
         tree={tree}
         ask={removal}
@@ -261,7 +257,6 @@ export function WebSidebar() {
   const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id);
   useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
-  useMenuAction("web.import", () => setImporting(true), state.kind === "ready" || state.kind === "empty");
   useMenuAction(
     "tab.moveTo",
     (to) => {
@@ -321,7 +316,6 @@ export function WebSidebar() {
                     {ghost === null ? "Workspaces" : dragHint(ghost.id, plan)}
                   </motion.span>
                 </AnimatePresence>
-                {localEngineAvailable() ? <IconButton icon="download" label="Import from Arc" className="web-quiet" onClick={() => setImporting(true)} /> : null}
                 <IconButton icon="plus" label="New workspace" className="web-quiet" onClick={newWorkspace} />
               </div>
               <div className="scroll flex min-h-0 flex-1 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
