@@ -120,7 +120,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onHome, onNudge }: { 
         <span className={`flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
         </span>
-        <span className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
         {isAway(tab) ? <span className="web-away" aria-label="Away from its pinned page" /> : null}
         {tab.audio === undefined ? null : (
           <IconButton

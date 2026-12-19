@@ -39,7 +39,6 @@
     box-shadow: var(--shadow);
   }
 
-  /* A long title fades at its end instead of ending in an ellipsis. */
   /* A pinned tab that is away from its bookmark: one quiet dot after the title, in no space of its own beyond its width. */
   .web-away {
     flex: none;
@@ -50,14 +49,15 @@
     opacity: 0.55;
   }
 
+  /* The title takes what the fixed parts leave: one line, an ellipsis at its end (at its left end for a right-to-left title). */
   .web-title {
     display: block;
     min-width: 0;
     flex: 1;
     overflow: hidden;
     white-space: nowrap;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 20px), transparent);
+    text-overflow: ellipsis;
+    text-align: start;
   }
 
   /* A page's mark: its icon over a placeholder that shows while the icon loads and when it never does. */
@@ -170,10 +170,10 @@
     transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
   }
 
-  /* The close control of a tab row appears over its right end while the row is hovered or focused. */
+  /* The close control of a tab row has a slot of its own at the row's end, so it never covers the title; it shows while the row is hovered or focused. */
   .web-row .web-close {
-    position: absolute;
-    right: 3px;
+    flex: none;
+    margin-inline-end: -2px;
     opacity: 0;
     pointer-events: none;
   }
