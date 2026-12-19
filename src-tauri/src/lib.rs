@@ -192,10 +192,20 @@ pub fn run() {
                 let icon = app.default_window_icon().ok_or_else(|| {
                     tauri::Error::AssetNotFound("default window icon is missing for tray".into())
                 })?;
+                // Closing the window only hides it, so the tray is how it comes back and how Dadi quits.
+                let open = tauri::menu::MenuItem::with_id(app, "tray-open", "Open Dadi", true, None::<&str>)?;
+                let quit = tauri::menu::MenuItem::with_id(app, "tray-quit", "Quit Dadi", true, None::<&str>)?;
+                let menu = tauri::menu::Menu::with_items(app, &[&open, &quit])?;
                 tauri::tray::TrayIconBuilder::with_id("dadi-tray")
                     .icon(icon.clone())
                     .tooltip("Dadi")
+                    .menu(&menu)
                     .show_menu_on_left_click(true)
+                    .on_menu_event(|app, event| match event.id().as_ref() {
+                        "tray-open" => show_main_window(app),
+                        "tray-quit" => app.exit(0),
+                        _ => {}
+                    })
                     .build(app)?;
             }
             #[cfg(not(windows))]
