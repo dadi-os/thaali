@@ -6,7 +6,7 @@ import { useLocation } from "react-router-dom";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { useRetained } from "../../../shared/hooks/useRetained";
-import { FADE } from "../../../shared/motion";
+import { PAGE } from "../../../shared/motion";
 import { useWebTree } from "../data/useWebTree";
 import { isSystemOwned, tabName } from "../tree";
 import { tintOf } from "../workspaceLook";
@@ -42,7 +42,7 @@ export function PageRegion() {
   return (
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...FADE} className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
+        <motion.div key="page" {...PAGE} className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
           {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}

@@ -66,6 +66,17 @@ export const FADE = {
   transition: { duration: SLOW_S, ease: EASE },
 } as const;
 
+/** How long a page takes to settle in, in ms: the native page view waits for it, so it appears on a page that has stopped moving. */
+export const PAGE_IN_MS = 240;
+
+/** A page taking over the middle view and giving it back: a calm settle, fading while it lifts a few pixels in, and fading with the smallest drop out. */
+export const PAGE = {
+  initial: { opacity: 0, y: 8 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: 4, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: PAGE_IN_MS / 1000, ease: EASE },
+} as const;
+
 /** The dim layer behind a dialog or sheet. */
 export const SCRIM = {
   initial: { opacity: 0 },

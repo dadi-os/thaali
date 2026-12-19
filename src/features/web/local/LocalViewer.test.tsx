@@ -22,6 +22,7 @@ vi.mock("../../../shared/desktop/overlay", () => ({
   closeOverlay: vi.fn(async () => undefined),
   sendOverlayReply: vi.fn(async () => undefined),
 }));
+vi.mock("../../../shared/motion", async (original) => ({ ...(await original<typeof import("../../../shared/motion")>()), PAGE_IN_MS: 0 }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey: vi.fn() }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
@@ -69,7 +70,11 @@ beforeEach(() => {
 });
 afterEach(() => act(() => root.unmount()));
 
-const mount = () => act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><LocalViewer tab={pointer} tree={tree} /></MemoryRouter></QueryClientProvider>));
+const mount = async () => {
+  await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><LocalViewer tab={pointer} tree={tree} /></MemoryRouter></QueryClientProvider>));
+  // The page view joins once the page's entrance has settled (instantly here).
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+};
 
 describe("LocalViewer", () => {
   it("lights a pointer in its workspace when opened, and only hides the page when left", async () => {

@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { usePresence, useReducedMotion } from "motion/react";
+import { PAGE_IN_MS } from "../../../shared/motion";
 import { nas } from "../../../shared/api";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -51,6 +53,15 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const overlay = useOverlay(pointer.id);
   const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
   const [standIn, setStandIn] = useState<string | null>(null);
+  // The page view is a native layer above the app's own drawing, so it joins the page's entrance only once that has settled, and on the way out a picture of it
+  // stands in while the view is hidden at once: it never pops on or off beside the fade.
+  const reduced = useReducedMotion();
+  const [entered, setEntered] = useState(false);
+  const [present, leave] = usePresence();
+  useEffect(() => {
+    const timer = setTimeout(() => setEntered(true), reduced === true ? 0 : PAGE_IN_MS);
+    return () => clearTimeout(timer);
+  }, [reduced]);
   useSyncExternalStore(subscribeLocal, localVersion);
   const engineState = warmOf(pointer.workspace_id)?.engine;
   const shownFailure = failure ?? openFailure(pointer.id) ?? (engineState?.state === "failed" ? engineState.message : null);
@@ -88,7 +99,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 
   useEffect(() => {
     const element = region.current;
-    if (element === null) {
+    if (element === null || !entered) {
       return undefined;
     }
     let cancelled = false;
@@ -136,12 +147,36 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     };
     // The page is lit once per opening of this tab; later address changes arrive as engine events.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pointer.id]);
+  }, [pointer.id, entered]);
 
 
   useEffect(() => {
+    if (!entered) {
+      return;
+    }
     void engine.show(pointer.id).catch(() => undefined);
-  }, [engine, pointer.id]);
+  }, [engine, pointer.id, entered]);
+
+  // Leaving: the page is pictured, its view hidden, and only then does the fade play out.
+  useEffect(() => {
+    if (present) {
+      return;
+    }
+    const done = () => leave?.();
+    if (litPage(pointer.id) === undefined) {
+      done();
+      return;
+    }
+    engine
+      .snapshot(pointer.id)
+      .then((picture) => {
+        setStandIn(picture);
+        return engine.hideAll();
+      })
+      .catch(() => undefined)
+      .finally(done);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present]);
 
   // The native page view is above everything the app draws. While a popover, menu, tooltip or modal of the app is over its area, a picture of the page stands in for it
   // and the view is hidden (sound goes on playing); when the layer goes, the view comes back and takes the keyboard again.

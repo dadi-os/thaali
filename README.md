@@ -191,7 +191,7 @@ The menu is one table, `src/shared/desktop/menu.json` (names, nesting, accelerat
 | Menu | Items |
 | --- | --- |
 | Dadi | About, Check for Updates… (with a status line under it), Settings… (System), Provision Client…, Disconnect from Dadi, Forget This Device…, Services, Hide, Hide Others, Show All, Quit |
-| File | New Tab, New Workspace…, Open Location…, Close Tab, Close Window, Reopen Closed Tab, Print… |
+| File | New Tab, New Workspace…, Open Location…, Close Tab (unloads a loaded tab; it never deletes), Close Window, Reopen Closed Tab, Print… |
 | Edit (macOS) | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All, Find…, Emoji & Symbols, Start Dictation |
 | View | Reload Page, Stop Loading, Zoom In, Zoom Out, Actual Size, Enter Full Screen, Reload Dadi |
 | Go | Home, Hath, Yaad, Planner, Chaavi, Ghar |
@@ -603,3 +603,19 @@ Hath groups an agent's history itself (its docs/thread-api.md): `GET /agents/:id
 
 - **Suggestions.** `src-tauri/src/fields.js` runs in every frame, finds username, password and one-time-code fields (also in open shadow roots, same-origin frames and forms added late, so the second step of a two-step sign-in is seen when it takes focus) and reports the focused one's box. A field in a frame of another origin is not offered. The app shows this site's Chaavi logins (same host first, then the same registrable domain) in a small overlay view beside the field that never takes focus: Arrow keys move, Enter fills the highlighted one (nothing is highlighted until an arrow is pressed, so Enter still submits the page's form), Escape puts it away. Fill uses the same path as the toolbar button; no value reaches React or a log.
 - **Pinned tabs are bookmarks.** `Tab.pinned_url` is the bookmark and `Tab.url` the page it is on. Opening a pinned pointer loads `pinned_url`; double-clicking a pinned row returns the running page to it; closing a pinned local tab on this device reports `PATCH /web/tabs/{id}/local {url: pinned_url, history: [pinned_url]}` (Nas has no close route for a local tab). Update pinned tab (context menu, Browser menu) sets the bookmark to the page it is on with an Undo toast, or, for a tab not running here, shows the bookmark in a toast to edit and Confirm; neither loads or opens the tab. A pinned tab away from its bookmark carries a quiet dot, and its row is named by the bookmark's site at home and by the page title away. While Nas does not send `pinned_url`, the current address stands in on screen and is never written. The window has no top tab strip; the sidebar row is the one place.
+
+### Tabs: loaded, unloaded, closing, deleting and order
+
+A tab is **loaded** while its page runs on this device (icon in full colour) and **unloaded** while it is only a pointer (icon grayed to 45%, title in muted ink). A page takes over the middle view with a fade and a few pixels of lift (`PAGE` in `src/shared/motion`); the native page view joins only after the entrance has settled, and on the way out a picture of the page stands in while the view is hidden, so it never pops beside the fade.
+
+| Rule | Behaviour |
+| --- | --- |
+| Opening | Clicking a row shows the tab (a pinned one loads its bookmark). A link opened with Cmd-click (Ctrl-click off macOS), `target=_blank` or `window.open` makes a new tab in the same workspace right after the tab it came from (first among the temporary tabs when that tab is pinned) and switches to it at once. The New tab button and Cmd/Ctrl+T do the same, a blank page with the address ready |
+| Closing | The minus on a loaded row, Cmd/Ctrl+W and the menu's Close tab unload the page; the tab stays as a pointer (a pinned tab goes back to its bookmark). On a tab that is already unloaded Cmd/Ctrl+W does nothing |
+| After closing | The tab that was open gives way to the one to its right in the sidebar order (pinned tabs, then temporary tabs), else the one to its left, else the page region closes |
+| Deleting | The X on an unloaded row (the minus turns into it as the tab unloads, and back when it loads) and the menu's Delete tab remove the tab; a toast offers Undo for 6 seconds, which makes the tab again where it was. A loaded tab is closed first. An agent's tab keeps its own rules: watch, use, close |
+| Switching | Ctrl+Tab and Ctrl+Shift+Tab step through the same order and wrap |
+
+The rules live in `src/features/web/paging.ts` and are tested there and in `src/features/web/data/useWebActions.test.tsx`.
+
+The workspaces section at the foot of the browser sidebar is as tall as its rows (workspaces, a New workspace row, the Agents folder closed), growing when the Agents folder opens and scrolling inside half the sidebar rather than eat the tab list. A workspace row shows its mark, its name and, quietly at the end, how many of its tabs are loaded; rename, icon and colour, delete and reorder are in its right-click menu, and a dragged tab still drops onto a row.
