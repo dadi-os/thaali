@@ -8,8 +8,9 @@ import { agentsQueryOptions } from "../hooks/useEvents";
 import { getChatState, openAgent, subscribeChat } from "../../contexts/chat";
 import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import { requestDock } from "../../contexts/dock";
+import { SEARCH_ENGINES, setSearchEngine, useSearchEngine } from "../../features/web/address";
 import { logLine } from "../lib/log";
-import { CHORDS, listenMenu, runChord, setMenuReady, setMenuRows, useMenuAction } from "./menu";
+import { CHORDS, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
 import { setTrayUnread } from "./trayMark";
 import { useDesktopUpdate } from "./useDesktopUpdate";
 import type { AgentPresence } from "../../types/hath";
@@ -75,6 +76,16 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
       openAgent(agentId);
     }
   });
+  const engine = useSearchEngine();
+  useMenuAction("search.google", () => setSearchEngine("google"));
+  useMenuAction("search.duckduckgo", () => setSearchEngine("duckduckgo"));
+  useMenuAction("search.bing", () => setSearchEngine("bing"));
+  useMenuAction("search.brave", () => setSearchEngine("brave"));
+  useEffect(() => {
+    for (const [id, { name }] of Object.entries(SEARCH_ENGINES)) {
+      setMenuLabel(`search.${id}`, id === engine ? `✓ ${name}` : null);
+    }
+  }, [engine]);
   useMenuAction("help.shortcuts", opts.onShortcuts);
 
   useEffect(() => {

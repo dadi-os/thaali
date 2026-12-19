@@ -144,17 +144,13 @@ export function WebSidebar() {
   };
 
   const failed = (title: string) => (error: unknown) => pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
-  const address = (target: NasWebWorkspace) =>
-    setField({
-      title: "Open a page",
-      label: "Address",
-      placeholder: "example.com",
-      initial: "",
-      confirm: "Open",
-      submit: async (value) => setOpenTab((await web.open(target.id, /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`)).id),
-    });
+  const newTab = (target: NasWebWorkspace) =>
+    void web
+      .createTab(target.id, "about:blank")
+      .then((created) => setOpenTab(created.id))
+      .catch(failed("Couldn’t open a tab"));
   const handlers: WebActionHandlers = {
-    newTab: address,
+    newTab,
     rename: (target) => setField({ title: "Rename workspace", label: "Name", initial: target.name, confirm: "Rename", submit: (value) => web.renameWorkspace(target.id, value) }),
     remove: setRemoval,
     moveTab: (tab) => setMoving({ tab }),
@@ -256,6 +252,7 @@ export function WebSidebar() {
   const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
   const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id);
   useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
+  useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && openId === null);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
   useMenuAction(
     "tab.moveTo",
@@ -292,7 +289,7 @@ export function WebSidebar() {
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
                       {workspace === null ? null : (
-                        <button type="button" data-nav="" onClick={() => address(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
+                        <button type="button" data-nav="" onClick={() => newTab(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
                           <span className="flex size-4 flex-none items-center justify-center">
                             <Icon name="plus" size={15} />
                           </span>

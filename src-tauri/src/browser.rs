@@ -114,6 +114,8 @@ pub enum BrowserEvent {
     Key { tab: String, key: String },
     /// Whether the page is making sound.
     Audio { tab: String, playing: bool },
+    /// A page asked for a passkey, which this build cannot provide; the page was told so at once.
+    Passkey { tab: String },
     /// A page asked to share the screen; answered with `browser_display_answer`.
     Display { id: u64, origin: String, wants_audio: bool },
     /// Sign-in sync has a problem the person should know about, by error code.
@@ -735,6 +737,11 @@ pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
 /// Tells React whether a page is making sound.
 pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
     emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
+}
+
+/// Tells React a page asked for a passkey.
+pub(crate) fn emit_passkey(app: &AppHandle, tab: &str) {
+    emit(app, BrowserEvent::Passkey { tab: tab.to_string() });
 }
 
 /// Mutes or unmutes everything a lit tab plays, at the browser rather than in the page.

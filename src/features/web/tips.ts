@@ -39,6 +39,28 @@ export function agentTabTip(tab: NasWebTab, context: { now: number; owner: strin
   return lines;
 }
 
+/** The facts a tab holds about its own use, only those it has: when it was last used and, for a page on this device, when it was last opened, whether it is making sound and how long its history is. */
+export function usageLines(tab: NasWebTab, now: number): TipLines {
+  const lines: TipLines = [];
+  const used = Date.parse(tab.last_used_at);
+  if (!Number.isNaN(used)) {
+    lines.push(`Last used ${agoWords(Math.max(0, now - used))}`);
+  }
+  if (tab.where === "local") {
+    const opened = tab.last_opened_at === undefined ? Number.NaN : Date.parse(tab.last_opened_at);
+    if (!Number.isNaN(opened)) {
+      lines.push(`Opened ${agoWords(Math.max(0, now - opened))}`);
+    }
+    if (tab.audio !== undefined) {
+      lines.push(tab.audio === "playing" ? "Playing sound" : "Muted");
+    }
+    if (tab.history_len !== undefined && tab.history_len > 1) {
+      lines.push(`${tab.history_len} pages in its history`);
+    }
+  }
+  return lines;
+}
+
 /**
  * What one of Ankur's tabs' tooltip says: its name and address, the workspace it belongs to when that is not the one on show, how long it keeps
  * when it is temporary (a plain sentence, never a count), and why it is not live. Everything a row leaves out lives here.
@@ -55,6 +77,7 @@ export function tabTip(tab: NasWebTab, context: { now: number; workspace: NasWeb
     const left = Date.parse(tab.expires_at) - context.now;
     lines.push(left > 0 ? `Closes in ${leftWords(left)} unless you pin it` : "Closing now");
   }
+  lines.push(...usageLines(tab, context.now));
   if (tab.state === "frozen") lines.push("Frozen to save memory; opening it wakes it");
   if (tab.state === "crashed") lines.push("Its page crashed");
   return lines;

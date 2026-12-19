@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { webTree } from "../../dev/fixtures/web";
-import { agentTabTip, shortAddress, tabTip, workspaceTip } from "./tips";
+import { agentTabTip, shortAddress, tabTip, usageLines, workspaceTip } from "./tips";
 
 const tree = webTree("normal");
 const tab = (id: string) => tree.tabs.find((t) => t.id === id)!;
@@ -15,8 +15,8 @@ describe("tooltip content", () => {
 
   it("names the page and its address, and says where a tab of another workspace lives", () => {
     const inbox = tab("t7");
-    expect(tabTip(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" })).toEqual(["Inbox", "mail.example.com/u/0"]);
-    expect(tabTip(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" })).toEqual(["Inbox", "mail.example.com/u/0", "In Personal"]);
+    expect(tabTip(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" })).toEqual(["Inbox", "mail.example.com/u/0", expect.stringMatching(/^Last used/)]);
+    expect(tabTip(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" })).toEqual(["Inbox", "mail.example.com/u/0", "In Personal", expect.stringMatching(/^Last used/)]);
   });
 
   it("keeps expiry and state in the tooltip and out of the row, in calm sentences", () => {
@@ -47,5 +47,17 @@ describe("tooltip content", () => {
     expect(idle).toContain("No helper is working in it");
     expect(idle.some((line) => /^Closes in .* unless used$/.test(line))).toBe(true);
     expect(idle.some((line) => line.includes("pin it"))).toBe(false);
+  });
+});
+
+describe("usage lines", () => {
+  const base = tab("t4");
+  it("says only what the tab holds", () => {
+    expect(usageLines({ ...base, where: "box", last_used_at: new Date(now - 20 * 60_000).toISOString() }, now)).toEqual(["Last used 20 min ago"]);
+    expect(usageLines({ ...base, last_used_at: "" }, now)).not.toContain(expect.stringMatching(/Last used/));
+  });
+  it("adds a local page's opening, sound and history", () => {
+    const local = { ...base, where: "local" as const, last_used_at: new Date(now - 60_000).toISOString(), last_opened_at: new Date(now - 2 * 3_600_000).toISOString(), audio: "playing" as const, history_len: 4 };
+    expect(usageLines(local, now)).toEqual(["Last used 1 min ago", "Opened 2 h ago", "Playing sound", "4 pages in its history"]);
   });
 });

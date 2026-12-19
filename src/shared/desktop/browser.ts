@@ -14,6 +14,7 @@ export type BrowserEvent =
   | { kind: "login_submitted"; tab: string; host: string; username: string }
   | { kind: "key"; tab: string; key: string }
   | { kind: "audio"; tab: string; playing: boolean }
+  | { kind: "passkey"; tab: string }
   | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
   | { kind: "warm"; workspace: string; engine: EngineState; sync: SyncState }

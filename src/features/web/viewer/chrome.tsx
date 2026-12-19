@@ -1,3 +1,4 @@
+import { classifyAddress, useSearchEngine } from "../address";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useDismiss } from "../../../shared/interaction/dismiss";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
@@ -28,21 +29,11 @@ export function identityOf(url: string): Identity {
   return { kind: local ? "local" : "insecure", host: parsed.host, rest, words: local ? "A page on this machine" : "The connection is not encrypted: what you send can be read" };
 }
 
-/** The address a person typed, as one the tab may go to: with a scheme, or `https://` put before a bare host; a search is not guessed at. Null when it names nothing. */
-export function addressFrom(text: string): string | null {
-  const typed = text.trim();
-  if (typed === "") {
-    return null;
-  }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(typed) && !/^[^/]+:\d+(\/|$)/.test(typed)) {
-    return typed;
-  }
-  return /^[^\s/]+\.[^\s/]+|^localhost(:\d+)?(\/|$)/i.test(typed) ? `https://${typed}` : null;
-}
-
 /** The address bar: the identity of the page (a lock for an encrypted connection, a warning for one that is not) and its address, editable in place. Enter goes there, Escape puts the old address back. */
 export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void> }) {
   const identity = identityOf(tab.url);
+  const engine = useSearchEngine();
+  const blank = tab.url === "" || tab.url === "about:blank";
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -53,7 +44,8 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
       input.current?.select();
     }
   }, [editing]);
-  useEffect(() => setText(null), [tab.id]);
+  // A new tab opens with the address ready to type; any other tab opens showing its address.
+  useEffect(() => setText(blank && editable ? "" : null), [tab.id]);
   useEffect(() => {
     if (editRequest > 0 && editable) {
       setText(tab.url);
@@ -62,14 +54,13 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   }, [editRequest]);
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    const url = addressFrom(text ?? "");
-    if (url === null) {
-      setError("That is not an address");
+    const destination = classifyAddress(text ?? "", engine);
+    if (destination === null) {
       return;
     }
     setText(null);
     setError(null);
-    await onGo(url);
+    await onGo(destination.url);
   };
   const tone = identity.kind === "insecure" ? "var(--due-ink)" : identity.kind === "secure" ? "var(--sage-text)" : "var(--ink-muted)";
   return (
@@ -80,7 +71,7 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
         </span>
       </Tooltip>
       {editing ? (
-        <input ref={input} aria-label="Address" value={text} onChange={(event) => { setText(event.target.value); setError(null); }} spellCheck={false} autoComplete="off" autoCapitalize="off" data-selectable className="cinp min-w-0 flex-1 text-[14px] text-ink" />
+        <input ref={input} aria-label="Address" placeholder="Search or enter an address" value={text} onChange={(event) => { setText(event.target.value); setError(null); }} spellCheck={false} autoComplete="off" autoCapitalize="off" data-selectable className="cinp min-w-0 flex-1 text-[14px] text-ink" />
       ) : (
         <button type="button" disabled={!editable} title={editable ? undefined : (reason ?? undefined)} onClick={() => setText(tab.url)} className="flex min-w-0 flex-1 items-baseline gap-0 text-left text-[14px] outline-none disabled:cursor-default" aria-label={`Address ${tab.url}`}>
           {identity.kind === "none" ? (

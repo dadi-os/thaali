@@ -209,6 +209,10 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                     }
                     return;
                 }
+                if c["t"] == "passkey" {
+                    crate::browser::emit_passkey(&handle, &tab_id);
+                    return;
+                }
                 if c["t"] == "audio" {
                     crate::browser::emit_audio(&handle, &tab_id, c["playing"].as_bool().unwrap_or(false));
                     return;

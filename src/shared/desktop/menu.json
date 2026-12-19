@@ -99,6 +99,16 @@
         { "id": "tab.copyLink", "text": "Copy Page Link" },
         { "id": "menu.moveTab", "text": "Move Tab to Workspace", "rows": { "source": "workspaces", "action": "tab.moveTo", "empty": "No other workspace" } },
         { "id": "site.permissions", "text": "Site Permissions…" },
+        {
+          "id": "menu.searchEngine",
+          "text": "Search Engine",
+          "items": [
+            { "id": "search.google", "text": "Google" },
+            { "id": "search.duckduckgo", "text": "DuckDuckGo" },
+            { "id": "search.bing", "text": "Bing" },
+            { "id": "search.brave", "text": "Brave" }
+          ]
+        },
         { "separator": true },
         { "id": "tab.next", "text": "Next Tab", "accel": "Ctrl+Tab" },
         { "id": "tab.prev", "text": "Previous Tab", "accel": "Ctrl+Shift+Tab" },

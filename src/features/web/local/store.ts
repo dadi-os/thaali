@@ -1,3 +1,4 @@
+import { pushToast } from "../../../contexts/toasts";
 import type { BrowserEvent, WarmStatus } from "../../../shared/desktop/browser";
 import type { NasWebLocalPatch, NasWebTab, NasWebTree } from "../../../types/nas";
 
@@ -153,6 +154,10 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     if (event.playing) playing.add(event.tab);
     else playing.delete(event.tab);
     publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "passkey") {
+    pushToast({ key: "web-passkey", tone: "info", title: "Passkeys need Dadi to be signed by Apple", body: "Use another method, such as a code or a push approval." });
     return;
   }
   if (event.kind === "display") {
