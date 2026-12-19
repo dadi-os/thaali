@@ -333,7 +333,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     state.intend(seq, Some(&tab));
     state.set_rect(seq, rect);
     if page(&app, &tab).is_ok() {
-        return if state.wanted(&tab) { show_only(&app, &state, &tab) } else { Ok(()) };
+        return if state.wanted(&tab) { show_only(&app, &state, &tab, true) } else { Ok(()) };
     }
     struct Opening<'a>(&'a BrowserState, String);
     impl Drop for Opening<'_> {
@@ -346,7 +346,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     let lock = crate::warm::workspace_lock(&app, &workspace);
     let guard = lock.lock().await;
     if page(&app, &tab).is_ok() {
-        return if state.wanted(&tab) { show_only(&app, &state, &tab) } else { Ok(()) };
+        return if state.wanted(&tab) { show_only(&app, &state, &tab, true) } else { Ok(()) };
     }
     let rect = state.rect.lock().unwrap().unwrap_or(rect);
     let (created, tabid) = match crate::warm::take_spare(&app, &workspace) {
@@ -361,7 +361,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     state.pages.lock().unwrap().insert(tab.clone(), created.label().to_string());
     state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace: workspace.clone(), last_shown: Instant::now() });
     if state.wanted(&tab) {
-        show_only(&app, &state, &tab)?;
+        show_only(&app, &state, &tab, true)?;
     } else {
         created.hide().map_err(|e| e.to_string())?;
     }
@@ -442,7 +442,7 @@ pub fn browser_lit(state: State<'_, BrowserState>) -> Vec<LitTab> {
 }
 
 /// Shows `tab` in the page region and hides every other lit page.
-fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), String> {
+fn show_only(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) -> Result<(), String> {
     let rect = *state.rect.lock().unwrap();
     let lit: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
     for other in lit {
@@ -453,7 +453,9 @@ fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), Str
                 if let Some(rect) = rect {
                     wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
                 }
-                wv.set_focus().map_err(|e| e.to_string())?;
+                if focus {
+                    wv.set_focus().map_err(|e| e.to_string())?;
+                }
             } else {
                 wv.hide().map_err(|e| e.to_string())?;
             }
@@ -467,7 +469,7 @@ fn show_only(app: &AppHandle, state: &BrowserState, tab: &str) -> Result<(), Str
 }
 
 #[tauri::command]
-pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String, seq: u64) -> Result<(), String> {
+pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String, seq: u64, focus: Option<bool>) -> Result<(), String> {
     if !state.admit(seq) {
         return Ok(());
     }
@@ -486,7 +488,7 @@ pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: S
         let handle = app.clone();
         tauri::async_runtime::spawn(async move { crate::sync::flush_workspace(&handle, &from, std::time::Duration::from_secs(10)).await });
     }
-    show_only(&app, &state, &tab)
+    show_only(&app, &state, &tab, focus.unwrap_or(true))
 }
 
 /// Hides every page, for views that are not a page (the new-tab screen, settings).

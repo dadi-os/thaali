@@ -161,7 +161,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     return () => {
       current = false;
       setStandIn(null);
-      void engine.show(pointer.id).catch(() => undefined);
+      // The page takes the keyboard back only if nothing of the app is being typed in (an address with suggestions open, a field in a dialog).
+      const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
+      void engine.show(pointer.id, !typing).catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [covered, pointer.id]);

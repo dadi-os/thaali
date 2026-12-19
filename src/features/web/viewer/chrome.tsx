@@ -1,11 +1,15 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { classifyAddress, useSearchEngine } from "../address";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { setOpenTab } from "../../../contexts/webTab";
+import { WEB_TREE_KEY } from "../data/keys";
+import { fetchSuggestions, searchUrl, suggestionList, type Suggestion } from "../suggest";
 import { useDismiss } from "../../../shared/interaction/dismiss";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { IconButton } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
 import { Truncate } from "../../../shared/ui/Truncate";
-import type { NasWebDownload, NasWebTab } from "../../../types/nas";
+import type { NasWebDownload, NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** What the address bar says about where the page came from. */
 export type Identity = { kind: "secure" | "insecure" | "local" | "none"; host: string; rest: string; words: string };
@@ -38,6 +42,34 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const editing = text !== null;
+  const client = useQueryClient();
+  const [remote, setRemote] = useState<string[]>([]);
+  const [at, setAt] = useState(-1);
+  const list = editing ? suggestionList(text, client.getQueryData<NasWebTree>(WEB_TREE_KEY)?.tabs ?? [], tab.id, remote) : [];
+  // Suggestions for what is being typed, while Google is the chosen engine and the text reads as a search; a short pause after the last key, and a newer key withdraws the older ask.
+  useEffect(() => {
+    setAt(-1);
+    const typed = text?.trim() ?? "";
+    if (!editing || engine !== "google" || typed.length < 2 || classifyAddress(typed, engine)?.kind !== "search") {
+      setRemote([]);
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(() => void fetchSuggestions(typed, controller.signal).then((found) => !controller.signal.aborted && setRemote(found)), 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [text, editing, engine]);
+  const choose = (entry: Suggestion) => {
+    setText(null);
+    setError(null);
+    if (entry.kind === "tab") {
+      setOpenTab(entry.tab);
+    } else {
+      void onGo(searchUrl(entry.text, engine));
+    }
+  };
   useDismiss({ open: editing, onDismiss: () => setText(null) });
   useEffect(() => {
     if (editing) {
@@ -64,14 +96,22 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   };
   const tone = identity.kind === "insecure" ? "var(--due-ink)" : identity.kind === "secure" ? "var(--sage-text)" : "var(--ink-muted)";
   return (
-    <form onSubmit={submit} className="web-address ui-trans" data-bare="" data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
+    <form onSubmit={submit} style={{ position: "relative" }} className="web-address ui-trans" data-bare="" data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
       <Tooltip content={identity.words} className="flex-none">
         <span className="flex size-[22px] items-center justify-center" style={{ color: tone }} aria-label={identity.words}>
           <Icon name={identity.kind === "secure" ? "lock" : identity.kind === "insecure" ? "alert" : "globe"} size={14} />
         </span>
       </Tooltip>
       {editing ? (
-        <input ref={input} aria-label="Address" placeholder="Search or enter an address" value={text} onChange={(event) => { setText(event.target.value); setError(null); }} spellCheck={false} autoComplete="off" autoCapitalize="off" data-selectable className="cinp min-w-0 flex-1 text-[14px] text-ink" />
+        <input ref={input} aria-label="Address" placeholder="Search or enter an address" value={text} onChange={(event) => { setText(event.target.value); setError(null); }} role="combobox" aria-expanded={list.length > 0} aria-controls="address-suggestions" aria-activedescendant={at >= 0 ? `address-suggestion-${at}` : undefined} onKeyDown={(event) => {
+          if ((event.key === "ArrowDown" || event.key === "ArrowUp") && list.length > 0) {
+            event.preventDefault();
+            setAt((current) => (event.key === "ArrowDown" ? (current + 1) % list.length : (current <= 0 ? list.length - 1 : current - 1)));
+          } else if (event.key === "Enter" && at >= 0 && list[at] !== undefined) {
+            event.preventDefault();
+            choose(list[at]!);
+          }
+        }} spellCheck={false} autoComplete="off" autoCapitalize="off" data-selectable className="cinp min-w-0 flex-1 text-[14px] text-ink" />
       ) : (
         <button type="button" disabled={!editable} title={editable ? undefined : (reason ?? undefined)} onClick={() => setText(tab.url)} className="flex min-w-0 flex-1 items-baseline gap-0 text-left text-[14px] outline-none disabled:cursor-default" aria-label={`Address ${tab.url}`}>
           {identity.kind === "none" ? (
@@ -86,6 +126,28 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
         </button>
       )}
       {error === null ? null : <span role="alert" className="flex-none text-[12px] text-error">{error}</span>}
+      {list.length === 0 ? null : (
+        <div id="address-suggestions" role="listbox" aria-label="Suggestions" className="floating menu-panel" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: "var(--z-menu)", padding: 4 }}>
+          {list.map((entry, index) => (
+            <button
+              key={entry.kind === "tab" ? `tab-${entry.tab}` : `search-${entry.text}`}
+              id={`address-suggestion-${index}`}
+              type="button"
+              role="option"
+              aria-selected={index === at}
+              tabIndex={-1}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => choose(entry)}
+              className="web-row ui-trans ui-hover-fill outline-none data-[active]:bg-sage-fill"
+              data-active={index === at ? "" : undefined}
+            >
+              <Icon name={entry.kind === "tab" ? "globe" : "search"} size={14} />
+              <Truncate text={entry.kind === "tab" ? entry.title : entry.text} className="min-w-0 flex-1 text-[13.5px] text-ink" />
+              {entry.kind === "tab" ? <span className="flex-none text-[12px] text-ink-muted">Switch to tab</span> : null}
+            </button>
+          ))}
+        </div>
+      )}
     </form>
   );
 }

@@ -68,7 +68,8 @@ let order = 0;
 /** The engine's seam; the harness replaces it with a recorder. */
 export type BrowserEngine = {
   open(tab: string, workspace: string, url: string, rect: PageRect): Promise<void>;
-  show(tab: string): Promise<void>;
+  /** Shows the tab's page; it takes the keyboard unless `focus` is false (something of the app has it, such as the address bar). */
+  show(tab: string, focus?: boolean): Promise<void>;
   hideAll(): Promise<void>;
   setRect(rect: PageRect): Promise<void>;
   /** Names the workspaces on screen so the engine warms each one in the background; answers with where each stands. */
@@ -95,7 +96,7 @@ export type BrowserEngine = {
 
 const tauriEngine: BrowserEngine = {
   open: (tab, workspace, url, rect) => invoke("browser_open", { tab, workspace, url, rect, seq: ++order }),
-  show: (tab) => invoke("browser_show", { tab, seq: ++order }),
+  show: (tab, focus) => invoke("browser_show", { tab, seq: ++order, focus }),
   hideAll: () => invoke("browser_hide_all", { seq: ++order }),
   lit: () => invoke("browser_lit", {}),
   warm: (workspaces) => invoke("browser_warm", { workspaces }),
