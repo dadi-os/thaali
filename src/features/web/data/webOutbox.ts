@@ -21,7 +21,7 @@ const send = (op: OutboxOp): Promise<unknown> => {
 export const webOutbox = new Outbox({
   send,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-  storage: localStorage,
+  storage: { getItem: (key) => (typeof localStorage === "undefined" ? null : localStorage.getItem(key)), setItem: (key, value) => (typeof localStorage === "undefined" ? undefined : localStorage.setItem(key, value)) },
   reconnecting: () => {
     logLine("warn", "web changes are waiting for the box; retrying", "web_outbox_retry");
     pushToast({ key: "web-reconnecting", tone: "info", title: "Reconnecting", body: "Your changes are kept and will reach the box shortly." });
