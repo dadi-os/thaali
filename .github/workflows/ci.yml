@@ -383,7 +383,10 @@ jobs:
         with:
           tag_name: thaali-${{ github.sha }}
           name: Thaali ${{ github.sha }}
-          make_latest: true
+          # Each platform uploads into a pre-release that is not "latest". Only promote-release, after every platform passed its launch check and the
+          # update feed verified, makes it the release the updater and the downloads point at.
+          make_latest: false
+          prerelease: true
           overwrite_files: true
           files: release-assets/*
 
@@ -674,10 +677,8 @@ jobs:
       # Release (index.html, favicons). Installers go in release-assets/.
   release-updater-manifest:
     needs: release-desktop
-    if: |
-      always() &&
-      github.ref == 'refs/heads/main' &&
-      contains(fromJSON('["success","failure"]'), needs.release-desktop.result)
+    # Runs only when all three release-desktop jobs (each with its launch check) succeeded. Re-running just the failed platform completes the release.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -746,7 +747,7 @@ jobs:
 
   verify-update-feed:
     needs: release-updater-manifest
-    if: github.ref == 'refs/heads/main' && needs.release-updater-manifest.result == 'success'
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -767,3 +768,20 @@ jobs:
           VERSION: 0.0.${{ github.run_number }}
           UNPACK_DARWIN: "1"
         run: npx vite-node scripts/verifyUpdateFeed.ts
+
+  # The last step: a release becomes "latest" (what the updater feed and the download links follow) only after every platform built, passed its launch check and
+  # the feed verified. A run that fails earlier leaves the previous good release as latest and this tag as a pre-release.
+  promote-release:
+    needs: verify-update-feed
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Make the release the latest
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: thaali-${{ github.sha }}
+          REPO: ${{ github.repository }}
+        run: gh release edit "$TAG" --repo "$REPO" --prerelease=false --latest

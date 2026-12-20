@@ -153,7 +153,7 @@ docker build --target production -t thaali .
 | `ci.yml` → `container` | PR + push to `main` | `docker build --target production` |
 | `ci.yml` → `publish` | `main` after `container` | `ghcr.io/dadi-os/thaali:latest` + sha tag |
 | `ci.yml` → `release-desktop` | `main` after `ci` | AppImage / DMG / NSIS (+ macOS `.app.tar.gz` for updater) → GitHub Release `thaali-<sha>`; SemVer `0.0.<run_number>`. Go modules for the Tailscale build are cached per OS, keyed on `net/build-tailscale.sh` (which pins `TS_VER`) |
-| `ci.yml` → `release-updater-manifest` | `main` after any successful `release-desktop` leg | `latest.json` for platforms that uploaded this run (omit missing OS; `.sig` files stay off the release) |
+| `ci.yml` → `release-updater-manifest` | `main` after all three `release-desktop` legs (each with its launch check) succeeded | `latest.json` on this run's pre-release (`.sig` files stay off the release). Each leg uploads to a pre-release that is not latest; re-running only a failed leg completes it. `promote-release` (after `verify-update-feed`) makes it latest, so a failed run leaves the previous good release as latest |
 | `ci.yml` → `verify-update-feed` | `main` after `release-updater-manifest` | Release gate on a macOS runner (`scripts/verifyUpdateFeed.ts`): the published `latest.json` has this run's version, newer than the previous release, a `darwin-aarch64` entry, every URL answers 200 with the release asset's size, every signature verifies against the pubkey in `tauri.conf.json`, and the macOS bundle unpacks to an app reporting that version. Fails the run if not |
 
 ### Testing the update path
