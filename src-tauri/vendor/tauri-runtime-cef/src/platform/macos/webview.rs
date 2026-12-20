@@ -119,7 +119,11 @@ impl AppWebview {
   /// deallocates the view — and its `dealloc` is what reports `WindowDestroyed`
   /// back to CEF.
   pub(crate) fn destroy_host_window(&self) {
-    self.nsview().removeFromSuperview();
+    // BRIDGE: `view_gone` is already set (so nothing else is sent to the view), which hides it from `try_nsview`; the destruction itself reads the handle directly.
+    let view = self.host.window_handle().cast::<NSView>();
+    if let Some(view) = unsafe { Retained::<NSView>::retain(view) } {
+      view.removeFromSuperview();
+    }
   }
 
   pub(crate) fn apply_physical_bounds(&self, scale: f64, x: i32, y: i32, width: i32, height: i32) {
