@@ -23,13 +23,13 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { agentTabTip, tabTip, workspaceTip } from "../tips";
 import { agentTabGroups, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
+import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
-import { neighbourAfterClose, tabOrder } from "../paging";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [] };
@@ -84,6 +84,7 @@ function Header({ title }: { title: string }) {
  * offline, unsupported or failed.
  */
 export function WebSidebar() {
+  useMountFlash("sidebar");
   const { query, state } = useWebTree();
   const web = useWebActions();
   const choices = useSidebarChoices();
@@ -149,10 +150,10 @@ export function WebSidebar() {
       .createTab(target.id, "about:blank")
       .then((created) => setOpenTab(created.id))
       .catch(failed("Couldn’t open a tab"));
-  /** A tab that was open and is gone or unloaded gives way to its neighbour, as in a browser. */
+  /** A tab that was open and is closed or deleted from the sidebar leaves the page region empty: closing never opens, let alone loads, another tab. */
   const leave = (tab: NasWebTab) => {
     if (getOpenTab() === tab.id) {
-      setOpenTab(neighbourAfterClose(tabOrder(tree, tab.workspace_id).map((other) => other.id), tab.id));
+      setOpenTab(null);
     }
   };
   const handlers: WebActionHandlers = {
@@ -277,7 +278,7 @@ export function WebSidebar() {
   );
 
   return (
-    <aside className="web-side" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
+    <aside className="web-side" data-region="sidebar" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
       <Header title={workspace?.name ?? "Browser"} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
@@ -325,14 +326,16 @@ export function WebSidebar() {
                   </motion.span>
                 </AnimatePresence>
               </div>
-              <div className="scroll flex min-h-0 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
-                {mine.map(workspaceRow)}
+              <div className="flex-none px-2">
                 <button type="button" data-nav="" onClick={newWorkspace} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
                   <span className="web-ws-mark" style={{ width: 22, height: 22 }} aria-hidden>
                     <Icon name="plus" size={14} />
                   </span>
                   <span className="web-title text-[13.5px]">New workspace</span>
                 </button>
+              </div>
+              <div className="scroll flex min-h-0 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
+                {mine.map(workspaceRow)}
                 <div data-agent-folder="" className="flex flex-none flex-col">
                   <Expandable look="folder" title="Agents" trailing={groups.length === 0 ? undefined : groups.length} open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
                     {groups.length === 0 ? <span className="px-3 py-2.5 text-[12.5px] text-ink-faint">No agent is browsing</span> : groups.map((group) => agentWorkspaceRow(group.workspace))}

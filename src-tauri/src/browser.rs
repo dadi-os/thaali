@@ -18,7 +18,7 @@ use crate::logutil;
 /// Most lit tabs at once; past it the least recently shown tab that is not on screen is discarded.
 const MAX_LIT: usize = 12;
 
-#[derive(Clone, Copy, Deserialize, Serialize, Debug)]
+#[derive(Clone, Copy, Deserialize, Serialize, Debug, PartialEq)]
 pub struct PageRect {
     pub x: f64,
     pub y: f64,
@@ -156,6 +156,46 @@ fn permission_name(kind: &PermissionKind) -> String {
     format!("{kind:?}").to_lowercase()
 }
 
+/// One line of flash diagnostics (`view_flash`): every native view that is created, shown, hidden, moved or left alone, so a flicker can be matched to what caused it.
+pub(crate) fn flash(kind: &str, detail: &str) {
+    let line = format!("{kind} {detail}");
+    logutil::breadcrumb(&line);
+    logutil::emit_with("info", &line, Some("native_op"));
+}
+
+/// Every operation on a native view (show, hide, move, close, create) runs under this one lock, so a close can never interleave with a show, a hide or a move on the same view.
+static NATIVE: Mutex<()> = Mutex::new(());
+/// Labels of views being closed: no operation is sent to one until the engine has let it go.
+static CLOSING: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// Takes the native-view lock. Hold it only across the synchronous calls, never across an await, and never from a thread the engine's own callbacks run on.
+pub(crate) fn native() -> std::sync::MutexGuard<'static, ()> {
+    NATIVE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Marks `label` as closing, from just before it is closed until the engine no longer holds it.
+pub(crate) fn mark_closing(label: &str) {
+    CLOSING.lock().unwrap_or_else(|e| e.into_inner()).push(label.to_string());
+}
+
+/// Forgets a closing mark: a view is being made under the same label.
+pub(crate) fn clear_closing(label: &str) {
+    CLOSING.lock().unwrap_or_else(|e| e.into_inner()).retain(|l| l != label);
+}
+
+/// Whether `label` was closed or is closing; the mark is dropped once the engine has let the view go.
+pub(crate) fn is_closing(app: &AppHandle, label: &str) -> bool {
+    let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
+    if !closing.iter().any(|l| l == label) {
+        return false;
+    }
+    if app.get_webview(label).is_none() {
+        closing.retain(|l| l != label);
+        return false;
+    }
+    true
+}
+
 fn bounds(rect: PageRect) -> Rect {
     Rect {
         position: LogicalPosition::new(rect.x, rect.y).into(),
@@ -171,6 +211,9 @@ pub(crate) fn lit_tabs_of(app: &AppHandle, workspace: &str) -> Vec<String> {
 /// The view that shows `tab`, if it is lit.
 pub(crate) fn webview(app: &AppHandle, tab: &str) -> Option<Webview> {
     let label = app.state::<BrowserState>().pages.lock().unwrap().get(tab).cloned()?;
+    if is_closing(app, &label) {
+        return None;
+    }
     app.get_webview(&label)
 }
 
@@ -443,24 +486,30 @@ pub fn browser_lit(state: State<'_, BrowserState>) -> Vec<LitTab> {
     state.lit.lock().unwrap().iter().map(|(t, l)| LitTab { tab: t.clone(), workspace: l.workspace.clone(), url: urls.get(t).cloned().unwrap_or_default() }).collect()
 }
 
-/// Shows `tab` in the page region and hides every other lit page.
+/// Shows `tab` in the page region and hides the page that was there. Showing the page that is already shown, or hiding one that is already hidden, is not sent to the engine: each such call repaints the region.
 fn show_only(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) -> Result<(), String> {
+    let _op = native();
     let rect = *state.rect.lock().unwrap();
-    let lit: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
-    for other in lit {
-        if let Some(wv) = webview(app, &other) {
-            if other == tab {
-                // Shown first: a hidden view does not take new bounds.
-                wv.show().map_err(|e| e.to_string())?;
-                if let Some(rect) = rect {
-                    wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
-                }
-                if focus {
-                    wv.set_focus().map_err(|e| e.to_string())?;
-                }
-            } else {
-                wv.hide().map_err(|e| e.to_string())?;
+    let current = state.visible.lock().unwrap().clone();
+    if current.as_deref() == Some(tab) {
+        flash("show_noop", tab);
+    } else {
+        if let Some(previous) = current.as_deref().and_then(|t| webview(app, t)) {
+            flash("hide", current.as_deref().unwrap_or(""));
+            previous.hide().map_err(|e| e.to_string())?;
+        }
+        if let Some(wv) = webview(app, tab) {
+            // Shown first: a hidden view does not take new bounds.
+            flash("show", tab);
+            wv.show().map_err(|e| e.to_string())?;
+            if let Some(rect) = rect {
+                wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
             }
+        }
+    }
+    if focus {
+        if let Some(wv) = webview(app, tab) {
+            wv.set_focus().map_err(|e| e.to_string())?;
         }
     }
     if let Some(l) = state.lit.lock().unwrap().get_mut(tab) {
@@ -500,24 +549,33 @@ pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, se
         return Ok(());
     }
     state.intend(seq, None);
-    for tab in state.lit.lock().unwrap().keys() {
-        if let Some(wv) = webview(&app, tab) {
+    let _op = native();
+    let visible = state.visible.lock().unwrap().take();
+    match visible.as_deref().and_then(|tab| webview(&app, tab)) {
+        Some(wv) => {
+            flash("hide_all", visible.as_deref().unwrap_or(""));
             wv.hide().map_err(|e| e.to_string())?;
         }
+        None => flash("hide_all_noop", ""),
     }
-    *state.visible.lock().unwrap() = None;
     Ok(())
 }
 
 /// React reports the page region whenever it resizes or moves (sidebars, window resize).
 #[tauri::command]
 pub async fn browser_set_rect(app: AppHandle, state: State<'_, BrowserState>, rect: PageRect, seq: u64) -> Result<(), String> {
+    let unchanged = *state.rect.lock().unwrap() == Some(rect);
     if !state.set_rect(seq, rect) {
         return Ok(());
     }
+    if unchanged {
+        return Ok(());
+    }
+    let _op = native();
     let visible = state.visible.lock().unwrap().clone();
     if let Some(tab) = visible {
         if let Some(wv) = webview(&app, &tab) {
+            flash("set_bounds", &format!("{tab} {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y));
             wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
         }
     }
@@ -585,8 +643,14 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
         *visible = None;
     }
     drop(visible);
-    match view {
-        Some(wv) => wv.close().map_err(|e| e.to_string()),
+    let _op = native();
+    match view.and_then(|wv| app.get_webview(wv.label())) {
+        Some(wv) => {
+            let label = wv.label().to_string();
+            flash("close", &label);
+            mark_closing(&label);
+            wv.close().map_err(|e| e.to_string())
+        }
         None => Ok(()),
     }
 }
@@ -602,10 +666,13 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
 }
 
 fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
+    let _op = native();
     state.lit.lock().unwrap().remove(tab);
     let view = webview(app, tab);
     forget_tab(app, state, tab);
     if let Some(wv) = view {
+        flash("discard", wv.label());
+        mark_closing(wv.label());
         if let Err(e) = wv.close() {
             logutil::emit("error", format!("discard {tab}: {e}"));
         }

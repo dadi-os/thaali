@@ -1,5 +1,6 @@
 import { useState, useSyncExternalStore, type CSSProperties } from "react";
 import { motion } from "motion/react";
+import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { nas } from "../../../shared/api";
 import type { DragGhost } from "../../../shared/interaction/useDragReorder";
@@ -64,22 +65,27 @@ export function TipBody({ lines }: { lines: TipLines }) {
 }
 
 /**
- * A page's mark: its icon as Nas serves it (never fetched from the site), over a placeholder, the first letter of its host, that shows while the icon loads and stays when
- * it is absent or fails. A crashed tab shows a warning in its place. A tab that is only a pointer here (unloaded) never shows the site's icon, even one uploaded earlier: it keeps the neutral letter in muted ink, so loaded and unloaded tabs read at a glance.
+ * A page's mark: its icon as Nas serves it (never fetched from the site), in place of a placeholder, the first letter of its host: the letter shows while the icon loads and stays when
+ * it is absent or fails, and goes (the icon fading in over its tile) once the icon is loaded. A crashed tab shows a warning in its place. A tab that is only a pointer here (unloaded) never shows the site's icon, even one uploaded earlier: it keeps the neutral letter in muted ink, so loaded and unloaded tabs read at a glance.
  */
 export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<string | null>(null);
   const frozen = tab.state === "frozen";
   if (tab.state === "crashed") {
     return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
   }
   const host = tab.url === "" || tab.url === "about:blank" ? "" : tabHost(tab);
+  const icon = frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : tab.favicon_url;
+  const shown = icon !== null && loaded === icon;
   return (
     <span className="web-mark" data-unloaded={frozen ? "" : undefined} style={{ width: size, height: size }} aria-hidden>
-      <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
-        {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
-      </span>
-      {frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : <img src={nas.web.faviconUrl(tab.favicon_url)} alt="" draggable={false} onError={() => setFailed(tab.favicon_url ?? null)} />}
+      {shown ? null : (
+        <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
+          {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
+        </span>
+      )}
+      {icon === null ? null : <img src={nas.web.faviconUrl(icon)} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
     </span>
   );
 }
@@ -91,6 +97,7 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
 export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
+  useMountFlash(`row:${tab.id}`);
   const context = useContextActions(actions);
   const name = tabName(tab);
   const open = useOpenTabId() === tab.id;

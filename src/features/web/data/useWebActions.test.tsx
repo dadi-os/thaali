@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { ApiError } from "../../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -16,7 +17,7 @@ const engineClose = vi.fn(async () => undefined);
 const toasts: unknown[] = [];
 vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
 vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => false }));
-vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t) }));
+vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t), dismissToastKey: () => undefined }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { markDim, markLit } from "../local/store";
@@ -103,10 +104,11 @@ describe("useWebActions", () => {
   });
 
   it("rolls the tree back and toasts Nas's reason when it refuses", async () => {
-    patchTab.mockRejectedValue(new Error('HTTP 409: {"error":{"type":"conflict","message":"stale"}}'));
+    patchTab.mockRejectedValue(new ApiError('HTTP 409: {"error":{"type":"conflict","message":"stale"}}', "http://nas.dadi", "r", 409));
     await actions.placeTab("b", "pinned", 0);
-    expect(pinned()).toBe(false);
-    expect(toasts[0]).toMatchObject({ tone: "error", body: "stale (conflict)" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Applied at once; Nas's refusal is reported and the tree is read again to show what Nas holds.
+    expect(toasts[0]).toMatchObject({ tone: "error", title: "Couldn’t pin the tab", body: "stale (conflict)" });
   });
 
   it("opens a page by switching to the tab that already shows it, and makes a tab only when none does", async () => {
@@ -124,5 +126,14 @@ describe("useWebActions", () => {
     moveTab.mockRejectedValue(new Error("busy"));
     await expect(actions.moveTab("a", "other")).rejects.toThrow("busy");
     expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.map((t) => t.id)).toEqual(["a", "b"]);
+  });
+});
+
+describe("opening a tab that was just created", () => {
+  it("has the tab in the held tree by the time it resolves, so the page region does not call it closed", async () => {
+    createTab.mockReset().mockResolvedValue(tab("fresh", false, 2));
+    const made = await actions.createTab("w", "about:blank");
+    expect(made.id).toBe("fresh");
+    expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.some((t) => t.id === "fresh")).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { useMountFlash } from "../shared/diagnostics/flash";
 import { useEffect, useRef, useState } from "react";
 import { PAGE_CHORDS } from "../features/web/local/pageKeys";
 import { useDismiss } from "../shared/interaction/dismiss";
@@ -33,6 +34,7 @@ export function placeSurface(frame: OverlayFrame, size: { width: number; height:
  * It measures itself, asks to be placed, and reports choices and dismissal to the window that opened it. The view is opaque, so it is as small as its content.
  */
 export function Overlay({ id }: { id: string }) {
+  useMountFlash(`overlay:${id}`);
   const [loaded, setLoaded] = useState<{ surface: OverlaySurface; frame: OverlayFrame } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);

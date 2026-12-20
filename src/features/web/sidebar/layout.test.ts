@@ -21,8 +21,8 @@ describe("the sidebar's room beside the page", () => {
 import { workspacesMaxHeight } from "./layout";
 
 describe("workspaces section height", () => {
-  it("is content-sized, capped at half the sidebar body so the tab list keeps its room", () => {
-    expect(workspacesMaxHeight(800)).toBe(400);
+  it("is content-sized, capped at 45% of the sidebar body so the tab list keeps its room", () => {
+    expect(workspacesMaxHeight(800)).toBe(360);
     expect(workspacesMaxHeight(100)).toBe(120);
     expect(workspacesMaxHeight(0)).toBeUndefined();
   });

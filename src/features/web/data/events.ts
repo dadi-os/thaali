@@ -1,4 +1,5 @@
 import { localEngineAvailable, syncChanged } from "../../../shared/desktop/browser";
+import { flash } from "../../../shared/diagnostics/flash";
 import { logLine } from "../../../shared/lib/log";
 import type { QueryClient } from "@tanstack/react-query";
 import type { NasWebTree } from "../../../types/nas";
@@ -31,9 +32,13 @@ export function reduceWebEvent(queryClient: QueryClient, event: unknown): boolea
   }
   const { tree, refetch } = applyWebEvent(held, event);
   if (tree !== held) {
+    flash("tree_patch", event.type === "tab_state" ? `${event.tab} ${Object.keys(event).filter((field) => !["type", "tab", "rev"].includes(field)).join(",")}` : event.type);
     queryClient.setQueryData(WEB_TREE_KEY, tree);
+  } else {
+    flash("event_noop", event.type);
   }
   if (refetch) {
+    flash("tree_refetch", event.type);
     void queryClient.refetchQueries({ queryKey: WEB_TREE_KEY }, { cancelRefetch: false });
   }
   return true;

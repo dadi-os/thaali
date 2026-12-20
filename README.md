@@ -612,10 +612,16 @@ A tab is **loaded** while its page runs on this device (icon in full colour) and
 | --- | --- |
 | Opening | Clicking a row shows the tab (a pinned one loads its bookmark). A link opened with Cmd-click (Ctrl-click off macOS), `target=_blank` or `window.open` makes a new tab in the same workspace right after the tab it came from (first among the temporary tabs when that tab is pinned) and switches to it at once. The New tab button and Cmd/Ctrl+T do the same, a blank page with the address ready |
 | Closing | The minus on a loaded row, Cmd/Ctrl+W and the menu's Close tab unload the page; the tab stays as a pointer (a pinned tab goes back to its bookmark). On a tab that is already unloaded Cmd/Ctrl+W does nothing |
-| After closing | The tab that was open gives way to the one to its right in the sidebar order (pinned tabs, then temporary tabs), else the one to its left, else the page region closes |
+| After closing | Closing never loads a tab. From the sidebar (minus, menu, delete) the page region closes if that tab was open. Cmd/Ctrl+W hands over to the nearest tab that is already loaded (right first, in the sidebar order, then left), else the page region closes |
 | Deleting | The X on an unloaded row (the minus turns into it as the tab unloads, and back when it loads) and the menu's Delete tab remove the tab; a toast offers Undo for 6 seconds, which makes the tab again where it was. A loaded tab is closed first. An agent's tab keeps its own rules: watch, use, close |
 | Switching | Ctrl+Tab and Ctrl+Shift+Tab step through the same order and wrap |
 
 The rules live in `src/features/web/paging.ts` and are tested there and in `src/features/web/data/useWebActions.test.tsx`.
 
 The workspaces section at the foot of the browser sidebar is as tall as its rows (workspaces, a New workspace row, the Agents folder closed), growing when the Agents folder opens and scrolling inside half the sidebar rather than eat the tab list. A workspace row shows its mark, its name and, quietly at the end, how many of its tabs are loaded; rename, icon and colour, delete and reorder are in its right-click menu, and a dragged tab still drops onto a row.
+
+## Flash diagnostics, the change queue and the native-view lock
+
+- Every native view operation (`show`, `hide`, `set_bounds`, `close`, overlay create/place/close, and the no-ops that were skipped) is one `native_op` line in `thaali.log`, and also appended to `native_ops.log` beside it (the last 80), so a crash in the engine leaves a trail. All of them run under one lock (`browser::native`), and a view being closed is never sent another operation.
+- The app side records `ui_flash` lines (region mounts and unmounts, tree patches, no-op events, tree replacements, page-rect changes, snapshot stand-ins) and a `flash_burst` warning when 8 happen inside 500 ms. Help > Diagnostics also outlines a region red when it remounts. `tab_timing` lines time tab create, close and delete.
+- Close, delete, pin and reorder apply on screen at once and go to Nas through `src/features/web/data/outbox.ts`: persistent, sent in order, idempotent (a 404 counts as sent), retried with 1 s to 15 s backoff behind one quiet "Reconnecting" notice, and reported once, with Retry, only when refused or out of attempts.

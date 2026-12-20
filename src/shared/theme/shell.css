@@ -677,3 +677,11 @@
     animation: fade 240ms var(--ease) both;
   }
 }
+
+@layer components {
+  /* Help > Diagnostics: a region that has just remounted is outlined, so a flash can be matched to what redrew. */
+  [data-flash] {
+    outline: 2px solid rgb(255 80 80 / 0.55);
+    outline-offset: -2px;
+  }
+}

@@ -7,13 +7,17 @@ export function tabOrder(tree: NasWebTree, workspace: string): NasWebTab[] {
   return [...sections.pinned, ...sections.temporary];
 }
 
-/** The tab to show once `id` is closed, as a browser does it: the one to its right, else the one to its left, else none. */
-export function neighbourAfterClose(order: readonly string[], id: string): string | null {
-  const at = order.indexOf(id);
+/**
+ * The tab Cmd/Ctrl+W hands over to once `id` is closed: the nearest loaded tab to its right, else to its left, else none. Closing never loads a tab, so an unloaded
+ * neighbour is passed over, and closing from the sidebar's minus hands over to nothing at all.
+ */
+export function neighbourAfterClose(order: readonly NasWebTab[], id: string): string | null {
+  const at = order.findIndex((tab) => tab.id === id);
   if (at < 0) {
     return null;
   }
-  return order[at + 1] ?? order[at - 1] ?? null;
+  const loaded = (tab: NasWebTab) => tab.state !== "frozen";
+  return order.slice(at + 1).find(loaded)?.id ?? order.slice(0, at).reverse().find(loaded)?.id ?? null;
 }
 
 /** Where a tab opened from `opener` goes: right after it. A pinned opener has no temporary tab after it, so the new one is the first temporary tab (`""`). */

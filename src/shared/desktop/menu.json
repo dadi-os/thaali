@@ -156,6 +156,7 @@
       "text": "Help",
       "items": [
         { "id": "help.shortcuts", "text": "Keyboard Shortcuts…" },
+        { "id": "help.diagnostics", "text": "Diagnostics" },
         { "separator": true },
         { "id": "app.logs", "text": "Open Logs", "native": true },
         { "id": "app.recovery", "text": "Recovery Options…", "native": true }

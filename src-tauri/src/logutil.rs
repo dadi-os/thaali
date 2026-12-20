@@ -102,3 +102,22 @@ pub fn emit_with(level: &str, msg: &str, code: Option<&str>) {
         writeln!(file, "{line}").unwrap_or_else(|e| panic!("write THAALI_LOG_FILE {path}: {e}"));
     }
 }
+
+/// The last native view operations, one per line in `native_ops.log` beside `thaali.log`, written as each runs. A crash in the engine leaves nothing in the
+/// log (the process is gone), so this file is what the next launch reads to see what ran last. It keeps the last 80 lines.
+pub fn breadcrumb(line: &str) {
+    let Some(dir) = log_dir() else { return };
+    let path = dir.join("native_ops.log");
+    let _guard = LOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    if std::fs::metadata(&path).map(|m| m.len() > 16_384).unwrap_or(false) {
+        if let Ok(text) = std::fs::read_to_string(&path) {
+            let lines: Vec<&str> = text.lines().collect();
+            let kept = lines[lines.len().saturating_sub(80)..].join("\n");
+            let _ = std::fs::write(&path, format!("{kept}\n"));
+        }
+    }
+    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(file, "{} {line}", rfc3339_now());
+        let _ = file.flush();
+    }
+}

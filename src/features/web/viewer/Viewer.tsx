@@ -91,7 +91,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   };
   const step = (action: "back" | "forward" | "reload" | "stop") => void navigate({ action });
   const closeTab = async () => {
-    const next = neighbourAfterClose(siblings.map((other) => other.id), tab.id);
+    const next = neighbourAfterClose(siblings, tab.id);
     const closed = await actions.closeTab(tab.id).catch((error) => {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
       return false;

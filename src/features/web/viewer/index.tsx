@@ -3,6 +3,7 @@ import { Button } from "../../../shared/ui/Button";
 import { useEffect, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLocation } from "react-router-dom";
+import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { useRetained } from "../../../shared/hooks/useRetained";
@@ -19,6 +20,7 @@ import { Viewer } from "./Viewer";
  * It carries the tint of the tab's workspace (an agent's tab the gray of the Agents area), and goes when the route changes or the tab is closed, expires or is removed (and says so).
  */
 export function PageRegion() {
+  useMountFlash("page-region");
   const id = useSyncExternalStore(subscribeOpenTab, getOpenTab);
   useLocalEngine();
   const { query } = useWebTree();
@@ -42,7 +44,7 @@ export function PageRegion() {
   return (
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
+        <motion.div key="page" {...PAGE} data-region="page" className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
           {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}

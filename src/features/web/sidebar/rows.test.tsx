@@ -33,7 +33,12 @@ describe("tab row close and delete", () => {
     expect(button.getAttribute("aria-label")).toBe("Close Page");
     expect(morph.hasAttribute("data-x")).toBe(false);
     expect(mark.hasAttribute("data-unloaded")).toBe(false);
-    expect(mark.querySelector("img")).not.toBeNull();
+    const img = mark.querySelector("img")!;
+    expect(mark.querySelector(".web-mark-ph")).not.toBeNull();
+    act(() => void img.dispatchEvent(new Event("load")));
+    // Once the icon is loaded the letter tile is gone, not underneath it.
+    expect(mark.querySelector(".web-mark-ph")).toBeNull();
+    expect(mark.querySelector("img[data-ready]")).not.toBeNull();
     act(() => button.click());
     expect(onClose).toHaveBeenCalledOnce();
     expect(onDelete).not.toHaveBeenCalled();

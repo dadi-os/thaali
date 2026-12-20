@@ -17,7 +17,7 @@ export function sidebarBounds(room: number): SplitBounds {
   return { min: SIDEBAR_MIN_PX, max: Math.max(SIDEBAR_MIN_PX, Math.min(SIDEBAR_MAX_PX, room - PAGE_MIN_PX)), fallback: SIDEBAR_DEFAULT_PX };
 }
 
-/** The most the workspaces section may take of a sidebar body of `height` px: it is as tall as its rows, and scrolls inside this rather than eat the tab list. */
+/** The most the workspaces section may take of a sidebar body of `height` px: it is as tall as its rows up to about 45% of it, and scrolls inside this, its header and New workspace row staying put, rather than eat the tab list. */
 export function workspacesMaxHeight(height: number): number | undefined {
-  return height <= 0 ? undefined : Math.max(120, Math.round(height * 0.5));
+  return height <= 0 ? undefined : Math.max(120, Math.round(height * 0.45));
 }

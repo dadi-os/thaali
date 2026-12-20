@@ -1,3 +1,4 @@
+import { useMountFlash } from "../../diagnostics/flash";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { TOAST } from "../../motion";
@@ -64,6 +65,7 @@ export function describeToast(toast: ToastData, now: number): OverlayToast {
  * stack would sit under the native page view, so it is drawn in an overlay view above the page instead (the same toasts, the same store); otherwise it is drawn here.
  */
 export function Toaster() {
+  useMountFlash("toaster");
   const toasts = useSyncExternalStore(subscribeToasts, getToasts);
   const page = useSyncExternalStore(subscribePageLayer, getPageLayer);
   const navigate = useNavigate();

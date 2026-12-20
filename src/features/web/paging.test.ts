@@ -9,11 +9,13 @@ describe("paging rules", () => {
     expect(tabOrder({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs }, "w").map((t) => t.id)).toEqual(["p1", "t1", "t2"]);
   });
 
-  it("activates the tab to the right after a close, else the left, else none", () => {
-    expect(neighbourAfterClose(["a", "b", "c"], "b")).toBe("c");
-    expect(neighbourAfterClose(["a", "b", "c"], "c")).toBe("b");
-    expect(neighbourAfterClose(["a"], "a")).toBeNull();
-    expect(neighbourAfterClose(["a"], "gone")).toBeNull();
+  it("hands over to a loaded neighbour after a close, right first, and never to an unloaded one", () => {
+    const row = (id: string, state: "live" | "frozen") => ({ ...fixtureTab(id, "w", 0, false, id, "https://a.example"), state });
+    expect(neighbourAfterClose([row("a", "live"), row("b", "live"), row("c", "live")], "b")).toBe("c");
+    expect(neighbourAfterClose([row("a", "live"), row("b", "live"), row("c", "frozen")], "b")).toBe("a");
+    expect(neighbourAfterClose([row("a", "frozen"), row("b", "live"), row("c", "frozen")], "b")).toBeNull();
+    expect(neighbourAfterClose([row("a", "live")], "a")).toBeNull();
+    expect(neighbourAfterClose([row("a", "live")], "gone")).toBeNull();
   });
 
   it("places a new tab right after its opener, or first among the temporary tabs when the opener is pinned", () => {

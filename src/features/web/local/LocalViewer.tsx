@@ -7,6 +7,7 @@ import { setOpenTab } from "../../../contexts/webTab";
 import { dismissToastKey, pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { confirmOwner } from "../../../shared/desktop/owner";
+import { flash } from "../../../shared/diagnostics/flash";
 import { isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
 import { copyAddress } from "../actions";
 import { pinUpdateCase } from "../pin";
@@ -125,12 +126,19 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       })
       .catch((error) => !cancelled && setFailure(failureWords(error)));
     let frame = 0;
+    let sent = rect;
     const report = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const rect = measure(element);
-        setPageLayer(rect);
-        void engine.setRect(rect).catch(() => undefined);
+        const next = measure(element);
+        // An observer fires once as it starts and on every layout that leaves the region where it was; only a move or a resize is sent on.
+        if (next.x === sent.x && next.y === sent.y && next.width === sent.width && next.height === sent.height) {
+          return;
+        }
+        sent = next;
+        flash("page_rect", `${next.width}x${next.height} at ${next.x},${next.y}`);
+        setPageLayer(next);
+        void engine.setRect(next).catch(() => undefined);
       });
     };
     const observer = new ResizeObserver(report);
@@ -149,13 +157,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointer.id, entered]);
 
-
-  useEffect(() => {
-    if (!entered) {
-      return;
-    }
-    void engine.show(pointer.id).catch(() => undefined);
-  }, [engine, pointer.id, entered]);
 
   // Leaving: the page is pictured, its view hidden, and only then does the fade play out.
   useEffect(() => {
@@ -185,6 +186,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       return undefined;
     }
     let current = true;
+    flash("stand_in_on", pointer.id);
     engine
       .snapshot(pointer.id)
       .then((picture) => {
@@ -197,6 +199,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       .catch((error) => logLine("warn", `page stand-in: ${failureWords(error)}`));
     return () => {
       current = false;
+      flash("stand_in_off", pointer.id);
       setStandIn(null);
       // The page takes the keyboard back only if nothing of the app is being typed in (an address with suggestions open, a field in a dialog).
       const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
@@ -264,7 +267,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (litPage(pointer.id) === undefined) {
       return;
     }
-    const next = neighbourAfterClose(siblings.map((other) => other.id), tab.id);
+    const next = neighbourAfterClose(siblings, tab.id);
     try {
       await actions.closeTab(tab.id);
       setOpenTab(next);

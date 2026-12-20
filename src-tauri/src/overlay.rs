@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use tauri::webview::WebviewBuilder;
 use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Rect, State, WebviewUrl};
 
-use crate::browser::PageRect;
+use crate::browser::{flash, clear_closing, is_closing, mark_closing, native, PageRect};
 
 #[derive(Default)]
 pub struct OverlayState {
@@ -31,10 +31,14 @@ pub async fn overlay_open(app: AppHandle, state: State<'_, OverlayState>, id: St
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("invalid_request: an overlay id is letters, digits and dashes".into());
     }
+    let _op = native();
     if let Some(old) = app.get_webview(&label(&id)) {
+        flash("overlay_replace", &id);
         old.close().map_err(|e| e.to_string())?;
     }
     state.surfaces.lock().unwrap().insert(id.clone(), surface);
+    flash("overlay_create", &id);
+    clear_closing(&label(&id));
     let window = app.get_window("main").ok_or("main window is missing")?;
     let builder = WebviewBuilder::new(label(&id), WebviewUrl::App(format!("index.html?overlay={id}").into()));
     let created = window.add_child(builder).map_err(|e| format!("open overlay {id}: {e}"))?;
@@ -54,8 +58,13 @@ pub fn overlay_surface(state: State<'_, OverlayState>, id: String) -> Result<Str
 /// Moves, sizes and shows surface `id`; the overlay's page calls it once it has measured its content. It takes focus unless `focus` is false.
 #[tauri::command]
 pub async fn overlay_place(app: AppHandle, id: String, rect: PageRect, focus: Option<bool>) -> Result<(), String> {
+    let _op = native();
+    if is_closing(&app, &label(&id)) {
+        return Ok(());
+    }
     match app.get_webview(&label(&id)) {
         Some(wv) => {
+            flash("overlay_place", &format!("{id} {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y));
             wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
             wv.show().map_err(|e| e.to_string())?;
             // A notice or a suggestion beside a field never takes the keyboard from the page under it.
@@ -72,8 +81,13 @@ pub async fn overlay_place(app: AppHandle, id: String, rect: PageRect, focus: Op
 #[tauri::command]
 pub async fn overlay_close(app: AppHandle, state: State<'_, OverlayState>, id: String) -> Result<(), String> {
     state.surfaces.lock().unwrap().remove(&id);
+    let _op = native();
     match app.get_webview(&label(&id)) {
-        Some(wv) => wv.close().map_err(|e| e.to_string()),
+        Some(wv) => {
+            flash("overlay_close", &id);
+            mark_closing(&label(&id));
+            wv.close().map_err(|e| e.to_string())
+        }
         None => Ok(()),
     }
 }

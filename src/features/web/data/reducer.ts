@@ -6,6 +6,11 @@ const ENVELOPE = ["type", "tab", "rev"];
 /** Fields whose absence from a `tab_state` event is itself the news: no `driving` means no helper is working. */
 const CLEARED_WHEN_ABSENT = ["driving"] as const;
 
+/** Whether two field values are the same, objects and lists by content. */
+function sameValue(a: unknown, b: unknown): boolean {
+  return Object.is(a, b) || (typeof a === "object" && typeof b === "object" && a !== null && b !== null && JSON.stringify(a) === JSON.stringify(b));
+}
+
 /** What a Nas event does to the tree held in the cache. */
 export type WebEventResult = {
   /** The tree after the event: the same object when nothing changed. */
@@ -35,6 +40,13 @@ export function applyWebEvent(tree: NasWebTree, event: NasWebChanged | NasWebTab
   const index = tree.tabs.findIndex((tab) => tab.id === event.tab);
   if (index < 0 || event.rev > tree.rev) {
     return { tree, refetch: true };
+  }
+  const held = tree.tabs[index] as unknown as Record<string, unknown>;
+  const changed = Object.entries(event).filter(([field, value]) => !ENVELOPE.includes(field) && !sameValue(held[field], value));
+  const cleared = CLEARED_WHEN_ABSENT.filter((field) => !(field in event) && field in held);
+  if (changed.length === 0 && cleared.length === 0) {
+    // An event that says what the tab already is changes nothing, so nothing downstream redraws.
+    return { tree, refetch: false };
   }
   const patched: Record<string, unknown> = { ...tree.tabs[index] };
   for (const [field, value] of Object.entries(event)) {

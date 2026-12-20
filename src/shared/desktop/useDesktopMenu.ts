@@ -9,6 +9,8 @@ import { getChatState, openAgent, subscribeChat } from "../../contexts/chat";
 import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import { requestDock } from "../../contexts/dock";
 import { SEARCH_ENGINES, setSearchEngine, useSearchEngine } from "../../features/web/address";
+import { toggleDiagnostics } from "../diagnostics/flash";
+import { pushToast } from "../../contexts/toasts";
 import { logLine } from "../lib/log";
 import { CHORDS, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
 import { setTrayUnread } from "./trayMark";
@@ -87,6 +89,10 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
     }
   }, [engine]);
   useMenuAction("help.shortcuts", opts.onShortcuts);
+  useMenuAction("help.diagnostics", () => {
+    const on = toggleDiagnostics();
+    pushToast({ key: "diagnostics", tone: "info", title: on ? "Diagnostics on" : "Diagnostics off", body: on ? "A region that remounts is outlined in red for a moment. Every show, hide and remount is in the log." : undefined });
+  });
 
   useEffect(() => {
     const working = agentsQuery.isSuccess && agentsQuery.data !== undefined ? workingAgents(agentsQuery.data).slice(0, AGENT_ROWS_MAX) : [];
