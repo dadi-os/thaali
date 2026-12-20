@@ -79,6 +79,12 @@ export function coversPage(root: ParentNode, body: HTMLElement, pageRect: LayerR
 }
 
 let covered = false;
+let coveredAt = 0;
+
+/** When the page was last found covered, from `performance.now()`: the start of the time a layer takes to be drawn over the page. */
+export function coveredSince(): number {
+  return coveredAt;
+}
 const coverListeners = new Set<() => void>();
 
 /** Whether something of the app is drawn over the page view now; it changes as layers open, close and move. */
@@ -97,6 +103,7 @@ export function checkCovered(): void {
   const next = coversPage(document, document.body, page);
   if (next !== covered) {
     covered = next;
+    coveredAt = performance.now();
     coverListeners.forEach((listener) => listener());
   }
 }
@@ -108,7 +115,12 @@ export function watchLayers(): () => void {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(checkCovered);
   };
-  const observer = new MutationObserver(later);
+  // A layer is found in the same task that draws it, before the frame is painted, so the page can stand down on that frame (the frame check stays for layers that move or fade in).
+  const now = () => {
+    queueMicrotask(checkCovered);
+    later();
+  };
+  const observer = new MutationObserver(now);
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "role"] });
   const unsubscribe = subscribePageLayer(later);
   return () => {

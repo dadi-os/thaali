@@ -8,7 +8,7 @@ import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserCon
 import { confirmOwner } from "../../../shared/desktop/owner";
 import { webOutbox } from "../data/webOutbox";
 import { endSwitch, flash } from "../../../shared/diagnostics/flash";
-import { isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
+import { coveredSince, isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
 import { copyAddress } from "../actions";
 import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
@@ -17,9 +17,11 @@ import type { ActionList } from "../../../shared/interaction/actions";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { BlankTab } from "./BlankTab";
+import { REFRESH_MS, rememberSnapshot, snapshotOf } from "./snapshots";
+import { TabMark } from "../sidebar/rows";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
-import { isSystemOwned, tabsOf } from "../tree";
+import { isSystemOwned, tabName, tabsOf } from "../tree";
 import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
@@ -60,6 +62,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const reduced = useReducedMotion();
   const [entered, setEntered] = useState(false);
   // A new tab is a page the app draws itself: no site is loaded, and no native view made, until an address is typed or one of its links is chosen (`launch`).
+  const [ready, setReady] = useState(false);
   const [launch, setLaunch] = useState<{ tab: string; url: string } | null>(null);
   const launched = launch !== null && launch.tab === pointer.id ? launch.url : null;
   const blank = launched === null && (pointer.url === "" || pointer.url === "about:blank") && !pointer.pinned && litPage(pointer.id) === undefined;
@@ -124,9 +127,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       light = engine.show(pointer.id).then(() => engine.setRect(rect));
     }
     setPageLayer(rect);
+    setReady(false);
     light
       .then(() => {
         endSwitch(pointer.id);
+        setReady(true);
         setFailure(null);
         webOutbox.enqueue({ kind: "opened", id: pointer.id }, "update the tab", undefined, (error) => {
           logLine("warn", `web opened ${pointer.id}: ${failureWords(error)}`);
@@ -177,6 +182,13 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       done();
       return;
     }
+    const kept = snapshotOf(pointer.id);
+    if (kept !== undefined) {
+      // The picture kept while the page showed stands in on this very frame: nothing is asked of the engine first.
+      setStandIn(kept);
+      void engine.hideAll().catch(() => undefined).finally(done);
+      return;
+    }
     engine
       .snapshot(pointer.id)
       .then((picture) => {
@@ -188,6 +200,27 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [present]);
 
+  // While the page shows, its picture is kept fresh: every few seconds, and once a load settles, so a layer or a switch away never shows an old one.
+  useEffect(() => {
+    if (blank || !entered || covered || litPage(pointer.id) === undefined) {
+      return undefined;
+    }
+    let live = true;
+    const take = () => {
+      if (live && document.hasFocus() && !document.hidden) {
+        engine.snapshot(pointer.id).then((picture) => live && rememberSnapshot(pointer.id, picture), () => undefined);
+      }
+    };
+    const timer = setInterval(take, REFRESH_MS);
+    const settled = tab.loading ? undefined : setTimeout(take, 400);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      clearTimeout(settled);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blank, entered, covered, pointer.id, tab.loading, ready]);
+
   // The native page view is above everything the app draws. While a popover, menu, tooltip or modal of the app is over its area, a picture of the page stands in for it
   // and the view is hidden (sound goes on playing); when the layer goes, the view comes back and takes the keyboard again.
   useEffect(() => {
@@ -196,23 +229,33 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     let current = true;
     flash("stand_in_on", pointer.id);
-    engine
-      .snapshot(pointer.id)
-      .then((picture) => {
-        if (current) {
-          setStandIn(picture);
-          return engine.hideAll();
-        }
-        return undefined;
-      })
-      .catch((error) => logLine("warn", `page stand-in: ${failureWords(error)}`));
+    const requested = coveredSince();
+    const kept = snapshotOf(pointer.id);
+    if (kept !== undefined) {
+      // The picture kept while the page showed stands in at once, so the layer is never drawn under the page while the engine is asked for one.
+      setStandIn(kept);
+      void engine.hideAll().then(() => logLine("info", `modal_cover ${Math.round(performance.now() - requested)} ms (kept picture)`, "tab_timing"), () => undefined);
+    } else {
+      engine
+        .snapshot(pointer.id)
+        .then((picture) => {
+          if (current) {
+            rememberSnapshot(pointer.id, picture);
+            setStandIn(picture);
+            return engine.hideAll().then(() => logLine("info", `modal_cover ${Math.round(performance.now() - requested)} ms (captured)`, "tab_timing"));
+          }
+          return undefined;
+        })
+        .catch((error) => logLine("warn", `page stand-in: ${failureWords(error)}`));
+    }
     return () => {
       current = false;
       flash("stand_in_off", pointer.id);
       setStandIn(null);
       // The page takes the keyboard back only if nothing of the app is being typed in (an address with suggestions open, a field in a dialog).
       const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
-      void engine.show(pointer.id, !typing).catch(() => undefined);
+      const closed = performance.now();
+      void engine.show(pointer.id, !typing).then(() => logLine("info", `modal_restore ${Math.round(performance.now() - closed)} ms`, "tab_timing"), () => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [covered, pointer.id, blank]);
@@ -444,13 +487,26 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
         {blank ? <BlankTab tree={tree} tab={tab} onOpen={(url) => setLaunch({ tab: pointer.id, url })} /> : null}
-        {standIn === null ? null : <img src={standIn} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />}
+        {blank ? null : <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />}
         {shownFailure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
             {shownFailure}
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** What fills the page's slot before and under the native view: the last picture of the page when there is one, else the tab's mark and name, so the slot is never empty. */
+function PageSlot({ picture, ready, tab }: { picture: string | undefined; ready: boolean; tab: NasWebTab }) {
+  if (picture !== undefined) {
+    return <img src={picture} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />;
+  }
+  return ready ? null : (
+    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden>
+      <TabMark tab={tab} size={28} />
+      <span className="max-w-[60%] truncate text-[13px]">{tabName(tab)}</span>
     </div>
   );
 }

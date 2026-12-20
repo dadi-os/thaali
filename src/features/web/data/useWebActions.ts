@@ -12,6 +12,7 @@ import { timed } from "../../../shared/diagnostics/flash";
 import { failureWords } from "./failure";
 import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { clientIdsRefused, mintTabId, refusedClientId, withNewTab } from "./newTab";
+import { forgetSnapshot } from "../local/snapshots";
 import { webOutbox } from "./webOutbox";
 import type { OutboxOp } from "./outbox";
 
@@ -149,6 +150,7 @@ export function useWebActions() {
     }),
     /** Deletes a tab for good, after unloading its page. A local tab can be had back for a few seconds: the toast's Undo makes it again where it was. */
     deleteTab: (tab: NasWebTab): Promise<void> => timed("tab_delete", async () => {
+      forgetSnapshot(tab.id);
       const gone = (tree: NasWebTree): NasWebTree => ({ ...tree, tabs: tree.tabs.filter((other) => other.id !== tab.id) });
       if (tab.where !== "local") {
         await queued("delete the tab", gone, { kind: "close", id: tab.id });
