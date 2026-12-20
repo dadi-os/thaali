@@ -18,12 +18,12 @@ const rule = (selector: string) => new RegExp(`${selector.replace(/[.[\]]/g, "\\
 
 describe("tab row close and delete", () => {
   const render = (state: "live" | "frozen", onClose = vi.fn(), onDelete = vi.fn()) => {
-    const tab = { ...fixtureTab("t", "w", 0, false, "Page", "https://a.example/"), state };
+    const tab = { ...fixtureTab("t", "w", 0, false, "Page", "https://a.example/"), state, favicon_url: "icons/a.png" };
     const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
     act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={onClose} onDelete={onDelete} onHome={() => undefined} onNudge={() => undefined} />));
-    return { button: host.querySelector<HTMLButtonElement>(".web-close")!, morph: host.querySelector(".web-morph")!, mark: host.querySelector(".web-mark")! };
+    return { button: host.querySelector<HTMLButtonElement>(".web-close")!, morph: host.querySelector(".web-morph")!, mark: host.querySelector(".web-mark")!, host };
   };
 
   it("closes a loaded tab with a minus, and shows its icon in full colour", () => {
@@ -33,18 +33,22 @@ describe("tab row close and delete", () => {
     expect(button.getAttribute("aria-label")).toBe("Close Page");
     expect(morph.hasAttribute("data-x")).toBe(false);
     expect(mark.hasAttribute("data-unloaded")).toBe(false);
+    expect(mark.querySelector("img")).not.toBeNull();
     act(() => button.click());
     expect(onClose).toHaveBeenCalledOnce();
     expect(onDelete).not.toHaveBeenCalled();
   });
 
-  it("deletes an unloaded tab with an X, and grays its icon", () => {
+  it("deletes an unloaded tab with an X", () => {
     const onClose = vi.fn();
     const onDelete = vi.fn();
     const { button, morph, mark } = render("frozen", onClose, onDelete);
     expect(button.getAttribute("aria-label")).toBe("Delete Page");
     expect(morph.hasAttribute("data-x")).toBe(true);
     expect(mark.hasAttribute("data-unloaded")).toBe(true);
+    // The box holds an icon for it, but an unloaded tab shows only the neutral letter.
+    expect(mark.querySelector("img")).toBeNull();
+    expect(mark.textContent).toBe("A");
     act(() => button.click());
     expect(onDelete).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();

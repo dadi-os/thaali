@@ -65,7 +65,7 @@ export function TipBody({ lines }: { lines: TipLines }) {
 
 /**
  * A page's mark: its icon as Nas serves it (never fetched from the site), over a placeholder, the first letter of its host, that shows while the icon loads and stays when
- * it is absent or fails. A crashed tab shows a warning in its place, and a frozen one its icon dimmed.
+ * it is absent or fails. A crashed tab shows a warning in its place. A tab that is only a pointer here (unloaded) never shows the site's icon, even one uploaded earlier: it keeps the neutral letter in muted ink, so loaded and unloaded tabs read at a glance.
  */
 export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
   const [failed, setFailed] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
       <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
         {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
       </span>
-      {tab.favicon_url === undefined || failed === tab.favicon_url ? null : <img src={nas.web.faviconUrl(tab.favicon_url)} alt="" draggable={false} onError={() => setFailed(tab.favicon_url ?? null)} />}
+      {frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : <img src={nas.web.faviconUrl(tab.favicon_url)} alt="" draggable={false} onError={() => setFailed(tab.favicon_url ?? null)} />}
     </span>
   );
 }

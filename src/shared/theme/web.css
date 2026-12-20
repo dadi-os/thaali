@@ -222,10 +222,9 @@
     transform: rotate(-45deg);
   }
 
-  /* A tab that is only a pointer: its page's icon grayed and dimmed, to read at a glance beside the loaded ones in full colour. */
-  .web-mark[data-unloaded] {
-    filter: grayscale(1);
-    opacity: 0.45;
+  /* A tab that is only a pointer shows the neutral letter in muted ink, never the site's icon. */
+  .web-mark[data-unloaded] .web-mark-ph {
+    color: var(--ink-muted);
   }
 
   @media (prefers-reduced-motion: reduce) {

@@ -88,7 +88,7 @@ export function AppShell() {
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           <ErrorBoundary key={location.pathname} reload label={location.pathname === "/" ? "Home" : location.pathname.slice(1)}>
-            <motion.div key={location.pathname} style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }} {...RISE}>
+            <motion.div key={location.pathname} style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }} {...PAGE}>
               <Outlet />
             </motion.div>
           </ErrorBoundary>
