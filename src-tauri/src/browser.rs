@@ -20,7 +20,7 @@ use crate::logutil;
 const DEFAULT_WARM: usize = 6;
 static WARM_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(DEFAULT_WARM);
 /// Tabs whose page is making sound: never discarded to make room.
-static PLAYING: Mutex<std::collections::HashSet<String>> = Mutex::new(std::collections::HashSet::new());
+static PLAYING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
 /// Sets how many lit tabs are kept (at least 2), for the app's own setting.
 #[tauri::command]
@@ -706,7 +706,7 @@ fn govern(app: &AppHandle, state: &BrowserState) {
         }
         let visible = state.visible.lock().unwrap().clone();
         let playing = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
-        lit.iter().filter(|(t, _)| visible.as_deref() != Some(t.as_str()) && !playing.contains(t.as_str())).min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
+        lit.iter().filter(|(t, _)| visible.as_deref() != Some(t.as_str()) && !playing.iter().any(|p| p == t.as_str())).min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
     };
     if let Some(tab) = victim {
         discard(app, state, &tab, "too many lit tabs");
@@ -841,10 +841,9 @@ pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
 pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
     {
         let mut sounding = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
+        sounding.retain(|t| t != tab);
         if playing {
-            sounding.insert(tab.to_string());
-        } else {
-            sounding.remove(tab);
+            sounding.push(tab.to_string());
         }
     }
     emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
