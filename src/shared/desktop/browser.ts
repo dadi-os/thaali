@@ -17,6 +17,7 @@ export type BrowserEvent =
   | { kind: "passkey"; tab: string }
   | { kind: "field"; tab: string; field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number }
   | { kind: "field_blur"; tab: string }
+  | { kind: "page_down"; tab: string }
   | { kind: "chip_key"; tab: string; key: "up" | "down" | "enter" | "esc" }
   | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }

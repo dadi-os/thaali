@@ -70,6 +70,8 @@
   if (document.documentElement) start(); else document.addEventListener("DOMContentLoaded", start, { once: true });
   window.addEventListener("scroll", watch, true);
   window.addEventListener("resize", watch);
+  // A press on the page never reaches the app's own document, so the app is told of it (to put away an address being edited).
+  window.addEventListener("pointerdown", (event) => { if (event.isTrusted) send({ t: "pagedown" }); }, true);
   // While the app shows its suggestion it sets `__dadiFields.open` to the number of rows; the arrow keys then move in it, Enter takes the
   // highlighted one and Escape puts it away. The keys go to the app, which owns the highlight.
   let armed = false;

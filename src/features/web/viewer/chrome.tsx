@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { classifyAddress, useSearchEngine } from "../address";
+import { classifyAddress, nextEditText, useSearchEngine } from "../address";
+import { onPageDown } from "../local/store";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { WEB_TREE_KEY } from "../data/keys";
@@ -70,7 +71,21 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
       void onGo(searchUrl(entry.text, engine));
     }
   };
-  useDismiss({ open: editing, onDismiss: () => setText(null) });
+  const form = useRef<HTMLFormElement>(null);
+  // Escape, or a press outside the field and its suggestions, puts the edit away; so does a press on the native page (it never reaches this document) and the window losing focus.
+  useDismiss({ open: editing, onDismiss: () => setText((held) => nextEditText(held, "escape", tab.url)), surface: form, outside: true });
+  useEffect(() => {
+    if (!editing) {
+      return undefined;
+    }
+    const away = () => setText((held) => nextEditText(held, "away", tab.url));
+    window.addEventListener("blur", away);
+    const stop = onPageDown(away);
+    return () => {
+      window.removeEventListener("blur", away);
+      stop();
+    };
+  }, [editing, tab.url]);
   useEffect(() => {
     if (editing) {
       input.current?.select();
@@ -80,7 +95,7 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   useEffect(() => setText(blank && editable ? "" : null), [tab.id]);
   useEffect(() => {
     if (editRequest > 0 && editable) {
-      setText(tab.url);
+      setText((held) => nextEditText(held, "chord", tab.url));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editRequest]);
@@ -96,7 +111,7 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   };
   const tone = identity.kind === "insecure" ? "var(--due-ink)" : identity.kind === "secure" ? "var(--sage-text)" : "var(--ink-muted)";
   return (
-    <form onSubmit={submit} style={{ position: "relative" }} className="web-address ui-trans" data-bare="" data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
+    <form ref={form} onSubmit={submit} style={{ position: "relative" }} className="web-address ui-trans" data-bare="" data-invalid={error === null ? undefined : ""} data-editing={editing ? "" : undefined}>
       <Tooltip content={identity.words} className="flex-none">
         <span className="flex size-[22px] items-center justify-center" style={{ color: tone }} aria-label={identity.words}>
           <Icon name={identity.kind === "secure" ? "lock" : identity.kind === "insecure" ? "alert" : "globe"} size={14} />

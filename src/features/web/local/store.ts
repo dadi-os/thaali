@@ -58,6 +58,13 @@ export function neverSaveFor(host: string): void {
 /** Where the sign-in field with focus is, in the page's own viewport. */
 export type FocusedField = { field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number };
 let fields = new Map<string, FocusedField>();
+const pageDowns = new Set<() => void>();
+
+/** Hears a press on the native page, which never reaches this document; returns the unsubscribe function. */
+export function onPageDown(listener: () => void): () => void {
+  pageDowns.add(listener);
+  return () => void pageDowns.delete(listener);
+}
 const chipKeys = new Set<(tab: string, key: "up" | "down" | "enter" | "esc") => void>();
 
 /** The sign-in field that has focus on a lit tab, if any. */
@@ -201,6 +208,10 @@ export function applyBrowserEvent(event: BrowserEvent): void {
       fields.delete(event.tab);
       publish(new Map(lit));
     }
+    return;
+  }
+  if (event.kind === "page_down") {
+    pageDowns.forEach((listener) => listener());
     return;
   }
   if (event.kind === "chip_key") {

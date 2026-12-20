@@ -37,3 +37,20 @@ describe("classifyAddress", () => {
     expect(classifyAddress("cats & dogs", "duckduckgo")?.url).toBe("https://duckduckgo.com/?q=cats%20%26%20dogs");
   });
 });
+
+import { nextEditText } from "./address";
+
+describe("address field focus", () => {
+  it("opens on the chord and closes on the chord again", () => {
+    expect(nextEditText(null, "chord", "https://a.example/")).toBe("https://a.example/");
+    expect(nextEditText("https://a.example/", "chord", "https://a.example/")).toBeNull();
+    expect(nextEditText("typed", "chord", "https://a.example/")).toBeNull();
+  });
+
+  it("returns to the display on a press elsewhere or Escape, discarding what was typed", () => {
+    expect(nextEditText("typed", "away", "x")).toBeNull();
+    expect(nextEditText("", "away", "x")).toBeNull();
+    expect(nextEditText("typed", "escape", "x")).toBeNull();
+    expect(nextEditText(null, "away", "x")).toBeNull();
+  });
+});

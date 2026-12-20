@@ -91,3 +91,17 @@ export function classifyAddress(text: string, engine: SearchEngine = "google"): 
   }
   return url(`${isPrivate(host) ? "http" : "https"}://${typed}`);
 }
+
+/** What can happen to the address field while it may be being edited. */
+export type AddressEvent = "chord" | "away" | "escape";
+
+/**
+ * The text being edited after `event`, `null` meaning the field shows its normal display. Cmd+L opens the edit on the page's address and, pressed again, puts it
+ * away; a press anywhere else (the page, the sidebar, another window) or Escape discards whatever was typed and shows the display again. Navigating is Enter's, not this.
+ */
+export function nextEditText(editing: string | null, event: AddressEvent, address: string): string | null {
+  if (event === "chord") {
+    return editing === null ? address : null;
+  }
+  return null;
+}

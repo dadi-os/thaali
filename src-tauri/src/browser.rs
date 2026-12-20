@@ -117,6 +117,8 @@ pub enum BrowserEvent {
     /// A sign-in field has focus (or stopped having it) at this box of the page's own viewport, for the inline suggestion.
     Field { tab: String, field: String, x: f64, y: f64, w: f64, h: f64 },
     FieldBlur { tab: String },
+    /// The page was pressed.
+    PageDown { tab: String },
     /// An arrow, Enter or Escape pressed in the field while the suggestion is shown.
     ChipKey { tab: String, key: String },
     /// A page asked for a passkey, which this build cannot provide; the page was told so at once.
@@ -762,6 +764,10 @@ pub(crate) fn emit_field(app: &AppHandle, tab: &str, c: &serde_json::Value) {
     let n = |k: &str| c[k].as_f64().unwrap_or(0.0);
     let kind = c["kind"].as_str().filter(|k| ["username", "password", "otp"].contains(k)).unwrap_or("username").to_string();
     emit(app, BrowserEvent::Field { tab: tab.to_string(), field: kind, x: n("x"), y: n("y"), w: n("w"), h: n("h") });
+}
+
+pub(crate) fn emit_page_down(app: &AppHandle, tab: &str) {
+    emit(app, BrowserEvent::PageDown { tab: tab.to_string() });
 }
 
 pub(crate) fn emit_field_blur(app: &AppHandle, tab: &str) {
