@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePresence, useReducedMotion } from "motion/react";
+import { layeredActive } from "../../../shared/desktop/layered";
 import { PAGE_IN_MS } from "../../../shared/motion";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -75,7 +76,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const blank = launched === null && (pointer.url === "" || pointer.url === "about:blank") && !pointer.pinned && litPage(pointer.id) === undefined;
   const [present, leave] = usePresence();
   useEffect(() => {
-    const timer = setTimeout(() => setEntered(true), reduced === true ? 0 : PAGE_IN_MS);
+    const timer = setTimeout(() => setEntered(true), reduced === true || layeredActive() ? 0 : PAGE_IN_MS);
     return () => clearTimeout(timer);
   }, [reduced]);
   useSyncExternalStore(subscribeLocal, localVersion);

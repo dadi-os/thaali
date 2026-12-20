@@ -1,3 +1,6 @@
+import { logLine } from "../lib/log";
+import { layeringRegions, type Regions, type RegionShape } from "./browser";
+import { layeredActive, subscribeLayered } from "./layered";
 import { overlaysAvailable } from "./overlay";
 
 /** A rectangle in window coordinates. */
@@ -100,12 +103,158 @@ export function subscribeCovered(listener: () => void): () => void {
 
 /** Looks again at what covers the page and tells listeners if the answer changed. */
 export function checkCovered(): void {
+  if (layeredActive()) {
+    return;
+  }
   const next = coversPage(document, document.body, page);
   if (next !== covered) {
     covered = next;
     coveredAt = performance.now();
     coverListeners.forEach((listener) => listener());
   }
+}
+
+/** A drawn element that may be part of a layer over the page, as the region reporter reads it from the DOM. */
+export type LayerCandidate = { rect: LayerRect; radius: number; painted: boolean; scrim: number | null };
+
+const MAX_SHAPES = 40;
+
+const contains = (outer: LayerRect, inner: LayerRect) =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+
+/**
+ * The regions to report for the page slot `pageRect`: a painted candidate that meets the slot is a shape (one inside another is dropped), and a scrim candidate
+ * sets the dim instead of being a shape, so the page shows through under it and dims natively. A wrapper that paints nothing is no shape.
+ */
+export function regionsFrom(candidates: LayerCandidate[], pageRect: LayerRect | null): Regions {
+  const slot: RegionShape | null = pageRect === null ? null : { ...pageRect, radius: 0 };
+  if (pageRect === null) {
+    return { slot, shapes: [], scrim: null };
+  }
+  const meeting = candidates.filter((c) => overlaps(c.rect, pageRect));
+  const scrims = meeting.filter((c) => c.scrim !== null).map((c) => c.scrim as number);
+  const shapes: RegionShape[] = [];
+  for (const c of meeting.filter((candidate) => candidate.painted && candidate.scrim === null).sort((a, b) => b.rect.width * b.rect.height - a.rect.width * a.rect.height)) {
+    if (shapes.length < MAX_SHAPES && !shapes.some((kept) => contains(kept, c.rect))) {
+      shapes.push({ ...c.rect, radius: c.radius });
+    }
+  }
+  return { slot, shapes, scrim: scrims.length === 0 ? null : Math.max(...scrims) };
+}
+
+/** The alpha of a computed CSS colour (`rgb(…)`, `rgba(…)`, `color(srgb … / a)`): 1 when it has none, 0 for transparent. */
+export function alphaOf(color: string): number {
+  if (color === "transparent") {
+    return 0;
+  }
+  const slash = /\/\s*([\d.]+)(%?)\s*\)/.exec(color);
+  if (slash !== null) {
+    return Number(slash[1]) / (slash[2] === "%" ? 100 : 1);
+  }
+  const legacy = /^rgba\(([^)]+)\)$/.exec(color);
+  return legacy === null ? 1 : Number(legacy[1].split(",")[3]);
+}
+
+const MEDIA = new Set(["IMG", "SVG", "CANVAS", "VIDEO", "INPUT", "TEXTAREA"]);
+
+/** Every drawn element that could be a layer over the page: what {@link coversPage} walks, with what each paints. */
+function candidatesNow(): LayerCandidate[] {
+  const body = document.body;
+  const portals = [...body.children].filter((el) => el.id !== "root" && !["SCRIPT", "STYLE", "LINK"].includes(el.tagName));
+  const found = [...portals.flatMap((el) => [el, ...el.querySelectorAll("*")]), ...document.querySelectorAll(LAYER_SELECTOR)];
+  return found.slice(0, 600).flatMap((el) => {
+    const rect = rectOf(el);
+    if (rect.width <= 0 || rect.height <= 0 || !isDrawn(el)) {
+      return [];
+    }
+    const style = getComputedStyle(el);
+    const alpha = alphaOf(style.backgroundColor);
+    const scrim = el.matches(".modal-scrim") ? alpha : null;
+    return [{ rect, radius: parseFloat(style.borderTopLeftRadius) || 0, painted: alpha > 0 || style.boxShadow !== "none" || MEDIA.has(el.tagName.toUpperCase()), scrim }];
+  });
+}
+
+const same = (a: Regions, b: Regions) => JSON.stringify(a) === JSON.stringify(b);
+const SLOW_FRAME_MS = 34;
+
+/**
+ * The layered page's reporter: tells the native side where the page's slot is and which layers of the app meet it, so the hole follows the slot and closes under
+ * each layer. A layer opening is sent on the second frame after the DOM changed (its pixels are in the app's last frame by then), one closing at once. It logs
+ * `layered_open` (the change to the native ack) and, while a layer is open, the frames drawn and the slow ones.
+ */
+function watchRegions(): () => void {
+  let last: Regions = { slot: null, shapes: [], scrim: null };
+  let changedAt = 0;
+  let frame = 0;
+  let timing: { frames: number; slow: number; worst: number; previous: number } | null = null;
+  let loop = 0;
+  const tick = (now: number) => {
+    if (timing !== null) {
+      timing.frames += 1;
+      const gap = timing.previous === 0 ? 0 : now - timing.previous;
+      timing.slow += gap > SLOW_FRAME_MS ? 1 : 0;
+      timing.worst = Math.max(timing.worst, gap);
+      timing.previous = now;
+      loop = requestAnimationFrame(tick);
+    }
+  };
+  const send = (next: Regions) => {
+    if (same(next, last)) {
+      return;
+    }
+    const opening = last.shapes.length === 0 && last.scrim === null && (next.shapes.length > 0 || next.scrim !== null);
+    const closing = next.shapes.length === 0 && next.scrim === null && (last.shapes.length > 0 || last.scrim !== null);
+    last = next;
+    const requested = changedAt;
+    if (opening) {
+      timing = { frames: 0, slow: 0, worst: 0, previous: 0 };
+      loop = requestAnimationFrame(tick);
+    }
+    if (closing && timing !== null) {
+      logLine("info", `layered_frames ${timing.frames} frames, ${timing.slow} over ${SLOW_FRAME_MS} ms, worst ${Math.round(timing.worst)} ms`, "tab_timing");
+      cancelAnimationFrame(loop);
+      timing = null;
+    }
+    layeringRegions(next).then(
+      () => (opening ? logLine("info", `layered_open ${Math.round(performance.now() - requested)} ms (change to native ack)`, "tab_timing") : undefined),
+      (error) => logLine("warn", `layered regions: ${error instanceof Error ? error.message : String(error)}`),
+    );
+  };
+  const measure = () => regionsFrom(layeredActive() ? candidatesNow() : [], page);
+  const later = () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => send(measure()));
+    });
+  };
+  const changed = () => {
+    changedAt = performance.now();
+    queueMicrotask(() => {
+      const next = measure();
+      const smaller = next.shapes.length < last.shapes.length || (next.scrim === null && last.scrim !== null);
+      if (smaller) {
+        cancelAnimationFrame(frame);
+        send(next);
+      } else {
+        later();
+      }
+    });
+  };
+  const observer = new MutationObserver(changed);
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "role"] });
+  const stopPage = subscribePageLayer(() => {
+    changedAt = performance.now();
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => send(measure()));
+  });
+  const stopStarted = subscribeLayered(changed);
+  return () => {
+    cancelAnimationFrame(frame);
+    cancelAnimationFrame(loop);
+    observer.disconnect();
+    stopPage();
+    stopStarted();
+  };
 }
 
 /** Watches the document for layers coming and going, for as long as the app runs. Returns the function that stops it. */
@@ -123,9 +272,11 @@ export function watchLayers(): () => void {
   const observer = new MutationObserver(now);
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style", "class", "role"] });
   const unsubscribe = subscribePageLayer(later);
+  const stopRegions = watchRegions();
   return () => {
     cancelAnimationFrame(frame);
     observer.disconnect();
     unsubscribe();
+    stopRegions();
   };
 }

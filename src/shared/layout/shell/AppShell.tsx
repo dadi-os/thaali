@@ -19,6 +19,7 @@ import { Toaster } from "./Toaster";
 import { bootstrapMesh } from "../../../contexts/connection";
 import { useConnection } from "../../hooks/useConnection";
 import { useActivityToasts } from "../../../features/chat/useActivityToasts";
+import { startLayered } from "../../desktop/layered";
 import { watchLayers } from "../../desktop/layers";
 import { useDesktopMenu } from "../../desktop/useDesktopMenu";
 import { SkewBanner } from "./SkewBanner";
@@ -55,7 +56,10 @@ export function AppShell() {
   useLiveQueries();
   useActivityToasts();
   useDeviceRemote();
-  useEffect(() => watchLayers(), []);
+  useEffect(() => {
+    void startLayered();
+    return watchLayers();
+  }, []);
   useDesktopMenu({
     onShortcuts: () => setShortcutsOpen(true),
     onProvision: () => {

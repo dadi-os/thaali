@@ -85,6 +85,16 @@ fn main() {
             .flag("-Wno-deprecated-declarations")
             .flag("-mmacosx-version-min=11.0")
             .compile("thaali_default_browser");
+
+        let layering = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/layering.m");
+        println!("cargo:rerun-if-changed={}", layering.display());
+        cc::Build::new()
+            .file(&layering)
+            .flag("-fobjc-arc")
+            .flag("-mmacosx-version-min=11.0")
+            .compile("thaali_layering");
+        println!("cargo:rustc-link-lib=framework=Cocoa");
+        println!("cargo:rustc-link-lib=framework=QuartzCore");
     }
 
     tauri_build::build()

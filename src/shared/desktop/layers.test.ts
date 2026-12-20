@@ -80,3 +80,40 @@ describe("a steady page does not flip", () => {
     setPageLayer(null);
   });
 });
+
+import { alphaOf, regionsFrom, type LayerCandidate } from "./layers";
+
+describe("regions of the layered page", () => {
+  const slot = { x: 200, y: 50, width: 800, height: 600 };
+  const box = (x: number, y: number, width: number, height: number, extra: Partial<LayerCandidate> = {}): LayerCandidate => ({ rect: { x, y, width, height }, radius: 8, painted: true, scrim: null, ...extra });
+
+  it("reports the slot and nothing else while no layer is open", () => {
+    expect(regionsFrom([], slot)).toEqual({ slot: { ...slot, radius: 0 }, shapes: [], scrim: null });
+  });
+
+  it("has no slot while no page is shown", () => {
+    expect(regionsFrom([box(0, 0, 10, 10)], null)).toEqual({ slot: null, shapes: [], scrim: null });
+  });
+
+  it("keeps a painted layer that meets the slot, and drops what is outside it, unpainted or inside another", () => {
+    const menu = box(300, 100, 200, 160);
+    const regions = regionsFrom([box(10, 10, 100, 100), menu, box(310, 110, 50, 20), box(320, 120, 40, 40, { painted: false })], slot);
+    expect(regions.shapes).toEqual([{ ...menu.rect, radius: 8 }]);
+  });
+
+  it("turns a modal scrim into a dim and keeps its card as the only shape", () => {
+    const card = box(400, 200, 400, 300, { radius: 16 });
+    const regions = regionsFrom([box(0, 0, 1400, 900, { scrim: 0.4 }), card], slot);
+    expect(regions.scrim).toBe(0.4);
+    expect(regions.shapes).toEqual([{ ...card.rect, radius: 16 }]);
+  });
+
+  it("reads the alpha of computed colours", () => {
+    expect(alphaOf("rgba(0, 0, 0, 0.4)")).toBe(0.4);
+    expect(alphaOf("rgb(0, 0, 0)")).toBe(1);
+    expect(alphaOf("color(srgb 0 0 0 / 0.35)")).toBe(0.35);
+    expect(alphaOf("color(srgb 0 0 0 / 40%)")).toBe(0.4);
+    expect(alphaOf("transparent")).toBe(0);
+    expect(alphaOf("rgba(0, 0, 0, 0)")).toBe(0);
+  });
+});

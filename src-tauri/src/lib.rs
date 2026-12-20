@@ -12,6 +12,7 @@ mod net;
 mod device;
 mod download;
 mod radio;
+mod layering;
 mod owner_auth;
 mod power;
 mod menu;
@@ -170,6 +171,8 @@ pub fn run() {
             browser::browser_eval,
             browser::browser_snapshot,
             browser::browser_set_warm_limit,
+            layering::layering_install,
+            layering::layering_regions,
             snapshots::snapshot_cache_put,
             snapshots::snapshot_cache_get,
             snapshots::snapshot_cache_clear,

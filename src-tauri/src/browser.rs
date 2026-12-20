@@ -168,6 +168,9 @@ fn permission_name(kind: &PermissionKind) -> String {
 
 /// One line of flash diagnostics (`view_flash`): every native view that is created, shown, hidden, moved or left alone, so a flicker can be matched to what caused it.
 pub(crate) fn flash(kind: &str, detail: &str) {
+    if matches!(kind, "hide" | "show" | "hide_all") {
+        crate::layering::note_swap();
+    }
     let line = format!("{kind} {detail}");
     logutil::breadcrumb(&line);
     logutil::emit_with("info", &line, Some("native_op"));

@@ -157,6 +157,7 @@
       "items": [
         { "id": "help.shortcuts", "text": "Keyboard Shortcuts…" },
         { "id": "help.diagnostics", "text": "Diagnostics" },
+        { "id": "help.layered", "text": "Layered page (experimental)" },
         { "separator": true },
         { "id": "app.logs", "text": "Open Logs", "native": true },
         { "id": "app.recovery", "text": "Recovery Options…", "native": true }

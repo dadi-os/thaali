@@ -10,6 +10,7 @@ import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import { requestDock } from "../../contexts/dock";
 import { SEARCH_ENGINES, setSearchEngine, useSearchEngine } from "../../features/web/address";
 import { toggleDiagnostics } from "../diagnostics/flash";
+import { toggleLayered } from "./layered";
 import { pushToast } from "../../contexts/toasts";
 import { logLine } from "../lib/log";
 import { CHORDS, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
@@ -92,6 +93,11 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
   useMenuAction("help.diagnostics", () => {
     const on = toggleDiagnostics();
     pushToast({ key: "diagnostics", tone: "info", title: on ? "Diagnostics on" : "Diagnostics off", body: on ? "A region that remounts is outlined in red for a moment. Every show, hide and remount is in the log." : undefined });
+  });
+
+  useMenuAction("help.layered", () => {
+    const on = toggleLayered();
+    pushToast({ key: "layered", tone: "info", title: on ? "Layered page on after restart" : "Layered page off after restart", body: on ? "macOS only. Menus and dialogs are drawn over the live page, which keeps playing." : undefined });
   });
 
   useEffect(() => {

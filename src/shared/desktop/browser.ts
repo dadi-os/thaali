@@ -131,6 +131,22 @@ export function setWarmLimit(limit: number): Promise<void> {
   return invoke("browser_set_warm_limit", { limit });
 }
 
+/** A rectangle in window coordinates with a corner radius: the page's slot, or a layer drawn over it. */
+export type RegionShape = { x: number; y: number; width: number; height: number; radius: number };
+
+/** What the app draws over the page, for the layered page (`layering.rs`): the slot, the shapes of the layers that meet it, the modal dim or null. */
+export type Regions = { slot: RegionShape | null; shapes: RegionShape[]; scrim: number | null };
+
+/** Wraps the main webview above the page views (macOS, once at launch). Rejects where the layered page cannot run. */
+export function layeringInstall(): Promise<void> {
+  return invoke("layering_install", {});
+}
+
+/** Moves the hole over the page and the shapes drawn over it. */
+export function layeringRegions(regions: Regions): Promise<void> {
+  return invoke("layering_regions", { regions });
+}
+
 let engine: BrowserEngine = tauriEngine;
 
 /** The engine in use. */

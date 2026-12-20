@@ -97,7 +97,14 @@ impl AppWebview {
       // A view that is shown goes above its siblings. A page view and the overlay views over it share one parent, and the one shown last is the one on top, so
       // an overlay shown once it has measured itself can never be left under the page. `nsview` holds the view while it is moved.
       if let Some(parent) = unsafe { nsview.superview() } {
-        parent.addSubview_positioned_relativeTo(&nsview, NSWindowOrderingMode::Above, None);
+        // The layered page (thaali `layering.m`) keeps the app's webview above the pages: a view shown goes just below the lowest view tagged as part of it.
+        let ui_layer = parent.subviews().iter().find(|v| matches!(v.tag(), 0x4441_4449 | 0x4441_4453));
+        match ui_layer {
+          Some(layer) if Retained::as_ptr(&layer) != Retained::as_ptr(&nsview) => {
+            parent.addSubview_positioned_relativeTo(&nsview, NSWindowOrderingMode::Below, Some(&layer));
+          }
+          _ => parent.addSubview_positioned_relativeTo(&nsview, NSWindowOrderingMode::Above, None),
+        }
       }
     }
   }

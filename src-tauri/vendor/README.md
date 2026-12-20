@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with four changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all four.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with five changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all five.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -21,6 +21,10 @@
    is always above the page view, whatever order the two were created or shown in. `set_visible`, `set_bounds`,
    `apply_visible` and `apply_physical_bounds` return when the browser's native view is already gone (they used to
    `expect` it, or message the closing browser's host). Report upstream.
+
+5. macOS layered page (`platform/macos/webview.rs`, `apply_visible`). When a sibling NSView has `tag` 0x44414449 or
+   0x44414453 (Thaali's `layering.m`: the layer view that holds the app's webview, and the scrim under it), a shown
+   view goes just below the lowest of them instead of above everything. Without such a view nothing changes.
 
 ## The CEF binary
 

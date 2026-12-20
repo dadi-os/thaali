@@ -1,3 +1,4 @@
+import { layeredActive } from "./layered";
 import type { IconName } from "../ui/Icon";
 import type { FillState } from "../../features/web/viewer/FillPopover";
 import type { NasWebFillItem } from "../../types/nas";
@@ -65,7 +66,7 @@ async function invoke<T>(command: string, args: Record<string, unknown>): Promis
 
 /** Whether surfaces can be drawn above a running page here: the desktop app. */
 export function overlaysAvailable(): boolean {
-  return isTauriRuntime();
+  return isTauriRuntime() && !layeredActive();
 }
 
 /** Opens (or replaces) surface `id` above the page at `rect`, in window coordinates. */
