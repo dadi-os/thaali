@@ -16,6 +16,7 @@ import { useTabSelect } from "../useTabSelect";
 import type { ActionList } from "../../../shared/interaction/actions";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
+import { BlankTab } from "./BlankTab";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
 import { isSystemOwned, tabsOf } from "../tree";
@@ -58,6 +59,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   // stands in while the view is hidden at once: it never pops on or off beside the fade.
   const reduced = useReducedMotion();
   const [entered, setEntered] = useState(false);
+  // A new tab is a page the app draws itself: no site is loaded, and no native view made, until an address is typed or one of its links is chosen (`launch`).
+  const [launch, setLaunch] = useState<{ tab: string; url: string } | null>(null);
+  const launched = launch !== null && launch.tab === pointer.id ? launch.url : null;
+  const blank = launched === null && (pointer.url === "" || pointer.url === "about:blank") && !pointer.pinned && litPage(pointer.id) === undefined;
   const [present, leave] = usePresence();
   useEffect(() => {
     const timer = setTimeout(() => setEntered(true), reduced === true ? 0 : PAGE_IN_MS);
@@ -100,7 +105,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 
   useEffect(() => {
     const element = region.current;
-    if (element === null || !entered) {
+    if (element === null || !entered || blank) {
       return undefined;
     }
     let cancelled = false;
@@ -109,7 +114,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     let light: Promise<unknown>;
     if (litPage(pointer.id) === undefined) {
       // A pinned tab opens at its bookmark, whatever page it was left on.
-      const start = pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url;
+      const start = launched ?? (pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url);
       markLit(pointer.id, start);
       light = engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
         markDim(pointer.id);
@@ -159,7 +164,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     };
     // The page is lit once per opening of this tab; later address changes arrive as engine events.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pointer.id, entered]);
+  }, [pointer.id, entered, blank]);
 
 
   // Leaving: the page is pictured, its view hidden, and only then does the fade play out.
@@ -186,7 +191,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   // The native page view is above everything the app draws. While a popover, menu, tooltip or modal of the app is over its area, a picture of the page stands in for it
   // and the view is hidden (sound goes on playing); when the layer goes, the view comes back and takes the keyboard again.
   useEffect(() => {
-    if (!covered) {
+    if (!covered || blank) {
       return undefined;
     }
     let current = true;
@@ -210,7 +215,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       void engine.show(pointer.id, !typing).catch(() => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covered, pointer.id]);
+  }, [covered, pointer.id, blank]);
 
   const pageHost = () => new URL(tab.url).hostname;
   const hostOf = () => {
@@ -260,7 +265,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   ];
   const defaultBrowserActions: ActionList = isDefault ? [] : ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: makeDefault }];
   const control = (action: BrowserControl) =>
-    engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
+    blank ? Promise.resolve() : engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
   const step = (action: "back" | "forward" | "reload" | "stop") => void control({ op: action });
   const siblings = (() => {
     const sections = tabsOf(tree, tab.workspace_id);
@@ -429,7 +434,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         fillReady={tab.state === "live"}
         editRequest={editRequest}
         onNavigate={step}
-        onGo={(url) => engine.control(tab.id, { op: "navigate", url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
+        onGo={(url) => (blank ? Promise.resolve(setLaunch({ tab: pointer.id, url })) : engine.control(tab.id, { op: "navigate", url })).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
         onFit={() => zoomBy(0)}
         onFill={() => void raiseFill()}
         onDownloads={() => undefined}
@@ -438,6 +443,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       />
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
+        {blank ? <BlankTab tree={tree} tab={tab} onOpen={(url) => setLaunch({ tab: pointer.id, url })} /> : null}
         {standIn === null ? null : <img src={standIn} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />}
         {shownFailure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">

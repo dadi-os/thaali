@@ -637,3 +637,7 @@ Still waiting on the box, on purpose: creating a workspace and moving a tab to a
 ### Toasts
 
 The stack is anchored bottom-right of the content area (the middle of the app, or the page view while a local page is shown), 16 px in from its right and bottom edges, newest at the bottom, and sits just above the Talk-to-Dadi dock when the dock is drawn inside that area (`toastPlacement.ts` measures both; nothing is hard-coded). It enters with a fade and a 12 px rise and leaves with a fade, and never takes room from the page. While a local page is shown the same stack is drawn in the overlay view above the page, pinned to the same bottom and right insets; the gallery case `toast.stack` shows three toasts with action buttons.
+
+### The blank page
+
+A new tab is a page the app draws itself (`local/BlankTab.tsx`, headed "A blank page"), in the page's slot: nothing is loaded or fetched and no native view exists while it shows, so it appears at once, follows light and dark like the rest of the app, and the tab stays a pointer (letter tile or globe, never an icon) until an address is typed or one of its links is chosen, which opens in that same tab. It offers the workspace's pinned tabs (up to 12, a gentle prompt to pin when there are none), the temporary tabs last used there (5) and links to Agents and Planner. The gallery cases `web.blank.empty` and `web.blank.pinned` show it.

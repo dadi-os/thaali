@@ -15,6 +15,9 @@ import { CameraModal } from "../../shared/components/Thread/CameraModal";
 import { OfflineNotice } from "../../shared/states/OfflineNotice";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
+import { MemoryRouter } from "react-router-dom";
+import { BlankTab } from "../../features/web/local/BlankTab";
+import { fixtureTab, fixtureWorkspace } from "../fixtures/web";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Clamp, Truncate } from "../../shared/ui/Truncate";
@@ -185,6 +188,8 @@ CASES["toast.long.buttons"] = () => (
     <Toast kind="error" title="Couldn’t move the workspace" body="timed out" actions={[{ label: "Retry", fill: true, onRun: () => undefined }, { label: "Dismiss", fill: false, onRun: () => undefined }]} />
   </div>
 );
+CASES["web.blank.empty"] = () => <BlankTabCase pins={0} />;
+CASES["web.blank.pinned"] = () => <BlankTabCase pins={9} />;
 CASES["toast.info.hover"] = () => <Toast kind="info" title="finance-specialist" body="Both pending charges are expected: Spotify and the gym." />;
 
 CASES["tooltip.bubble"] = () => (
@@ -312,3 +317,16 @@ function paintedCamera(): Promise<MediaStream> {
 
 CASES["camera.modal"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={paintedCamera} />;
 CASES["camera.modal.denied"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />;
+
+function BlankTabCase({ pins }: { pins: number }) {
+  const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
+  const pinned = Array.from({ length: pins }, (_, i) => fixtureTab(`p${i}`, "w", i, true, i === 2 ? "A pinned page with a rather long title that is cut" : `Pinned ${i}`, `https://p${i}.example/`));
+  const tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [blank, ...pinned, { ...fixtureTab("r", "w", 1, false, "Recently used", "https://recent.example/"), last_used_at: "2026-12-02T00:00:00Z" }] };
+  return (
+    <MemoryRouter>
+      <div style={{ position: "relative", width: 640, height: 420 }}>
+        <BlankTab tree={tree} tab={blank} onOpen={() => undefined} />
+      </div>
+    </MemoryRouter>
+  );
+}
