@@ -14,6 +14,10 @@ const send = (op: OutboxOp): Promise<unknown> => {
       return nas.web.patchTab(op.id, op.body);
     case "local":
       return nas.web.patchLocal(op.id, op.body);
+    case "create":
+      return nas.web.createTab(op.workspace, op.body as Parameters<typeof nas.web.createTab>[1]);
+    case "opened":
+      return nas.web.opened(op.id);
     case "workspace":
       return nas.web.patchWorkspace(op.id, op.body as { name?: string; order?: number });
   }

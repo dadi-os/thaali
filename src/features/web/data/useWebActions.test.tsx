@@ -16,7 +16,8 @@ const deleteTab = vi.fn();
 const engineClose = vi.fn(async () => undefined);
 const toasts: unknown[] = [];
 vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
-vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => false }));
+const localAvailable = vi.fn(() => false);
+vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => localAvailable() }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t), dismissToastKey: () => undefined }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
@@ -135,5 +136,19 @@ describe("opening a tab that was just created", () => {
     const made = await actions.createTab("w", "about:blank");
     expect(made.id).toBe("fresh");
     expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.some((t) => t.id === "fresh")).toBe(true);
+  });
+});
+
+describe("opening a local tab does not wait for the box", () => {
+  it("returns a tab with its own id at once, puts it in the tree, and sends the create with that id in the background", async () => {
+    localAvailable.mockReturnValue(true);
+    createTab.mockReset().mockImplementation(() => new Promise(() => undefined));
+    const made = await actions.createTab("w", "about:blank");
+    localAvailable.mockReturnValue(false);
+    expect(made.id).toMatch(/^t-[0-9a-f]{8}$/);
+    expect(made.where).toBe("local");
+    expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.some((t) => t.id === made.id)).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ id: made.id, where: "local" }));
   });
 });

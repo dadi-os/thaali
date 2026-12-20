@@ -10,6 +10,8 @@ import { dropReport, litPage, markDim, rememberClosed } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 import { timed } from "../../../shared/diagnostics/flash";
 import { failureWords } from "./failure";
+import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
+import { clientIdsRefused, mintTabId, refusedClientId, withNewTab } from "./newTab";
 import { webOutbox } from "./webOutbox";
 import type { OutboxOp } from "./outbox";
 
@@ -78,8 +80,42 @@ export function useWebActions() {
     createWorkspace: (body: { name: string; url?: string }) => waited(() => nas.web.createWorkspace(body)),
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
     deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)),
-    /** A tab of Ankur's runs on this device when it has the local engine, else on the box. */
-    createTab: (workspace: string, url: string, after?: string) => adopt(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local", after } : { url, after })),
+    /**
+     * A tab of Ankur's runs on this device when it has the local engine, else on the box. A local tab is made here first: it gets an id of its own, is in the tree and is
+     * returned at once, so the page opens without waiting for the box, and the create goes to Nas through the retry queue under that id (so a retry makes one tab).
+     * A box tab, or a box that does not take client ids yet, waits for the box to make it.
+     */
+    createTab: async (workspace: string, url: string, after?: string): Promise<NasWebTab> => {
+      if (!localEngineAvailable() || clientIdsRefused()) {
+        return adopt(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local", after } : { url, after }));
+      }
+      const before = held();
+      if (before === undefined) {
+        return adopt(() => nas.web.createTab(workspace, { url, where: "local", after }));
+      }
+      const id = mintTabId();
+      const made = withNewTab(before, id, workspace, url, after);
+      await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
+      queryClient.setQueryData(WEB_TREE_KEY, made.tree);
+      const body = { id, url, where: "local", after };
+      webOutbox.enqueue(
+        { kind: "create", id, workspace, body, tab: made.tab },
+        "open the tab",
+        () => void settle(),
+        (error) => {
+          if (!refusedClientId(error)) {
+            void settle();
+            return false;
+          }
+          // BRIDGE: the box is older than client-made ids; take the tab back and make it the old way.
+          queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, tabs: tree.tabs.filter((tab) => tab.id !== id) }));
+          void browserEngine().close(id).catch(() => undefined);
+          void adopt(() => nas.web.createTab(workspace, { url, where: "local", after })).then((real) => setOpenTab(getOpenTab() === id ? real.id : getOpenTab()));
+          return true;
+        },
+      );
+      return made.tab;
+    },
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();

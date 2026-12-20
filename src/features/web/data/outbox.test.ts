@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/errors";
+import type { NasWebTab } from "../../../types/nas";
 import { backoffMs, Outbox, type OutboxDeps, type OutboxOp } from "./outbox";
 
 const memory = () => {
@@ -84,5 +85,65 @@ describe("the web outbox", () => {
       { kind: "patch", id: "t", body: { pinned: true, after: "x" } },
     ]);
     expect(again.pending).toBe(0);
+  });
+
+  const created = (id: string): OutboxOp => ({ kind: "create", id, workspace: "w", body: { id, url: "about:blank", where: "local" }, tab: { id } as NasWebTab });
+
+  it("sends a create before anything queued after it for that tab", async () => {
+    const sent: string[] = [];
+    const { box } = make(async (op: OutboxOp) => void sent.push(`${op.kind}:${op.id}`));
+    box.enqueue(created("t-0000000a"), "open the tab");
+    box.enqueue({ kind: "local", id: "t-0000000a", body: { url: "https://a.test/" } }, "update the tab");
+    box.enqueue({ kind: "opened", id: "t-0000000a" }, "update the tab");
+    await flush();
+    expect(sent).toEqual(["create:t-0000000a", "local:t-0000000a", "opened:t-0000000a"]);
+  });
+
+  it("drops a create that was never sent, and what followed it, when the tab is closed or deleted first", async () => {
+    const sent: OutboxOp[] = [];
+    const { box } = make(() => new Promise(() => undefined));
+    box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
+    const { box: quiet, deps } = make(async (op: OutboxOp) => void sent.push(op));
+    // Held behind a send that never finishes, so the create is still waiting.
+    box.enqueue(created("t-0000000b"), "open the tab");
+    box.enqueue({ kind: "local", id: "t-0000000b", body: { url: "https://b.test/" } }, "update the tab");
+    const done = vi.fn();
+    box.enqueue({ kind: "delete", id: "t-0000000b" }, "delete the tab", done);
+    expect(done).toHaveBeenCalledOnce();
+    expect(box.creating()).toEqual([]);
+    expect(deps.send).not.toHaveBeenCalled();
+    quiet.enqueue({ kind: "delete", id: "never-made" }, "delete the tab");
+    await flush();
+    expect(sent).toEqual([{ kind: "delete", id: "never-made" }]);
+  });
+
+  it("keeps a new tab through a dead box and sends it once, with its own id, when the box is back", async () => {
+    let up = false;
+    const sent: OutboxOp[] = [];
+    const { deps, box } = make(async (op: OutboxOp) => {
+      if (!up) throw new Error("mesh proxy dial nas.dadi connection timed out");
+      sent.push(op);
+    });
+    deps.sleep.mockImplementation(async () => {
+      if (deps.sleep.mock.calls.length >= 3) up = true;
+    });
+    box.enqueue(created("t-0000000c"), "open the tab");
+    expect(box.creating().map((tab) => tab.id)).toEqual(["t-0000000c"]);
+    await flush();
+    expect(sent).toEqual([created("t-0000000c")]);
+    expect(deps.reconnecting).toHaveBeenCalledOnce();
+    expect(deps.failed).not.toHaveBeenCalled();
+    expect(box.creating()).toEqual([]);
+  });
+
+  it("lets the caller take a refused create back quietly", async () => {
+    const { deps, box } = make(async () => {
+      throw refused(400);
+    });
+    const fail = vi.fn(() => true);
+    box.enqueue(created("t-0000000d"), "open the tab", undefined, fail);
+    await flush();
+    expect(fail).toHaveBeenCalledOnce();
+    expect(deps.failed).not.toHaveBeenCalled();
   });
 });

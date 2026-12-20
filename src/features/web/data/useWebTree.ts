@@ -35,8 +35,11 @@ export function useWebTree() {
   return { query: seen, state: moduleState };
 }
 
-/** The tree without the tabs whose deletion is queued: a read of the tree before Nas has applied it must not bring them back. */
+/** The tree without the tabs whose deletion is queued (a read of the tree before Nas has applied it must not bring them back) and with the tabs whose creation is queued. */
 function withoutDeleting(tree: NasWebTree): NasWebTree {
   const deleting = webOutbox.deleting();
-  return deleting.size === 0 || !tree.tabs.some((tab) => deleting.has(tab.id)) ? tree : { ...tree, tabs: tree.tabs.filter((tab) => !deleting.has(tab.id)) };
+  const held = deleting.size === 0 || !tree.tabs.some((tab) => deleting.has(tab.id)) ? tree : { ...tree, tabs: tree.tabs.filter((tab) => !deleting.has(tab.id)) };
+  // A tab the device opened and the box has not been told of yet stays where it was put, whatever the box's tree says meanwhile.
+  const unsent = webOutbox.creating().filter((tab) => !held.tabs.some((other) => other.id === tab.id));
+  return unsent.length === 0 ? held : { ...held, tabs: [...held.tabs, ...unsent] };
 }

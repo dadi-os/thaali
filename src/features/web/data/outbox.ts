@@ -1,4 +1,5 @@
 import { ApiError } from "../../../shared/api/errors";
+import type { NasWebTab } from "../../../types/nas";
 
 /** A change to the box that was already applied on screen and still has to reach Nas. Every kind is safe to send twice. */
 export type OutboxOp =
@@ -6,9 +7,12 @@ export type OutboxOp =
   | { kind: "close"; id: string }
   | { kind: "patch"; id: string; body: Record<string, unknown> }
   | { kind: "local"; id: string; body: Record<string, unknown> }
-  | { kind: "workspace"; id: string; body: Record<string, unknown> };
+  | { kind: "workspace"; id: string; body: Record<string, unknown> }
+  /** Makes a tab the device already shows, under the id the device made for it. `tab` is what the device shows meanwhile. */
+  | { kind: "create"; id: string; workspace: string; body: Record<string, unknown>; tab: NasWebTab }
+  | { kind: "opened"; id: string };
 
-type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | null; done: Array<() => void>; fail?: () => void };
+type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | null; done: Array<() => void>; fail?: (error: unknown) => boolean | void };
 
 /** What the queue needs from its surroundings; the app's own are in {@link webOutbox}. */
 export type OutboxDeps = {
@@ -61,7 +65,12 @@ export class Outbox {
   }
 
   /** Queues `op`; `done` runs once it has reached Nas. A patch to a tab that is already queued is merged into it, so a drag and a pin are one request. */
-  enqueue(op: OutboxOp, label: string, done?: () => void, fail?: () => void): void {
+  enqueue(op: OutboxOp, label: string, done?: () => void, fail?: (error: unknown) => boolean | void): void {
+    if ((op.kind === "delete" || op.kind === "close") && this.dropUnsent(op.id)) {
+      done?.();
+      this.changed();
+      return;
+    }
     const same = this.entries.find((entry) => entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close");
     if (same !== undefined && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace")) {
       same.op = { ...same.op, body: { ...same.op.body, ...op.body } } as OutboxOp;
@@ -71,6 +80,24 @@ export class Outbox {
     }
     this.changed();
     void this.run();
+  }
+
+  /**
+   * Deleting or closing a tab whose create has not been sent leaves nothing to tell the box: the create and everything queued after it for that tab are dropped.
+   * True when that was the case. A create already on its way is left to land, and the delete follows it.
+   */
+  private dropUnsent(id: string): boolean {
+    const creating = this.entries.findIndex((entry) => entry.op.kind === "create" && entry.op.id === id);
+    if (creating < 0 || (this.running && creating === this.entries.findIndex((e) => e.failed === null))) {
+      return false;
+    }
+    this.entries = this.entries.filter((entry) => entry.op.id !== id);
+    return true;
+  }
+
+  /** The tabs the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
+  creating(): NasWebTab[] {
+    return this.entries.flatMap((entry) => (entry.op.kind === "create" && entry.failed === null ? [entry.op.tab] : []));
   }
 
   /** Takes a queued delete back before it was sent (Undo). True when it was still waiting. */
@@ -135,8 +162,9 @@ export class Outbox {
               entry.failed = error instanceof Error ? error.message : String(error);
               this.entries = this.entries.filter((e) => e !== entry);
               this.entries.push(entry);
-              entry.fail?.();
-              this.deps.failed(entry.label, error, () => this.retry());
+              if (entry.fail?.(error) !== true) {
+                this.deps.failed(entry.label, error, () => this.retry());
+              }
               continue;
             }
             if (!noticed) {

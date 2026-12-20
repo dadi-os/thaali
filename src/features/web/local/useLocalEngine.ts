@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
-import { nas } from "../../../shared/api";
 import { placeAfterOpener } from "../paging";
+import { webOutbox } from "../data/webOutbox";
 import { logLine } from "../../../shared/lib/log";
 import type { NasWebLocalPatch } from "../../../types/nas";
 import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, takeOpenedLinks } from "../../../shared/desktop/browser";
@@ -33,7 +33,11 @@ function report(event: Extract<BrowserEvent, { kind: "state" }>): void {
   const merged = { ...held?.change, ...change };
   const timer = setTimeout(() => {
     pendingReports.delete(event.tab);
-    nas.web.patchLocal(event.tab, merged).catch((error) => logLine("warn", `web local report ${event.tab}: ${failureWords(error)}`));
+    // Through the retry queue, so a report never reaches the box ahead of the tab's create.
+    webOutbox.enqueue({ kind: "local", id: event.tab, body: merged }, "update the tab", undefined, (error) => {
+      logLine("warn", `web local report ${event.tab}: ${failureWords(error)}`);
+      return true;
+    });
   }, REPORT_MS);
   pendingReports.set(event.tab, { change: merged, timer });
 }

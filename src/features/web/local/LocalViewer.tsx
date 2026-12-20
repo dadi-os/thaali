@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { usePresence, useReducedMotion } from "motion/react";
 import { PAGE_IN_MS } from "../../../shared/motion";
-import { nas } from "../../../shared/api";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { dismissToastKey, pushToast } from "../../../contexts/toasts";
 import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { confirmOwner } from "../../../shared/desktop/owner";
+import { webOutbox } from "../data/webOutbox";
 import { endSwitch, flash } from "../../../shared/diagnostics/flash";
 import { isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
 import { copyAddress } from "../actions";
@@ -123,7 +123,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       .then(() => {
         endSwitch(pointer.id);
         setFailure(null);
-        nas.web.opened(pointer.id).catch((error) => logLine("warn", `web opened ${pointer.id}: ${failureWords(error)}`));
+        webOutbox.enqueue({ kind: "opened", id: pointer.id }, "update the tab", undefined, (error) => {
+          logLine("warn", `web opened ${pointer.id}: ${failureWords(error)}`);
+          return true;
+        });
       })
       .catch((error) => !cancelled && setFailure(failureWords(error)));
     let frame = 0;
