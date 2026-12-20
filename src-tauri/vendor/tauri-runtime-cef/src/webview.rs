@@ -1827,7 +1827,7 @@ pub(crate) fn layout_app_window(appwindow: &AppWindow) {
   let scale = appwindow.window.scale_factor();
   for child in &appwindow.children {
     // BRIDGE: a browser whose native view was destroyed is closing; CEF and AppKit must not be messaged about it (a dangling view crashed here).
-    if child.view_gone.load(std::sync::atomic::Ordering::Acquire) {
+    if child.view_gone.load(std::sync::atomic::Ordering::Acquire) || (child.offscreen.is_none() && child.native_visible().is_none()) {
       continue;
     }
     let Some(rate) = child.bounds_rate else {

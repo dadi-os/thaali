@@ -29,7 +29,7 @@
 6. A destroyed view is never messaged (`webview.rs`, `runtime.rs`, `platform/macos/webview.rs`). `AppWebview.view_gone` is set when the
    runtime destroys a browser's own native view (`DestroyWebviewHostWindow`); the child stays in `children` until CEF
    acknowledges the close, and its host still returns the freed view's address. `layout_app_window` skips such a child
-   and the macOS `try_nsview` returns None. Cause of the Thaali 0.0.371 and 0.0.381 SIGSEGV (a webview created while an
+   and the macOS `try_nsview` returns None. A child whose native handle is already gone (X11 window id 0, no view) is skipped the same way, which the CI smoke's overlay rounds showed Linux needs too. Cause of the Thaali 0.0.371 and 0.0.381 SIGSEGV (a webview created while an
    overlay was closing laid out against the freed view). Report upstream.
 
 ## The CEF binary
