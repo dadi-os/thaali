@@ -64,7 +64,7 @@ export function Toast({ kind = "info", module = null, title, body, open = false,
       }}
     >
       <button type="button" className="tst-hit" aria-label={title} title={title} onClick={onActivate} />
-      <div style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 10, padding: "9px 40px 9px 12px", pointerEvents: "none", flexWrap: edit === undefined ? undefined : "wrap" }}>
+      <div style={{ position: "relative", display: "flex", alignItems: "flex-start", gap: 10, padding: "9px 6px 9px 12px", pointerEvents: "none", flexWrap: edit === undefined ? undefined : "wrap" }}>
         <span style={{ marginTop: 1, width: 24, height: 24, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", background: look.tint, color: look.ink, flex: "none" }}>
           <Icon name={module === null ? look.mark : MODULE_MARK[module]} size={14} />
         </span>
@@ -73,7 +73,7 @@ export function Toast({ kind = "info", module = null, title, body, open = false,
           {body ? (
             <div className="rv">
               <div>
-                <Clamp text={body} lines={3} style={{ fontSize: 13, lineHeight: "17px", color: "var(--ink-muted)", paddingBottom: 3 }} />
+                <Clamp text={body} lines={2} style={{ fontSize: 13, lineHeight: "17px", color: "var(--ink-muted)", paddingBottom: 3 }} />
               </div>
             </div>
           ) : null}
@@ -117,10 +117,10 @@ export function Toast({ kind = "info", module = null, title, body, open = false,
             ))}
           </div>
         )}
+        <button type="button" className="tst-x ui-trans ui-hover-fill" aria-label="Dismiss" title="Dismiss" onClick={onDismiss} style={{ alignSelf: actions.length === 0 ? "flex-start" : "center", marginTop: actions.length === 0 ? 1 : 0 }}>
+          <Icon name="close" size={13} />
+        </button>
       </div>
-      <button type="button" className="tst-x ui-trans ui-hover-fill" aria-label="Dismiss" title="Dismiss" onClick={onDismiss}>
-        <Icon name="close" size={13} />
-      </button>
       {visibleMs === null ? null : (
         <span
           key={restartKey}

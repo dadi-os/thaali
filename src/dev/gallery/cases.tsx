@@ -179,6 +179,12 @@ CASES["toast.stack"] = () => (
     <Toast kind="info" title="Deleted Example" actions={[{ label: "Undo", onRun: () => undefined }]} />
   </div>
 );
+CASES["toast.long.buttons"] = () => (
+  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 }}>
+    <Toast kind="info" title="A very long title that has to be cut with an ellipsis before it reaches the buttons" body="A long body that runs to a second line and then past it, so it is cut there with the whole text in its tooltip rather than pushing the buttons." actions={[{ label: "Retry", fill: true, onRun: () => undefined }]} />
+    <Toast kind="error" title="Couldn’t move the workspace" body="timed out" actions={[{ label: "Retry", fill: true, onRun: () => undefined }, { label: "Dismiss", fill: false, onRun: () => undefined }]} />
+  </div>
+);
 CASES["toast.info.hover"] = () => <Toast kind="info" title="finance-specialist" body="Both pending charges are expected: Spotify and the gym." />;
 
 CASES["tooltip.bubble"] = () => (
