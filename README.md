@@ -606,7 +606,7 @@ Hath groups an agent's history itself (its docs/thread-api.md): `GET /agents/:id
 
 ### Tabs: loaded, unloaded, closing, deleting and order
 
-A tab is **loaded** while its page runs on this device (icon in full colour) and **unloaded** while it is only a pointer (icon grayed to 45%, title in muted ink). A page takes over the middle view with a fade and a few pixels of lift (`PAGE` in `src/shared/motion`); the native page view joins only after the entrance has settled, and on the way out a picture of the page stands in while the view is hidden, so it never pops beside the fade.
+A tab is **loaded** while its page runs on this device (icon in full colour) and **unloaded** while it is only a pointer (the neutral letter tile in muted ink, never the site icon even if the box holds one; title in muted ink). A page takes over the middle view with a fade and a few pixels of lift (`PAGE` in `src/shared/motion`); the native page view joins only after the entrance has settled, and on the way out a picture of the page stands in while the view is hidden, so it never pops beside the fade.
 
 | Rule | Behaviour |
 | --- | --- |

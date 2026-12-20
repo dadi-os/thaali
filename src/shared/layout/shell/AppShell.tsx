@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Outlet, useLocation, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
-import { RISE } from "../../motion";
+import { PAGE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
 import { PageRegion, WebSidebar } from "../../../features/web";
 import { TakeoverModal } from "../../../features/agents/takeover";
