@@ -15,6 +15,9 @@ use super::utils;
 
 impl AppWebview {
   fn try_nsview(&self) -> Option<Retained<NSView>> {
+    if self.view_gone.load(std::sync::atomic::Ordering::Acquire) {
+      return None;
+    }
     let view = self.host.window_handle().cast::<NSView>();
     // CEF owns this NSView for the browser lifetime; retaining it protects the
     // synchronous UI-thread observation. A destroyed native view is unavailable.

@@ -12,7 +12,7 @@ import { Toast } from "../shared/overlay/Toast";
 import { ChipList } from "../features/web/local/ChipList";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
-import { onOverlayReply, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayFrame, type OverlayRect, type OverlaySurface } from "../shared/desktop/overlay";
+import { onOverlayReply, onOverlaySurface, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayFrame, type OverlayRect, type OverlaySurface } from "../shared/desktop/overlay";
 
 const asActions = (rows: OverlayAction[], id: string): ActionList =>
   rows.map((row): Action | "separator" => (row === "separator" ? row : { ...row, run: () => sendOverlayEvent({ id, type: "action", action: row.id }) }));
@@ -47,7 +47,14 @@ export function Overlay({ id }: { id: string }) {
 
   useEffect(() => {
     document.body.style.background = "var(--bone)";
-    readOverlaySurface(id).then((raw) => setLoaded({ surface: raw, frame: raw.frame }), (error) => setFailure(String(error)));
+    const read = () => readOverlaySurface(id).then((raw) => setLoaded({ surface: raw, frame: raw.frame }), (error) => setFailure(String(error)));
+    // Listening comes first, so a surface replaced while this one boots is not missed.
+    const replaced = onOverlaySurface((changed) => {
+      if (changed === id) {
+        void read();
+      }
+    });
+    void replaced.then(read);
     const stop = onOverlayReply((reply) => {
       if (reply.id === id) {
         replies.current.get(reply.request)?.(reply.error);
@@ -58,6 +65,7 @@ export function Overlay({ id }: { id: string }) {
     window.addEventListener("blur", dismiss);
     return () => {
       window.removeEventListener("blur", dismiss);
+      void replaced.then((off) => off());
       void stop.then((off) => off());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

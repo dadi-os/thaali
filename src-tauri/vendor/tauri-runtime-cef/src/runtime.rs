@@ -1900,6 +1900,8 @@ impl<T: UserEvent> WinitCefApp<T> {
           .flat_map(|appwindow| appwindow.children.iter())
           .find(|child| child.webview_id == webview_id)
         {
+          // BRIDGE: marked first, so nothing is sent to the view once it is freed.
+          child.view_gone.store(true, Ordering::Release);
           child.destroy_host_window();
         }
       }

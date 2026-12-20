@@ -471,6 +471,9 @@ pub(crate) struct AppWebview {
   pub(crate) bounds_rate: Option<BoundsRate>,
   pub(crate) offscreen: Option<crate::OffscreenView>,
   pub(crate) page_fullscreen: PageFullscreen,
+  /// BRIDGE: set when the runtime destroyed the browser's own native view (`DestroyWebviewHostWindow`). The child stays in `children` until CEF acknowledges the close,
+  /// and its host still answers with the freed view's address, so nothing may be sent to it: not a layout, not a resize.
+  pub(crate) view_gone: std::sync::atomic::AtomicBool,
 }
 
 /// Whether the page shows an element through the HTML Fullscreen API, as CEF reports it to
@@ -937,6 +940,7 @@ impl<T: UserEvent> WinitCefApp<T> {
             bounds_rate,
             offscreen,
             page_fullscreen: Default::default(),
+            view_gone: Default::default(),
           })
           .expect("failed to send initialized CEF browser");
       }
@@ -1822,6 +1826,10 @@ pub(crate) fn layout_app_window(appwindow: &AppWindow) {
   let win_h = parent_size.height as f32;
   let scale = appwindow.window.scale_factor();
   for child in &appwindow.children {
+    // BRIDGE: a browser whose native view was destroyed is closing; CEF and AppKit must not be messaged about it (a dangling view crashed here).
+    if child.view_gone.load(std::sync::atomic::Ordering::Acquire) {
+      continue;
+    }
     let Some(rate) = child.bounds_rate else {
       continue;
     };

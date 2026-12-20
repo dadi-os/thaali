@@ -126,6 +126,20 @@ console.log(`ok: first page in ${firstPage} ms (budget ${FIRST_PAGE_MS} ms)`);
 if (firstPage > FIRST_PAGE_MS) fail(`the first tab took ${firstPage} ms to show its page, over the ${FIRST_PAGE_MS} ms budget`);
 site.close();
 
+// An overlay (the Chaavi popover is one) opened, replaced and closed in rapid sequence: creating a webview while one was closing crashed the app (a layout against a freed view).
+const surface = JSON.stringify({ kind: "menu", actions: [{ id: "a", label: "A" }], width: 200, frame: { anchor: null, win: { width: 400, height: 300 } } });
+const rect = { x: 0, y: 0, width: 400, height: 300 };
+for (let round = 0; round < 50; round++) {
+  await Promise.all([1, 2, 3].map(() => call("overlay_open", { id: "tab-smoke", surface, rect })));
+  await sleep(round % 2 === 0 ? 0 : 30);
+  if (round % 3 !== 2) await call("overlay_close", { id: "tab-smoke" });
+  if (exited) fail(`the app exited (${JSON.stringify(exited)}) during overlay round ${round}`);
+}
+await call("overlay_close", { id: "tab-smoke" });
+await sleep(1000);
+if (exited) fail(`the app exited (${JSON.stringify(exited)}) after the overlay rounds`);
+console.log("ok: 50 rounds of overlay open x3 / close survived");
+
 // The hidden-window recycle reloads the UI; lit pages must survive it and be reported again.
 const reloading = (await connect(ui))("location.reload()").catch(() => undefined);
 await reloading;

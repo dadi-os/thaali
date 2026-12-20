@@ -8,7 +8,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 use tauri::webview::WebviewBuilder;
-use tauri::{AppHandle, LogicalPosition, LogicalSize, Manager, Rect, State, WebviewUrl};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, State, WebviewUrl};
 
 use crate::browser::{flash, clear_closing, is_closing, mark_closing, native, PageRect};
 
@@ -25,18 +25,42 @@ fn bounds(rect: PageRect) -> Rect {
     Rect { position: LogicalPosition::new(rect.x, rect.y).into(), size: LogicalSize::new(rect.width.max(1.0), rect.height.max(1.0)).into() }
 }
 
-/// Opens (or replaces) the surface `id`, described by the JSON in `surface`, at `rect` in window coordinates.
+/// What opening a surface does, given whether its view exists and whether it is closing.
+#[derive(Debug, PartialEq)]
+enum OpenPlan {
+    Create,
+    UpdateInPlace,
+    WaitForClose,
+}
+
+fn plan(exists: bool, closing: bool) -> OpenPlan {
+    match (exists, closing) {
+        (false, _) => OpenPlan::Create,
+        (true, false) => OpenPlan::UpdateInPlace,
+        (true, true) => OpenPlan::WaitForClose,
+    }
+}
+
+/// Opens (or updates in place) the surface `id`, described by the JSON in `surface`, at `rect` in window coordinates.
 #[tauri::command]
 pub async fn overlay_open(app: AppHandle, state: State<'_, OverlayState>, id: String, surface: String, rect: PageRect) -> Result<(), String> {
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
         return Err("invalid_request: an overlay id is letters, digits and dashes".into());
     }
-    let _op = native();
-    if let Some(old) = app.get_webview(&label(&id)) {
-        flash("overlay_replace", &id);
-        old.close().map_err(|e| e.to_string())?;
+    // A view still closing is waited out, so a new one is never created beside the old one's remains.
+    for _ in 0..200 {
+        if plan(app.get_webview(&label(&id)).is_some(), is_closing(&app, &label(&id))) != OpenPlan::WaitForClose {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
     }
+    let _op = native();
     state.surfaces.lock().unwrap().insert(id.clone(), surface);
+    if plan(app.get_webview(&label(&id)).is_some(), is_closing(&app, &label(&id))) == OpenPlan::UpdateInPlace {
+        // The surface changed under a view that is already up: it reads the new description and places itself again.
+        flash("overlay_update", &id);
+        return app.emit("overlay-surface", &id).map_err(|e| e.to_string());
+    }
     flash("overlay_create", &id);
     clear_closing(&label(&id));
     let window = app.get_window("main").ok_or("main window is missing")?;
@@ -89,5 +113,71 @@ pub async fn overlay_close(app: AppHandle, state: State<'_, OverlayState>, id: S
             wv.close().map_err(|e| e.to_string())
         }
         None => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A model of one surface's view: what the commands do to it, with the rules the crash broke (never two views, never a create beside a closing one).
+    #[derive(Default)]
+    struct Model {
+        exists: bool,
+        closing: bool,
+        created: u32,
+        live_max: u32,
+    }
+
+    impl Model {
+        fn open(&mut self) {
+            match plan(self.exists, self.closing) {
+                OpenPlan::Create => {
+                    self.exists = true;
+                    self.created += 1;
+                }
+                OpenPlan::UpdateInPlace => {}
+                OpenPlan::WaitForClose => self.finish_close(),
+            }
+            self.live_max = self.live_max.max(u32::from(self.exists));
+            if self.closing {
+                panic!("a view was opened while closing");
+            }
+        }
+        fn close(&mut self) {
+            if self.exists {
+                self.closing = true;
+            }
+        }
+        fn finish_close(&mut self) {
+            self.exists = false;
+            self.closing = false;
+        }
+    }
+
+    #[test]
+    fn rapid_open_replace_close_never_overlaps_a_closing_view() {
+        let mut m = Model::default();
+        for round in 0..500u32 {
+            m.open();
+            m.open();
+            m.open();
+            if round % 3 == 0 {
+                m.close();
+            }
+            if round % 7 == 0 {
+                m.finish_close();
+            }
+        }
+        assert_eq!(m.live_max, 1);
+    }
+
+    #[test]
+    fn three_opens_in_a_row_make_one_view() {
+        let mut m = Model::default();
+        m.open();
+        m.open();
+        m.open();
+        assert_eq!(m.created, 1);
     }
 }

@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with five changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all five.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with six changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all six.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -25,6 +25,12 @@
 5. macOS layered page (`platform/macos/webview.rs`, `apply_visible`). When a sibling NSView has `tag` 0x44414449 or
    0x44414453 (Thaali's `layering.m`: the layer view that holds the app's webview, and the scrim under it), a shown
    view goes just below the lowest of them instead of above everything. Without such a view nothing changes.
+
+6. A destroyed view is never messaged (`webview.rs`, `runtime.rs`, `platform/macos/webview.rs`). `AppWebview.view_gone` is set when the
+   runtime destroys a browser's own native view (`DestroyWebviewHostWindow`); the child stays in `children` until CEF
+   acknowledges the close, and its host still returns the freed view's address. `layout_app_window` skips such a child
+   and the macOS `try_nsview` returns None. Cause of the Thaali 0.0.371 and 0.0.381 SIGSEGV (a webview created while an
+   overlay was closing laid out against the freed view). Report upstream.
 
 ## The CEF binary
 

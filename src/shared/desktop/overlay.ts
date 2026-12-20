@@ -113,6 +113,12 @@ export async function onOverlayReply(listener: (reply: OverlayReply) => void): P
   return listen<OverlayReply>(REPLY, (message) => listener(message.payload));
 }
 
+/** From inside an overlay: hears that the window replaced its surface in place, so it reads the new description. */
+export async function onOverlaySurface(listener: (id: string) => void): Promise<() => void> {
+  const { listen } = await import("@tauri-apps/api/event");
+  return listen<string>("overlay-surface", (message) => listener(message.payload));
+}
+
 const CHIP_KEY = "chip-key";
 
 /** From the window: passes an arrow, Enter or Escape pressed in the page's field on to the suggestion shown beside it. */
