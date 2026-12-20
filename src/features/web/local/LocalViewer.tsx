@@ -17,7 +17,7 @@ import type { ActionList } from "../../../shared/interaction/actions";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { BlankTab } from "./BlankTab";
-import { REFRESH_MS, rememberSnapshot, snapshotOf } from "./snapshots";
+import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITIVE_SCRIPT, snapshotOf, snapshotVersion, subscribeSnapshots } from "./snapshots";
 import { TabMark } from "../sidebar/rows";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
@@ -29,7 +29,7 @@ import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
 import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
 import { loginKey, loginNotice, permissionKey, permissionNotice } from "./notices";
-import { askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { afterFirstPaint, askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -41,6 +41,9 @@ function measure(element: HTMLElement): PageRect {
  * A tab whose page runs on this device. The toolbar is the same one a box tab has; below it is an empty region the native page is laid over. Opening the tab lights it
  * (the page starts here, in the tab's workspace profile); leaving hides the page but keeps it running. The region reports its rect whenever it moves or resizes.
  */
+/** The longest the page view waits for its first load before it is shown anyway. */
+const PAINT_WAIT_MS = 1_500;
+
 export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const tab = withLocalState(pointer);
   const actions = useWebActions();
@@ -63,6 +66,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [entered, setEntered] = useState(false);
   // A new tab is a page the app draws itself: no site is loaded, and no native view made, until an address is typed or one of its links is chosen (`launch`).
   const [ready, setReady] = useState(false);
+  useSyncExternalStore(subscribeSnapshots, snapshotVersion);
+  useEffect(() => {
+    void restoreSnapshot(pointer.id);
+  }, [pointer.id]);
   const [launch, setLaunch] = useState<{ tab: string; url: string } | null>(null);
   const launched = launch !== null && launch.tab === pointer.id ? launch.url : null;
   const blank = launched === null && (pointer.url === "" || pointer.url === "about:blank") && !pointer.pinned && litPage(pointer.id) === undefined;
@@ -119,10 +126,15 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       // A pinned tab opens at its bookmark, whatever page it was left on.
       const start = launched ?? (pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url);
       markLit(pointer.id, start);
-      light = engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
-        markDim(pointer.id);
-        throw error;
-      });
+      // The view is made hidden and shown once its first load has finished, over the picture the slot holds; it is never seen blank.
+      light = engine
+        .open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect)
+        .then(() => afterFirstPaint(pointer.id, PAINT_WAIT_MS))
+        .then(() => (cancelled ? undefined : engine.show(pointer.id).then(() => engine.setRect(rect))))
+        .catch((error) => {
+          markDim(pointer.id);
+          throw error;
+        });
     } else {
       light = engine.show(pointer.id).then(() => engine.setRect(rect));
     }
@@ -208,7 +220,17 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     let live = true;
     const take = () => {
       if (live && document.hasFocus() && !document.hidden) {
-        engine.snapshot(pointer.id).then((picture) => live && rememberSnapshot(pointer.id, picture), () => undefined);
+        engine
+          .snapshot(pointer.id)
+          .then(async (picture) => {
+            if (!live) {
+              return;
+            }
+            rememberSnapshot(pointer.id, picture);
+            const sensitive = (await engine.evaluate(pointer.id, SENSITIVE_SCRIPT).catch(() => "true")) !== "false";
+            persistSnapshot(pointer.id, picture, sensitive);
+          })
+          .catch(() => undefined);
       }
     };
     const timer = setInterval(take, REFRESH_MS);

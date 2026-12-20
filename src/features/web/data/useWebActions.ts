@@ -12,7 +12,7 @@ import { timed } from "../../../shared/diagnostics/flash";
 import { failureWords } from "./failure";
 import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { clientIdsRefused, mintTabId, refusedClientId, withNewTab } from "./newTab";
-import { forgetSnapshot } from "../local/snapshots";
+import { forgetSnapshot, forgetSnapshots } from "../local/snapshots";
 import { webOutbox } from "./webOutbox";
 import type { OutboxOp } from "./outbox";
 
@@ -80,7 +80,10 @@ export function useWebActions() {
     updatePinned: (tab: NasWebTab) => updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     createWorkspace: (body: { name: string; url?: string }) => waited(() => nas.web.createWorkspace(body)),
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
-    deleteWorkspace: (id: string) => waited(() => nas.web.deleteWorkspace(id)),
+    deleteWorkspace: (id: string) => {
+      forgetSnapshots((held()?.tabs ?? []).filter((tab) => tab.workspace_id === id).map((tab) => tab.id));
+      return waited(() => nas.web.deleteWorkspace(id));
+    },
     /**
      * A tab of Ankur's runs on this device when it has the local engine, else on the box. A local tab is made here first: it gets an id of its own, is in the tree and is
      * returned at once, so the page opens without waiting for the box, and the create goes to Nas through the retry queue under that id (so a retry makes one tab).

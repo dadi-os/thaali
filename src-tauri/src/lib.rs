@@ -2,6 +2,7 @@ mod browser;
 mod display;
 mod warm;
 mod overlay;
+mod snapshots;
 mod widevine;
 mod sync;
 mod chaavi_fill;
@@ -168,6 +169,10 @@ pub fn run() {
             browser::browser_debug_cdp,
             browser::browser_eval,
             browser::browser_snapshot,
+            browser::browser_set_warm_limit,
+            snapshots::snapshot_cache_put,
+            snapshots::snapshot_cache_get,
+            snapshots::snapshot_cache_clear,
             widevine::widevine_status,
             chaavi_fill::browser_fill,
             chaavi_fill::browser_save_login,

@@ -17,7 +17,7 @@ const engineClose = vi.fn(async () => undefined);
 const toasts: unknown[] = [];
 vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
 const localAvailable = vi.fn(() => false);
-vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => localAvailable() }));
+vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => localAvailable(), snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t), dismissToastKey: () => undefined }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";

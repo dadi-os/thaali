@@ -119,6 +119,18 @@ const tauriEngine: BrowserEngine = {
   },
 };
 
+/** The pictures of tabs' pages kept on disk, so a cold start can show them on its first frame. Only this device reads them. */
+export const snapshotCache = {
+  put: (tab: string, picture: string): Promise<void> => invoke("snapshot_cache_put", { tab, picture }),
+  get: (tab: string): Promise<string | null> => invoke("snapshot_cache_get", { tab }),
+  clear: (tabs: string[]): Promise<void> => invoke("snapshot_cache_clear", { tabs }),
+};
+
+/** How many lit pages the engine keeps hidden behind the one on screen. */
+export function setWarmLimit(limit: number): Promise<void> {
+  return invoke("browser_set_warm_limit", { limit });
+}
+
 let engine: BrowserEngine = tauriEngine;
 
 /** The engine in use. */

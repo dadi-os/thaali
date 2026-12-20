@@ -5,7 +5,7 @@ import { placeAfterOpener } from "../paging";
 import { webOutbox } from "../data/webOutbox";
 import { logLine } from "../../../shared/lib/log";
 import type { NasWebLocalPatch } from "../../../types/nas";
-import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, takeOpenedLinks } from "../../../shared/desktop/browser";
+import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, setWarmLimit, takeOpenedLinks } from "../../../shared/desktop/browser";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import type { NasWebTree } from "../../../types/nas";
 import { workspacesOf } from "../tree";
@@ -89,6 +89,8 @@ export function useLocalEngine(): void {
     }
     let off: (() => void) | undefined;
     let stopped = false;
+    // How many hidden pages the engine keeps behind the one on screen: 6 unless this device says otherwise (`thaali.warmViews`), for the memory of a small Mac.
+    void setWarmLimit(Number(localStorage.getItem("thaali.warmViews")) || 6).catch(() => undefined);
     // After the window reloaded, pages that were lit are still running in the engine; take them back into the store.
     void browserEngine()
       .lit()

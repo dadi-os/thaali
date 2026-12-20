@@ -16,7 +16,17 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Sta
 use crate::logutil;
 
 /// Most lit tabs at once; past it the least recently shown tab that is not on screen is discarded.
-const MAX_LIT: usize = 12;
+/// Most lit tabs at once unless the app says otherwise ({@link browser_set_warm_limit}); views are kept hidden after a tab is left, and this bounds the memory they hold.
+const DEFAULT_WARM: usize = 6;
+static WARM_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(DEFAULT_WARM);
+/// Tabs whose page is making sound: never discarded to make room.
+static PLAYING: Mutex<std::collections::HashSet<String>> = Mutex::new(std::collections::HashSet::new());
+
+/// Sets how many lit tabs are kept (at least 2), for the app's own setting.
+#[tauri::command]
+pub fn browser_set_warm_limit(limit: usize) {
+    WARM_LIMIT.store(limit.clamp(2, 24), Ordering::SeqCst);
+}
 
 #[derive(Clone, Copy, Deserialize, Serialize, Debug, PartialEq)]
 pub struct PageRect {
@@ -686,16 +696,17 @@ fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
     emit(app, BrowserEvent::Discarded { tab: tab.to_string(), reason: reason.to_string() });
 }
 
-/// Past MAX_LIT lit tabs, discards the least recently shown one that is not on screen. Never silent:
+/// Past the warm limit of lit tabs, discards the least recently shown one that is not on screen. Never silent:
 /// React is told and shows the pointer dim.
 fn govern(app: &AppHandle, state: &BrowserState) {
     let victim = {
         let lit = state.lit.lock().unwrap();
-        if lit.len() <= MAX_LIT {
+        if lit.len() <= WARM_LIMIT.load(Ordering::SeqCst) {
             return;
         }
         let visible = state.visible.lock().unwrap().clone();
-        lit.iter().filter(|(t, _)| visible.as_deref() != Some(t.as_str())).min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
+        let playing = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
+        lit.iter().filter(|(t, _)| visible.as_deref() != Some(t.as_str()) && !playing.contains(t.as_str())).min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
     };
     if let Some(tab) = victim {
         discard(app, state, &tab, "too many lit tabs");
@@ -828,6 +839,14 @@ pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
 
 /// Tells React whether a page is making sound.
 pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
+    {
+        let mut sounding = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
+        if playing {
+            sounding.insert(tab.to_string());
+        } else {
+            sounding.remove(tab);
+        }
+    }
     emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
 }
 
