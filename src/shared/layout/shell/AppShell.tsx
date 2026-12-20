@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Outlet, useLocation, useNavigate } from "react-router-dom";
+import { useLocation, useNavigate, useOutlet } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { PAGE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
@@ -43,6 +43,7 @@ function settleBoot(run: Promise<void>, set: (boot: BootState) => void): void {
 export function AppShell() {
   const { link } = useConnection();
   const location = useLocation();
+  const outlet = useOutlet();
   const navigate = useNavigate();
   const [provisionOpen, setProvisionOpen] = useState(false);
   const [forgetOpen, setForgetOpen] = useState(false);
@@ -87,11 +88,14 @@ export function AppShell() {
         </ErrorBoundary>
 
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-          <ErrorBoundary key={location.pathname} reload label={location.pathname === "/" ? "Home" : location.pathname.slice(1)}>
+          {/* The page leaves as it came (PAGE, reversed) before the next arrives. `useOutlet` hands over the outgoing page's element, so it keeps its own route while it fades; its boundary is inside it so a crashed page resets with the route. */}
+          <AnimatePresence mode="wait">
             <motion.div key={location.pathname} style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }} {...PAGE}>
-              <Outlet />
+              <ErrorBoundary reload label={location.pathname === "/" ? "Home" : location.pathname.slice(1)}>
+                {outlet}
+              </ErrorBoundary>
             </motion.div>
-          </ErrorBoundary>
+          </AnimatePresence>
           <ErrorBoundary label="The browser" reload>
             <PageRegion />
           </ErrorBoundary>
