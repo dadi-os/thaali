@@ -1,6 +1,8 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
+#include <dlfcn.h>
 #include <stdbool.h>
+#include <stdio.h>
 #include <stddef.h>
 
 /** Implemented in layering.rs: whether a point (window coordinates, origin top left) belongs to the app's webview rather than to the page below it. */
@@ -83,8 +85,14 @@ bool thaali_layering_install(void *webview) {
 }
 
 /** slot: 5 doubles (x, y, width, height, radius, origin top left) or NULL; shapes: `count` groups of 5; scrim: the dim, or below 0 for none. */
-void thaali_layering_apply(const double *slot, const double *shapes, size_t count, double scrim) {
+void thaali_layering_apply(const double *slot, const double *shapes, size_t count, double scrim, bool transparent) {
   if (layerView == nil) {
+    return;
+  }
+  if (transparent) {
+    // The app's webview is see-through: nothing is cut out or dimmed natively, the regions only decide where a click goes.
+    layerView.layer.mask = nil;
+    scrimView.hidden = YES;
     return;
   }
   [CATransaction begin];
@@ -136,4 +144,79 @@ void thaali_layering_apply(const double *slot, const double *shapes, size_t coun
     scrimView.hidden = YES;
   }
   [CATransaction commit];
+}
+
+static CGColorRef savedBackground = NULL;
+
+static void describe(CALayer *layer, int depth, NSMutableString *out) {
+  CGFloat alpha = layer.backgroundColor == NULL ? 0 : CGColorGetAlpha(layer.backgroundColor);
+  [out appendFormat:@"%s%s:%s:bg%.0f", depth == 0 ? "" : ",", object_getClassName(layer), layer.opaque ? "opaque" : "clear", alpha];
+  if (depth < 4) {
+    for (CALayer *sub in layer.sublayers) {
+      describe(sub, depth + 1, out);
+    }
+  }
+}
+
+/** Makes the webview's own layer and the layer view see-through (or puts the webview's background back). Writes the layer tree it found into `out`. */
+void thaali_layering_transparent(void *webview, bool on, char *out, size_t out_len) {
+  NSView *view = (__bridge NSView *)webview;
+  CALayer *layer = view.layer;
+  if (layer == nil || layerView == nil) {
+    snprintf(out, out_len, "no layer");
+    return;
+  }
+  if (on) {
+    if (savedBackground == NULL && layer.backgroundColor != NULL) {
+      savedBackground = CGColorRetain(layer.backgroundColor);
+    }
+    layer.backgroundColor = NULL;
+    layer.opaque = NO;
+    layerView.layer.opaque = NO;
+    layerView.layer.backgroundColor = NULL;
+    layerView.layer.mask = nil;
+  } else if (savedBackground != NULL) {
+    layer.backgroundColor = savedBackground;
+  }
+  NSMutableString *tree = [NSMutableString string];
+  describe(layer, 0, tree);
+  snprintf(out, out_len, "%s", tree.UTF8String);
+}
+
+/** Puts a black scrim under the (transparent, empty) app view over the whole window, for `thaali_layering_probe_read` to look through to. */
+void thaali_layering_probe_begin(void) {
+  if (layerView == nil) {
+    return;
+  }
+  scrimView.frame = layerView.bounds;
+  scrimView.layer.opacity = 1;
+  scrimView.hidden = NO;
+}
+
+/** Reads the window's centre pixel as "r,g,b,a" (0-255) and removes the probe scrim. Black means the app's webview let the scrim show through. */
+bool thaali_layering_probe_read(char *out, size_t out_len) {
+  scrimView.hidden = YES;
+  NSWindow *window = layerView.window;
+  typedef CGImageRef (*CaptureFn)(CGRect, uint32_t, uint32_t, uint32_t);
+  // Looked up at run time: the SDK marks the function unavailable, the system still has it, and a window of the app itself needs no permission.
+  CaptureFn capture = (CaptureFn)dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
+  if (window == nil || capture == NULL) {
+    snprintf(out, out_len, "no capture");
+    return false;
+  }
+  CGImageRef image = capture(CGRectNull, 1u << 3, (uint32_t)window.windowNumber, 1u << 0);
+  if (image == NULL) {
+    snprintf(out, out_len, "no image");
+    return false;
+  }
+  size_t w = CGImageGetWidth(image), h = CGImageGetHeight(image);
+  unsigned char px[4] = {0, 0, 0, 0};
+  CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+  CGContextRef ctx = CGBitmapContextCreate(px, 1, 1, 8, 4, space, kCGImageAlphaPremultipliedLast);
+  CGContextDrawImage(ctx, CGRectMake(-(CGFloat)(w / 2), -(CGFloat)(h / 2), (CGFloat)w, (CGFloat)h), image);
+  CGContextRelease(ctx);
+  CGColorSpaceRelease(space);
+  CGImageRelease(image);
+  snprintf(out, out_len, "%u,%u,%u,%u", px[0], px[1], px[2], px[3]);
+  return true;
 }

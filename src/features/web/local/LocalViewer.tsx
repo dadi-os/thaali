@@ -524,10 +524,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 /** What fills the page's slot before and under the native view: the last picture of the page when there is one, else the tab's mark and name, so the slot is never empty. */
 function PageSlot({ picture, ready, tab }: { picture: string | undefined; ready: boolean; tab: NasWebTab }) {
   if (picture !== undefined) {
-    return <img src={picture} alt="" draggable={false} className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />;
+    return <img src={picture} alt="" draggable={false} data-page-picture="" className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />;
   }
   return ready ? null : (
-    <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden>
+    <div data-page-picture="" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden>
       <TabMark tab={tab} size={28} />
       <span className="max-w-[60%] truncate text-[13px]">{tabName(tab)}</span>
     </div>

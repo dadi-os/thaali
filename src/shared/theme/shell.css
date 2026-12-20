@@ -685,3 +685,23 @@
     outline-offset: -2px;
   }
 }
+
+/* The layered page. While the app asks stock CEF for a see-through webview, the screen is emptied (the native side looks through it); once it is see-through,
+   whatever paints behind the page's slot is clear and no picture of the page is drawn there. */
+html[data-layered-probe],
+html[data-layered-probe] body {
+  background: transparent !important;
+}
+html[data-layered-probe] #root {
+  visibility: hidden;
+}
+html[data-layered="transparent"],
+html[data-layered="transparent"] body,
+html[data-layered="transparent"] #root,
+html[data-layered="transparent"] :has([data-local-page]),
+html[data-layered="transparent"] [data-local-page] {
+  background: transparent !important;
+}
+html[data-layered="transparent"] [data-page-picture] {
+  display: none;
+}

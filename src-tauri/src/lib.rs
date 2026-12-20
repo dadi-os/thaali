@@ -173,6 +173,7 @@ pub fn run() {
             browser::browser_set_warm_limit,
             layering::layering_install,
             layering::layering_regions,
+            layering::layering_transparent,
             snapshots::snapshot_cache_put,
             snapshots::snapshot_cache_get,
             snapshots::snapshot_cache_clear,

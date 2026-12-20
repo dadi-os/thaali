@@ -142,6 +142,14 @@ export function layeringInstall(): Promise<void> {
   return invoke("layering_install", {});
 }
 
+/** What the attempt to make the app's webview transparent on stock CEF found (`layered_transparent` in the log has the same). */
+export type TransparencyReport = { ok: boolean; protocol: string; pixel: string; layers: string };
+
+/** Tries to make the app's webview see-through; undoes itself and reports ok=false when stock CEF keeps it opaque. */
+export function layeringTransparent(): Promise<TransparencyReport> {
+  return invoke("layering_transparent", {});
+}
+
 /** Moves the hole over the page and the shapes drawn over it. */
 export function layeringRegions(regions: Regions): Promise<void> {
   return invoke("layering_regions", { regions });
