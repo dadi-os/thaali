@@ -141,9 +141,9 @@ export const MENU = {
 
 /** A toast entering from the corner it is anchored to and leaving sideways. */
 export const TOAST = {
-  initial: { opacity: 0, x: 24, scale: 0.97 },
-  animate: { opacity: 1, x: 0, scale: 1 },
-  exit: { opacity: 0, x: 24, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  initial: { opacity: 0, y: 12 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
   transition: { duration: SLOW_S, ease: EASE },
 } as const;
 

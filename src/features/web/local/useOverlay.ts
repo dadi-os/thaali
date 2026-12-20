@@ -74,7 +74,7 @@ export function useOverlay(tab: string) {
     };
   }, [id]);
   return {
-    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { top: number; right: number }) => {
+    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { right: number; top?: number; bottom?: number }) => {
       handlers.current = next;
       const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, win: { width: window.innerWidth, height: window.innerHeight } };
       return openOverlay(id, surface, frame, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight });

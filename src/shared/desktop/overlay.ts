@@ -48,8 +48,8 @@ export type OverlayReply = { id: string; request: number; error: string | null }
 /** Where a surface opens from and how big the window that opened it is, so the overlay can place itself once measured. */
 export type OverlayFrame = {
   anchor: { top: number; bottom: number; left: number } | null;
-  /** Pins the surface this far from the window's top and right edges, in place of an anchor. */
-  pin?: { top: number; right: number };
+  /** Pins the surface this far from the window's right edge and its top or bottom edge, in place of an anchor. */
+  pin?: { right: number; top?: number; bottom?: number };
   win: { width: number; height: number };
 };
 

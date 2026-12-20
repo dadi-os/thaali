@@ -20,7 +20,7 @@ const asActions = (rows: OverlayAction[], id: string): ActionList =>
 /** Where the surface goes, from its measured size: next to its anchor, or centred in the window when it has none. */
 export function placeSurface(frame: OverlayFrame, size: { width: number; height: number }): OverlayRect {
   if (frame.pin !== undefined) {
-    return { x: Math.max(0, Math.round(frame.win.width - frame.pin.right - size.width)), y: frame.pin.top, ...size };
+    return { x: Math.max(0, Math.round(frame.win.width - frame.pin.right - size.width)), y: frame.pin.bottom !== undefined ? Math.max(0, Math.round(frame.win.height - frame.pin.bottom - size.height)) : (frame.pin.top ?? 0), ...size };
   }
   if (frame.anchor === null) {
     return { x: Math.max(0, Math.round((frame.win.width - size.width) / 2)), y: Math.max(0, Math.round((frame.win.height - size.height) / 2)), ...size };

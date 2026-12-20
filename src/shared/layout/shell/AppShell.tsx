@@ -87,7 +87,7 @@ export function AppShell() {
           <ChatSidebar />
         </ErrorBoundary>
 
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <div data-content="" className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
           {/* The page leaves as it came (PAGE, reversed) before the next arrives. `useOutlet` hands over the outgoing page's element, so it keeps its own route while it fades; its boundary is inside it so a crashed page resets with the route. */}
           <AnimatePresence mode="wait">
             <motion.div key={location.pathname} style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, minHeight: 0 }} {...PAGE}>

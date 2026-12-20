@@ -172,6 +172,13 @@ CASES["state.empty"] = () => (
 CASES["toast.info"] = () => <Toast kind="info" title="finance-specialist" body="Both pending charges are expected: Spotify and the gym." />;
 CASES["toast.error"] = () => <Toast kind="error" title="Not sent, copied to your clipboard" body="hath failed while handling POST /router" />;
 CASES["toast.ok.open"] = () => <Toast kind="ok" title="Password copied" body="It is cleared from the clipboard in 30 seconds." open />;
+CASES["toast.stack"] = () => (
+  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 }}>
+    <Toast kind="info" title="Saved to Chaavi" />
+    <Toast kind="error" title="Couldn’t close the tab" body="timed out (web_outbox)" actions={[{ label: "Retry", fill: true, onRun: () => undefined }]} />
+    <Toast kind="info" title="Deleted Example" actions={[{ label: "Undo", onRun: () => undefined }]} />
+  </div>
+);
 CASES["toast.info.hover"] = () => <Toast kind="info" title="finance-specialist" body="Both pending charges are expected: Spotify and the gym." />;
 
 CASES["tooltip.bubble"] = () => (

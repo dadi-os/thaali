@@ -9,6 +9,7 @@ import { requestDock } from "../../../contexts/dock";
 import { closeToast, dismissToast, getToasts, pressToast, removeToast, submitToast, subscribeToasts, type Toast as ToastData, type ToastTarget } from "../../../contexts/toasts";
 import { getPageLayer, routeLayer, subscribePageLayer } from "../../desktop/layers";
 import { overlaysAvailable, type OverlayToast } from "../../desktop/overlay";
+import { toastInsets, toastStack } from "./toastPlacement";
 import { useOverlay } from "../../../features/web/local/useOverlay";
 
 /** How long a toast stays up after its last push; hovering or focusing it holds the clock. */
@@ -38,11 +39,20 @@ export function openTarget(target: ToastTarget, navigate: NavigateFunction): voi
   }
 }
 
-/** Gap from the top and right edge of the content area, where the stack is anchored. */
-const INSET = 16;
 const WIDTH = 340;
 /** The most a toast stack is taken to be tall, for deciding whether it meets the page. */
 const ROW = 64;
+
+/** A rectangle in window coordinates, or null for no element. */
+function rectOf(element: Element | null): { x: number; y: number; width: number; height: number } | null {
+  const box = element?.getBoundingClientRect();
+  return box === undefined ? null : { x: box.left, y: box.top, width: box.width, height: box.height };
+}
+
+/** The content area (the middle of the app, beside the rails), or the whole window before it is drawn. */
+function contentBox(win: { width: number; height: number }): { x: number; y: number; width: number; height: number } {
+  return rectOf(document.querySelector("[data-content]")) ?? { x: 0, y: 0, ...win };
+}
 
 /** What a toast looks like to the overlay view: its words and the labels of its buttons, with the time it has left. */
 export function describeToast(toast: ToastData, now: number): OverlayToast {
@@ -61,7 +71,7 @@ export function describeToast(toast: ToastData, now: number): OverlayToast {
 }
 
 /**
- * The stack of toasts from the toast store, anchored top-right of the content area, newest last. It never takes room from the page. While a local page is shown the
+ * The stack of toasts from the toast store, anchored bottom-right of the content area (above the Talk-to-Dadi dock when that is drawn inside it), newest at the bottom. It never takes room from the page. While a local page is shown the
  * stack would sit under the native page view, so it is drawn in an overlay view above the page instead (the same toasts, the same store); otherwise it is drawn here.
  */
 export function Toaster() {
@@ -71,7 +81,9 @@ export function Toaster() {
   const navigate = useNavigate();
   const overlay = useOverlay("toasts");
   const shown = toasts.filter((toast) => !toast.leaving);
-  const stack = { x: (page === null ? window.innerWidth : page.x + page.width) - INSET - WIDTH, y: (page?.y ?? 0) + INSET, width: WIDTH, height: Math.max(1, shown.length) * ROW };
+  const win = { width: window.innerWidth, height: window.innerHeight };
+  const insets = toastInsets(page ?? contentBox(win), rectOf(document.querySelector("[data-dock]")), win);
+  const stack = toastStack(insets, win, shown.length, WIDTH, ROW);
   const route = shown.length === 0 ? "dom" : routeLayer(stack, page, overlaysAvailable());
   const latest = useRef({ toasts, navigate });
   latest.current = { toasts, navigate };
@@ -87,7 +99,7 @@ export function Toaster() {
     }
     const now = Date.now();
     const surface = shown.map((toast) => describeToast(toast, now));
-    const signature = JSON.stringify([page.x, page.y, page.width, page.height, surface.map(({ remainingMs: _gone, ...rest }) => rest)]);
+    const signature = JSON.stringify([insets.right, insets.bottom, surface.map(({ remainingMs: _gone, ...rest }) => rest)]);
     if (signature === drawn.current) {
       return undefined;
     }
@@ -115,13 +127,13 @@ export function Toaster() {
           },
           dismiss: () => undefined,
         },
-        { top: INSET + page.y, right: window.innerWidth - page.x - page.width + INSET },
+        { bottom: insets.bottom, right: insets.right },
       )
       .catch(() => undefined);
     return undefined;
     // The stack is described again when a toast comes, goes or is pushed again, or the page moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, toasts, page?.x, page?.y, page?.width, page?.height]);
+  }, [route, toasts, insets.right, insets.bottom]);
   useEffect(() => {
     for (const toast of toasts) {
       if (toast.leaving) {
@@ -136,7 +148,7 @@ export function Toaster() {
     <div
       role="region"
       aria-label="Notifications"
-      style={{ position: "fixed", right: INSET, top: INSET, zIndex: "var(--z-toast)", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, pointerEvents: "none" }}
+      style={{ position: "fixed", right: insets.right, bottom: insets.bottom, zIndex: "var(--z-toast)", display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10, pointerEvents: "none" }}
     >
       <AnimatePresence mode="popLayout" initial={false}>
         {shown.map((toast) => (
