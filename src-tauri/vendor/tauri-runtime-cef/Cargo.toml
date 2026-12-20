@@ -155,6 +155,7 @@ features = [
     "NSControl",
     "NSDockTile",
     "NSEvent",
+    "NSGraphics",
     "NSImage",
     "NSImageView",
     "NSProgressIndicator",

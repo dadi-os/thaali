@@ -387,6 +387,15 @@ jobs:
           overwrite_files: true
           files: release-assets/*
 
+      - name: Keep the debug symbols
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v7
+        with:
+          name: thaali-dsym-${{ github.sha }}
+          path: src-tauri/target/**/release/*.dSYM
+          retention-days: 90
+          if-no-files-found: warn
+
       - name: Share updater signatures
         uses: actions/upload-artifact@v7
         with:

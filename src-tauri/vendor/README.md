@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with three changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all three.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with four changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all four.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -15,6 +15,12 @@
    `src-tauri/src/display.rs` (and its `.manage`, `install`, command and permission entry in `lib.rs` and
    `permissions/browser.toml`) and the React path: `displayAsk`/`clearDisplay` in `features/web/local/store.ts`,
    `DisplayPanel.tsx`, the `display` overlay surface and `answerDisplay`.
+
+4. macOS view ordering and liveness (`webview.rs`, `platform/macos/webview.rs`). Showing a child view now moves its
+   NSView above its siblings (`addSubview:positioned:relativeTo:`), so an overlay shown after it has measured itself
+   is always above the page view, whatever order the two were created or shown in. `set_visible`, `set_bounds`,
+   `apply_visible` and `apply_physical_bounds` return when the browser's native view is already gone (they used to
+   `expect` it, or message the closing browser's host). Report upstream.
 
 ## The CEF binary
 

@@ -185,11 +185,16 @@ pub(crate) fn clear_closing(label: &str) {
 
 /// Whether `label` was closed or is closing; the mark is dropped once the engine has let the view go.
 pub(crate) fn is_closing(app: &AppHandle, label: &str) -> bool {
+    closing_with(label, |l| app.get_webview(l).is_some())
+}
+
+/// [`is_closing`] with the engine's answer to "is this view still held" given as `held`.
+fn closing_with(label: &str, held: impl Fn(&str) -> bool) -> bool {
     let mut closing = CLOSING.lock().unwrap_or_else(|e| e.into_inner());
     if !closing.iter().any(|l| l == label) {
         return false;
     }
-    if app.get_webview(label).is_none() {
+    if !held(label) {
         closing.retain(|l| l != label);
         return false;
     }
@@ -918,5 +923,124 @@ mod tests {
         assert!(state.admit(5));
         assert!(!state.admit(4));
         assert!(state.admit(5));
+    }
+}
+
+#[cfg(test)]
+mod stress {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    /// A stand-in for the engine's views. A view can be messaged only while it is alive; one that was closed stays findable by its label for a while, as CEF's do, and
+    /// a message to it is the crash this module guards against.
+    #[derive(Default)]
+    struct Layer {
+        /// label -> 1 alive, 2 closing
+        views: Mutex<HashMap<String, u8>>,
+        violations: AtomicUsize,
+    }
+
+    impl Layer {
+        fn create(&self, label: &str) {
+            clear_closing(label);
+            self.views.lock().unwrap().insert(label.to_string(), 1);
+        }
+        fn held(&self, label: &str) -> bool {
+            self.views.lock().unwrap().contains_key(label)
+        }
+        fn message(&self, label: &str) {
+            if self.views.lock().unwrap().get(label) == Some(&2) {
+                self.violations.fetch_add(1, Ordering::SeqCst);
+            }
+        }
+        fn begin_close(&self, label: &str) {
+            if let Some(state) = self.views.lock().unwrap().get_mut(label) {
+                *state = 2;
+            }
+        }
+        fn reap(&self, label: &str) {
+            let mut views = self.views.lock().unwrap();
+            if views.get(label) == Some(&2) {
+                views.remove(label);
+            }
+        }
+        /// What `show_only`, `browser_set_rect` and the overlay commands do: under the lock, and never to a view that is closing.
+        fn guarded_message(&self, label: &str) {
+            let _op = native();
+            if closing_with(label, |l| self.held(l)) || !self.held(label) {
+                return;
+            }
+            self.message(label);
+        }
+        /// What `browser_close`, `discard` and `overlay_close` do.
+        fn guarded_close(&self, label: &str) {
+            let _op = native();
+            if !self.held(label) {
+                return;
+            }
+            mark_closing(label);
+            self.begin_close(label);
+        }
+    }
+
+    #[test]
+    fn a_message_after_a_close_reaches_a_closing_view_without_the_guard() {
+        // The path before the lock and the closing mark: the engine still finds the view by its label.
+        let layer = Layer::default();
+        layer.create("old-path");
+        layer.begin_close("old-path");
+        layer.message("old-path");
+        assert_eq!(layer.violations.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn the_guard_keeps_a_message_from_a_closing_view() {
+        let layer = Layer::default();
+        layer.create("guarded");
+        layer.guarded_close("guarded");
+        layer.guarded_message("guarded");
+        assert_eq!(layer.violations.load(Ordering::SeqCst), 0);
+        layer.reap("guarded");
+        layer.create("guarded");
+        layer.guarded_message("guarded");
+        assert_eq!(layer.violations.load(Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn rapid_open_close_switch_and_overlay_toggles_never_message_a_closing_view() {
+        let layer = std::sync::Arc::new(Layer::default());
+        let labels = ["stress-a", "stress-b", "stress-c", "stress-overlay"];
+        let workers: Vec<_> = (0..8u64)
+            .map(|worker| {
+                let layer = layer.clone();
+                std::thread::spawn(move || {
+                    let mut seed = 0x9e37_79b9_7f4a_7c15u64 ^ (worker + 1).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+                    for _ in 0..2000 {
+                        seed ^= seed << 13;
+                        seed ^= seed >> 7;
+                        seed ^= seed << 17;
+                        let label = labels[(seed % labels.len() as u64) as usize];
+                        match (seed >> 8) % 6 {
+                            0 => {
+                                let _op = native();
+                                if !layer.held(label) {
+                                    layer.create(label);
+                                }
+                            }
+                            1 | 2 | 3 => layer.guarded_message(label),
+                            4 => layer.guarded_close(label),
+                            _ => {
+                                let _op = native();
+                                layer.reap(label);
+                            }
+                        }
+                    }
+                })
+            })
+            .collect();
+        for worker in workers {
+            worker.join().unwrap();
+        }
+        assert_eq!(layer.violations.load(Ordering::SeqCst), 0);
     }
 }

@@ -73,3 +73,19 @@ export async function timed<T>(op: string, work: () => Promise<T>): Promise<T> {
     logLine("info", `${op} ${Math.round(performance.now() - start)} ms`, "tab_timing");
   }
 }
+
+const switching = new Map<string, number>();
+
+/** A tab is about to be shown; {@link endSwitch} logs how long until its page was up. */
+export function startSwitch(tab: string): void {
+  switching.set(tab, performance.now());
+}
+
+/** The tab's page is shown: logs `tab_switch <ms>` once per {@link startSwitch}. */
+export function endSwitch(tab: string): void {
+  const start = switching.get(tab);
+  if (start !== undefined) {
+    switching.delete(tab);
+    logLine("info", `tab_switch ${Math.round(performance.now() - start)} ms`, "tab_timing");
+  }
+}

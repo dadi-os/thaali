@@ -502,6 +502,10 @@ impl AppWebview {
   }
 
   pub(crate) fn set_bounds(&mut self, parent_size: PhysicalSize<u32>, scale: f64, bounds: Rect) {
+    // A browser whose native view is already gone is closing: nothing is sent to it.
+    if self.offscreen.is_none() && self.native_visible().is_none() {
+      return;
+    }
     let position = bounds.position.to_physical::<i32>(scale);
     let size = bounds.size.to_physical::<u32>(scale);
 
@@ -527,6 +531,10 @@ impl AppWebview {
   }
 
   pub(crate) fn set_visible(&self, visible: bool) {
+    // A browser whose native view is already gone is closing: nothing is sent to it.
+    if self.offscreen.is_none() && self.native_visible().is_none() {
+      return;
+    }
     self.host.was_hidden(if visible { 0 } else { 1 });
     if let Some(view) = &self.offscreen {
       view.visible.store(visible, Ordering::Relaxed);

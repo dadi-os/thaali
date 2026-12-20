@@ -53,4 +53,16 @@ describe("applyWebEvent", () => {
     expect(off.tree.tabs[0]).not.toHaveProperty("driving");
     expect(off.tree.tabs[0]!.title).toBe("Done");
   });
+
+  it("leaves the tree as it is for events that say what a tab already is, however many arrive", () => {
+    const held = { ...tree, tabs: [{ ...tab("t1"), title: "Same", loading: false }, tab("t2")] } as NasWebTree;
+    let current = held;
+    for (let n = 0; n < 100; n += 1) {
+      const result = applyWebEvent(current, { type: "tab_state", tab: "t1", rev: 5, title: "Same", loading: false } as never);
+      expect(result.refetch).toBe(false);
+      current = result.tree;
+    }
+    expect(current).toBe(held);
+    expect(applyWebEvent(held, { type: "tab_state", tab: "t1", rev: 5, title: "New" } as never).tree).not.toBe(held);
+  });
 });

@@ -5,7 +5,8 @@ export type OutboxOp =
   | { kind: "delete"; id: string }
   | { kind: "close"; id: string }
   | { kind: "patch"; id: string; body: Record<string, unknown> }
-  | { kind: "local"; id: string; body: Record<string, unknown> };
+  | { kind: "local"; id: string; body: Record<string, unknown> }
+  | { kind: "workspace"; id: string; body: Record<string, unknown> };
 
 type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | null; done: Array<() => void>; fail?: () => void };
 
@@ -62,7 +63,7 @@ export class Outbox {
   /** Queues `op`; `done` runs once it has reached Nas. A patch to a tab that is already queued is merged into it, so a drag and a pin are one request. */
   enqueue(op: OutboxOp, label: string, done?: () => void, fail?: () => void): void {
     const same = this.entries.find((entry) => entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close");
-    if (same !== undefined && (op.kind === "patch" || op.kind === "local") && (same.op.kind === "patch" || same.op.kind === "local")) {
+    if (same !== undefined && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace")) {
       same.op = { ...same.op, body: { ...same.op.body, ...op.body } } as OutboxOp;
       if (done !== undefined) same.done.push(done);
     } else {

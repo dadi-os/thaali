@@ -284,6 +284,26 @@ export function withLocalState(tab: NasWebTab): NasWebTab {
   if (tab.where !== "local") {
     return tab;
   }
+  return kept(tab, seenLocal(tab));
+}
+
+/** What each local tab looked like the last time it was seen through its page, to give back the same object while nothing about it changed. */
+const shown = new Map<string, { from: NasWebTab; out: NasWebTab }>();
+
+/** `out` for `from`, or the object given last time when it says the same: one lit page changing must not make every row, and the tree, a new object. */
+function kept(from: NasWebTab, out: NasWebTab): NasWebTab {
+  const before = shown.get(from.id);
+  if (before !== undefined && before.from === from) {
+    const keys = Object.keys(out) as (keyof NasWebTab)[];
+    if (keys.length === Object.keys(before.out).length && keys.every((key) => Object.is(out[key], before.out[key]))) {
+      return before.out;
+    }
+  }
+  shown.set(from.id, { from, out });
+  return out;
+}
+
+function seenLocal(tab: NasWebTab): NasWebTab {
   const page = lit.get(tab.id);
   if (page === undefined) {
     return { ...tab, state: "frozen", loading: false, can_back: false, can_forward: false };
@@ -293,8 +313,19 @@ export function withLocalState(tab: NasWebTab): NasWebTab {
 
 /** The tree with every local tab seen through {@link withLocalState}. */
 export function withLocalTree(tree: NasWebTree): NasWebTree {
-  return tree.tabs.some((tab) => tab.where === "local") ? { ...tree, tabs: tree.tabs.map(withLocalState) } : tree;
+  if (!tree.tabs.some((tab) => tab.where === "local")) {
+    return tree;
+  }
+  const tabs = tree.tabs.map(withLocalState);
+  const before = seenTree;
+  if (before !== null && before.from === tree && before.out.tabs.length === tabs.length && tabs.every((tab, at) => tab === before.out.tabs[at])) {
+    return before.out;
+  }
+  seenTree = { from: tree, out: { ...tree, tabs } };
+  return seenTree.out;
 }
+
+let seenTree: { from: NasWebTree; out: NasWebTree } | null = null;
 
 /** What each lit tab last said, folded until a quiet moment and then told to Nas. */
 export const pendingReports = new Map<string, { change: NasWebLocalPatch; timer: ReturnType<typeof setTimeout> }>();

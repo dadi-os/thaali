@@ -14,8 +14,8 @@ import { webOutbox } from "./webOutbox";
 import type { OutboxOp } from "./outbox";
 
 /**
- * Every change the sidebar can make to the browsing tree. Pinning and reordering are optimistic: the tree on screen moves first and goes back,
- * with a toast carrying Nas's reason, when Nas refuses. Creating, renaming, moving a tab to another workspace and deleting are not: they wait for
+ * Every change the sidebar can make to the browsing tree. Pinning, reordering, closing and deleting are applied on screen first and reach Nas through the
+ * retry queue (see `outbox.ts`); the tree is read again when Nas refuses one, with a toast carrying its reason. Creating, renaming, moving a tab to another workspace and deleting are not: they wait for
  * Nas, because a move reopens the page signed out and a delete erases a profile, and they throw so the dialog that asked can show why. Either
  * way the tree is read again afterwards, so what is shown is what Nas holds.
  */
@@ -34,24 +34,6 @@ export function useWebActions() {
     queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined || tree.tabs.some((held) => held.id === tab.id) ? tree : { ...tree, tabs: [...tree.tabs, tab] }));
     void settle();
     return tab;
-  };
-
-  const optimistic = async (title: string, apply: (tree: NasWebTree) => NasWebTree, send: () => Promise<unknown>): Promise<void> => {
-    await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
-    const before = held();
-    if (before !== undefined) {
-      queryClient.setQueryData(WEB_TREE_KEY, apply(before));
-    }
-    try {
-      await send();
-    } catch (error) {
-      if (before !== undefined) {
-        queryClient.setQueryData(WEB_TREE_KEY, before);
-      }
-      pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
-    } finally {
-      void settle();
-    }
   };
 
   /** A change that is applied on screen at once and reaches Nas through the retry queue: it is never taken back, only reported when it finally cannot be sent. */
@@ -73,7 +55,7 @@ export function useWebActions() {
   };
 
   return {
-    placeWorkspace: (id: string, index: number) => optimistic("Couldn’t move the workspace", (tree) => withWorkspaceAt(tree, id, index), () => nas.web.patchWorkspace(id, { order: index })),
+    placeWorkspace: (id: string, index: number) => queued("move the workspace", (tree) => withWorkspaceAt(tree, id, index), { kind: "workspace", id, body: { order: index } }),
     placeTab: (id: string, tier: Tier, index: number) => {
       const tree = held();
       const tab = tree?.tabs.find((candidate) => candidate.id === id);

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { NasWebTab } from "../../../types/nas";
-import { applyBrowserEvent, litPage, markLit, resetLocal, withLocalState } from "./store";
+import { applyBrowserEvent, litPage, markLit, resetLocal, withLocalState, withLocalTree } from "./store";
 
 const pointer = { id: "t1", workspace_id: "w", where: "local", state: "frozen", url: "https://a.test/", title: "A", loading: false, can_back: false, can_forward: false } as NasWebTab;
 const state = (patch: object) => ({ kind: "state", tab: "t1", url: null, title: null, loading: null, can_back: null, can_forward: null, favicon: null, ...patch }) as never;
@@ -27,5 +27,19 @@ describe("local tab store", () => {
   it("leaves box tabs alone", () => {
     const box = { ...pointer, where: "box", state: "live" } as NasWebTab;
     expect(withLocalState(box)).toBe(box);
+  });
+
+  it("gives back the same objects while nothing about a tab changed, so one page's title does not redraw every row", () => {
+    const other = { ...pointer, id: "t2" } as NasWebTab;
+    const tree = { rev: 1, workspaces: [], tabs: [pointer, other] };
+    markLit("t1", "https://a.test/");
+    markLit("t2", "https://b.test/");
+    const first = withLocalTree(tree);
+    expect(withLocalTree(tree)).toBe(first);
+    applyBrowserEvent(state({ title: "Changed" }));
+    const second = withLocalTree(tree);
+    expect(second).not.toBe(first);
+    expect(second.tabs[1]).toBe(first.tabs[1]);
+    expect(second.tabs[0]).not.toBe(first.tabs[0]);
   });
 });

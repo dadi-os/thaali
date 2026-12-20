@@ -4,7 +4,7 @@
 
 use cef::ImplBrowserHost;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSColor, NSView};
+use objc2_app_kit::{NSColor, NSView, NSWindowOrderingMode};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 use tauri_runtime::dpi::{LogicalPosition, LogicalSize, Rect};
 use tauri_utils::config::Color;
@@ -88,9 +88,18 @@ impl AppWebview {
   }
 
   pub(crate) fn apply_visible(&self, visible: bool) {
-    let nsview = self.nsview();
+    let Some(nsview) = self.try_nsview() else {
+      return;
+    };
 
     nsview.setHidden(!visible);
+    if visible {
+      // A view that is shown goes above its siblings. A page view and the overlay views over it share one parent, and the one shown last is the one on top, so
+      // an overlay shown once it has measured itself can never be left under the page. `nsview` holds the view while it is moved.
+      if let Some(parent) = unsafe { nsview.superview() } {
+        parent.addSubview_positioned_relativeTo(&nsview, NSWindowOrderingMode::Above, None);
+      }
+    }
   }
 
   /// Destroys CEF's own view for this browser, completing a close that
@@ -104,7 +113,9 @@ impl AppWebview {
   }
 
   pub(crate) fn apply_physical_bounds(&self, scale: f64, x: i32, y: i32, width: i32, height: i32) {
-    let nsview = self.nsview();
+    let Some(nsview) = self.try_nsview() else {
+      return;
+    };
     let Some(parent) = (unsafe { nsview.superview() }) else {
       return;
     };

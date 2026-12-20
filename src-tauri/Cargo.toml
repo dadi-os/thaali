@@ -50,7 +50,10 @@ codegen-units = 1
 lto = true
 opt-level = 3
 panic = "abort"
-strip = true
+# Function names stay in the binary and the line tables go to a dSYM that CI keeps, so a crash report can be read: strip = true made the 0.0.371 report unreadable.
+strip = "debuginfo"
+debug = "line-tables-only"
+split-debuginfo = "packed"
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.61", features = [

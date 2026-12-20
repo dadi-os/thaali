@@ -3,6 +3,8 @@
  * so they share this one place instead of passing it through the pages. Ankur's tabs and an agent's open the same way.
  */
 
+import { startSwitch } from "../shared/diagnostics/flash";
+
 type Listener = () => void;
 
 let open: string | null = null;
@@ -27,6 +29,9 @@ export function setOpenTab(tab: string | null): void {
     return;
   }
   open = tab;
+  if (tab !== null) {
+    startSwitch(tab);
+  }
   for (const listener of listeners) {
     listener();
   }
