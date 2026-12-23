@@ -20,6 +20,13 @@ vi.mock("../local/useLocalEngine", () => ({ useLocalEngine: () => undefined }));
 vi.mock("../local/LocalViewer", () => ({ LocalViewer: ({ tab }: { tab: NasWebTab }) => <div data-testid="local-viewer">{tab.id}</div> }));
 vi.mock("../../../shared/api", () => ({ nas: { web: { liveSnapshotUrl: () => "about:blank", snapshotUrl: () => "about:blank" } }, isMeshOnline: () => true }));
 vi.mock("../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: "connected", link: "connected" }) }));
+// The page's entrance animation is not under test, and happy-dom cancels it noisily on unmount.
+vi.mock("motion/react", async (original) => {
+  const real = await original<typeof import("motion/react")>();
+  const { createElement } = await import("react");
+  const plain = new Proxy({}, { get: (_, tag: string) => ({ children, ...props }: Record<string, unknown>) => createElement(tag, Object.fromEntries(Object.entries(props).filter(([key]) => /^(role|aria-|data-|className)/.test(key))), children as never) });
+  return { ...real, motion: plain, AnimatePresence: ({ children }: { children: React.ReactNode }) => children };
+});
 vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey: vi.fn() }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
