@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { classifyAddress, nextEditText, useSearchEngine } from "../address";
 import { onPageDown } from "../local/store";
+import { focusApp } from "../../../shared/desktop/browser";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { WEB_TREE_KEY } from "../data/keys";
@@ -86,11 +87,27 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
       stop();
     };
   }, [editing, tab.url]);
+  // Editing starts with the field focused and its text selected (a new tab, Cmd+L, Cmd+T): the app's webview takes the keyboard first, from a page view that may hold it,
+  // and the field is focused on the frame after, so a view that is still being shown cannot take it back.
   useEffect(() => {
-    if (editing) {
-      input.current?.select();
+    if (!editing) {
+      return undefined;
     }
-  }, [editing]);
+    let current = true;
+    void focusApp()
+      .catch(() => undefined)
+      .then(() =>
+        requestAnimationFrame(() => {
+          if (current) {
+            input.current?.focus();
+            input.current?.select();
+          }
+        }),
+      );
+    return () => {
+      current = false;
+    };
+  }, [editing, tab.id]);
   // A new tab opens with the address ready to type; any other tab opens showing its address.
   useEffect(() => setText(blank && editable ? "" : null), [tab.id]);
   useEffect(() => {

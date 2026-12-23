@@ -22,6 +22,48 @@ static WARM_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsi
 /// Tabs whose page is making sound: never discarded to make room.
 static PLAYING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
+/// Script popups (`window.open` with a size) a tab has opened, and when. The popup is a real window of the engine with `window.opener` linked, talking to its opener
+/// until it closes itself, so the opener is not discarded while it may still be doing that.
+static POPUP_OPENERS: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+/// Window-open requests seen lately (opener, address, when): one request is one popup or one tab, and a repeat of it inside {@link REQUEST_REPEAT} is the same request.
+static RECENT_REQUESTS: Mutex<Vec<(String, String, Instant)>> = Mutex::new(Vec::new());
+const REQUEST_REPEAT: std::time::Duration = std::time::Duration::from_millis(2_000);
+const POPUP_GRACE: std::time::Duration = std::time::Duration::from_secs(600);
+/// A tab shown this recently is never the one discarded to make room.
+const RECENT_USE: std::time::Duration = std::time::Duration::from_secs(180);
+
+/// Whether a window-open request is new, and remembers it. The same opener asking for the same address again within {@link REQUEST_REPEAT} is the first request repeated.
+fn fresh_request(seen: &mut Vec<(String, String, Instant)>, opener: &str, url: &str, now: Instant) -> bool {
+    seen.retain(|(_, _, at)| now.duration_since(*at) < REQUEST_REPEAT);
+    if seen.iter().any(|(o, u, _)| o == opener && u == url) {
+        return false;
+    }
+    seen.push((opener.to_string(), url.to_string(), now));
+    true
+}
+
+/// Whether `tab` opened a script popup lately enough that it may still be talking to it.
+fn has_live_popup(openers: &[(String, Instant)], tab: &str, now: Instant) -> bool {
+    openers.iter().any(|(t, at)| t == tab && now.duration_since(*at) < POPUP_GRACE)
+}
+
+/// Tabs with a navigation started and not finished, and the address it started at: a second main-frame request before it finishes is a redirect.
+static NAVIGATING: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// Notes a main-frame navigation request of `tab`; returns the address it started at when this one follows it before the load finished (a redirect).
+fn note_navigation(navigating: &mut Vec<(String, String)>, tab: &str, url: &str) -> Option<String> {
+    match navigating.iter_mut().find(|(t, _)| t == tab) {
+        Some(entry) => {
+            let from = std::mem::replace(&mut entry.1, url.to_string());
+            (from != url).then_some(from)
+        }
+        None => {
+            navigating.push((tab.to_string(), url.to_string()));
+            None
+        }
+    }
+}
+
 /// Sets how many lit tabs are kept (at least 2), for the app's own setting.
 #[tauri::command]
 pub fn browser_set_warm_limit(limit: usize) {
@@ -293,6 +335,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
                 return false;
             }
             if let Some(tab) = t_nav.live() {
+                if let Some(from) = note_navigation(&mut NAVIGATING.lock().unwrap_or_else(|e| e.into_inner()), &tab, u.as_str()) {
+                    logutil::emit_with("info", &format!("nav_redirect tab={tab} from={from} to={u}"), Some("nav_redirect"));
+                }
                 emit(&a_state, BrowserEvent::State { tab, url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
             }
             true
@@ -308,6 +353,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
             }
             let Some(tab) = t_load.live() else { return };
             let loading = payload.event() == PageLoadEvent::Started;
+            if !loading {
+                NAVIGATING.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _)| *t != tab);
+            }
             a_load.state::<BrowserState>().urls.lock().unwrap().insert(tab.clone(), payload.url().to_string());
             if !loading {
                 a_load.state::<crate::sync::SyncState>().mark_dirty(&ws_load);
@@ -332,10 +380,23 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
                 });
             }
         })
-        .on_new_window(move |url, _| {
-            if let Some(opener) = t_new.get() {
-                emit(&a_new, BrowserEvent::Popup { opener, url: url.to_string() });
+        .on_new_window(move |url, features| {
+            let Some(opener) = t_new.get() else { return NewWindowResponse::Deny };
+            let scripted = features.size().is_some();
+            let now = Instant::now();
+            let fresh = fresh_request(&mut RECENT_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()), &opener, url.as_str(), now);
+            logutil::emit_with("info", &format!("window_open_request opener={opener} url={url} scripted_popup={scripted} fresh={fresh}"), Some("window_open_request"));
+            if !fresh {
+                return NewWindowResponse::Deny;
             }
+            if scripted {
+                // A popup that was given a size is an OAuth or sign-in window: the engine opens it as a real window of the same profile, with `window.opener`,
+                // `postMessage` and `window.close()` working against its opener.
+                POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner()).push((opener.clone(), now));
+                logutil::emit_with("info", &format!("popup_created opener={opener} url={url}"), Some("popup_created"));
+                return NewWindowResponse::Allow;
+            }
+            emit(&a_new, BrowserEvent::Popup { opener, url: url.to_string() });
             NewWindowResponse::Deny
         })
         .on_download(move |_, event| {
@@ -709,7 +770,11 @@ fn govern(app: &AppHandle, state: &BrowserState) {
         }
         let visible = state.visible.lock().unwrap().clone();
         let playing = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
-        lit.iter().filter(|(t, _)| visible.as_deref() != Some(t.as_str()) && !playing.iter().any(|p| p == t.as_str())).min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
+        let openers = POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner());
+        let now = Instant::now();
+        lit.iter()
+            .filter(|(t, l)| visible.as_deref() != Some(t.as_str()) && !playing.iter().any(|p| p == t.as_str()) && !has_live_popup(&openers, t, now) && now.duration_since(l.last_shown) > RECENT_USE)
+            .min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
     };
     if let Some(tab) = victim {
         discard(app, state, &tab, "too many lit tabs");
@@ -830,8 +895,8 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
 
 /// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
 /// back, forward, pin, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
-pub(crate) const PAGE_CHORDS: [&str; 24] = [
-    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+=", "mod+-", "mod+0",
+pub(crate) const PAGE_CHORDS: [&str; 25] = [
+    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+=", "mod+-", "mod+0",
     "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
 
@@ -878,6 +943,13 @@ pub(crate) fn emit_passkey(app: &AppHandle, tab: &str) {
     emit(app, BrowserEvent::Passkey { tab: tab.to_string() });
 }
 
+/// Gives the app's own webview the keyboard, from a page view that has it.
+#[tauri::command]
+pub async fn browser_focus_app(app: AppHandle) -> Result<(), String> {
+    let _op = native();
+    app.get_webview("main").ok_or("no main webview")?.set_focus().map_err(|e| e.to_string())
+}
+
 /// Mutes or unmutes everything a lit tab plays, at the browser rather than in the page.
 #[tauri::command]
 pub async fn browser_set_muted(app: AppHandle, tab: String, muted: bool) -> Result<(), String> {
@@ -905,6 +977,35 @@ pub async fn browser_debug_cdp(app: AppHandle, tab: String, method: String, para
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_window_open_request_is_one_popup_even_when_the_engine_asks_twice() {
+        let mut seen = Vec::new();
+        let t0 = Instant::now();
+        assert!(fresh_request(&mut seen, "t1", "https://accounts.google.com/gsi/select", t0));
+        assert!(!fresh_request(&mut seen, "t1", "https://accounts.google.com/gsi/select", t0 + std::time::Duration::from_millis(50)));
+        assert!(fresh_request(&mut seen, "t1", "https://accounts.google.com/v3/signin", t0 + std::time::Duration::from_millis(60)), "another address is another request");
+        assert!(fresh_request(&mut seen, "t2", "https://accounts.google.com/gsi/select", t0 + std::time::Duration::from_millis(70)), "another opener is another request");
+        assert!(fresh_request(&mut seen, "t1", "https://accounts.google.com/gsi/select", t0 + std::time::Duration::from_secs(5)), "later, the same page may be opened again");
+    }
+
+    #[test]
+    fn a_second_request_before_the_load_finished_is_a_redirect() {
+        let mut navigating = Vec::new();
+        assert_eq!(note_navigation(&mut navigating, "t1", "https://a.example/"), None);
+        assert_eq!(note_navigation(&mut navigating, "t1", "https://b.example/"), Some("https://a.example/".to_string()));
+        navigating.retain(|(t, _)| t != "t1");
+        assert_eq!(note_navigation(&mut navigating, "t1", "https://c.example/"), None);
+    }
+
+    #[test]
+    fn an_opener_with_a_popup_is_kept_for_a_while() {
+        let t0 = Instant::now();
+        let openers = vec![("t1".to_string(), t0)];
+        assert!(has_live_popup(&openers, "t1", t0 + std::time::Duration::from_secs(30)));
+        assert!(!has_live_popup(&openers, "t2", t0));
+        assert!(!has_live_popup(&openers, "t1", t0 + POPUP_GRACE + std::time::Duration::from_secs(1)));
+    }
 
     #[test]
     fn labels_keep_only_safe_characters() {

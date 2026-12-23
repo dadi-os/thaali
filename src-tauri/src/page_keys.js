@@ -15,6 +15,13 @@
     if (!tabbing && !modded) return;
     const combo = (tabbing ? "ctrl+" : "mod+") + (event.shiftKey ? "shift+" : "") + key;
     if (!chords.includes(combo)) return;
+    // Copy Tab Address is the app's only while no text is selected in a field of the page: with a selection, the page's own copy is wanted.
+    if (combo === "mod+shift+c") {
+      const a = document.activeElement;
+      const field = a && (a.tagName === "INPUT" || a.tagName === "TEXTAREA") && a.selectionStart !== a.selectionEnd;
+      const editable = a && a.isContentEditable && String(getSelection()) !== "";
+      if (field || editable) return;
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
     if (!event.repeat) bind(JSON.stringify({ t: "key", key: combo, n: nonce }));

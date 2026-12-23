@@ -48,6 +48,12 @@ describe("the menu table", () => {
     expect(CHORDS.get("tab.new")).toBe("mod+t");
   });
 
+  it("binds Copy Tab Address to the one chord, in the menu and in the chords a focused page hands back", () => {
+    expect(CHORDS.get("tab.copyLink")).toBe("mod+shift+c");
+    expect(PAGE_CHORDS).toContain("mod+shift+c");
+    expect([...CHORDS].filter(([, chord]) => chord === "mod+shift+c")).toHaveLength(1);
+  });
+
   it("lists every browser chord of the menu among the chords a focused page hands back to the app", () => {
     const browserIds = [...CHORDS].filter(([id]) => id.startsWith("tab.") || id === "find.open").map(([, chord]) => chord);
     expect(browserIds.filter((chord) => !PAGE_CHORDS.includes(chord))).toEqual([]);

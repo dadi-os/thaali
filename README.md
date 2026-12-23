@@ -195,7 +195,7 @@ The menu is one table, `src/shared/desktop/menu.json` (names, nesting, accelerat
 | Edit (macOS) | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All, Find…, Emoji & Symbols, Start Dictation |
 | View | Reload Page, Stop Loading, Zoom In, Zoom Out, Actual Size, Enter Full Screen, Reload Dadi |
 | Go | Home, Hath, Yaad, Planner, Chaavi, Ghar |
-| Browser | Back, Forward, Pin/Unpin Tab, Copy Page Link, Move Tab to Workspace ▸, Site Permissions…, Next/Previous Tab, Select Tab ▸ (1 to 8, Last) |
+| Browser | Back, Forward, Pin/Unpin Tab, Copy Tab Address (Cmd+Shift+C on macOS, Ctrl+Shift+C on Windows and Linux: Dadi has no inspect-element binding, so the Chrome chord is free; with text selected in a field it copies that text instead, and a page field with a selection keeps its own copy), Move Tab to Workspace ▸, Site Permissions…, Next/Previous Tab, Select Tab ▸ (1 to 8, Last) |
 | Agents | Talk to Dadi, Open Working Agent ▸, Return Control to Agent |
 | Window | Minimize, Zoom, Show Dadi, Bring All to Front |
 | Help | Keyboard Shortcuts…, Open Logs, Recovery Options… |
@@ -667,3 +667,7 @@ If stock CEF keeps the webview opaque, step 2 is a Dadi build of CEF with the co
 ### The UI's log lines reach `thaali.log`
 
 `logLine` used to write to the DevTools console only, so `ui_flash`, `tab_timing`, `layered_*` and the viewer's own lines were never in `thaali.log`. The desktop app now sends every `logLine` to the `ui_log` command (`shared/desktop/uiLog.ts`, `logutil.rs`). The viewer logs `web_viewer_connect`, `web_viewer_state`, `web_viewer_failed` (with the error) and `web_viewer_idle` (a box tab that is not live or a hidden window, which is why a viewer never connects); the chunked and WebRTC transports keep `web_stream_retry`, `web_stream_failed`, `web_stream_refused`. A failed connection shows "Could not connect to this tab" with the error and Retry; `src/features/web/viewer/pageRegion.test.tsx` opens a local, blank, pinned and box tab and checks each draws its view and that a box tab opens its session and connects.
+
+### Popups, redirects and new tabs
+
+A `window.open` with a size (Google Identity Services, OAuth sign-in windows) opens as a real window of the engine in the opener's profile, so `window.opener`, `postMessage`, `BroadcastChannel` and `window.close()` work against the opener; its redirects stay in it, and it never becomes a tab or a Nas row. A plain link or `target=_blank` opens one tab after its opener. One request is one result: the same opener asking for the same address within 2 s is the same request (`browser.rs` `fresh_request`, `local/popupGate.ts`). An opener that has a popup, and any tab shown in the last three minutes, is never the tab discarded for "too many lit tabs". The log has `window_open_request`, `popup_created`, `tab_created_for_popup` and `nav_redirect` (a second main-frame request before the first load finished). The earlier behaviour (every `window.open` denied and turned into a tab) lost `window.opener`, so Google's popup flow fell back to a redirect and the engine's retries made two tabs. Cmd/Ctrl+T opens a blank tab and focuses its empty address field once the app's webview has the keyboard (`browser_focus_app`), also when the chord came from a focused page.

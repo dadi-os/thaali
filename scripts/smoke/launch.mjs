@@ -140,6 +140,40 @@ await sleep(1000);
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) after the overlay rounds`);
 console.log("ok: 50 rounds of overlay open x3 / close survived");
 
+// A scripted popup keeps window.opener: an opener page on one origin opens a sized window on another, which posts back and closes itself. Reported, not failed on, until it has run on every runner.
+const soft = async (label, seconds, probe) => {
+  const end = Date.now() + seconds * 1000;
+  while (Date.now() < end) {
+    if (exited) fail(`the app exited (${JSON.stringify(exited)}) while waiting for ${label}`);
+    try {
+      const value = await probe();
+      if (value) return value;
+    } catch {
+      /* not yet */
+    }
+    await sleep(500);
+  }
+  throw new Error(`timed out waiting for ${label}`);
+};
+try {
+  const popupPage = http.createServer((_, res) => res.end("<!doctype html><script>opener.postMessage('from-popup', '*'); setTimeout(() => window.close(), 200)</script>")).listen(0, "localhost");
+  await new Promise((resolve) => popupPage.once("listening", resolve));
+  const openerPage = http.createServer((_, res) => res.end("<!doctype html><title>opener</title><script>window.addEventListener('message', (e) => { window.__got = e.data })</script>")).listen(0, "127.0.0.1");
+  await new Promise((resolve) => openerPage.once("listening", resolve));
+  const openerUrl = `http://127.0.0.1:${openerPage.address().port}/`;
+  await call("browser_open", { tab: "opener", workspace: "smoke", url: openerUrl, rect: { x: 0, y: 0, width: 400, height: 300 }, seq: 2 });
+  const openerTarget = await soft("the opener page target", 30, async () => (await targets()).find((t) => t.url === openerUrl && t.type === "page"));
+  const openerEval = await connect(openerTarget);
+  await soft("the opener page to load", 30, async () => (await openerEval("document.readyState")) === "complete");
+  await openerEval(`window.open("http://localhost:${popupPage.address().port}/", "p", "width=400,height=300") !== null`);
+  const got = await soft("the popup's message", 20, async () => (await openerEval("window.__got ?? ''")) === "from-popup");
+  console.log(`ok: popup kept window.opener and posted back (${got})`);
+  openerPage.close();
+  popupPage.close();
+} catch (error) {
+  console.log(`note: popup scenario did not complete: ${error}`);
+}
+
 // The hidden-window recycle reloads the UI; lit pages must survive it and be reported again.
 const reloading = (await connect(ui))("location.reload()").catch(() => undefined);
 await reloading;

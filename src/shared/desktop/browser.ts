@@ -142,6 +142,13 @@ export function layeringInstall(): Promise<void> {
   return invoke("layering_install", {});
 }
 
+/** Gives the app's own webview the keyboard (it can be with a native page view), so a field of the app can be typed in. A no-op outside the desktop app. */
+export async function focusApp(): Promise<void> {
+  if (isTauriRuntime()) {
+    await invoke("browser_focus_app", {});
+  }
+}
+
 /** What the attempt to make the app's webview transparent on stock CEF found (`layered_transparent` in the log has the same). */
 export type TransparencyReport = { ok: boolean; protocol: string; pixel: string; layers: string };
 

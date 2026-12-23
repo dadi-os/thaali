@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { copyAddress } from "../actions";
+import { copyAddress, copyTabAddress } from "../actions";
 import { neighbourAfterClose, placeAfterOpener } from "../paging";
 import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
@@ -135,7 +135,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     return () => setMenuLabel("tab.pin", null);
   }, [tab.pinned]);
   useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
-  useMenuAction("tab.copyLink", () => void copyAddress(tab.url), tab.url !== "");
+  useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
   useTabSelect(siblings);
 
   const [filled, setFilled] = useState<NasWebRect | null>(null);

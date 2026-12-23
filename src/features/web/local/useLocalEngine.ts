@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { placeAfterOpener } from "../paging";
+import { createPopupGate } from "./popupGate";
 import { webOutbox } from "../data/webOutbox";
 import { logLine } from "../../../shared/lib/log";
 import type { NasWebLocalPatch } from "../../../types/nas";
@@ -78,6 +79,7 @@ export function workspacesToWarm(tree: NasWebTree | undefined): string[] {
  * (window.open, target=_blank) as a new tab beside the one that opened it.
  */
 export function useLocalEngine(): void {
+  const popupGate = useRef(createPopupGate());
   const actions = useWebActions();
   const { query } = useWebTree();
   const tree = query.data;
@@ -112,10 +114,13 @@ export function useLocalEngine(): void {
           pushToast({ key: `web-discard-${event.tab}`, tone: "info", title: "A tab was paused to save memory", body: "Click it to bring it back" });
         } else if (event.kind === "popup") {
           const opener = held.current?.tabs.find((tab) => tab.id === event.opener);
-          if (opener !== undefined) {
+          if (opener !== undefined && popupGate.current(event.opener, event.url, Date.now())) {
             actions
               .createTab(opener.workspace_id, event.url, placeAfterOpener(opener))
-              .then((created) => setOpenTab(created.id))
+              .then((created) => {
+                logLine("info", `tab_created_for_popup opener=${event.opener} tab=${created.id} url=${event.url}`, "tab_created_for_popup");
+                setOpenTab(created.id);
+              })
               .catch((error) => pushToast({ key: "web-popup", tone: "error", title: "Couldn’t open the link", body: failureWords(error) }));
           }
         }

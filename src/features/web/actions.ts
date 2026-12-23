@@ -8,7 +8,22 @@ import { isSystemOwned, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
 /** What the sidebar's actions ask of the sidebar: each opens a dialog or sends a change, so the lists stay plain data about one noun. */
 /** Copies a page address and says so. */
 export function copyAddress(url: string): Promise<void> {
-  return copyText(url).then(() => pushToast({ key: "web-copied", tone: "ok", title: "Address copied" }));
+  return copyText(url).then(() => pushToast({ key: "web-copied", tone: "ok", title: "Copied address" }));
+}
+
+/** Whether text is selected in a field of the app (the address bar, a dialog): Copy Tab Address copies that selection and leaves the address alone. */
+export function fieldSelection(doc: Document = document): boolean {
+  const active = doc.activeElement;
+  return (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) && active.selectionStart !== active.selectionEnd;
+}
+
+/** Copy Tab Address (Cmd/Ctrl+Shift+C): the tab's address as it is now, or the selected text when a field of the app has a selection. */
+export function copyTabAddress(url: string): Promise<void> {
+  if (fieldSelection()) {
+    document.execCommand("copy");
+    return Promise.resolve();
+  }
+  return copyAddress(url);
 }
 
 export type WebActionHandlers = {
