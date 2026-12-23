@@ -236,7 +236,7 @@ export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest,
       )}
       {fillReady ? <IconButton icon="key" label="Fill from Chaavi" onClick={onFill} /> : null}
       {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
-      <IconButton icon="dots" label="Page menu" iconSize={20} className="bg-[var(--hl-hover)] text-ink" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
+      <IconButton icon="dots" label="Page menu" iconSize={20} className="more-btn" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
       <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />
       {tab.loading ? <span className="web-loadbar" aria-hidden /> : null}
     </div>

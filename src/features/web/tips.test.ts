@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { webTree } from "../../dev/fixtures/web";
-import { agentTabTip, shortAddress, tabTip, usageLines, workspaceTip } from "./tips";
+import { AGENT_KEEP_MS, TEMPORARY_KEEP_MS, expiryOf, fillOf, shortAddress, tabCard, workspaceTip } from "./tips";
 
 const tree = webTree("normal");
 const tab = (id: string) => tree.tabs.find((t) => t.id === id)!;
@@ -13,19 +13,23 @@ describe("tooltip content", () => {
     expect(shortAddress("https://canvas.example.edu/courses/201?x=1")).toBe("canvas.example.edu/courses/201?x=1");
   });
 
-  it("names the page and its address, and says where a tab of another workspace lives", () => {
+  it("names the page and its host, and says where a tab of another workspace lives", () => {
     const inbox = tab("t7");
-    expect(tabTip(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" })).toEqual(["Inbox", "mail.example.com/u/0", expect.stringMatching(/^Last used/)]);
-    expect(tabTip(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" })).toEqual(["Inbox", "mail.example.com/u/0", "In Personal", expect.stringMatching(/^Last used/)]);
+    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" })).toMatchObject({ title: "Inbox", host: "mail.example.com/u/0" });
+    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" }).workspace).toBeUndefined();
+    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" }).workspace).toBe("Personal");
   });
 
-  it("keeps expiry and state in the tooltip and out of the row, in calm sentences", () => {
-    const lab = tab("t4");
-    const lines = tabTip(lab, { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" });
-    expect(lines.some((line) => /^Closes in .* unless you pin it$/.test(line))).toBe(true);
-    expect(tabTip(tab("t5"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" })).toContain("Frozen to save memory; opening it wakes it");
-    expect(tabTip(tab("t1"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).some((line) => line.includes("Closes"))).toBe(false);
-    expect(tabTip(tab("t10"), { now, workspace: workspace("w-scratch"), shownWorkspace: "w-scratch" }).slice(0, 2)).toEqual(["New tab", expect.stringMatching(/^Closes in/)]);
+  it("gives a temporary tab a draining countdown and a pinned tab none", () => {
+    expect(tabCard(tab("t4"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).expiry).toMatchObject({ kind: "temporary" });
+    expect(tabCard(tab("t1"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" })).toMatchObject({ tier: "pinned", expiry: null });
+    expect(tabCard(tab("t5"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).state).toBe("unloaded");
+  });
+
+  it("marks a pinned tab that has left its bookmark with the bookmark", () => {
+    const away = { ...tab("t1"), url: "https://elsewhere.example/page", pinned_url: "https://www.canvas.example.edu/courses/201" };
+    expect(tabCard(away, { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).pinnedTo).toBe("canvas.example.edu/courses/201");
+    expect(tabCard({ ...away, url: away.pinned_url }, { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).pinnedTo).toBeUndefined();
   });
 
   it("says what a workspace holds without a count on its row", () => {
@@ -37,27 +41,32 @@ describe("tooltip content", () => {
     expect(workspaceTip(tree, workspace("w-appmgr"))).toEqual(["application-manager", "1 tab"]);
   });
 
-  it("puts an agent tab's owner, helper, last use and expiry in its tooltip", () => {
-    const working = agentTabTip(tab("t8"), { now, owner: "application-manager" });
-    expect(working).toContain("application-manager’s tab");
-    expect(working.some((line) => line.startsWith("Helper working: Fill in the work history"))).toBe(true);
-    expect(working.some((line) => line.startsWith("Last used "))).toBe(true);
-    expect(working.some((line) => line.includes("Closes"))).toBe(false);
-    const idle = agentTabTip(tab("t13"), { now, owner: "finance-specialist" });
-    expect(idle).toContain("No helper is working in it");
-    expect(idle.some((line) => /^Closes in .* unless used$/.test(line))).toBe(true);
-    expect(idle.some((line) => line.includes("pin it"))).toBe(false);
+  it("puts an agent tab's owner and helper on its card, and its hour as the bar", () => {
+    const working = tabCard(tab("t8"), { now, workspace: workspace("w-appmgr"), shownWorkspace: "w-appmgr" });
+    expect(working).toMatchObject({ tier: "agent", owner: "application-manager", expiry: null });
+    expect(working.helper).toMatch(/^Fill in the work history/);
+    expect(tabCard(tab("t13"), { now, workspace: workspace("w-finance"), shownWorkspace: "w-finance" }).expiry).toMatchObject({ kind: "agent" });
   });
 });
 
-describe("usage lines", () => {
-  const base = tab("t4");
-  it("says only what the tab holds", () => {
-    expect(usageLines({ ...base, where: "box", last_used_at: new Date(now - 20 * 60_000).toISOString() }, now)).toEqual(["Last used 20 min ago"]);
-    expect(usageLines({ ...base, last_used_at: "" }, now)).not.toContain(expect.stringMatching(/Last used/));
+describe("expiry bar", () => {
+  const base = { ...tab("t4"), pinned: false, created_by: "user", driving: undefined };
+  const at = (msLeft: number, extra = {}) => expiryOf({ ...base, expires_at: new Date(now + msLeft).toISOString(), ...extra }, now);
+  it("is full just after use and drains to nothing over the keep", () => {
+    expect(at(TEMPORARY_KEEP_MS)?.share).toBe(1);
+    expect(at(TEMPORARY_KEEP_MS / 2)?.share).toBeCloseTo(0.5);
+    expect(at(-5)?.share).toBe(0);
   });
-  it("adds a local page's opening, sound and history", () => {
-    const local = { ...base, where: "local" as const, last_used_at: new Date(now - 60_000).toISOString(), last_opened_at: new Date(now - 2 * 3_600_000).toISOString(), audio: "playing" as const, history_len: 4 };
-    expect(usageLines(local, now)).toEqual(["Last used 1 min ago", "Opened 2 h ago", "Playing sound", "4 pages in its history"]);
+  it("measures an agent's tab against its hour", () => {
+    expect(at(AGENT_KEEP_MS / 4, { created_by: "agent:finance" })).toMatchObject({ kind: "agent", share: 0.25 });
+  });
+  it("has none for a pinned tab or one a helper works in", () => {
+    expect(at(1000, { pinned: true })).toBeNull();
+    expect(at(1000, { driving: { task: "task/browser/r", since: "2026-12-01T00:00:00Z", instruction: "x" } })).toBeNull();
+  });
+  it("fills a usage measure against its budget, clamped", () => {
+    expect(fillOf(150, 300)).toBe(0.5);
+    expect(fillOf(900, 300)).toBe(1);
+    expect(fillOf(1, 0)).toBe(0);
   });
 });

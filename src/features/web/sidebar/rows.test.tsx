@@ -93,3 +93,46 @@ describe("tab row truncation", () => {
     expect(row.querySelector(".web-title")?.contains(row.querySelector(".web-close"))).toBe(false);
   });
 });
+
+describe("tab row states", () => {
+  const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
+  const render = (extra: Record<string, unknown>, onHome = vi.fn()) => {
+    const tab = { ...fixtureTab("t", "w", 0, true, "Page", "https://a.example/deep"), pinned_url: "https://a.example/", state: "live", ...extra } as ReturnType<typeof fixtureTab>;
+    const host = document.createElement("div");
+    document.body.append(host);
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={null} actions={() => []} drag={drag} onClose={() => undefined} onDelete={() => undefined} onHome={onHome} onNudge={() => undefined} />));
+    return { row: host.querySelector<HTMLElement>(".web-row")!, host, onHome };
+  };
+
+  it("shows the loaded dot only for a loaded tab, and its gap with it", () => {
+    expect(render({}).row.querySelector(".web-live")).not.toBeNull();
+    expect(render({}).row.querySelector(".web-live-gap")).not.toBeNull();
+    expect(render({ state: "frozen" }).row.querySelector(".web-live")).toBeNull();
+  });
+
+  it("rests the dot at the far right and slides it left, with the gap opening, on hover or focus", () => {
+    expect(rule(".web-live")).toMatch(/inset-inline-end:\s*13px/);
+    expect(rule(".web-live")).toMatch(/transition:\s*inset-inline-end var\(--fast\)/);
+    expect(css).toMatch(/\.web-row:hover \.web-live,\s*\.web-row:focus-within \.web-live\s*\{[^}]*inset-inline-end:\s*39px/);
+    expect(css).toMatch(/\.web-row:hover \.web-live-gap,\s*\.web-row:focus-within \.web-live-gap\s*\{[^}]*width:\s*10px/);
+  });
+
+  it("colours only the unloaded tab's X as danger", () => {
+    expect(render({ state: "frozen" }).row.querySelector(".web-close")?.hasAttribute("data-danger")).toBe(true);
+    expect(render({}).row.querySelector(".web-close")?.hasAttribute("data-danger")).toBe(false);
+    expect(rule(".web-row .web-close[data-danger]")).toMatch(/color:\s*var\(--error\)/);
+  });
+
+  it("returns a pinned tab to its pin on double-click, wherever the pointer lands, but not from its buttons", () => {
+    const { row, onHome } = render({});
+    expect(row.querySelector(".web-away")).not.toBeNull();
+    act(() => void row.querySelector(".web-title")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(onHome).toHaveBeenCalledOnce();
+    act(() => void row.querySelector(".web-close")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+    expect(onHome).toHaveBeenCalledOnce();
+  });
+
+  it("shows nothing extra for a pinned tab at its pin", () => {
+    expect(render({ url: "https://a.example/" }).row.querySelector(".web-away")).toBeNull();
+  });
+});

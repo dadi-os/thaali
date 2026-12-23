@@ -49,14 +49,58 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A pinned tab that is away from its bookmark: one quiet dot after the title, in no space of its own beyond its width. */
+  /* A pinned tab that is away from its bookmark: a small return arrow, which double-click follows. */
   .web-away {
+    display: flex;
     flex: none;
-    width: 5px;
-    height: 5px;
+    color: var(--sage-text);
+    opacity: 0.75;
+  }
+
+  /* A loaded tab's dot rests at the row's far right, over the close control's slot; on hover or focus it slides left to make room for the control, and the gap it needs opens in the row so the title shortens smoothly. */
+  .web-live {
+    position: absolute;
+    inset-inline-end: 13px;
+    top: 50%;
+    width: 6px;
+    height: 6px;
+    margin-top: -3px;
     border-radius: 50%;
     background: var(--sage-text);
-    opacity: 0.55;
+    opacity: 0.6;
+    pointer-events: none;
+    transition: inset-inline-end var(--fast) var(--ease), opacity var(--fast) var(--ease);
+  }
+
+  .web-live-gap {
+    flex: none;
+    width: 0;
+    margin-inline-start: -8px;
+    transition: width var(--fast) var(--ease), margin-inline-start var(--fast) var(--ease);
+  }
+
+  .web-row:hover .web-live,
+  .web-row:focus-within .web-live {
+    inset-inline-end: 39px;
+    opacity: 0.45;
+  }
+
+  .web-row:hover .web-live-gap,
+  .web-row:focus-within .web-live-gap {
+    width: 10px;
+    margin-inline-start: 0;
+  }
+
+  /* The X that deletes an unloaded tab is in the calm error ink; the minus that closes a loaded one stays neutral. */
+  .web-row .web-close[data-danger] {
+    color: var(--error);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .web-live,
+    .web-live-gap {
+      transition: none;
+    }
   }
 
   /* The title takes what the fixed parts leave: one line, an ellipsis at its end (at its left end for a right-to-left title). */
@@ -445,6 +489,137 @@
       width: 100%;
       animation: none;
       opacity: 0.5;
+    }
+  }
+}
+
+/* A tab's tooltip card: a header, then small measures and glyphs, in the tooltip bubble's own surface. */
+@layer components {
+  .tab-card {
+    display: flex;
+    width: 216px;
+    flex-direction: column;
+    gap: 7px;
+    text-align: left;
+  }
+
+  .tab-card-head,
+  .tab-card-away,
+  .tab-card-line {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .tab-card-title {
+    display: flex;
+    min-width: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .tab-card-name {
+    overflow: hidden;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tab-card-host,
+  .tab-card-hint {
+    overflow: hidden;
+    color: var(--ink-muted);
+    font-size: 11.5px;
+    line-height: 15px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .tab-card-hint {
+    white-space: normal;
+  }
+
+  .tab-card-away {
+    padding: 6px 8px;
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--sage-text) 9%, transparent);
+    color: var(--sage-text);
+  }
+
+  .tab-card-line {
+    color: var(--ink-muted);
+    font-size: 11.5px;
+  }
+
+  .tab-card-line svg {
+    flex: none;
+  }
+
+  .tab-card-grow {
+    flex: 1;
+  }
+
+  .tab-card-value {
+    flex: none;
+    min-width: 36px;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+
+  .tab-meter {
+    position: relative;
+    display: block;
+    height: 4px;
+    flex: 1;
+    overflow: hidden;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--ink-faint) 28%, transparent);
+  }
+
+  .tab-meter i {
+    position: absolute;
+    inset: 0 auto 0 0;
+    border-radius: 2px;
+    background: var(--sage-text);
+    transition: width var(--slow) var(--ease);
+  }
+
+  .tab-meter[data-warn] i {
+    background: var(--error);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .tab-meter i {
+      transition: none;
+    }
+  }
+}
+
+/* The page menu's ellipsis: only the glyph, quiet at rest and stronger on hover or focus, with no box, border or wash behind it; the keyboard ring stays. */
+@layer components {
+  .icon-btn.more-btn,
+  .icon-btn.more-btn:hover:not(:disabled),
+  .icon-btn.more-btn:active:not(:disabled) {
+    background-color: transparent !important;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .icon-btn.more-btn {
+    color: var(--ink-faint);
+    transition: color var(--fast) var(--ease);
+  }
+
+  .icon-btn.more-btn:hover,
+  .icon-btn.more-btn:focus-visible {
+    color: var(--ink);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .icon-btn.more-btn {
+      transition: none;
     }
   }
 }

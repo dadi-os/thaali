@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
@@ -96,15 +96,17 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; tip: ReactNode; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
   const context = useContextActions(actions);
   const name = tabName(tab);
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
   const unloaded = tab.state === "frozen";
+  const live = tab.state === "live";
+  const away = isAway(tab);
   return (
-    <Tooltip content={<TipBody lines={tip} />} className="block w-full">
+    <Tooltip content={tip} className="block w-full">
       <motion.div
         {...REORDER}
         role="listitem"
@@ -113,6 +115,8 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         aria-current={open ? "true" : undefined}
         data-nav=""
         data-open={open ? "" : undefined}
+        data-live={live ? "" : undefined}
+        data-away={away ? "" : undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
         onClick={() => !drag.wasDragged() && toggle()}
         onDoubleClick={() => tab.pinned && onHome()}
@@ -129,7 +133,9 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
           <TabMark tab={tab} />
         </span>
         <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
-        {isAway(tab) ? <span className="web-away" aria-label="Away from its pinned page" /> : null}
+        {away ? <span className="web-away" role="img" aria-label="Away from its pinned page; double-click to return">
+            <Icon name="reply" size={12} />
+          </span> : null}
         {tab.audio === undefined ? null : (
           <IconButton
             icon={tab.audio === "muted" ? "volume-off" : "volume"}
@@ -143,15 +149,19 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
             onPointerDown={(event) => event.stopPropagation()}
           />
         )}
+        {live ? <span className="web-live-gap" aria-hidden /> : null}
+        {live ? <span className="web-live" role="img" aria-label="Loaded" /> : null}
         <button
           type="button"
           className="web-close ui-trans ui-hover-fill"
+          data-danger={unloaded ? "" : undefined}
           aria-label={unloaded ? `Delete ${name}` : `Close ${name}`}
           title={unloaded ? "Delete tab" : "Close tab"}
           onClick={(event) => {
             event.stopPropagation();
             (unloaded ? onDelete : onClose)();
           }}
+          onDoubleClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
         >
           <span className="web-morph" data-x={unloaded ? "" : undefined} aria-hidden>
@@ -217,13 +227,13 @@ export function AgentWorkspaceRow({ workspace, tip, selected, onChoose }: { work
  * One live tab of the agent workspace on show: its page's icon and title, as a user's tab reads, grayed, with nothing that changes it. It opens in the page region like any other tab. A quiet pulse on the mark says a helper is working in it; whose
  * it is, the instruction, how long since it was used and when it will close are in its tooltip. It cannot be closed, pinned, moved or dragged: it ends by itself an hour after its last use.
  */
-export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: TipLines; actions: () => ActionList }) {
+export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: ReactNode; actions: () => ActionList }) {
   const context = useContextActions(actions);
   const domain = tabName(tab);
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
   return (
-    <Tooltip content={<TipBody lines={tip} />} className="block w-full">
+    <Tooltip content={tip} className="block w-full">
       <motion.div
         {...REORDER}
         role="listitem"

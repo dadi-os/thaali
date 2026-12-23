@@ -21,70 +21,70 @@ export function agoWords(msAgo: number): string {
   return msAgo < 45_000 ? "just now" : `${leftWords(msAgo)} ago`;
 }
 
-/**
- * What an agent tab's tooltip says, all of it off the page and out of the row: the page and its address, whose tab it is, what the helper in it is doing (its instruction) or that none is,
- * how long ago it was last used, and when it will close by itself (an hour after last use; never while a helper works in it).
- */
-export function agentTabTip(tab: NasWebTab, context: { now: number; owner: string }): TipLines {
-  const lines = [tabName(tab)];
-  if (tab.url !== "" && tab.url !== "about:blank") {
-    lines.push(shortAddress(tab.url));
+/** How long an unpinned tab of Ankur's keeps after its last use, and an agent's tab: the lengths the draining bars measure. */
+export const TEMPORARY_KEEP_MS = 36 * 3_600_000;
+export const AGENT_KEEP_MS = 3_600_000;
+
+/** What a tab has per-page from the engine: its memory against the budget one warm tab is held to, and its processor share when the engine reports it. */
+export type TabUsage = { memoryMb: number; budgetMb: number; cpu?: number };
+
+/** A tab's countdown: `share` is how much of its keep is left (1 just used, 0 closing now). */
+export type Expiry = { kind: "temporary" | "agent"; share: number; left: number };
+
+/** A tab's countdown, or null when it never closes by itself (pinned) or a helper is working in it. */
+export function expiryOf(tab: NasWebTab, now: number): Expiry | null {
+  if (tab.pinned || tab.expires_at === undefined || tab.driving !== undefined) {
+    return null;
   }
-  lines.push(`${context.owner}’s tab`);
-  lines.push(tab.driving === undefined ? "No helper is working in it" : `Helper working: ${tab.driving.instruction}`);
-  lines.push(`Last used ${agoWords(Math.max(0, context.now - Date.parse(tab.last_used_at)))}`);
-  if (tab.driving === undefined && tab.expires_at !== undefined) {
-    const left = Date.parse(tab.expires_at) - context.now;
-    lines.push(left > 0 ? `Closes in ${leftWords(left)} unless used` : "Closing now");
-  }
-  return lines;
+  const kind = tab.created_by.startsWith("agent:") ? "agent" : "temporary";
+  const left = Math.max(0, Date.parse(tab.expires_at) - now);
+  return { kind, left, share: Math.min(1, left / (kind === "agent" ? AGENT_KEEP_MS : TEMPORARY_KEEP_MS)) };
 }
 
-/** The facts a tab holds about its own use, only those it has: when it was last used and, for a page on this device, when it was last opened, whether it is making sound and how long its history is. */
-export function usageLines(tab: NasWebTab, now: number): TipLines {
-  const lines: TipLines = [];
-  if (isAway(tab)) {
-    lines.push(`Pinned to ${pinWords(tab.pinned_url!)}`);
-  }
+/** A measure as a 0..1 fill: `value` against `budget`, clamped. */
+export function fillOf(value: number, budget: number): number {
+  return budget > 0 ? Math.min(1, Math.max(0, value / budget)) : 0;
+}
+
+/** What a tab's card shows, only what carries information: everything absent is left off the card. */
+export type TabCardModel = {
+  title: string;
+  host: string;
+  state: "loaded" | "unloaded" | "crashed";
+  tier: "pinned" | "temporary" | "agent";
+  /** The workspace's name, when the tab is not in the one on show. */
+  workspace?: string;
+  /** A pinned tab that is away from its bookmark: the bookmark, as words. */
+  pinnedTo?: string;
+  expiry: Expiry | null;
+  lastOpened?: string;
+  lastUsed?: string;
+  sound?: "playing" | "muted";
+  /** What the helper working in an agent's tab was told, and whose tab it is. */
+  helper?: string;
+  owner?: string;
+  usage?: TabUsage;
+};
+
+/** The card of one tab for a tooltip: {@link TabCardModel}. */
+export function tabCard(tab: NasWebTab, context: { now: number; workspace: NasWebWorkspace | null; shownWorkspace: string | null; usage?: TabUsage }): TabCardModel {
   const used = Date.parse(tab.last_used_at);
-  if (!Number.isNaN(used)) {
-    lines.push(`Last used ${agoWords(Math.max(0, now - used))}`);
-  }
-  if (tab.where === "local") {
-    const opened = tab.last_opened_at === undefined ? Number.NaN : Date.parse(tab.last_opened_at);
-    if (!Number.isNaN(opened)) {
-      lines.push(`Opened ${agoWords(Math.max(0, now - opened))}`);
-    }
-    if (tab.audio !== undefined) {
-      lines.push(tab.audio === "playing" ? "Playing sound" : "Muted");
-    }
-    if (tab.history_len !== undefined && tab.history_len > 1) {
-      lines.push(`${tab.history_len} pages in its history`);
-    }
-  }
-  return lines;
-}
-
-/**
- * What one of Ankur's tabs' tooltip says: its name and address, the workspace it belongs to when that is not the one on show, how long it keeps
- * when it is temporary (a plain sentence, never a count), and why it is not live. Everything a row leaves out lives here.
- */
-export function tabTip(tab: NasWebTab, context: { now: number; workspace: NasWebWorkspace | null; shownWorkspace: string | null }): TipLines {
-  const lines = [tabName(tab)];
-  if (tab.url !== "" && tab.url !== "about:blank") {
-    lines.push(shortAddress(tab.url));
-  }
-  if (context.workspace !== null && context.workspace.id !== context.shownWorkspace) {
-    lines.push(`In ${context.workspace.name}`);
-  }
-  if (tierOf(tab) === "temporary" && tab.expires_at !== undefined) {
-    const left = Date.parse(tab.expires_at) - context.now;
-    lines.push(left > 0 ? `Closes in ${leftWords(left)} unless you pin it` : "Closing now");
-  }
-  lines.push(...usageLines(tab, context.now));
-  if (tab.state === "frozen") lines.push("Frozen to save memory; opening it wakes it");
-  if (tab.state === "crashed") lines.push("Its page crashed");
-  return lines;
+  const opened = tab.last_opened_at === undefined ? Number.NaN : Date.parse(tab.last_opened_at);
+  const agent = tab.created_by.startsWith("agent:");
+  return {
+    title: tabName(tab),
+    host: tab.url === "" || tab.url === "about:blank" ? "" : shortAddress(tab.url),
+    state: tab.state === "crashed" ? "crashed" : tab.state === "frozen" ? "unloaded" : "loaded",
+    tier: agent ? "agent" : tierOf(tab),
+    ...(context.workspace !== null && context.workspace.id !== context.shownWorkspace ? { workspace: context.workspace.name } : {}),
+    ...(isAway(tab) ? { pinnedTo: pinWords(tab.pinned_url!) } : {}),
+    expiry: expiryOf(tab, context.now),
+    ...(Number.isNaN(used) ? {} : { lastUsed: agoWords(Math.max(0, context.now - used)) }),
+    ...(tab.where === "local" && !Number.isNaN(opened) ? { lastOpened: agoWords(Math.max(0, context.now - opened)) } : {}),
+    ...(tab.where === "local" && tab.audio !== undefined ? { sound: tab.audio } : {}),
+    ...(agent ? { owner: context.workspace?.name ?? "An agent", helper: tab.driving?.instruction } : {}),
+    ...(context.usage === undefined ? {} : { usage: context.usage }),
+  };
 }
 
 /** What a workspace's tooltip says: its name, how many tabs it holds and how many are pinned. */
