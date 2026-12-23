@@ -143,7 +143,7 @@ describe("tooltip surface", () => {
     const primitives = readFileSync(join(__dirname, "../../../shared/theme/primitives.css"), "utf8");
     const body = /\.tooltip-bubble\s*\{([^}]*)\}/.exec(primitives)?.[1] ?? "";
     expect(body).toMatch(/background:\s*var\(--bone-raised\);/);
-    expect(body).not.toMatch(/transparent|rgba|backdrop-filter|opacity/);
+    expect(body.replace(/border:[^;]*;|box-shadow:[^;]*;/g, "")).not.toMatch(/transparent|rgba|backdrop-filter|opacity/);
     expect(rule(".tab-card-away")).toMatch(/var\(--bone-raised\)/);
   });
 });

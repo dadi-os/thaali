@@ -696,7 +696,7 @@
     border-radius: 16px;
   }
 
-  /* The one tooltip: a little translucent floating glass, ink text, wrapping within 260 px. */
+  /* The one tooltip: a solid raised surface, ink text, wrapping within 260 px. */
   .tooltip-bubble {
     width: max-content;
     max-width: min(260px, calc(100vw - 16px));
