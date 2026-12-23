@@ -7,8 +7,9 @@ on:
     branches: [main]
 
 concurrency:
-  group: thaali-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  # A pull request run is replaced by a newer push; a run on main (a release, possibly mid-promotion) is never cancelled by one.
+  group: thaali-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  # A pull request run is replaced by a newer push. A run on main has a group of its own per commit: it is never cancelled mid-promotion, and GitHub's rule of keeping only the newest pending run of a group cannot drop a queued
+  # commit's run. That queues a full run (three platform legs) per push, so push once per batch.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:

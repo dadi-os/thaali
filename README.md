@@ -148,6 +148,8 @@ docker build --target production -t thaali .
 
 ## CI / CD
 
+Push once per batch. Every push to `main` queues a full run of its own (three platform legs on macOS, Windows and Linux runners; macOS queues for minutes), each in a concurrency group per commit, so none is replaced or cancelled by a later push, and a release promotes only when its run passes all three platforms and the feed check. A pull request's run is replaced by a newer push to it.
+
 | Workflow | When | What |
 | --- | --- | --- |
 | `ci.yml` → `ci` | PR + push to `main` | `npm test`, Timeline tests again in `America/New_York` for daylight saving transitions, `npm run build` |
