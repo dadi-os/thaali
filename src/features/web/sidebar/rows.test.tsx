@@ -137,3 +137,13 @@ describe("tab row states", () => {
     expect(render({ url: "https://a.example/" }).row.querySelector(".web-away")).toBeNull();
   });
 });
+
+describe("tooltip surface", () => {
+  it("is a solid token, so nothing under a tooltip or its card shows through", () => {
+    const primitives = readFileSync(join(__dirname, "../../../shared/theme/primitives.css"), "utf8");
+    const body = /\.tooltip-bubble\s*\{([^}]*)\}/.exec(primitives)?.[1] ?? "";
+    expect(body).toMatch(/background:\s*var\(--bone-raised\);/);
+    expect(body).not.toMatch(/transparent|rgba|backdrop-filter|opacity/);
+    expect(rule(".tab-card-away")).toMatch(/var\(--bone-raised\)/);
+  });
+});

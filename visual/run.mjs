@@ -1130,7 +1130,7 @@ function tabsJobs() {
   const dark = process.env.SNAP_DARK === "1" ? "dark" : "light";
   /** WKWebView's synthetic mouse moves set neither :hover nor pointer events, so the flow mirrors every `.web-row:hover` / `:focus-within` rule onto the marked row and raises the pointer event the tooltip listens to. */
   const hoverIt = `(() => { const mirror = (rules) => { for (const rule of [...rules]) { if (rule.cssRules && !rule.selectorText) mirror(rule.cssRules); else if (rule.selectorText && /\\.web-row(:hover|:focus-within)/.test(rule.selectorText)) { const sel = rule.selectorText.split(",").filter((x) => /\\.web-row(:hover|:focus-within)/.test(x)).map((x) => x.replace(/\\.web-row(:hover|:focus-within)/, ".web-row[data-probe]")).join(","); try { (rule.parentRule ?? rule.parentStyleSheet).insertRule(sel + " {" + rule.style.cssText + "}", (rule.parentRule ?? rule.parentStyleSheet).cssRules.length); } catch {} } } }; if (!window.__mirrored) { window.__mirrored = true; for (const sheet of document.styleSheets) { try { mirror(sheet.cssRules); } catch {} } } const el = document.querySelector("[data-probe]"); el?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return !!el; })()`;
-  const at = (tag, text) => [mark(text), { eval: hoverIt }, { wait: 1000 }, { shot: `flow-tabs-${tag}-${dark}.png` }];
+  const at = (tag, text) => [mark(text), { eval: hoverIt }, { wait: 1000 }, { eval: `(() => { const t = document.querySelector("[role=tooltip]"); if (!t) return "no card"; const c = getComputedStyle(t).backgroundColor; if (!/^rgb\\(/.test(c)) console.error("flow: the tab card surface is not solid: " + c); return c; })()` }, { shot: `flow-tabs-${tag}-${dark}.png` }];
   return [
     {
       name: "flow-tabs",

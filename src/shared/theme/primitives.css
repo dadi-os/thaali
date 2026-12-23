@@ -702,9 +702,7 @@
     max-width: min(260px, calc(100vw - 16px));
     padding: 5px 9px;
     border-radius: 9px;
-    background: color-mix(in srgb, var(--bone-raised) 97%, transparent);
-    -webkit-backdrop-filter: blur(14px) saturate(1.6);
-    backdrop-filter: blur(14px) saturate(1.6);
+    background: var(--bone-raised);
     border: 1px solid color-mix(in srgb, var(--sage-line) 75%, transparent);
     box-shadow: 0 1px 2px rgb(44 48 42 / 0.06), 0 8px 22px -8px rgb(44 48 42 / 0.22);
     color: var(--ink);
