@@ -17,7 +17,7 @@ describe("tooltip content", () => {
     const inbox = tab("t7");
     expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" })).toMatchObject({ title: "Inbox", host: "mail.example.com/u/0" });
     expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" }).workspace).toBeUndefined();
-    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" }).workspace).toBe("Personal");
+    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" }).workspace).toBe("Home");
   });
 
   it("gives a temporary tab a draining countdown and a pinned tab none", () => {
@@ -33,7 +33,7 @@ describe("tooltip content", () => {
   });
 
   it("says what a workspace holds without a count on its row", () => {
-    expect(workspaceTip(tree, workspace("w-bio"))).toEqual(["Biology 201", "6 tabs", "3 pinned"]);
+    expect(workspaceTip(tree, workspace("w-bio"))).toEqual(["School", "6 tabs", "3 pinned"]);
     expect(workspaceTip(tree, workspace("w-scratch"))).toEqual(["Scratch", "1 tab"]);
   });
 
