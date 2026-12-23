@@ -57,7 +57,19 @@ fn set_phase(app: &AppHandle, phase: UpdatePhase) {
 }
 
 /// Starts an update check (and, when a newer signed release exists, its download, install and restart). Does nothing while one runs.
-pub fn start_update(app: &AppHandle) {
+pub fn start_update(app: &AppHandle, trigger: &str) {
+    // One click is one check: a second request within a couple of seconds of the first is the same click arriving twice.
+    static LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST.lock().unwrap_or_else(|e| e.into_inner());
+        let now = std::time::Instant::now();
+        let repeat = last.is_some_and(|at| now.duration_since(at) < std::time::Duration::from_secs(2));
+        logutil::emit_with("info", &format!("desktop_update_check trigger={trigger} ignored_repeat={repeat}"), Some("desktop_update_check"));
+        if repeat {
+            return;
+        }
+        *last = Some(now);
+    }
     {
         let state = app.state::<ShellState>();
         let Ok(held) = state.phase.lock() else {
@@ -116,8 +128,8 @@ async fn run_update(app: &AppHandle) -> Result<(), String> {
 
 /// Checks for an update, downloads and installs a newer one, and restarts into it. Progress is the `shell-update` event.
 #[tauri::command]
-pub fn shell_update_check(app: AppHandle) {
-    start_update(&app);
+pub fn shell_update_check(app: AppHandle, trigger: Option<String>) {
+    start_update(&app, trigger.as_deref().unwrap_or("ui"));
 }
 
 /// Where the update stands now.

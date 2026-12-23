@@ -15,7 +15,7 @@ import { pushToast } from "../../contexts/toasts";
 import { logLine } from "../lib/log";
 import { CHORDS, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
 import { setTrayUnread } from "./trayMark";
-import { useDesktopUpdate } from "./useDesktopUpdate";
+import { useUpdateToasts } from "./useDesktopUpdate";
 import type { AgentPresence } from "../../types/hath";
 
 /** The agents the Agents menu lists: those whose loop is running, since the rest have nothing to show. */
@@ -42,7 +42,7 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
   const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: online });
   const onForget = useEffectEvent(opts.onForget);
 
-  useDesktopUpdate();
+  useUpdateToasts();
   useChords(ALL_CHORDS, runChord);
 
   useEffect(() => {

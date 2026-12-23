@@ -14,17 +14,17 @@ export type UpdatePhase =
   | { phase: "installing"; version: string }
   | { phase: "failed"; reason: string };
 
-async function invokeShell<T>(command: string): Promise<T> {
+async function invokeShell<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   if (!isTauriRuntime()) {
     throw new Error("Updates and the shell actions need the desktop app.");
   }
   const { invoke } = await import("@tauri-apps/api/core");
-  return invoke<T>(command);
+  return invoke<T>(command, args);
 }
 
 /** Starts an update check; a newer signed release is downloaded, installed and restarted into. Progress arrives as {@link UpdatePhase}. */
-export function checkForUpdates(): Promise<void> {
-  return invokeShell("shell_update_check");
+export function checkForUpdates(trigger: string): Promise<void> {
+  return invokeShell("shell_update_check", { trigger });
 }
 
 /** Where the update stands now. */

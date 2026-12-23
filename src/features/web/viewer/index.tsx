@@ -54,7 +54,7 @@ export function PageRegion() {
 
 /** A tab in a state or place this version of Dadi does not know: it cannot be shown, and the way forward is the update. */
 function UnsupportedTab() {
-  const { check } = useDesktopUpdate();
+  const { check } = useDesktopUpdate("viewer");
   return (
     <div role="alert" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
       <span className="text-[15px] font-semibold text-ink">This tab is not supported by this version of Dadi</span>

@@ -229,7 +229,7 @@ pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
 fn run(app: &AppHandle, id: &str) {
     let result: Result<(), String> = match id {
         "app.update" => {
-            crate::shell::start_update(app);
+            crate::shell::start_update(app, "menu");
             Ok(())
         }
         "app.disconnect" => {
