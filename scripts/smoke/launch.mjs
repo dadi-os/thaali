@@ -9,6 +9,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pageOpenProbe } from "./pageopen.mjs";
 
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
@@ -174,6 +175,14 @@ try {
 } catch (error) {
   console.log(`note: popup scenario did not complete: ${error}`);
 }
+
+// What opening and switching tabs looks like and costs (timing, screenshots, native operations): measured and printed; see pageopen.mjs.
+try {
+  await pageOpenProbe({ call, targets, connect, evaluate, siteOrigins, home, sleep });
+} catch (error) {
+  console.log(`note: page-open probe did not complete: ${error}`);
+}
+if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the page-open probe`);
 
 // The hidden-window recycle reloads the UI; lit pages must survive it and be reported again.
 const reloading = (await connect(ui))("location.reload()").catch(() => undefined);
