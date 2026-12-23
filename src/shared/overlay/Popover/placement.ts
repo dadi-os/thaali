@@ -1,3 +1,5 @@
+import { clearOf } from "../avoid";
+
 /** Margin kept between a popover and the window's edges, in px. */
 export const EDGE_PAD = 12;
 
@@ -21,6 +23,8 @@ export type PlaceInput = {
   viewportH: number;
   /** Window chrome at the top that the panel never goes under (the title bar), in px; 0 when there is none. */
   topInset?: number;
+  /** Rectangles the panel keeps off (the native page view, drawn above the app); it takes the other side of the anchor when they would hide it. */
+  avoid?: { x: number; y: number; width: number; height: number }[];
 };
 
 /** Where a panel goes, which side of the anchor it took, and the height it may not exceed. */
@@ -40,16 +44,20 @@ export type Placed = {
  * limit, or just its current height) stays on screen.
  */
 export function placePanel(input: PlaceInput): Placed {
-  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0 } = input;
+  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0, avoid = [] } = input;
   const roomRight = viewportW - EDGE_PAD - (originX + clearance);
   const roomLeft = originX - clearance - EDGE_PAD;
   const rightFits = roomRight >= width;
   const leftFits = roomLeft >= width;
-  const side: Placed["side"] = rightFits || (!leftFits && roomRight >= roomLeft) ? "left" : "right";
-  const wanted = side === "left" ? originX + clearance : originX - clearance - width;
-  const left = Math.max(EDGE_PAD, Math.min(wanted, viewportW - width - EDGE_PAD));
   const limit = Math.max(0, Math.min(maxHeight, viewportH - topInset - 2 * EDGE_PAD));
   const held = reserve ? limit : Math.min(height, limit);
   const top = Math.max(topInset + EDGE_PAD, Math.min(originY - lift, viewportH - held - EDGE_PAD));
+  const preferred: Placed["side"] = rightFits || (!leftFits && roomRight >= roomLeft) ? "left" : "right";
+  const at = (side: Placed["side"]) => {
+    const wanted = side === "left" ? originX + clearance : originX - clearance - width;
+    return { left: Math.max(EDGE_PAD, Math.min(wanted, viewportW - width - EDGE_PAD)), top, width, height: held, side };
+  };
+  const other: Placed["side"] = preferred === "left" ? "right" : "left";
+  const { left, side } = clearOf([at(preferred), at(other)], avoid);
   return { left, top, side, limit };
 }

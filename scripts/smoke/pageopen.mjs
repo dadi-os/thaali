@@ -103,8 +103,8 @@ const COLOURS = { A: [255, 0, 0], B: [0, 0, 255], C: [0, 160, 0] };
 /** What fills the slot at pixel `p`: one of the pages, the app's own drawing (`ui`, the colour the slot has with no page), or `blank` for anything else. */
 const classify = (p, ui) => (near(p, COLOURS.A, 40) ? "A" : near(p, COLOURS.B, 40) ? "B" : near(p, COLOURS.C, 40) ? "C" : ui !== null && near(p, ui) ? "ui" : "blank");
 
-/** Counts of `native_op` kinds the app logged at or after `since` (an ISO time). */
-function nativeOps(home, since) {
+/** Counts of `native_op` kinds the app logged at or after `since` (an ISO time); `marker: true` is added when a line with the message `marker` is in the log. */
+function nativeOps(home, since, marker) {
   const found = [];
   const walk = (dir, depth) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -113,16 +113,20 @@ function nativeOps(home, since) {
       else if (entry.name === "thaali.log") found.push(full);
     }
   };
-  try {
-    walk(home, 0);
-  } catch {
-    /* unreadable */
+  // Windows resolves its data folder from the system, not from the environment the smoke sets, so the log is in the runner's own profile there.
+  for (const root of [home, path.join(os.homedir(), "AppData", "Local", "com.dadi.thaali")]) {
+    try {
+      walk(root, 0);
+    } catch {
+      /* not there */
+    }
   }
-  const counts = {};
+  const counts = { files: found.length };
   for (const file of found) {
     for (const line of fs.readFileSync(file, "utf8").split("\n")) {
       try {
         const entry = JSON.parse(line);
+        if (marker !== undefined && entry.msg === marker) counts.marker = true;
         if (entry.code === "native_op" && entry.time >= since) {
           const kind = String(entry.msg).split(" ")[0];
           counts[kind] = (counts[kind] ?? 0) + 1;
@@ -136,7 +140,7 @@ function nativeOps(home, since) {
 }
 
 const median = (list) => (list.length === 0 ? null : [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)]);
-const show = (counts) => Object.entries(counts).map(([k, n]) => `${k}=${n}`).join(" ") || "none";
+const show = (counts) => Object.entries(counts).filter(([k]) => k !== "files" && k !== "marker").map(([k, n]) => `${k}=${n}`).join(" ") || "none";
 
 /**
  * Runs the probe against the app the smoke launched. `ctx` is the smoke's own plumbing: `call` (a Tauri command through the UI), `targets` and `connect` (CDP),
@@ -181,57 +185,70 @@ export async function pageOpenProbe(ctx) {
     throw new Error("a probe page never finished loading");
   };
   const FCP = "(() => { const e = performance.getEntriesByType('paint').find((p) => p.name === 'first-contentful-paint'); return e ? Math.round(performance.timeOrigin + e.startTime) : null })()";
-  const FRAME = "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(Math.round(performance.timeOrigin + performance.now())))))";
 
-  // The sequence the UI sends today to open a tab that has no page yet: the page that shows is hidden, the new one is opened, and once its load has finished it is shown and sized.
+  // What the UI sends to open a tab that has no page yet: one open, answered when the page is on screen.
   const openCold = async (tab, url) => {
     const asked = Date.now();
-    await Promise.all([call("browser_hide_all", { seq: ++seq }), call("browser_open", { tab, workspace: "smoke", url, rect: SLOT, seq: ++seq })]);
-    const acked = Date.now();
+    await call("browser_open", { tab, workspace: "smoke", url, rect: SLOT, seq: ++seq });
+    const shown = Date.now() - asked;
     const run = await pageEval(url);
     await loaded(run);
-    await call("browser_show", { tab, seq: ++seq });
-    await call("browser_set_rect", { rect: SLOT, seq: ++seq });
-    const done = Date.now();
     const painted = await run(FCP);
-    return { run, asked, ack: acked - asked, shown: done - asked, fcp: painted === null ? null : painted - asked };
+    return { run, asked, shown, fcp: painted === null ? null : painted - asked };
   };
-  // And to switch to a tab whose page is running: hide, show, size.
-  const switchWarm = async (tab, run) => {
+  // And to switch to a tab whose page is running: one show carrying the slot, answered when the page is on screen.
+  const switchWarm = async (tab) => {
     const asked = Date.now();
-    await Promise.all([call("browser_hide_all", { seq: ++seq }), call("browser_show", { tab, seq: ++seq })]);
-    await call("browser_set_rect", { rect: SLOT, seq: ++seq });
-    const shown = Date.now() - asked;
-    const frame = await Promise.race([run(FRAME), sleep(2000).then(() => null)]);
-    return { shown, frame: frame === null ? null : frame - asked };
+    await call("browser_show", { tab, seq: ++seq, rect: SLOT });
+    return { shown: Date.now() - asked };
   };
 
-  // Timing, on every platform.
+  // The UI's own log lines reach the log file: the timings below depend on it in the field.
+  const marker = `pageopen-${Date.now()}`;
+  await call("ui_log", { level: "info", msg: marker, code: "smoke_probe" });
+
+  // Timing and operations, on every platform.
   const startedAt = new Date().toISOString();
   const a = await openCold("po-a", `${origin}/a`);
-  note(`cold open A: command ack ${a.ack} ms, first contentful paint ${a.fcp} ms, shown and sized ${a.shown} ms`);
+  await sleep(300);
   const coldOps = nativeOps(home, startedAt);
+  note(`cold open A: on screen ${a.shown} ms after the open, first contentful paint ${a.fcp} ms`);
   note(`native ops for one cold open: ${show(coldOps)}`);
   const b = await openCold("po-b", `${origin}/b`);
-  note(`cold open B: command ack ${b.ack} ms, first contentful paint ${b.fcp} ms, shown and sized ${b.shown} ms`);
+  note(`cold open B: on screen ${b.shown} ms after the open, first contentful paint ${b.fcp} ms`);
+  result.coldShown = [a.shown, b.shown];
   result.coldFcp = [a.fcp, b.fcp];
-  const switchStarted = new Date().toISOString();
   await sleep(300);
+  const switchStarted = new Date().toISOString();
   const warm = [];
   for (let round = 0; round < 10; round++) {
-    warm.push(await switchWarm(round % 2 === 0 ? "po-a" : "po-b", round % 2 === 0 ? a.run : b.run));
+    warm.push(await switchWarm(round % 2 === 0 ? "po-a" : "po-b"));
     await sleep(150);
   }
   await sleep(300);
   const warmOps = nativeOps(home, switchStarted);
   result.warmShown = median(warm.map((w) => w.shown));
-  result.warmFrame = median(warm.map((w) => w.frame).filter((n) => n !== null));
-  note(`warm switch x10: commands done median ${result.warmShown} ms (max ${Math.max(...warm.map((w) => w.shown))}), next frame of the arriving page median ${result.warmFrame} ms, frames missing ${warm.filter((w) => w.frame === null).length}`);
+  result.warmOps = warmOps;
+  note(`warm switch x10: on screen median ${result.warmShown} ms after the show (max ${Math.max(...warm.map((w) => w.shown))})`);
   note(`native ops for 10 warm switches: ${show(warmOps)}`);
+  const logged = nativeOps(home, startedAt, marker);
+  // Guarantees that do not depend on the runner: a page is put on screen by one reveal, a switch never hides everything first, and the UI's lines are in the log.
+  const problems = [];
+  if (logged.files === 0) note("the app's log file was not found on this runner: operation counts are not asserted");
+  else if (!logged.marker) problems.push("a ui_log line did not reach thaali.log");
+  if (logged.files === 0) {
+    /* nothing to count */
+  } else {
+  if ((coldOps.reveal ?? 0) !== 1) problems.push(`a cold open made ${coldOps.reveal ?? 0} reveals, expected 1`);
+  if ((warmOps.reveal ?? 0) !== 10) problems.push(`10 warm switches made ${warmOps.reveal ?? 0} reveals, expected 10`);
+  if ((warmOps.hide ?? 0) !== 10) problems.push(`10 warm switches hid ${warmOps.hide ?? 0} pages, expected 10 (each after its reveal)`);
+  if ((warmOps.hide_all ?? 0) + (warmOps.hide_all_noop ?? 0) + (warmOps.abandon ?? 0) !== 0) problems.push(`warm switches hid everything or abandoned a page: ${show(warmOps)}`);
+  }
+  result.problems = problems;
 
   // Pixels, where the runner can take a screenshot and the window is on it.
   try {
-    await switchWarm("po-a", a.run);
+    await switchWarm("po-a");
     await sleep(500);
     const full = await shot(dir, null, 1);
     let box = null;
@@ -265,7 +282,7 @@ export async function pageOpenProbe(ctx) {
     const besideUi = calm[0].beside;
     const steady = calm.every((c) => near(c.slot, ui) && near(c.beside, besideUi));
     note(`pixels: with no page the slot is rgb(${ui}) and the app beside it rgb(${besideUi})${steady ? "" : " (not steady: the app is animating there)"}; one screenshot takes about ${Math.round((calm[2].t1 - calm[0].t0) / 3)} ms`);
-    await switchWarm("po-a", a.run);
+    await switchWarm("po-a");
     await sleep(400);
     const sampling = async (work) => {
       const samples = [];
@@ -291,7 +308,7 @@ export async function pageOpenProbe(ctx) {
     };
     const warmSamples = await sampling(async () => {
       for (let round = 0; round < 12; round++) {
-        await switchWarm(round % 2 === 0 ? "po-b" : "po-a", round % 2 === 0 ? b.run : a.run);
+        await switchWarm(round % 2 === 0 ? "po-b" : "po-a");
         await sleep(250);
       }
     });
@@ -325,5 +342,6 @@ export async function pageOpenProbe(ctx) {
   }
   site.close();
   fs.rmSync(dir, { recursive: true, force: true });
+  if (result.problems.length > 0) throw new Error(result.problems.join("; "));
   return result;
 }

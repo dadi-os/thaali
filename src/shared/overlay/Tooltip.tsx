@@ -2,6 +2,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TOOLTIP_IN, TOOLTIP_OUT } from "../motion";
+import { getPageLayer } from "../desktop/layers";
+import { clearOf } from "./avoid";
 import { getTooltip, setTooltipContent, subscribeTooltip, tooltipContent } from "../interaction/tooltip";
 
 /** Props of {@link Tooltip}. */
@@ -79,8 +81,14 @@ export function TooltipHost() {
     const fitsAbove = above >= bar + EDGE;
     const fitsBelow = below + tip.height <= window.innerHeight - EDGE;
     const goBelow = prefersBelow ? fitsBelow || !fitsAbove : !fitsAbove && fitsBelow;
-    const left = Math.max(EDGE, Math.min(box.left + box.width / 2 - tip.width / 2, window.innerWidth - tip.width - EDGE));
-    setPlace({ left, top: goBelow ? below : Math.max(EDGE, above), below: goBelow });
+    const across = Math.max(EDGE, Math.min(box.left + box.width / 2 - tip.width / 2, window.innerWidth - tip.width - EDGE));
+    const along = Math.max(bar + EDGE, Math.min(box.top + box.height / 2 - tip.height / 2, window.innerHeight - tip.height - EDGE));
+    const vertical = (isBelow: boolean) => ({ left: across, top: isBelow ? below : Math.max(EDGE, above), width: tip.width, height: tip.height, below: isBelow });
+    const beside = (right: boolean) => ({ left: Math.max(EDGE, right ? box.right + OFFSET : box.left - OFFSET - tip.width), top: along, width: tip.width, height: tip.height, below: false });
+    // Only while a page view is shown is there anything to keep off: the preferred side first, then the other, then beside.
+    const page = getPageLayer();
+    const placed = clearOf([vertical(goBelow), vertical(!goBelow), beside(true), beside(false)], page === null ? [] : [page]);
+    setPlace({ left: placed.left, top: placed.top, below: placed.below });
   }, [target, content]);
 
   useEffect(() => {

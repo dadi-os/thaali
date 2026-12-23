@@ -1,3 +1,5 @@
+import { getPageLayer } from "../desktop/layers";
+import { clearOf } from "./avoid";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
@@ -28,9 +30,11 @@ const PAD = 10;
 const HEADER = 64;
 
 /** Where a menu panel of `rows` rows opens for `anchor` inside a window of `win`: under the anchor, above it when there is no room, kept inside the window. */
-export function menuPlacement(anchor: { top: number; bottom: number; left: number }, height: number, width: number, win: { width: number; height: number }): { left: number; top: number; flip: boolean } {
+export function menuPlacement(anchor: { top: number; bottom: number; left: number }, height: number, width: number, win: { width: number; height: number }, avoid: { x: number; y: number; width: number; height: number }[] = []): { left: number; top: number; flip: boolean } {
   const flip = anchor.bottom + GAP + height > win.height - EDGE;
-  return { flip, left: Math.max(EDGE, Math.min(anchor.left, win.width - width - EDGE)), top: flip ? Math.max(EDGE, anchor.top - GAP - height) : anchor.bottom + GAP };
+  const at = (up: boolean) => ({ flip: up, left: Math.max(EDGE, Math.min(anchor.left, win.width - width - EDGE)), top: up ? Math.max(EDGE, anchor.top - GAP - height) : anchor.bottom + GAP, width, height });
+  const { flip: chosen, left, top } = clearOf([at(flip), at(!flip)], avoid);
+  return { flip: chosen, left, top };
 }
 
 /**
@@ -55,7 +59,7 @@ export function AnchoredMenu({ actions, anchor, onClose, header, width = 220 }: 
   }, [open, onClose]);
 
   const height = tidyActions(actions).length * ROW + PAD + (header === undefined ? 0 : HEADER);
-  const { flip, left, top } = anchor === null ? { flip: false, left: 0, top: 0 } : menuPlacement(anchor, height, width, { width: window.innerWidth, height: window.innerHeight });
+  const { flip, left, top } = anchor === null ? { flip: false, left: 0, top: 0 } : menuPlacement(anchor, height, width, { width: window.innerWidth, height: window.innerHeight }, getPageLayer() === null ? [] : [getPageLayer()!]);
 
   return createPortal(
     <AnimatePresence>

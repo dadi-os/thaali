@@ -176,11 +176,12 @@ try {
   console.log(`note: popup scenario did not complete: ${error}`);
 }
 
-// What opening and switching tabs looks like and costs (timing, screenshots, native operations): measured and printed; see pageopen.mjs.
+// What opening and switching tabs looks like and costs (timing, screenshots, native operations): measured and printed, and the operation counts asserted; see pageopen.mjs.
 try {
   await pageOpenProbe({ call, targets, connect, evaluate, siteOrigins, home, sleep });
+  console.log("ok: a page is put on screen by one reveal, a switch hides nothing first, and UI log lines reach the log");
 } catch (error) {
-  console.log(`note: page-open probe did not complete: ${error}`);
+  fail(`page-open probe: ${error}`);
 }
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the page-open probe`);
 
