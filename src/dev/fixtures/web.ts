@@ -98,6 +98,9 @@ function states(): NasWebTree {
     ["Loading page", { loading: true }],
     ["Closing in 12 minutes", { expires_at: ago(-12 * MIN) }],
     ["Just expired", { expires_at: ago(MIN) }],
+    ["Pinned at its pin", { pinned: true, pinned_url: "https://example.com/7", url: "https://example.com/7" }],
+    ["Pinned, gone elsewhere", { pinned: true, pinned_url: "https://docs.example.com/home", url: "https://example.com/somewhere/else/entirely" }],
+    ["Near expiry, a long title that has to be cut short somewhere sensible", { expires_at: ago(-40 * MIN), created_by: "user" }],
   ];
   return {
     ...base,

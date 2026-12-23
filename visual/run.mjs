@@ -1122,6 +1122,28 @@ function webLookJobs() {
 }
 
 /**
+ * The sidebar's tab rows and tooltip card (`--flow tabs`; `SNAP_DARK=1` for dark): rows at rest, a loaded row hovered (dot slid left, minus), an unloaded row hovered (red X), a pinned row away from its pin
+ * hovered with its card, a pinned row at its pin, a temporary tab near expiry and a long title, each with the card shown.
+ */
+function tabsJobs() {
+  const mark = (text) => ({ eval: `document.querySelectorAll("[data-probe]").forEach((el) => el.removeAttribute("data-probe")); [...document.querySelectorAll("[role=listitem]")].find((el) => (el.getAttribute("aria-label") ?? "").includes(${JSON.stringify(text)}))?.setAttribute("data-probe", ""); 0` });
+  const dark = process.env.SNAP_DARK === "1" ? "dark" : "light";
+  /** WKWebView's synthetic mouse moves set neither :hover nor pointer events, so the flow mirrors every `.web-row:hover` / `:focus-within` rule onto the marked row and raises the pointer event the tooltip listens to. */
+  const hoverIt = `(() => { const mirror = (rules) => { for (const rule of [...rules]) { if (rule.cssRules && !rule.selectorText) mirror(rule.cssRules); else if (rule.selectorText && /\\.web-row(:hover|:focus-within)/.test(rule.selectorText)) { const sel = rule.selectorText.split(",").filter((x) => /\\.web-row(:hover|:focus-within)/.test(x)).map((x) => x.replace(/\\.web-row(:hover|:focus-within)/, ".web-row[data-probe]")).join(","); try { (rule.parentRule ?? rule.parentStyleSheet).insertRule(sel + " {" + rule.style.cssText + "}", (rule.parentRule ?? rule.parentStyleSheet).cssRules.length); } catch {} } } }; if (!window.__mirrored) { window.__mirrored = true; for (const sheet of document.styleSheets) { try { mirror(sheet.cssRules); } catch {} } } const el = document.querySelector("[data-probe]"); el?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return !!el; })()`;
+  const at = (tag, text) => [mark(text), { eval: hoverIt }, { wait: 1000 }, { shot: `flow-tabs-${tag}-${dark}.png` }];
+  return [
+    {
+      name: "flow-tabs",
+      url: `${ORIGIN}/?fixtures=web-states`,
+      width: 1440,
+      height: 900,
+      settleMs: 3000,
+      steps: [{ shot: `flow-tabs-rest-${dark}.png` }, ...at("loaded-hover", "Live page"), ...at("unloaded-hover", "Frozen page"), ...at("pinned-away", "gone elsewhere"), ...at("pinned-at-pin", "at its pin"), ...at("near-expiry", "Near expiry")],
+    },
+  ];
+}
+
+/**
  * The composers' + menu and the camera (`--flow plus`): the thread composer's menu and Talk to Dadi's, open; the camera
  * modal with a painted stream (live, then the shot) and with the camera refused. Each reads back the menu's rows.
  */
@@ -1688,7 +1710,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...tabsJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

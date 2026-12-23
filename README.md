@@ -84,6 +84,7 @@ Every page can be loaded against typed fixtures instead of the mesh, and capture
 npm run dev -- --config vite.visual.config.ts   # then open http://127.0.0.1:5174/hath?fixtures=asking
 npm run visual -- --out /tmp/thaali-visual       # every page x scenario at 1440 wide, with DOM checks
 npm run visual -- --out <dir> --pages hath,system --scenarios normal,asking --widths 900,1440,1920,1080x1920 --interact
+npm run visual -- --out <dir> --flow tabs         # one scoped scenario: the sidebar tab rows hovered, the pinned-away row and the tab tooltip card (SNAP_DARK=1 for dark); the dev server serves no hot-reload socket, so pages render, not the recovery screen
 npm run visual -- --out <dir> --flow chaavi      # the scripted flows whose name starts with chaavi: browse, the new-item modal, the delete dialog
 npm run visual -- --out <dir> --flow planner-widget   # the Planner tile's motion read from frames, its skeleton, failed tasks and the list advancing past a plan's end
 npm run visual -- --out <dir> --flow disclosure       # every Expandable (sheet cards and rows, Chaavi folders, the Done fold, the gallery's states) with each caret's offset from its title's x-height centre read back in px (SNAP_DARK=1 for dark)
