@@ -8,7 +8,8 @@ on:
 
 concurrency:
   group: thaali-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # A pull request run is replaced by a newer push; a run on main (a release, possibly mid-promotion) is never cancelled by one.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
@@ -748,8 +749,8 @@ jobs:
   verify-update-feed:
     needs: release-updater-manifest
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    timeout-minutes: 20
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
 

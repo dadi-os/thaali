@@ -71,7 +71,7 @@ for (const [platform, entry] of Object.entries(feed.platforms)) {
 if (process.env["UNPACK_DARWIN"] === "1") {
   execFileSync("tar", ["-xzf", join(dir, "darwin.app.tar.gz"), "-C", dir]);
   const app = execFileSync("sh", ["-c", `ls -d ${dir}/*.app | head -1`], { encoding: "utf8" }).trim();
-  const installed = execFileSync("/usr/libexec/PlistBuddy", ["-c", "Print :CFBundleShortVersionString", join(app, "Contents/Info.plist")], { encoding: "utf8" }).trim();
+  const installed = execFileSync("python3", ["-c", "import plistlib,sys; print(plistlib.load(open(sys.argv[1], 'rb'))['CFBundleShortVersionString'])", join(app, "Contents/Info.plist")], { encoding: "utf8" }).trim();
   if (installed !== version) {
     problems.push(`the unpacked app reports version ${installed}, not ${version}`);
   }
