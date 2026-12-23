@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { openSession } from "./openSession";
+import { logLine } from "../../../shared/lib/log";
+import { openSession, webTransportChoice } from "./openSession";
 import type { Session, SessionState } from "./session";
 
 const subscribeVisible = (listener: () => void) => {
@@ -24,11 +25,21 @@ export function useViewerSession(tab: string, live: boolean): ViewerSession {
   const [held, setHeld] = useState<ViewerSession>({ session: null, state: null });
   useEffect(() => {
     if (!live || !visible) {
+      logLine("info", `viewer idle tab=${tab} live=${live} window_visible=${visible}`, "web_viewer_idle");
       setHeld({ session: null, state: null });
       return undefined;
     }
+    logLine("info", `viewer connect tab=${tab} transport=${webTransportChoice()}`, "web_viewer_connect");
     const session = openSession(tab);
-    const stop = session.onState((state) => setHeld({ session, state }));
+    let last = "";
+    const stop = session.onState((state) => {
+      const phase = `${state.phase}${state.refused === undefined ? "" : ` refused=${state.refused}`}`;
+      if (phase !== last) {
+        last = phase;
+        logLine(state.phase === "failed" ? "warn" : "info", `viewer ${phase} tab=${tab}${state.error === undefined ? "" : ` error=${state.error}`}`, state.phase === "failed" ? "web_viewer_failed" : "web_viewer_state");
+      }
+      setHeld({ session, state });
+    });
     setHeld({ session, state: { phase: "connecting" } });
     session.connect();
     return () => {

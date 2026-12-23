@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { MotionConfig } from "motion/react";
 import { initApi } from "./shared/api";
 import { prepareTarget } from "./shared/desktop/os";
+import { installUiLog } from "./shared/desktop/uiLog";
 import { installInteraction } from "./shared/interaction";
 import { loadMarkFont } from "./shared/lib/fonts";
 import { RootFailure } from "./shared/states/RootFailure";
@@ -25,6 +26,7 @@ async function boot(): Promise<void> {
     return;
   }
   await Promise.all([initApi(), prepareTarget(), loadMarkFont()]);
+  installUiLog();
   installInteraction();
   if (import.meta.env.DEV && (window as Window & { __still?: boolean }).__still === true) {
     const { MotionGlobalConfig } = await import("motion/react");

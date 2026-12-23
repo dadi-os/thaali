@@ -171,6 +171,7 @@ pub fn run() {
             browser::browser_eval,
             browser::browser_snapshot,
             browser::browser_set_warm_limit,
+            logutil::ui_log,
             layering::layering_install,
             layering::layering_regions,
             layering::layering_transparent,

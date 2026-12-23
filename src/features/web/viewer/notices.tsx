@@ -57,7 +57,7 @@ export function StatusLayer({ status, onWake, onRetry }: { status: ViewerStatus;
       return <Pill pulse>Waking the page</Pill>;
     case "failed":
       return (
-        <Card icon="alert" title="The picture stopped" detail={status.error}>
+        <Card icon="alert" title="Could not connect to this tab" detail={status.error}>
           <Button tone="fill" size="md" icon="retry" onClick={onRetry}>
             Retry
           </Button>

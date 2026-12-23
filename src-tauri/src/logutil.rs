@@ -63,6 +63,17 @@ fn civil_from_days(days: i64) -> (i32, u32, u32) {
     (y as i32, m as u32, d as u32)
 }
 
+/// Writes a line the app's page logged (`logLine` in the UI) to the log file, so what the UI says reaches `thaali.log` and not only the DevTools console.
+#[tauri::command]
+pub fn ui_log(level: String, msg: String, code: Option<String>) {
+    let level = match level.as_str() {
+        "debug" | "info" | "warn" | "error" => level.as_str(),
+        _ => "info",
+    };
+    let msg: String = msg.chars().take(2000).collect();
+    emit_with(level, &msg, code.as_deref());
+}
+
 /// Emit a JSON log line aligned with the nas contract
 /// (`time` RFC3339, `level`, `service`, `msg`; optional `code`).
 pub fn emit(level: &str, msg: impl AsRef<str>) {
