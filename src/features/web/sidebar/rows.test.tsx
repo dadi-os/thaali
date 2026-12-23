@@ -88,7 +88,8 @@ describe("tab row truncation", () => {
     const row = host.querySelector(".web-row")!;
     const cells = [...row.children].map((el) => el.className);
     expect(row.querySelector(".web-title")?.getAttribute("dir")).toBe("auto");
-    expect(cells.some((c) => String(c).includes("web-away"))).toBe(true);
+    expect(cells.some((c) => String(c).includes("web-away"))).toBe(false);
+    expect(row.querySelector(".web-away")?.closest(".web-row")).toBe(row);
     expect(row.querySelector(".web-close")?.parentElement).toBe(row);
     expect(row.querySelector(".web-title")?.contains(row.querySelector(".web-close"))).toBe(false);
   });

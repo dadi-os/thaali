@@ -129,13 +129,16 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         {...dragAttrs(drag, "tab", tab.id, name)}
         {...context}
       >
-        <span className={`flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
+        <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
+          {away ? (
+            <span className="web-away" role="img" aria-label="Away from its pinned page; double-click to return">
+              <Icon name="reply" size={9} />
+            </span>
+          ) : null}
         </span>
         <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
-        {away ? <span className="web-away" role="img" aria-label="Away from its pinned page; double-click to return">
-            <Icon name="reply" size={12} />
-          </span> : null}
+
         {tab.audio === undefined ? null : (
           <IconButton
             icon={tab.audio === "muted" ? "volume-off" : "volume"}
