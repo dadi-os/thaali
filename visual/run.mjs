@@ -1048,7 +1048,29 @@ function webJobs() {
     { name: "flow-web-switch", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Personal")}.click(); 0` }, { wait: 90 }, { shot: "flow-web-switch-90.png" }, { wait: 500 }, { shot: "flow-web-switch-done.png" }] },
     { name: "flow-web-resize", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("[aria-label=\'Resize browser sidebar\']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true })); 0' }, { wait: 300 }, { shot: "flow-web-resize.png" }, { eval: 'JSON.stringify({ side: document.querySelector(".web-side").getBoundingClientRect().width, rail: document.querySelector(".rail").getBoundingClientRect().width, saved: localStorage.getItem("thaali.webSidebarWidth") })' }] },
     ...webAgentsJobs(home, row),
-    { name: "flow-web-new-workspace", url: home("web-empty"), width: 1440, height: 900, settleMs: 2500, steps: [click("button", "New workspace"), { wait: 600 }, { shot: "flow-web-new-workspace.png" }] },
+    ...webNewWorkspaceJobs(home, click),
+  ];
+}
+
+/**
+ * The in-place "New workspace" row (`--flow web-new-workspace`): idle, typing, refused (empty name), creating (the box is not answering, so the card stays pending), failed
+ * (the box refuses, so the card carries Retry), and created (the card has risen in and is chosen).
+ */
+function webNewWorkspaceJobs(home, click) {
+  const field = '.web-side input[aria-label="Workspace name"]';
+  const type = (text) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(field)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
+  const submit = { eval: `document.querySelector(${JSON.stringify(field)}).form.requestSubmit(); 0` };
+  const read = { eval: `JSON.stringify({ focused: document.activeElement?.getAttribute("aria-label"), field: !!document.querySelector(${JSON.stringify(field)}), hint: document.querySelector("#new-workspace-hint")?.textContent, modal: !!document.querySelector("[role=dialog]"), cards: [...document.querySelectorAll(".web-side [role=tree] button[aria-label]")].map((b) => b.getAttribute("aria-label") + (b.hasAttribute("aria-current") ? "*" : "")) })` };
+  const job = (name, scenario, steps) => ({ name: `flow-web-new-workspace-${name}`, url: home(scenario), width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-new-workspace-${name}.png` }, read] });
+  const open = [click("button", "New workspace"), { wait: 500 }];
+  return [
+    job("idle", "normal", [{ wait: 300 }]),
+    job("typing", "normal", [...open, type("Taxes 2026"), { wait: 200 }]),
+    job("refused", "normal", [...open, type("   "), submit, { wait: 300 }]),
+    job("creating", "web-flaky", [...open, type("Taxes 2026"), submit, { wait: 700 }]),
+    job("failed", "web-refused", [...open, type("Taxes 2026"), submit, { wait: 900 }]),
+    job("created", "normal", [...open, type("Taxes 2026"), submit, { wait: 900 }]),
+    job("empty", "web-empty", [...open, type("First"), { wait: 200 }]),
   ];
 }
 

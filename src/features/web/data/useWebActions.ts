@@ -1,8 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
-import { pushToast } from "../../../contexts/toasts";
-import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { afterOf, tabName, tabsOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { dismissToastKey, pushToast } from "../../../contexts/toasts";
+import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import { afterOf, tabName, tabsOf, workspacesOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
@@ -13,12 +13,13 @@ import { failureWords } from "./failure";
 import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { clientIdsRefused, mintTabId, refusedClientId, withNewTab } from "./newTab";
 import { forgetSnapshot, forgetSnapshots } from "../local/snapshots";
-import { webOutbox } from "./webOutbox";
+import { createdWorkspaces, webOutbox } from "./webOutbox";
+import { pendingWorkspace } from "./newWorkspace";
 import type { OutboxOp } from "./outbox";
 
 /**
  * Every change the sidebar can make to the browsing tree. Pinning, reordering, closing and deleting are applied on screen first and reach Nas through the
- * retry queue (see `outbox.ts`); the tree is read again when Nas refuses one, with a toast carrying its reason. Creating, renaming, moving a tab to another workspace and deleting are not: they wait for
+ * retry queue (see `outbox.ts`); the tree is read again when Nas refuses one, with a toast carrying its reason. Creating a workspace is the same: the card shows first. Renaming, moving a tab to another workspace and deleting are not: they wait for
  * Nas, because a move reopens the page signed out and a delete erases a profile, and they throw so the dialog that asked can show why. Either
  * way the tree is read again afterwards, so what is shown is what Nas holds.
  */
@@ -78,7 +79,31 @@ export function useWebActions() {
     },
     /** Update pinned tab, in whichever of its cases the tab is in. */
     updatePinned: (tab: NasWebTab) => updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
-    createWorkspace: (body: { name: string; url?: string }) => waited(() => nas.web.createWorkspace(body)),
+    /**
+     * Makes a workspace: the card is shown at once under a temporary id and the create goes to Nas through the retry queue. When the box answers, its workspace is put in the held
+     * tree and `onMade` hears the temporary and the real id, so the choice can follow. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
+     */
+    createWorkspace: (name: string, onMade?: (pendingId: string, id: string) => void): NasWebWorkspace => {
+      const workspace = pendingWorkspace(name, held() === undefined ? 0 : workspacesOf(held()!).length);
+      webOutbox.enqueue(
+        { kind: "newWorkspace", id: workspace.id, body: { name }, workspace },
+        "create the workspace",
+        () => {
+          const made = createdWorkspaces.get(workspace.id);
+          createdWorkspaces.delete(workspace.id);
+          if (made !== undefined) {
+            queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined || tree.workspaces.some((other) => other.id === made.id) ? tree : { ...tree, workspaces: [...tree.workspaces, made] }));
+            onMade?.(workspace.id, made.id);
+          }
+          void settle();
+        },
+        () => {
+          dismissToastKey("web-reconnecting");
+          return true;
+        },
+      );
+      return workspace;
+    },
     renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
     deleteWorkspace: (id: string) => {
       forgetSnapshots((held()?.tabs ?? []).filter((tab) => tab.workspace_id === id).map((tab) => tab.id));

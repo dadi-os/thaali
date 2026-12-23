@@ -1,5 +1,5 @@
 import { ApiError } from "../../../shared/api/errors";
-import type { NasWebTab } from "../../../types/nas";
+import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 
 /** A change to the box that was already applied on screen and still has to reach Nas. Every kind is safe to send twice. */
 export type OutboxOp =
@@ -10,7 +10,9 @@ export type OutboxOp =
   | { kind: "workspace"; id: string; body: Record<string, unknown> }
   /** Makes a tab the device already shows, under the id the device made for it. `tab` is what the device shows meanwhile. */
   | { kind: "create"; id: string; workspace: string; body: Record<string, unknown>; tab: NasWebTab }
-  | { kind: "opened"; id: string };
+  | { kind: "opened"; id: string }
+  /** Makes a workspace the device already shows under a temporary id (`workspace`, until the box answers with its own). */
+  | { kind: "newWorkspace"; id: string; body: { name: string }; workspace: NasWebWorkspace };
 
 type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | null; done: Array<() => void>; fail?: (error: unknown) => boolean | void };
 
@@ -98,6 +100,17 @@ export class Outbox {
   /** The tabs the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
   creating(): NasWebTab[] {
     return this.entries.flatMap((entry) => (entry.op.kind === "create" && entry.failed === null ? [entry.op.tab] : []));
+  }
+
+  /** The workspaces the device shows whose create has not reached the box yet; `failed` is true once the queue has given up on one (it waits for Retry or Discard). */
+  creatingWorkspaces(): { workspace: NasWebWorkspace; failed: boolean }[] {
+    return this.entries.flatMap((entry) => (entry.op.kind === "newWorkspace" ? [{ workspace: entry.op.workspace, failed: entry.failed !== null }] : []));
+  }
+
+  /** Drops a workspace create that has not reached the box (the card's Discard). */
+  discard(id: string): void {
+    this.entries = this.entries.filter((entry) => !(entry.op.kind === "newWorkspace" && entry.op.id === id));
+    this.changed();
   }
 
   /** Takes a queued delete back before it was sent (Undo). True when it was still waiting. */

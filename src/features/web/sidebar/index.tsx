@@ -12,12 +12,13 @@ import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { FADE, listSwitchMotion } from "../../../shared/motion";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
-import { Button } from "../../../shared/ui/Button";
 import { DragGhost } from "../../../shared/ui/DragGhost";
 import { Icon } from "../../../shared/ui/Icon";
 import { Skeleton } from "../../../shared/ui/Skeleton";
 import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import { isPendingWorkspace } from "../data/newWorkspace";
+import { webOutbox } from "../data/webOutbox";
 import { tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -29,6 +30,8 @@ import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
+import { NewWorkspaceRow, PendingWorkspaceRow } from "./newWorkspace";
+import { IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
@@ -88,6 +91,9 @@ export function WebSidebar() {
   const { query, state } = useWebTree();
   const web = useWebActions();
   const choices = useSidebarChoices();
+  const choicesRef = useRef(choices);
+  choicesRef.current = choices;
+  const newRowRef = useRef<NewRow>(IDLE);
   const windowWidth = useWindowWidth();
   const railWidth = useSyncExternalStore(subscribePanes, () => getPaneWidth("rail"));
   const room = windowWidth - railWidth;
@@ -98,6 +104,19 @@ export function WebSidebar() {
   const [removal, setRemoval] = useState<NasWebWorkspace | null>(null);
   const [moving, setMoving] = useState<MoveAsk | null>(null);
   const [agentsOpen, setAgentsOpen] = useState(false);
+  const [newRow, setNewRow] = useState<NewRow>(IDLE);
+  /** Steps the new-workspace row; a name entered makes the card at once and chooses it, and the choice follows the temporary id to the box's own once the box answers. */
+  const sendNewRow = (event: NewRowEvent) => {
+    const step = stepNewRow(newRowRef.current, event);
+    newRowRef.current = step.row;
+    setNewRow(step.row);
+    if (step.create !== undefined) {
+      const made = web.createWorkspace(step.create, (pendingId, id) => {
+        if (choicesRef.current.chosen === pendingId) choicesRef.current.choose(id);
+      });
+      choices.choose(made.id);
+    }
+  };
 
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), TICK_MS);
@@ -236,9 +255,9 @@ export function WebSidebar() {
           <div className="w-full min-w-0">
             <StateView dense kind="empty" title="No workspaces yet" detail="Each one is its own browser profile" />
           </div>
-          <Button tone="fill" size="lg" icon="plus" onClick={() => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) })}>
-            New workspace
-          </Button>
+          <div className="w-full px-2">
+            <NewWorkspaceRow row={newRow} send={sendNewRow} />
+          </div>
         </div>
       );
       break;
@@ -255,17 +274,21 @@ export function WebSidebar() {
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
   const keepRoom = dragsTab ? 32 : undefined;
   const workspaceRow = (member: NasWebWorkspace) => {
+    if (isPendingWorkspace(member.id)) {
+      const failedCreate = webOutbox.creatingWorkspaces().some((entry) => entry.workspace.id === member.id && entry.failed);
+      return <PendingWorkspaceRow key={member.id} workspace={member} failed={failedCreate} selected={member.id === workspaceId} onChoose={() => choices.choose(member.id)} onRetry={() => webOutbox.retry()} onDiscard={() => webOutbox.discard(member.id)} />;
+    }
     const memberList = () => workspaceActions(tree, member, handlers);
     return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={agentTipOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
-  const newWorkspace = () => setField({ title: "New workspace", label: "Name", initial: "", confirm: "Create", submit: async (value) => choices.choose((await web.createWorkspace({ name: value })).workspace.id) });
+  const newWorkspace = () => sendNewRow({ type: "open" });
   const openId = useSyncExternalStore(subscribeOpenTab, getOpenTab);
   const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
-  const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id);
+  const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id && !isPendingWorkspace(candidate.id));
   useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
-  useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && openId === null);
+  useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && !isPendingWorkspace(workspace.id) && openId === null);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
   useMenuAction(
     "tab.moveTo",
@@ -301,7 +324,7 @@ export function WebSidebar() {
                         {tabs.pinned.map(tabRow)}
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
-                      {workspace === null ? null : (
+                      {workspace === null || isPendingWorkspace(workspace.id) ? null : (
                         <button type="button" data-nav="" onClick={() => newTab(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
                           <span className="flex size-4 flex-none items-center justify-center">
                             <Icon name="plus" size={15} />
@@ -327,12 +350,7 @@ export function WebSidebar() {
                 </AnimatePresence>
               </div>
               <div className="flex-none px-2">
-                <button type="button" data-nav="" onClick={newWorkspace} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
-                  <span className="web-ws-mark" style={{ width: 22, height: 22 }} aria-hidden>
-                    <Icon name="plus" size={14} />
-                  </span>
-                  <span className="web-title text-[13.5px]">New workspace</span>
-                </button>
+                <NewWorkspaceRow row={newRow} send={sendNewRow} />
               </div>
               <div className="scroll flex min-h-0 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 {mine.map(workspaceRow)}

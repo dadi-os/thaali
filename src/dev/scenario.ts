@@ -44,6 +44,7 @@ export const SCENARIOS = [
   "web-unsupported",
   "web-stale",
   "web-refused",
+  "web-flaky",
   "web-viewer",
   "web-local",
   "web-busy",

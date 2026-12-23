@@ -59,6 +59,7 @@ export class FixtureWeb {
     const t = this.tree;
     let m: RegExpExecArray | null;
     if (route === "POST /web/workspaces") {
+      if (scenario === "web-flaky") throw new ApiError("HTTP 503: nas.dadi is not answering", "http://nas.dadi", REQUEST_ID, 503);
       if ("group_id" in input) throw fail(400, "invalid_request", "unknown field group_id");
       const created = { id: `w${this.next++}`, name: String(input.name ?? "Workspace"), order: workspacesOf(t).length, created_at: new Date().toISOString() };
       bump({ ...t, workspaces: [...t.workspaces, created] });

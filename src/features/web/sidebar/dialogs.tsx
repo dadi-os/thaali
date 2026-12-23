@@ -7,12 +7,13 @@ import { TextField } from "../../../shared/ui/Field";
 import { Truncate } from "../../../shared/ui/Truncate";
 import { failureWords } from "../data/useWebActions";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import { isPendingWorkspace } from "../data/newWorkspace";
 import { tabHost, workspacesOf } from "../tree";
 
 /** What the field dialog is asking for. */
 export type FieldAsk = { title: string; label: string; initial: string; confirm: string; submit: (value: string) => Promise<unknown>; placeholder?: string };
 
-/** One field, one verb: the name of a new workspace, a rename, or the address of a new tab. It stays open with the reason when Nas refuses. */
+/** One field, one verb: a rename or the address of a new tab. It stays open with the reason when Nas refuses. */
 export function FieldDialog({ ask, onClose }: { ask: FieldAsk | null; onClose: () => void }) {
   const [value, setValue] = useState("");
   const [pending, setPending] = useState(false);
@@ -125,7 +126,7 @@ export function MoveDialog({ tree, ask, onClose, onMove }: { tree: NasWebTree; a
     setError(null);
   }, [ask]);
   const tab = kept?.tab ?? null;
-  const options = tab === null ? [] : workspacesOf(tree).filter((workspace) => workspace.id !== tab.workspace_id);
+  const options = tab === null ? [] : workspacesOf(tree).filter((workspace) => workspace.id !== tab.workspace_id && !isPendingWorkspace(workspace.id));
   const title = "Move to which workspace?";
   return (
     <Dialog scoped={false} open={ask !== null} onClose={onClose} title={title} locked={pending} width={420}>

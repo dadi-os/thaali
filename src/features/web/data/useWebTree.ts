@@ -41,5 +41,8 @@ function withoutDeleting(tree: NasWebTree): NasWebTree {
   const held = deleting.size === 0 || !tree.tabs.some((tab) => deleting.has(tab.id)) ? tree : { ...tree, tabs: tree.tabs.filter((tab) => !deleting.has(tab.id)) };
   // A tab the device opened and the box has not been told of yet stays where it was put, whatever the box's tree says meanwhile.
   const unsent = webOutbox.creating().filter((tab) => !held.tabs.some((other) => other.id === tab.id));
-  return unsent.length === 0 ? held : { ...held, tabs: [...held.tabs, ...unsent] };
+  const withTabs = unsent.length === 0 ? held : { ...held, tabs: [...held.tabs, ...unsent] };
+  // Likewise a workspace the device made and the box has not answered for: it is last among the user's workspaces.
+  const making = webOutbox.creatingWorkspaces();
+  return making.length === 0 ? withTabs : { ...withTabs, workspaces: [...withTabs.workspaces, ...making.map((entry, at) => ({ ...entry.workspace, order: workspacesOf(withTabs).length + at }))] };
 }

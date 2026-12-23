@@ -2,7 +2,11 @@ import { nas } from "../../../shared/api";
 import { dismissToastKey, pushToast } from "../../../contexts/toasts";
 import { logLine } from "../../../shared/lib/log";
 import { failureWords } from "./failure";
+import type { NasWebWorkspace } from "../../../types/nas";
 import { Outbox, type OutboxOp } from "./outbox";
+
+/** The workspaces the box has answered for, by the temporary id they were shown under until the queue's `done` reads them. */
+export const createdWorkspaces = new Map<string, NasWebWorkspace>();
 
 const send = (op: OutboxOp): Promise<unknown> => {
   switch (op.kind) {
@@ -18,6 +22,8 @@ const send = (op: OutboxOp): Promise<unknown> => {
       return nas.web.createTab(op.workspace, op.body as Parameters<typeof nas.web.createTab>[1]);
     case "opened":
       return nas.web.opened(op.id);
+    case "newWorkspace":
+      return nas.web.createWorkspace(op.body).then((made) => void createdWorkspaces.set(op.id, made.workspace));
     case "workspace":
       return nas.web.patchWorkspace(op.id, op.body as { name?: string; order?: number });
   }
