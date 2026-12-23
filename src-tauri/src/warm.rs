@@ -100,9 +100,10 @@ async fn ensure_spare(app: &AppHandle, workspace: &str) {
         set_engine(app, workspace, Engine::Warming);
     }
     let label = format!("spare-{}", next_id(app));
-    // Window-sized, as the overlays are: a spare is hidden until a tab claims it, and a view made at its working size is not resized on the way in.
+    // Made at the page region's size (the window's until the app has reported one), outside the window: a view made at its working size is not resized on the way in.
     let size = app.get_window("main").and_then(|w| w.inner_size().ok().map(|s| s.to_logical::<f64>(w.scale_factor().unwrap_or(1.0)))).unwrap_or(tauri::LogicalSize::new(1280.0, 800.0));
-    match crate::browser::build_page(app, workspace, label, PageRect { x: 0.0, y: 0.0, width: size.width, height: size.height }).await {
+    let rect = crate::browser::region(app).unwrap_or(PageRect { x: 0.0, y: 0.0, width: size.width, height: size.height });
+    match crate::browser::build_page(app, workspace, label, rect).await {
         Ok(spare) => {
             app.state::<BrowserState>().warm.spares.lock().unwrap().insert(workspace.to_string(), spare);
             set_engine(app, workspace, Engine::Ready);

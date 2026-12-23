@@ -64,6 +64,42 @@ fn note_navigation(navigating: &mut Vec<(String, String)>, tab: &str, url: &str)
     }
 }
 
+/// The longest a page that is being opened is waited on for its first paint before it is put on screen anyway (a site that is slow to answer).
+const PAINT_WAIT: std::time::Duration = std::time::Duration::from_millis(4_000);
+/// The longest a page is waited on for a fresh frame before it is put on screen (a page too busy to draw is shown as it is).
+const FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
+/// Resolves in the page once it has drawn a frame at its present size: the second animation frame after the call.
+const FRAME_SCRIPT: &str = "new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(1))))";
+
+/// Whether a tab's page has drawn something since it was opened, and the wake for whoever waits on that.
+#[derive(Default)]
+pub(crate) struct Painted(AtomicBool, tokio::sync::Notify);
+
+impl Painted {
+    fn mark(&self) {
+        self.0.store(true, Ordering::SeqCst);
+        self.1.notify_waiters();
+    }
+    fn is_set(&self) -> bool {
+        self.0.load(Ordering::SeqCst)
+    }
+    async fn wait(&self) {
+        loop {
+            let notified = self.1.notified();
+            if self.is_set() {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+/// Where a page view is kept while it is not the one on screen: at the page region's size, wholly to the left of the window. Every view that is hidden is here, and a
+/// view being readied is shown here first, so the engine draws it at its real size while nothing of it can be seen; putting it on screen is then one move.
+fn parked(rect: PageRect) -> PageRect {
+    PageRect { x: -(rect.width + 64.0), ..rect }
+}
+
 /// Sets how many lit tabs are kept (at least 2), for the app's own setting.
 #[tauri::command]
 pub fn browser_set_warm_limit(limit: usize) {
@@ -105,6 +141,8 @@ pub struct BrowserState {
     opening: Mutex<std::collections::HashSet<String>>,
     /// tab -> the label of the view that shows it (a spare view keeps its own label when a tab claims it).
     pub(crate) pages: Mutex<HashMap<String, String>>,
+    /// tab -> whether its page has painted since it was opened; a page is first put on screen only once it has.
+    painted: Mutex<HashMap<String, Arc<Painted>>>,
     pub(crate) warm: crate::warm::WarmState,
 }
 
@@ -328,7 +366,8 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let blank = "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())?;
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(blank))
         .data_directory(PathBuf::from(format!("ws-{workspace}")))
-        .bounds(bounds(rect))
+        // Made outside the window: a new view is visible and above everything until it is hidden, and this one is blank.
+        .bounds(bounds(parked(rect)))
         .on_navigation(move |u| {
             if !matches!(u.scheme(), "http" | "https" | "about" | "data") {
                 logutil::emit("warn", format!("blocked a page from navigating to a {} address", u.scheme()));
@@ -355,6 +394,8 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
             let loading = payload.event() == PageLoadEvent::Started;
             if !loading {
                 NAVIGATING.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _)| *t != tab);
+                // A page that finished loading without reporting a paint (an empty page, a document the paint observer cannot see) is as drawn as it will be.
+                mark_painted(&a_load, &tab);
             }
             a_load.state::<BrowserState>().urls.lock().unwrap().insert(tab.clone(), payload.url().to_string());
             if !loading {
@@ -434,7 +475,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
     let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
-    let script = format!("{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), include_str!("links.js"), keys);
+    let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), include_str!("links.js"), include_str!("paint.js"), keys);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
@@ -443,7 +484,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     Ok((created, tabid))
 }
 
-/// Lights `tab`: gives it a page in `workspace`'s profile at `url` and shows it in the page region, unless a newer show or hide (`seq`) has been asked for since.
+/// Lights `tab`: gives it a page in `workspace`'s profile at `url` and puts it in the page region once it has painted, unless a newer show or hide (`seq`) has been
+/// asked for since. It answers when the page is on screen. The page that was on screen is hidden at once, so until the new one has painted the region is the app's
+/// own drawing (the tab's kept picture), never a blank view and never the page that was left.
 /// The page is the workspace's warm spare when there is one (created at start, hidden, blank), so this is a claim and a navigation, never a cold engine.
 /// The page opens once the workspace's sign-ins have settled, or after 400 ms if they have not: a slow or dead Nas never holds a tab back.
 /// A tab that is already lit is shown instead, which is what a reloaded UI asks for.
@@ -457,7 +500,10 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     state.intend(seq, Some(&tab));
     state.set_rect(seq, rect);
     if page(&app, &tab).is_ok() {
-        return if state.wanted(&tab) { show_only(&app, &state, &tab, true) } else { Ok(()) };
+        return if state.wanted(&tab) { present(&app, &state, &tab, true).await } else { Ok(()) };
+    }
+    if state.wanted(&tab) {
+        hide_visible(&app, &state, "hide");
     }
     struct Opening<'a>(&'a BrowserState, String);
     impl Drop for Opening<'_> {
@@ -470,7 +516,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     let lock = crate::warm::workspace_lock(&app, &workspace);
     let guard = lock.lock().await;
     if page(&app, &tab).is_ok() {
-        return if state.wanted(&tab) { show_only(&app, &state, &tab, true) } else { Ok(()) };
+        return if state.wanted(&tab) { present(&app, &state, &tab, true).await } else { Ok(()) };
     }
     let rect = state.rect.lock().unwrap().unwrap_or(rect);
     let (created, tabid) = match crate::warm::take_spare(&app, &workspace) {
@@ -482,17 +528,14 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         }
     };
     tabid.claim(&tab);
+    state.painted.lock().unwrap().insert(tab.clone(), Arc::new(Painted::default()));
     state.pages.lock().unwrap().insert(tab.clone(), created.label().to_string());
     state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace: workspace.clone(), last_shown: Instant::now() });
-    if state.wanted(&tab) {
-        show_only(&app, &state, &tab, true)?;
-    } else {
-        created.hide().map_err(|e| e.to_string())?;
-    }
     drop(guard);
     govern(&app, &state);
-    let (handle, workspace_id) = (app.clone(), workspace.clone());
+    let (handle, workspace_id, opened) = (app.clone(), workspace.clone(), tab.clone());
     tauri::async_runtime::spawn(async move {
+        let tab = opened;
         // Sign-ins that have not settled by now do not hold the page back: they land in the profile when they arrive and show on the next request.
         let sync = match tokio::time::timeout(std::time::Duration::from_millis(400), crate::warm::settle_sync(&handle, &created, &workspace_id)).await {
             Ok(done) => done,
@@ -500,21 +543,18 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         };
         let payload = crate::sync::payload_of(&handle, &workspace_id);
         tabid.go_live();
-        // The view was sized when it was shown; sizing it again once the profile is settled keeps it on the page region however late the engine applied the first.
-        let state = handle.state::<BrowserState>();
-        if state.visible.lock().unwrap().as_deref() == Some(tab.as_str()) {
-            if let Some(rect) = *state.rect.lock().unwrap() {
-                let _ = created.set_bounds(bounds(rect));
-            }
-        }
         if let Err(e) = crate::sync::open_restored(&created, payload.as_ref(), parsed.as_str()).await {
             logutil::emit_with("error", &format!("open {tab} (sign-ins {sync:?}): {e}"), Some("open_failed"));
             emit(&handle, BrowserEvent::OpenFailed { tab: tab.clone(), message: e });
         }
-        // The next tab in this workspace finds a spare waiting; made last so creating it never disturbs this page's first sizing.
+        // The next tab in this workspace finds a spare waiting.
         crate::warm::replenish(&handle, &workspace_id);
     });
-    Ok(())
+    if state.wanted(&tab) {
+        present(&app, &state, &tab, true).await
+    } else {
+        Ok(())
+    }
 }
 
 /// `name` in `dir`, or `name (2)`, `name (3)` and so on when something is already there: a download never replaces a file.
@@ -541,14 +581,17 @@ pub(crate) fn top_host(app: &AppHandle, tab: &str) -> Option<String> {
 /// Hides every page and forgets which was on screen, when the UI that placed them goes away.
 pub(crate) fn hide_everything(app: &AppHandle) {
     let state = app.state::<BrowserState>();
-    for tab in state.lit.lock().unwrap().keys() {
-        if let Some(wv) = webview(app, tab) {
+    hide_visible(app, &state, "hide");
+    // A page that was being readied is shown outside the window; it is hidden too.
+    let tabs: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
+    let _op = native();
+    for tab in tabs {
+        if let Some(wv) = webview(app, &tab) {
             if let Err(e) = wv.hide() {
                 logutil::emit("warn", format!("hide {tab} while the UI reloads: {e}"));
             }
         }
     }
-    *state.visible.lock().unwrap() = None;
 }
 
 /// What is lit, for a UI that has just (re)loaded and lost track of it.
@@ -565,45 +608,118 @@ pub fn browser_lit(state: State<'_, BrowserState>) -> Vec<LitTab> {
     state.lit.lock().unwrap().iter().map(|(t, l)| LitTab { tab: t.clone(), workspace: l.workspace.clone(), url: urls.get(t).cloned().unwrap_or_default() }).collect()
 }
 
-/// Shows `tab` in the page region and hides the page that was there. Showing the page that is already shown, or hiding one that is already hidden, is not sent to the engine: each such call repaints the region.
-fn show_only(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) -> Result<(), String> {
-    let _op = native();
-    let rect = *state.rect.lock().unwrap();
-    let current = state.visible.lock().unwrap().clone();
-    if current.as_deref() == Some(tab) {
-        flash("show_noop", tab);
-    } else {
-        if let Some(previous) = current.as_deref().and_then(|t| webview(app, t)) {
-            flash("hide", current.as_deref().unwrap_or(""));
-            previous.hide().map_err(|e| e.to_string())?;
+/// The page region as the app last reported it, if it has.
+pub(crate) fn region(app: &AppHandle) -> Option<PageRect> {
+    *app.state::<BrowserState>().rect.lock().unwrap()
+}
+
+/// Records that `tab`'s page has painted; whoever waits to put it on screen goes on.
+pub(crate) fn mark_painted(app: &AppHandle, tab: &str) {
+    if let Some(painted) = app.state::<BrowserState>().painted.lock().unwrap().get(tab) {
+        painted.mark();
+    }
+}
+
+/// Takes `tab`'s view off screen: moved out of the window while it still shows, then hidden, so the next time it is shown it is not where it was.
+/// The caller holds the native-view lock.
+fn retire(app: &AppHandle, state: &BrowserState, tab: &str) {
+    let Some(wv) = webview(app, tab) else { return };
+    if let Some(rect) = *state.rect.lock().unwrap() {
+        if let Err(e) = wv.set_bounds(bounds(parked(rect))) {
+            logutil::emit("warn", format!("park {tab}: {e}"));
         }
-        if let Some(wv) = webview(app, tab) {
-            // Shown first: a hidden view does not take new bounds.
-            flash("show", tab);
-            wv.show().map_err(|e| e.to_string())?;
+    }
+    if let Err(e) = wv.hide() {
+        logutil::emit("warn", format!("hide {tab}: {e}"));
+    }
+}
+
+/// Hides the page that is on screen, if any, and forgets it; `kind` names the operation in the log.
+fn hide_visible(app: &AppHandle, state: &BrowserState, kind: &str) {
+    let _op = native();
+    let visible = state.visible.lock().unwrap().take();
+    match visible {
+        Some(tab) if webview(app, &tab).is_some() => {
+            flash(kind, &tab);
+            retire(app, state, &tab);
+        }
+        _ => flash(&format!("{kind}_noop"), ""),
+    }
+}
+
+/// Puts `tab`'s page in the page region with nothing blank in between. The view is first shown outside the window at the region's size, where the engine draws it;
+/// once the page has painted (its first paint for a page still loading, at most [`PAINT_WAIT`]) and drawn a fresh frame (at most [`FRAME_WAIT`]) it is moved into
+/// the region above the page that was there, and only then is that page hidden. So what is on screen goes from the old page (or the app's own drawing) straight to
+/// the new page, drawn. A newer show or hide that arrived meanwhile wins: the view is hidden again where it is.
+async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) -> Result<(), String> {
+    let started = Instant::now();
+    {
+        let _op = native();
+        let wv = page(app, tab)?;
+        let rect = *state.rect.lock().unwrap();
+        if state.visible.lock().unwrap().as_deref() == Some(tab) {
+            flash("show_noop", tab);
             if let Some(rect) = rect {
                 wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
             }
+            if focus {
+                wv.set_focus().map_err(|e| e.to_string())?;
+            }
+            return Ok(());
+        }
+        flash("prepare", tab);
+        wv.show().map_err(|e| e.to_string())?;
+        if let Some(rect) = rect {
+            wv.set_bounds(bounds(parked(rect))).map_err(|e| e.to_string())?;
         }
     }
+    let painted = state.painted.lock().unwrap().get(tab).cloned();
+    let cold = painted.as_ref().is_some_and(|p| !p.is_set());
+    if let Some(painted) = painted {
+        let _ = tokio::time::timeout(PAINT_WAIT, painted.wait()).await;
+    }
+    let paint_ms = started.elapsed().as_millis();
+    // The page may have been closed while it was waited on.
+    let Some(wv) = webview(app, tab) else { return Ok(()) };
+    let frame = tokio::time::timeout(FRAME_WAIT, crate::sync::cdp(&wv, "Runtime.evaluate", serde_json::json!({"expression": FRAME_SCRIPT, "awaitPromise": true}))).await.is_ok_and(|answer| answer.is_ok());
+    let _op = native();
+    let Some(wv) = webview(app, tab) else { return Ok(()) };
+    let previous = state.visible.lock().unwrap().clone();
+    if previous.as_deref() == Some(tab) {
+        return Ok(());
+    }
+    if !state.wanted(tab) {
+        flash("abandon", tab);
+        return wv.hide().map_err(|e| e.to_string());
+    }
+    flash("reveal", &format!("{tab} {} paint_ms={paint_ms} total_ms={} frame={frame}", if cold { "cold" } else { "warm" }, started.elapsed().as_millis()));
+    if let Some(rect) = *state.rect.lock().unwrap() {
+        wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+    }
+    *state.visible.lock().unwrap() = Some(tab.to_string());
+    if let Some(previous) = previous {
+        flash("hide", &previous);
+        retire(app, state, &previous);
+    }
     if focus {
-        if let Some(wv) = webview(app, tab) {
-            wv.set_focus().map_err(|e| e.to_string())?;
-        }
+        wv.set_focus().map_err(|e| e.to_string())?;
     }
     if let Some(l) = state.lit.lock().unwrap().get_mut(tab) {
         l.last_shown = Instant::now();
     }
-    *state.visible.lock().unwrap() = Some(tab.to_string());
     Ok(())
 }
 
+/// Shows `tab`'s page in the page region (`rect`, when the caller has just measured it) and answers once it is on screen; see [`present`].
 #[tauri::command]
-pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String, seq: u64, focus: Option<bool>) -> Result<(), String> {
+pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: String, seq: u64, focus: Option<bool>, rect: Option<PageRect>) -> Result<(), String> {
     if !state.admit(seq) {
         return Ok(());
     }
     state.intend(seq, Some(&tab));
+    if let Some(rect) = rect {
+        state.set_rect(seq, rect);
+    }
     if page(&app, &tab).is_err() {
         // A tab still being lit is shown by its open when that finishes.
         return if state.opening.lock().unwrap().contains(&tab) { Ok(()) } else { Err(format!("tab {tab} is not lit")) };
@@ -618,7 +734,7 @@ pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: S
         let handle = app.clone();
         tauri::async_runtime::spawn(async move { crate::sync::flush_workspace(&handle, &from, std::time::Duration::from_secs(10)).await });
     }
-    show_only(&app, &state, &tab, focus.unwrap_or(true))
+    present(&app, &state, &tab, focus.unwrap_or(true)).await
 }
 
 /// Hides every page, for views that are not a page (the new-tab screen, settings).
@@ -628,15 +744,7 @@ pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, se
         return Ok(());
     }
     state.intend(seq, None);
-    let _op = native();
-    let visible = state.visible.lock().unwrap().take();
-    match visible.as_deref().and_then(|tab| webview(&app, tab)) {
-        Some(wv) => {
-            flash("hide_all", visible.as_deref().unwrap_or(""));
-            wv.hide().map_err(|e| e.to_string())?;
-        }
-        None => flash("hide_all_noop", ""),
-    }
+    hide_visible(&app, &state, "hide_all");
     Ok(())
 }
 
@@ -740,6 +848,7 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
         crate::sync::forget_page(&label);
     }
     state.urls.lock().unwrap().remove(tab);
+    state.painted.lock().unwrap().remove(tab);
     state.logins.lock().unwrap().remove(tab);
     app.state::<crate::sync::SyncState>().favicons.lock().unwrap().remove(tab);
 }
@@ -1005,6 +1114,26 @@ mod tests {
         assert!(has_live_popup(&openers, "t1", t0 + std::time::Duration::from_secs(30)));
         assert!(!has_live_popup(&openers, "t2", t0));
         assert!(!has_live_popup(&openers, "t1", t0 + POPUP_GRACE + std::time::Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn a_parked_view_keeps_its_size_and_is_wholly_outside_the_window() {
+        let rect = PageRect { x: 240.0, y: 52.0, width: 1100.0, height: 700.0 };
+        let off = parked(rect);
+        assert_eq!((off.width, off.height, off.y), (rect.width, rect.height, rect.y));
+        assert!(off.x + off.width < 0.0);
+    }
+
+    #[tokio::test]
+    async fn a_wait_for_paint_ends_when_the_page_paints_and_at_once_if_it_already_has() {
+        let painted = Arc::new(Painted::default());
+        assert!(tokio::time::timeout(std::time::Duration::from_millis(20), painted.wait()).await.is_err());
+        let waiter = painted.clone();
+        let waiting = tokio::spawn(async move { waiter.wait().await });
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        painted.mark();
+        tokio::time::timeout(std::time::Duration::from_secs(2), waiting).await.expect("woken").expect("joined");
+        tokio::time::timeout(std::time::Duration::from_millis(20), painted.wait()).await.expect("already painted");
     }
 
     #[test]

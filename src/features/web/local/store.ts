@@ -172,29 +172,6 @@ export function markLit(tab: string, url: string, title = ""): void {
   publish(new Map(lit).set(tab, { url, title, loading: true, can_back: false, can_forward: false, favicon: null }));
 }
 
-/**
- * Resolves once the page of `tab` has finished its first load (it has drawn something at its bounds), or after `timeoutMs` when it is slow: the page view is shown
- * only then, over the picture the slot already holds, so a blank view is never seen.
- */
-export function afterFirstPaint(tab: string, timeoutMs: number): Promise<void> {
-  return new Promise((resolve) => {
-    let stop = (): void => undefined;
-    const timer = setTimeout(() => {
-      stop();
-      resolve();
-    }, timeoutMs);
-    const check = () => {
-      if (litPage(tab)?.loading === false) {
-        clearTimeout(timer);
-        stop();
-        resolve();
-      }
-    };
-    stop = subscribeLocal(check);
-    check();
-  });
-}
-
 /** Folds one engine event into the lit tabs. Events for a tab that is not lit (a late one after a close) are dropped. */
 export function applyBrowserEvent(event: BrowserEvent): void {
   if (event.kind === "warm") {

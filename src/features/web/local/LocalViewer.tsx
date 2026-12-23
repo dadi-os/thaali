@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { usePresence, useReducedMotion } from "motion/react";
-import { layeredActive } from "../../../shared/desktop/layered";
-import { PAGE_IN_MS } from "../../../shared/motion";
+import { usePresence } from "motion/react";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { dismissToastKey, pushToast } from "../../../contexts/toasts";
@@ -30,7 +28,7 @@ import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
 import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
 import { loginKey, loginNotice, permissionKey, permissionNotice } from "./notices";
-import { afterFirstPaint, askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -39,12 +37,13 @@ function measure(element: HTMLElement): PageRect {
 }
 
 /**
- * A tab whose page runs on this device. The toolbar is the same one a box tab has; below it is an empty region the native page is laid over. Opening the tab lights it
+ * A tab whose page runs on this device. The toolbar is the same one a box tab has; below it is the slot the native page is laid over. Opening the tab lights it
  * (the page starts here, in the tab's workspace profile); leaving hides the page but keeps it running. The region reports its rect whenever it moves or resizes.
+ *
+ * One instance serves every local tab in turn. Going from one lit tab to another is a single `show`: the engine keeps the page that was there on screen until the
+ * arriving one has drawn, then swaps them, so the slot is never seen between two pages. A tab with no page yet is opened; the engine hides the page that was there
+ * at once and the slot shows the tab's kept picture (or its mark) until the new page has painted.
  */
-/** The longest the page view waits for its first load before it is shown anyway. */
-const PAINT_WAIT_MS = 1_500;
-
 export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const tab = withLocalState(pointer);
   const actions = useWebActions();
@@ -61,10 +60,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const overlay = useOverlay(pointer.id);
   const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
   const [standIn, setStandIn] = useState<string | null>(null);
-  // The page view is a native layer above the app's own drawing, so it joins the page's entrance only once that has settled, and on the way out a picture of it
-  // stands in while the view is hidden at once: it never pops on or off beside the fade.
-  const reduced = useReducedMotion();
-  const [entered, setEntered] = useState(false);
+  // The page view is a native layer above the app's own drawing. On the way out a picture of it stands in while the view is hidden at once: it never pops off beside the fade.
   // A new tab is a page the app draws itself: no site is loaded, and no native view made, until an address is typed or one of its links is chosen (`launch`).
   const [ready, setReady] = useState(false);
   useSyncExternalStore(subscribeSnapshots, snapshotVersion);
@@ -75,10 +71,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const launched = launch !== null && launch.tab === pointer.id ? launch.url : null;
   const blank = launched === null && (pointer.url === "" || pointer.url === "about:blank") && !pointer.pinned && litPage(pointer.id) === undefined;
   const [present, leave] = usePresence();
-  useEffect(() => {
-    const timer = setTimeout(() => setEntered(true), reduced === true || layeredActive() ? 0 : PAGE_IN_MS);
-    return () => clearTimeout(timer);
-  }, [reduced]);
   useSyncExternalStore(subscribeLocal, localVersion);
   const engineState = warmOf(pointer.workspace_id)?.engine;
   const shownFailure = failure ?? openFailure(pointer.id) ?? (engineState?.state === "failed" ? engineState.message : null);
@@ -116,34 +108,39 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 
   useEffect(() => {
     const element = region.current;
-    if (element === null || !entered || blank) {
+    if (element === null) {
+      return undefined;
+    }
+    if (blank) {
+      // A page the app draws itself: whatever page was on screen goes.
+      void engine.hideAll().catch(() => undefined);
       return undefined;
     }
     let cancelled = false;
     const rect = measure(element);
+    const warm = litPage(pointer.id) !== undefined;
     // The tab is marked lit before the page is created: the engine reports its load as it goes, and a report for a tab not yet marked would be dropped.
     let light: Promise<unknown>;
     if (litPage(pointer.id) === undefined) {
       // A pinned tab opens at its bookmark, whatever page it was left on.
       const start = launched ?? (pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url);
       markLit(pointer.id, start);
-      // The view is made hidden and shown once its first load has finished, over the picture the slot holds; it is never seen blank.
-      light = engine
-        .open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect)
-        .then(() => afterFirstPaint(pointer.id, PAINT_WAIT_MS))
-        .then(() => (cancelled ? undefined : engine.show(pointer.id).then(() => engine.setRect(rect))))
-        .catch((error) => {
-          markDim(pointer.id);
-          throw error;
-        });
+      // The engine puts the view on screen once the page has painted, over the picture the slot holds; it is never seen blank.
+      light = engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
+        markDim(pointer.id);
+        throw error;
+      });
     } else {
-      light = engine.show(pointer.id).then(() => engine.setRect(rect));
+      light = engine.show(pointer.id, true, rect);
     }
     setPageLayer(rect);
     setReady(false);
     light
       .then(() => {
-        endSwitch(pointer.id);
+        endSwitch(pointer.id, warm ? "warm" : "cold");
+        if (cancelled) {
+          return;
+        }
         setReady(true);
         setFailure(null);
         webOutbox.enqueue({ kind: "opened", id: pointer.id }, "update the tab", undefined, (error) => {
@@ -178,12 +175,13 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       observer.disconnect();
       window.removeEventListener("resize", report);
       setPageLayer(null);
-      void engine.hideAll();
     };
-    // The page is lit once per opening of this tab; later address changes arrive as engine events.
+    // The page is lit once per opening of this tab; later address changes arrive as engine events. Nothing is hidden here: the next tab's show replaces this page.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pointer.id, entered, blank]);
+  }, [pointer.id, blank]);
 
+  // When the viewer itself goes (a box tab or no tab takes the region), the page on screen goes with it.
+  useEffect(() => () => void engine.hideAll().catch(() => undefined), [engine]);
 
   // Leaving: the page is pictured, its view hidden, and only then does the fade play out.
   useEffect(() => {
@@ -215,7 +213,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 
   // While the page shows, its picture is kept fresh: every few seconds, and once a load settles, so a layer or a switch away never shows an old one.
   useEffect(() => {
-    if (blank || !entered || covered || litPage(pointer.id) === undefined) {
+    if (blank || !ready || covered || litPage(pointer.id) === undefined) {
       return undefined;
     }
     let live = true;
@@ -242,7 +240,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       clearTimeout(settled);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blank, entered, covered, pointer.id, tab.loading, ready]);
+  }, [blank, covered, pointer.id, tab.loading, ready]);
 
   // The native page view is above everything the app draws. While a popover, menu, tooltip or modal of the app is over its area, a picture of the page stands in for it
   // and the view is hidden (sound goes on playing); when the layer goes, the view comes back and takes the keyboard again.

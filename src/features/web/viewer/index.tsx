@@ -44,7 +44,7 @@ export function PageRegion() {
   return (
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} data-region="page" className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
+        <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
           {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}

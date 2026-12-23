@@ -68,9 +68,16 @@ let order = 0;
 
 /** The engine's seam; the harness replaces it with a recorder. */
 export type BrowserEngine = {
+  /**
+   * Lights `tab` at `url` in the page region `rect`. Resolves once the page is on screen: after its first paint, or after a few seconds for a site slow to answer.
+   * The page that was on screen is hidden at once, so the app's own drawing of the slot shows until then.
+   */
   open(tab: string, workspace: string, url: string, rect: PageRect): Promise<void>;
-  /** Shows the tab's page; it takes the keyboard unless `focus` is false (something of the app has it, such as the address bar). */
-  show(tab: string, focus?: boolean): Promise<void>;
+  /**
+   * Puts a lit tab's page on screen, in `rect` when given, and resolves once it is there. The page that was on screen stays until the arriving one has drawn a frame,
+   * so there is nothing blank between them. It takes the keyboard unless `focus` is false (something of the app has it, such as the address bar).
+   */
+  show(tab: string, focus?: boolean, rect?: PageRect): Promise<void>;
   hideAll(): Promise<void>;
   setRect(rect: PageRect): Promise<void>;
   /** Names the workspaces on screen so the engine warms each one in the background; answers with where each stands. */
@@ -97,7 +104,7 @@ export type BrowserEngine = {
 
 const tauriEngine: BrowserEngine = {
   open: (tab, workspace, url, rect) => invoke("browser_open", { tab, workspace, url, rect, seq: ++order }),
-  show: (tab, focus) => invoke("browser_show", { tab, seq: ++order, focus }),
+  show: (tab, focus, rect) => invoke("browser_show", { tab, seq: ++order, focus, rect }),
   hideAll: () => invoke("browser_hide_all", { seq: ++order }),
   lit: () => invoke("browser_lit", {}),
   warm: (workspaces) => invoke("browser_warm", { workspaces }),

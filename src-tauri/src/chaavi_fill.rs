@@ -221,6 +221,7 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 }
                 match c["t"].as_str() {
                     Some("field") => return crate::browser::emit_field(&handle, &tab_id, &c),
+                    Some("paint") => return crate::browser::mark_painted(&handle, &tab_id),
                     Some("pagedown") => return crate::browser::emit_page_down(&handle, &tab_id),
                     Some("field_blur") => return crate::browser::emit_field_blur(&handle, &tab_id),
                     Some("chipkey") => return crate::browser::emit_chip_key(&handle, &tab_id, c["key"].as_str().unwrap_or_default()),

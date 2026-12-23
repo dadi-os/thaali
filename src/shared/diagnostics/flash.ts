@@ -81,11 +81,11 @@ export function startSwitch(tab: string): void {
   switching.set(tab, performance.now());
 }
 
-/** The tab's page is shown: logs `tab_switch <ms>` once per {@link startSwitch}. */
-export function endSwitch(tab: string): void {
+/** The tab's page is on screen: logs `tab_switch <ms> <kind>` once per {@link startSwitch}; `kind` says whether the page was running (`warm`) or had to load (`cold`). */
+export function endSwitch(tab: string, kind = ""): void {
   const start = switching.get(tab);
   if (start !== undefined) {
     switching.delete(tab);
-    logLine("info", `tab_switch ${Math.round(performance.now() - start)} ms`, "tab_timing");
+    logLine("info", `tab_switch ${Math.round(performance.now() - start)} ms${kind === "" ? "" : ` ${kind}`}`, "tab_timing");
   }
 }

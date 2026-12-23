@@ -64,11 +64,10 @@ pub async fn overlay_open(app: AppHandle, state: State<'_, OverlayState>, id: St
     flash("overlay_create", &id);
     clear_closing(&label(&id));
     let window = app.get_window("main").ok_or("main window is missing")?;
-    let builder = WebviewBuilder::new(label(&id), WebviewUrl::App(format!("index.html?overlay={id}").into()));
+    // A new view is visible and above everything until it is hidden, so it is made outside the window, at the size it was given (the window's, so the surface
+    // measures itself with room to spare). It appears where it belongs once it has measured itself: `overlay_place`.
+    let builder = WebviewBuilder::new(label(&id), WebviewUrl::App(format!("index.html?overlay={id}").into())).bounds(bounds(PageRect { x: -(rect.width + 64.0), ..rect }));
     let created = window.add_child(builder).map_err(|e| format!("open overlay {id}: {e}"))?;
-    // It starts hidden at the size it was given (the window's, so the surface measures itself with room to spare) and
-    // appears where it belongs once it has measured itself: `overlay_place`.
-    created.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
     created.hide().map_err(|e| e.to_string())?;
     Ok(())
 }

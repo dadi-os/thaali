@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { NasWebTab } from "../../../types/nas";
-import { afterFirstPaint, applyBrowserEvent, litPage, markLit, resetLocal, withLocalState, withLocalTree } from "./store";
+import { applyBrowserEvent, litPage, markLit, resetLocal, withLocalState, withLocalTree } from "./store";
 
 const pointer = { id: "t1", workspace_id: "w", where: "local", state: "frozen", url: "https://a.test/", title: "A", loading: false, can_back: false, can_forward: false } as NasWebTab;
 const state = (patch: object) => ({ kind: "state", tab: "t1", url: null, title: null, loading: null, can_back: null, can_forward: null, favicon: null, ...patch }) as never;
@@ -43,16 +43,4 @@ describe("local tab store", () => {
     expect(second.tabs[0]).not.toBe(first.tabs[0]);
   });
 
-  it("waits for the first load to finish before the page view is shown, and never longer than the limit", async () => {
-    markLit("t1", "https://a.test/");
-    let shown = false;
-    const first = afterFirstPaint("t1", 5000).then(() => (shown = true));
-    await Promise.resolve();
-    expect(shown).toBe(false);
-    applyBrowserEvent(state({ loading: false }));
-    await first;
-    expect(shown).toBe(true);
-    markLit("t2", "https://b.test/");
-    await expect(afterFirstPaint("t2", 20)).resolves.toBeUndefined();
-  });
 });
