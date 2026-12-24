@@ -23,7 +23,7 @@ import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITI
 import { TabMark } from "../sidebar/rows";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
-import { isSystemOwned, tabName, tabsOf } from "../tree";
+import { isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
 import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
@@ -420,10 +420,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const control = (action: BrowserControl) =>
     blank ? Promise.resolve() : engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
   const step = (action: "back" | "forward" | "reload" | "stop") => void control({ op: action });
-  const siblings = (() => {
-    const sections = tabsOf(tree, tab.workspace_id);
-    return owned ? [] : [...sections.pinned, ...sections.temporary];
-  })();
+  const siblings = owned ? [] : visualTabs(tree, tab.workspace_id);
   const closeTab = async () => {
     // Close unloads the page and keeps the tab; a tab that is only a pointer has nothing to close, and deleting it is an explicit act.
     if (litPage(pointer.id) === undefined) {
@@ -468,7 +465,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     zoomOut: () => zoomBy(-1),
     fit: () => zoomBy(0),
     fullScreen: blank && !fullscreen.user ? undefined : { on: fullscreen.user, toggle: () => sendFullscreen({ type: "toggle" }) },
-    ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
+    ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
   useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
   useMenuAction("find.open", () => setFinding(true));

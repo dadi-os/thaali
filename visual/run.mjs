@@ -1028,6 +1028,49 @@ function webJobs() {
     { name: "flow-web-resize", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("[aria-label=\'Resize browser sidebar\']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true })); 0' }, { wait: 300 }, { shot: "flow-web-resize.png" }, { eval: 'JSON.stringify({ side: document.querySelector(".web-side").getBoundingClientRect().width, rail: document.querySelector(".rail").getBoundingClientRect().width, saved: localStorage.getItem("thaali.webSidebarWidth") })' }] },
     ...webAgentsJobs(home, row),
     ...webNewWorkspaceJobs(home),
+    ...webFoldersJobs(home, row, dragTo, release),
+  ];
+}
+
+/**
+ * The system sidebar's folders and typed tabs (`--flow web-folders`) on the `web-folders` scenario at 1440: folders closed and open, a folder holding one tab of each kind (page, file, terminal,
+ * helper session at work), long names, a kind this version does not know and its page-region state, the folder and tab menus, the plus menu, renaming in place, keyboard focus, and drags (a tab over a folder, between
+ * tabs of a folder, a folder reordered, a session refused the root). The changed neighbours (agent workspace, local pointers, empty, loading, offline) are captured once each.
+ */
+function webFoldersJobs(home, row, dragTo, release) {
+  const folder = (name) => row("[data-disclosure=folder]", name);
+  const tab = (name) => row("[role=listitem]", name);
+  const click = (el) => ({ eval: `${el}?.click(); 0` });
+  const opened = [click(`${folder("Course project")}.querySelector("button[aria-expanded]")`), { wait: 900 }];
+  const job = (name, scenario, steps, extra = {}) => ({ name: `flow-web-folders-${name}`, url: home(scenario), width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-folders-${name}.png` }], ...extra });
+  const context = (el, x = 60) => ({ eval: `${el}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: ${el}.getBoundingClientRect().left + ${x}, clientY: ${el}.getBoundingClientRect().top + 12, button: 2 })); 0` });
+  const focus = (el) => ({ eval: `${el}.focus(); 0` });
+  const key = (k) => ({ eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true })); 0` });
+  const read = (what) => ({ eval: `JSON.stringify(${what})` });
+  return [
+    job("closed", "web-folders", [{ wait: 300 }]),
+    job("open", "web-folders", opened),
+    job("open-long", "web-folders", [...opened, click(`${folder("Reading list")}.querySelector("button[aria-expanded]")`), { wait: 900 }]),
+    job("hover-tab", "web-folders", [...opened, { eval: `${tab("notes.md")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` }, { wait: 900 }]),
+    job("unsupported-open", "web-folders", [...opened, click(`${folder("Reading list")}.querySelector("button[aria-expanded]")`), { wait: 600 }, click(tab("From the future")), { wait: 900 }]),
+    job("file-open", "web-folders", [...opened, click(tab("notes.md")), { wait: 900 }]),
+    job("menu-folder", "web-folders", [context(folder("Scratch"))]),
+    job("menu-tab-terminal", "web-folders", [...opened, context(tab("build"))]),
+    job("menu-tab-page", "web-folders", [...opened, context(tab("Lab 4 handout"))]),
+    job("menu-plus", "web-folders", [{ eval: 'document.querySelector(".web-side button[aria-label=\'New…\']").click(); 0' }, { wait: 500 }]),
+    job("rename", "web-folders", [focus(`${folder("Scratch")}.querySelector("button")`), key("F2"), { wait: 600 }, read('({ field: document.activeElement?.getAttribute("aria-label"), value: document.activeElement?.value })')]),
+    job("focus", "web-folders", [...opened, focus(`${folder("Course project")}.querySelector("button")`), key("ArrowDown"), key("ArrowDown"), { wait: 400 }, read('document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent')]),
+    job("drag-tab-folder", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-tab-between", "web-folders", [...opened, { eval: dragTo(tab("Mitochondria"), tab("notes.md"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-folder", "web-folders", [{ eval: dragTo(folder("Course project"), folder("Reading list"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-session-root", "web-folders", [...opened, { eval: dragTo(tab("Research helper"), tab("Gradebook"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-folder-dropped", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 300 }, { eval: release }, { wait: 900 }, read('[...document.querySelectorAll("[data-disclosure=folder]")].map((f) => f.textContent.trim())')]),
+    job("agents", "web-agents", [{ eval: 'document.querySelector(".web-side button[aria-expanded]")?.click(); 0' }, { wait: 500 }, click(row("button[data-agent]", "finance")), { wait: 700 }]),
+    job("local", "web-local", [{ wait: 300 }]),
+    job("empty", "web-empty", [{ wait: 300 }]),
+    job("loading", "loading", [{ wait: 200 }]),
+    job("offline", "offline", [{ wait: 300 }]),
+    job("failed", "errors", [{ wait: 300 }]),
   ];
 }
 

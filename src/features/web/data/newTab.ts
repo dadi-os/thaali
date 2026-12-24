@@ -2,6 +2,12 @@ import { ApiError } from "../../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { tabsOf, withTabIn } from "../tree";
 
+/** A folder id of the shape the box accepts from a device: `f-` and 8 lowercase hex digits. */
+export function mintFolderId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(4));
+  return `f-${[...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** A tab id of the shape the box accepts from a device: `t-` and 8 lowercase hex digits. */
 export function mintTabId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(4));
@@ -12,12 +18,12 @@ export function mintTabId(): string {
  * The tab a device shows the moment it opens one: a local tab, nothing loaded, last among the workspace's temporary tabs or right after `after` (`""` is the first of them).
  * The tree it is put in numbers the tabs again, so its place is the one the box will give it.
  */
-export function withNewTab(tree: NasWebTree, id: string, workspace: string, url: string, after: string | undefined): { tree: NasWebTree; tab: NasWebTab } {
-  const temporary = tabsOf(tree, workspace).temporary;
+export function withNewTab(tree: NasWebTree, id: string, workspace: string, url: string, after: string | undefined, folder: string | null = null): { tree: NasWebTree; tab: NasWebTab } {
+  const temporary = tabsOf(tree, workspace, folder).temporary;
   const index = after === undefined ? temporary.length : after === "" ? 0 : Math.min(temporary.length, temporary.findIndex((tab) => tab.id === after) + 1);
   const now = new Date().toISOString();
-  const tab: NasWebTab = { id, workspace_id: workspace, pinned: false, where: "local", order: temporary.length, url, title: "", state: "frozen", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", created_at: now, last_used_at: now } as NasWebTab;
-  const placed = withTabIn({ ...tree, tabs: [...tree.tabs, tab] }, id, "temporary", index);
+  const tab: NasWebTab = { id, workspace_id: workspace, pinned: false, kind: "web", where: "local", order: temporary.length, url, title: "", state: "frozen", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", created_at: now, last_used_at: now } as NasWebTab;
+  const placed = withTabIn({ ...tree, tabs: [...tree.tabs, tab] }, id, "temporary", index, folder);
   return { tree: placed, tab: placed.tabs.find((other) => other.id === id) ?? tab };
 }
 

@@ -41,7 +41,7 @@ describe("the mock answers as the Nas contract does", () => {
 describe("the default fixtures carry only what live Nas sends", () => {
   /** The keys of a workspace as live Nas sends it (`GET /web/tree`). */
   const SENT = new Set(["id", "name", "order", "created_at", "owner", "live", "permissions"]);
-  it.each(["normal", "web-states", "web-many", "web-agents", "web-local", "web-viewer"] as const)("%s has only the keys live Nas sends", (scenario) => {
+  it.each(["normal", "web-states", "web-many", "web-agents", "web-folders", "web-local", "web-viewer"] as const)("%s has only the keys live Nas sends", (scenario) => {
     for (const workspace of webTree(scenario).workspaces) {
       expect(Object.keys(workspace).filter((key) => !SENT.has(key)), `${scenario}/${workspace.name}`).toEqual([]);
     }

@@ -9,11 +9,11 @@ import type { ActionList } from "../../../shared/interaction/actions";
 import { DOT, ROW } from "../../../shared/motion";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { toggleMute } from "../local/audio";
-import { Icon } from "../../../shared/ui/Icon";
+import { Icon, type IconName } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
-import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTab, NasWebTabKind, NasWebWorkspace } from "../../../types/nas";
 import { isAway } from "../pin";
-import { tabHost, tabName } from "../tree";
+import { tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
 import { useDarkGlyph } from "./iconTone";
@@ -31,14 +31,14 @@ export type RowDrag = {
 export type Nudge = (delta: -1 | 1) => void;
 
 /** Alt with an arrow key nudges the focused row; the keyboard path beside every drag. */
-const nudgeOnKey = (nudge: Nudge) => (event: React.KeyboardEvent<HTMLElement>) => {
+export const nudgeOnKey = (nudge: Nudge) => (event: React.KeyboardEvent<HTMLElement>) => {
   if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && event.target === event.currentTarget) {
     event.preventDefault();
     nudge(event.key === "ArrowUp" ? -1 : 1);
   }
 };
 
-const dragAttrs = (drag: RowDrag, kind: DropKind, id: string, label: string) => ({
+export const dragAttrs = (drag: RowDrag, kind: DropKind, id: string, label: string) => ({
   "data-drop": dropKey(kind, id),
   "data-edge": drag.markOf(kind, id).edge,
   "data-hot": drag.markOf(kind, id).hot === true ? "" : undefined,
@@ -64,27 +64,30 @@ export function TipBody({ lines }: { lines: TipLines }) {
   );
 }
 
+/** The glyph that names a kind of tab: the same browser and terminal glyphs the status pill and agent rows use, and the shared set's for the rest. */
+const KIND_GLYPH = { web: "browser", file: "doc", terminal: "terminal", session: "pulse", unsupported: "alert" } as const satisfies Record<NasWebTabKind, IconName>;
+
 /**
- * A page's mark: its icon as Nas serves it (never fetched from the site), in place of a placeholder, the first letter of its host: the letter shows while the icon loads and stays when
- * it is absent or fails, and goes (the icon fading in over its tile) once the icon is loaded. A crashed tab shows a warning in its place. A tab that is only a pointer here (unloaded) never shows the site's icon, even one uploaded earlier: it keeps the neutral letter in muted ink, so loaded and unloaded tabs read at a glance.
+ * A tab's mark, which says what kind of tab it is: the browser glyph for a page, the file, terminal and session glyphs for the rest. A page whose icon Nas serves shows that icon in its place once it
+ * has loaded (never fetched from the site); the glyph stays while the icon loads, when it is absent or fails, and for a tab that is only a pointer here (unloaded), which never shows the site's icon,
+ * so loaded and unloaded tabs read at a glance. A lit tab (loaded page, live terminal or session) has its glyph in the sage ink, an unloaded one in muted ink. A crashed tab shows a warning in its place.
  */
 export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
   const frozen = tab.state === "frozen";
-  if (tab.state === "crashed") {
-    return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
-  }
-  const host = tab.url === "" || tab.url === "about:blank" ? "" : tabHost(tab);
-  const icon = frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : tab.favicon_url;
+  const icon = tab.kind !== "web" || frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : tab.favicon_url;
   const shown = icon !== null && loaded === icon;
   const src = icon === null ? null : nas.web.faviconUrl(icon);
   const dark = useDarkGlyph(src, shown);
+  if (tab.state === "crashed") {
+    return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
+  }
   return (
-    <span className="web-mark" data-unloaded={frozen ? "" : undefined} data-glyph={dark ? "dark" : undefined} style={{ width: size, height: size }} aria-hidden>
+    <span className="web-mark" data-kind={tab.kind} data-unloaded={frozen ? "" : undefined} data-glyph={dark ? "dark" : undefined} style={{ width: size, height: size }} aria-hidden>
       {shown ? null : (
-        <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
-          {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
+        <span className="web-mark-ph">
+          <Icon name={KIND_GLYPH[tab.kind]} size={size - 1} />
         </span>
       )}
       {icon === null ? null : <img src={src!} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
@@ -106,6 +109,8 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
   const toggle = () => setOpenTab(open ? null : tab.id);
   const unloaded = tab.state === "frozen";
   const live = tab.state === "live";
+  const page = tab.kind === "web";
+  const closes = page && !unloaded;
   const away = isAway(tab);
   return (
     <motion.div {...ROW}>
@@ -116,12 +121,13 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         aria-label={name}
         aria-current={open ? "true" : undefined}
         data-nav=""
+        data-kind={tab.kind}
         data-open={open ? "" : undefined}
         data-live={live ? "" : undefined}
         data-away={away ? "" : undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
         onClick={() => !drag.wasDragged() && toggle()}
-        onDoubleClick={() => tab.pinned && onHome()}
+        onDoubleClick={() => page && tab.pinned && onHome()}
         onKeyDown={(event) => {
           nudgeOnKey(onNudge)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
@@ -134,7 +140,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
         </span>
-        <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
 
         {tab.audio === undefined ? null : (
           <IconButton
@@ -154,17 +160,17 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         <button
           type="button"
           className="web-close ui-trans ui-hover-fill"
-          data-danger={unloaded ? "" : undefined}
-          aria-label={unloaded ? `Delete ${name}` : `Close ${name}`}
-          title={unloaded ? "Delete tab" : "Close tab"}
+          data-danger={page && unloaded ? "" : undefined}
+          aria-label={page && unloaded ? `Delete ${name}` : `Close ${name}`}
+          title={page && unloaded ? "Delete tab" : "Close tab"}
           onClick={(event) => {
             event.stopPropagation();
-            (unloaded ? onDelete : onClose)();
+            (closes ? onClose : onDelete)();
           }}
           onDoubleClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}
         >
-          <span className="web-morph" data-x={unloaded ? "" : undefined} aria-hidden>
+          <span className="web-morph" data-x={closes ? undefined : ""} aria-hidden>
             <i />
             <i />
           </span>

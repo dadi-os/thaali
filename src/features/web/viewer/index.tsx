@@ -8,6 +8,7 @@ import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webT
 import { pushToast } from "../../../contexts/toasts";
 import { useRetained } from "../../../shared/hooks/useRetained";
 import { PAGE } from "../../../shared/motion";
+import type { NasWebTabKind } from "../../../types/nas";
 import { useWebTree } from "../data/useWebTree";
 import { isSystemOwned, tabName } from "../tree";
 import { LocalViewer } from "../local/LocalViewer";
@@ -48,19 +49,23 @@ export function PageRegion() {
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
         <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={`Browser: ${tabName(shown)}`}>
-          {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
+          {shown.kind !== "web" || shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab kind={shown.kind} /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}
     </AnimatePresence>
   );
 }
 
-/** A tab in a state or place this version of Dadi does not know: it cannot be shown, and the way forward is the update. */
-function UnsupportedTab() {
+/** What a tab of each kind this version has no surface for is called in the sentence that says so. */
+const KIND_WORDS: Partial<Record<NasWebTabKind, string>> = { file: "file", terminal: "terminal", session: "helper session" };
+
+/** A tab of a kind, state or place this version of Dadi cannot show: it says so, never an empty page, and the way forward is the update. */
+function UnsupportedTab({ kind }: { kind: NasWebTabKind }) {
   const { check } = useDesktopUpdate("viewer");
+  const words = KIND_WORDS[kind];
   return (
     <div role="alert" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-      <span className="text-[15px] font-semibold text-ink">This tab is not supported by this version of Dadi</span>
+      <span className="text-[15px] font-semibold text-ink">{words === undefined ? "This tab is not supported by this version of Dadi" : `This version of Dadi can’t open ${words} tabs yet`}</span>
       <span className="text-[13px] text-ink-muted">This version of Dadi is out of date.</span>
       <Button tone="sage" size="md" pill onClick={check}>
         Update

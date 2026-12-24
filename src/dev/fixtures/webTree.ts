@@ -1,7 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import type { Scenario } from "../scenario";
-import { isSystemOwned, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
+import { folderIdOf, foldersOf, isSystemOwned, withFolderAt, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
 
 const REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 
@@ -78,9 +78,29 @@ export class FixtureWeb {
       if (typeof input.name === "string") bump({ ...this.tree, workspaces: this.tree.workspaces.map((w) => (w.id === m![2] ? { ...w, name: input.name as string } : w)) });
       return this.tree.workspaces.find((w) => w.id === m![2]);
     }
+    if ((m = /^POST \/web\/workspaces\/([^/]+)\/folders$/.exec(route))) {
+      owned(m[1]);
+      const held = t.folders.find((folder) => folder.id === input.id);
+      if (held !== undefined) return held;
+      const created = { id: String(input.id), workspace_id: m[1]!, name: String(input.name), order: foldersOf(t, m[1]!).length };
+      bump({ ...t, folders: [...t.folders, created] });
+      return created;
+    }
+    if ((m = /^(PATCH|DELETE) \/web\/folders\/([^/]+)$/.exec(route))) {
+      const folder = t.folders.find((candidate) => candidate.id === m![2]);
+      if (folder === undefined) throw fail(404, "not_found", `folder ${m[2]} not found`);
+      if (m[1] === "DELETE") {
+        if (t.tabs.some((tab) => tab.folder_id === folder.id)) throw fail(409, "folder_not_empty", "the folder still holds tabs");
+        bump({ ...t, folders: t.folders.filter((other) => other.id !== folder.id) });
+        return undefined;
+      }
+      if (typeof input.order === "number") bump(withFolderAt(t, folder.id, input.order));
+      if (typeof input.name === "string") bump({ ...this.tree, folders: this.tree.folders.map((other) => (other.id === folder.id ? { ...other, name: input.name as string } : other)) });
+      return this.tree.folders.find((other) => other.id === folder.id);
+    }
     if ((m = /^POST \/web\/workspaces\/([^/]+)\/tabs$/.exec(route))) {
       owned(m[1]);
-      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, kind: "web", pinned: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
+      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, kind: "web", pinned: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", ...(typeof input.folder_id === "string" ? { folder_id: input.folder_id } : {}), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
       bump({ ...t, tabs: [...t.tabs, created] });
       return created;
     }
@@ -101,9 +121,10 @@ export class FixtureWeb {
       if ("favorite" in input || "favorite_after" in input) throw fail(400, "invalid_request", "unknown field favorite");
       const tier: Tier = ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
       const after = input.after as string | undefined;
-      const section = t.tabs.filter((x) => x.workspace_id === tab.workspace_id && x.pinned === (tier === "pinned") && x.id !== tab.id).sort((a, b) => a.order - b.order).map((x) => x.id);
+      const folder = typeof input.folder_id === "string" ? (input.folder_id === "" ? null : input.folder_id) : folderIdOf(tab);
+      const section = t.tabs.filter((x) => x.workspace_id === tab.workspace_id && folderIdOf(x) === folder && x.pinned === (tier === "pinned") && x.id !== tab.id).sort((a, b) => a.order - b.order).map((x) => x.id);
       const index = after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1;
-      bump(withTabIn(t, tab.id, tier, index));
+      bump(withTabIn(t, tab.id, tier, index, folder));
       return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
     }
     throw new Error(`fixtures: no route for nas ${route}`);

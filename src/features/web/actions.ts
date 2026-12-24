@@ -1,9 +1,9 @@
 import { copyText } from "../../shared/desktop/clipboard";
 import { note } from "../../contexts/note";
 import { tidyActions, type ActionList } from "../../shared/interaction/actions";
-import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import { pinUpdateCase } from "./pin";
-import { isSystemOwned, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
+import { folderIdOf, foldersOf, isSystemOwned, siblingsOf, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
 
 /** What the sidebar's actions ask of the sidebar: each opens a dialog or sends a change, so the lists stay plain data about one noun. */
 /** Copies a page address and says so. */
@@ -37,7 +37,14 @@ export type WebActionHandlers = {
   /** Update pinned tab: the page it is on becomes the bookmark, or the bookmark's address is asked for. */
   updatePinned: (tab: NasWebTab) => void;
   placeWorkspace: (id: string, index: number) => void;
-  placeTab: (id: string, tier: Tier, index: number) => void;
+  /** Puts a tab at `index` of `tier` in `folder` (null is the root); left out, it stays in its folder. */
+  placeTab: (id: string, tier: Tier, index: number, folder?: string | null) => void;
+  /** Opens a new tab in the folder, or at the workspace's root when it is null. */
+  newTabIn: (workspace: NasWebWorkspace, folder: NasWebFolder | null) => void;
+  newFolder: (workspace: NasWebWorkspace) => void;
+  renameFolder: (folder: NasWebFolder) => void;
+  deleteFolder: (folder: NasWebFolder) => void;
+  placeFolder: (id: string, index: number) => void;
   /** Opens an agent's tab in the page region. */
   openTab: (tab: NasWebTab) => void;
 };
@@ -63,29 +70,55 @@ function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionLis
   ]);
 }
 
-/** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, move up, move down, move to another workspace. */
+/** What closing a tab of each kind does, for its menu row. */
+const CLOSE_DETAIL: Record<string, string> = { file: "The file stays where it is", terminal: "Ends its shell", session: "The helper carries on" };
+
+/** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, move up, move down, move into or out of a folder, move to another workspace. */
 export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHandlers): ActionList {
   if (isSystemOwned(tree, tab.workspace_id)) {
     return agentTabActions(tab, handlers);
   }
-  const sections = tabsOf(tree, tab.workspace_id);
+  const sections = siblingsOf(tree, tab);
   const tier = tierOf(tab);
   const section = sections[tier];
   const at = section.findIndex((other) => other.id === tab.id);
   const alone = workspacesOf(tree).length < 2;
+  const web = tab.kind === "web";
+  const folder = folderIdOf(tab);
+  const into = (target: string | null) => tabsOf(tree, tab.workspace_id, target)[tier].length;
+  const folders = foldersOf(tree, tab.workspace_id);
+  const home = folder === null ? undefined : folders.find((candidate) => candidate.id === folder);
   return usable([
     tier === "temporary"
-      ? { id: "pin", label: "Pin", detail: "A pinned tab never closes on its own", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
-      : { id: "unpin", label: "Unpin", detail: "It will close after 36 hours unused", icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
-    ...(tier === "pinned" ? [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, disabledReason: pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
+      ? { id: "pin", label: "Pin", detail: web ? "A pinned tab never closes on its own" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
+      : { id: "unpin", label: "Unpin", detail: web ? "It will close after 36 hours unused" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
+    ...(tier === "pinned" && web ? [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, disabledReason: pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
-    { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
+    ...folders.filter((target) => target.id !== folder).map((target) => ({ id: `move-folder:${target.id}`, label: `Move to ${target.name}`, icon: "folder" as const, run: () => handlers.placeTab(tab.id, tier, into(target.id), target.id) })),
+    { id: "move-root", label: home === undefined ? "Move out of its folder" : `Move out of ${home.name}`, disabledReason: folder === null ? "It is not in a folder" : tab.kind === "session" ? "A helper session stays in a folder" : undefined, run: () => handlers.placeTab(tab.id, tier, into(null), null) },
+    { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: !web ? "Only a page can move to another workspace" : alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
     "separator",
-    { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) },
+    ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),
+    ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: tab.pinned ? "Back to its pinned address, unloaded" : "Unloads the page; the tab stays", icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),
+    web
+      ? { id: "delete", label: "Delete tab", icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) }
+      : { id: "delete", label: "Close tab", detail: CLOSE_DETAIL[tab.kind], icon: "close", destructive: tab.kind === "terminal", run: () => handlers.deleteTab(tab) },
+  ]);
+}
+
+/** What can be done to a folder of one of the user's workspaces. Deleting asks Nas, which refuses while the folder holds tabs. */
+export function folderActions(tree: NasWebTree, workspace: NasWebWorkspace, folder: NasWebFolder, handlers: WebActionHandlers): ActionList {
+  const siblings = foldersOf(tree, folder.workspace_id);
+  const at = siblings.findIndex((other) => other.id === folder.id);
+  return usable([
+    { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTabIn(workspace, folder) },
+    { id: "rename", label: "Rename…", shortcut: "F2", icon: "pencil", run: () => handlers.renameFolder(folder) },
     "separator",
-    ...(tab.state === "frozen" ? [] : [{ id: "close", label: "Close tab", detail: tab.pinned ? "Back to its pinned address, unloaded" : "Unloads the page; the tab stays", icon: "close" as const, run: () => handlers.closeTab(tab) }]),
-    { id: "delete", label: "Delete tab", icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) },
+    { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeFolder(folder.id, at - 1) },
+    { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeFolder(folder.id, at + 1) },
+    "separator",
+    { id: "delete", label: "Delete folder", detail: "Only an empty folder can be deleted", icon: "trash", destructive: true, run: () => handlers.deleteFolder(folder) },
   ]);
 }
 
@@ -95,6 +128,7 @@ export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, h
   const at = siblings.findIndex((other) => other.id === workspace.id);
   return usable([
     { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTab(workspace) },
+    { id: "new-folder", label: "New folder", icon: "folder", run: () => handlers.newFolder(workspace) },
     { id: "rename", label: "Rename…", icon: "pencil", run: () => handlers.rename(workspace) },
     "separator",
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeWorkspace(workspace.id, at - 1) },

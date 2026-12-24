@@ -51,13 +51,13 @@ describe("the blank page", () => {
     expect(row.title).toBe("https://b.example/");
   });
 
-  it("shows an unloaded pinned tab as its letter and a loaded one with its icon", () => {
+  it("shows an unloaded pinned tab as its kind\'s glyph and a loaded one with its icon", () => {
     const loaded = { ...fixtureTab("l", "w", 0, true, "Loaded", "https://l.example/"), favicon_url: "icons/l.png" };
     const unloaded = { ...fixtureTab("u", "w", 1, true, "Unloaded", "https://u.example/"), where: "local" as const, state: "frozen" as const, favicon_url: "icons/u.png" };
     const { host } = shown(make([loaded, unloaded]));
     const marks = host.querySelectorAll(".web-mark");
     expect(marks[0]!.querySelector("img")).not.toBeNull();
     expect(marks[1]!.querySelector("img")).toBeNull();
-    expect(marks[1]!.textContent).toBe("U");
+    expect(marks[1]!.querySelectorAll("svg")).toHaveLength(1);
   });
 });

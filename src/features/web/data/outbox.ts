@@ -1,5 +1,5 @@
 import { ApiError } from "../../../shared/api/errors";
-import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebFolder, NasWebTab, NasWebWorkspace } from "../../../types/nas";
 
 /** A change to the box that was already applied on screen and still has to reach Nas. Every kind is safe to send twice. */
 export type OutboxOp =
@@ -12,7 +12,11 @@ export type OutboxOp =
   | { kind: "create"; id: string; workspace: string; body: Record<string, unknown>; tab: NasWebTab }
   | { kind: "opened"; id: string }
   /** Makes a workspace the device already shows under a temporary id (`workspace`, until the box answers with its own). */
-  | { kind: "newWorkspace"; id: string; body: { name: string }; workspace: NasWebWorkspace };
+  | { kind: "newWorkspace"; id: string; body: { name: string }; workspace: NasWebWorkspace }
+  /** Makes a folder the device already shows, under the id the device made for it (`f-` and 8 hex digits). `folder` is what the device shows meanwhile. */
+  | { kind: "newFolder"; id: string; workspace: string; body: { id: string; name: string; path?: string }; folder: NasWebFolder }
+  /** Renames, repositions or rebinds a folder. */
+  | { kind: "folder"; id: string; body: Record<string, unknown> };
 
 type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | null; done: Array<() => void>; fail?: (error: unknown) => boolean | void };
 
@@ -74,7 +78,7 @@ export class Outbox {
       return;
     }
     const same = this.entries.find((entry) => entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close");
-    if (same !== undefined && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace")) {
+    if (same !== undefined && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace" || op.kind === "folder") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace" || same.op.kind === "folder")) {
       same.op = { ...same.op, body: { ...same.op.body, ...op.body } } as OutboxOp;
       if (done !== undefined) same.done.push(done);
     } else {
@@ -100,6 +104,11 @@ export class Outbox {
   /** The tabs the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
   creating(): NasWebTab[] {
     return this.entries.flatMap((entry) => (entry.op.kind === "create" && entry.failed === null ? [entry.op.tab] : []));
+  }
+
+  /** The folders the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
+  creatingFolders(): NasWebFolder[] {
+    return this.entries.flatMap((entry) => (entry.op.kind === "newFolder" && entry.failed === null ? [entry.op.folder] : []));
   }
 
   /** The workspaces the device shows whose create has not reached the box yet; `failed` is true once the queue has given up on one (it waits for Retry or Discard). */

@@ -15,7 +15,7 @@ import { useTabSelect } from "../useTabSelect";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { isSystemOwned, tabsOf } from "../tree";
+import { isSystemOwned, siblingsOf, visualTabs } from "../tree";
 import { Toolbar } from "./chrome";
 import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, pictureRect, stepZoom, zoomTo, type Size, type View } from "./fit";
 import { FillPopover, type FillState } from "./FillPopover";
@@ -67,10 +67,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 
   const working = tab.driving !== undefined;
   const blocked = working ? "A helper is working in this tab" : prompt !== undefined ? "Answer the page’s question first" : tab.state !== "live" ? "Wake the tab first" : null;
-  const siblings = (() => {
-    const sections = tabsOf(tree, tab.workspace_id);
-    return owned ? [] : [...sections.pinned, ...sections.temporary];
-  })();
+  const siblings = owned ? [] : visualTabs(tree, tab.workspace_id);
   const [openedAt] = useState(() => Date.now());
   const poster = !isMeshOnline(connection) ? null : tab.state === "live" ? nas.web.liveSnapshotUrl(tab.id, openedAt) : tab.snapshot_version > 0 ? nas.web.snapshotUrl(tab.id, tab.snapshot_version) : null;
 
@@ -116,7 +113,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     zoomIn: view.zoom >= ZOOM_MAX ? undefined : () => zoomBy(1),
     zoomOut: view.zoom <= ZOOM_MIN ? undefined : () => zoomBy(-1),
     fit: view.zoom === 1 ? undefined : fit,
-    ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", tabsOf(tree, tab.workspace_id)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
+    ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
 
   useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));

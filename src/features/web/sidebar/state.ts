@@ -32,3 +32,23 @@ export function useSidebarChoices() {
     chooseAgent: (id: string) => setAgentChosen(id),
   };
 }
+
+/** Where the folders that are open are kept on this device between launches, as their ids joined by commas. */
+export const OPEN_FOLDERS_KEY = "thaali.webFolders";
+
+/** Which folders are open: closed until opened, remembered on this device. */
+export function useOpenFolders() {
+  const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set((localStorage.getItem(OPEN_FOLDERS_KEY) ?? "").split(",").filter((id) => id !== "")));
+  const set = (id: string, value: boolean) =>
+    setOpen((held) => {
+      if (held.has(id) === value) {
+        return held;
+      }
+      const next = new Set(held);
+      if (value) next.add(id);
+      else next.delete(id);
+      localStorage.setItem(OPEN_FOLDERS_KEY, [...next].join(","));
+      return next;
+    });
+  return { isOpen: (id: string) => open.has(id), set, toggle: (id: string) => set(id, !open.has(id)) };
+}

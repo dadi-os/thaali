@@ -51,9 +51,10 @@ describe("tab row close and delete", () => {
     expect(button.getAttribute("aria-label")).toBe("Delete Page");
     expect(morph.hasAttribute("data-x")).toBe(true);
     expect(mark.hasAttribute("data-unloaded")).toBe(true);
-    // The box holds an icon for it, but an unloaded tab shows only the neutral letter.
+    // The box holds an icon for it, but an unloaded tab shows only its kind's glyph.
     expect(mark.querySelector("img")).toBeNull();
-    expect(mark.textContent).toBe("A");
+    expect(mark.querySelectorAll("svg")).toHaveLength(1);
+    expect(mark.textContent).toBe("");
     act(() => button.click());
     expect(onDelete).toHaveBeenCalledOnce();
     expect(onClose).not.toHaveBeenCalled();
@@ -125,7 +126,7 @@ describe("tab row states", () => {
     const { row, onHome } = render({});
     // Nothing on the row says it is away: no glyph, no badge; the double-click is unadvertised.
     expect(row.querySelector(".web-away")).toBeNull();
-    expect(row.querySelectorAll("svg").length).toBe(0);
+    expect(row.querySelectorAll("svg").length).toBe(row.querySelectorAll(".web-mark svg").length);
     expect(row.getAttribute("data-away")).toBe("");
     act(() => void row.querySelector(".web-title")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
     expect(onHome).toHaveBeenCalledOnce();

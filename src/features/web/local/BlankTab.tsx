@@ -1,7 +1,7 @@
 import { useNavigate } from "react-router-dom";
 import { Icon } from "../../../shared/ui/Icon";
 import { TabMark } from "../sidebar/rows";
-import { tabName, tabsOf } from "../tree";
+import { tabName, visualTabs } from "../tree";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** Most shelf tiles and recent rows the page shows; the sidebar holds the rest. */
@@ -15,7 +15,9 @@ export function addressOf(tab: NasWebTab): string {
 
 /** What the page offers for `tab`'s workspace: its pinned tabs (the shelf) and the temporary tabs last used there, newest first, never the blank tab itself or another blank one. */
 export function offersFor(tree: NasWebTree, tab: NasWebTab): { shelf: NasWebTab[]; recent: NasWebTab[] } {
-  const { pinned, temporary } = tabsOf(tree, tab.workspace_id);
+  const ordered = visualTabs(tree, tab.workspace_id);
+  const pinned = ordered.filter((other) => other.pinned);
+  const temporary = ordered.filter((other) => !other.pinned);
   const usable = (other: NasWebTab) => other.id !== tab.id && addressOf(other) !== "" && addressOf(other) !== "about:blank";
   return {
     shelf: pinned.filter(usable).slice(0, SHELF_MAX),

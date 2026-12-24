@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../../shared/api/errors";
-import type { NasWebTab } from "../../../types/nas";
+import type { NasWebFolder, NasWebTab } from "../../../types/nas";
 import { backoffMs, Outbox, type OutboxDeps, type OutboxOp } from "./outbox";
 
 const memory = () => {
@@ -85,6 +85,30 @@ describe("the web outbox", () => {
       { kind: "patch", id: "t", body: { pinned: true, after: "x" } },
     ]);
     expect(again.pending).toBe(0);
+  });
+
+  it("makes a folder before the tabs put in it, merges its renames and moves, and shows it while it is unsent", async () => {
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage: memory(), reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const folder = { id: "f-0000000a", workspace_id: "w", name: "New folder", order: 0 } satisfies NasWebFolder;
+    stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
+    stuck.enqueue({ kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: folder.name }, folder }, "create the folder");
+    stuck.enqueue({ kind: "folder", id: folder.id, body: { name: "Course" } }, "rename the folder");
+    stuck.enqueue({ kind: "folder", id: folder.id, body: { order: 2 } }, "move the folder");
+    expect(stuck.creatingFolders()).toEqual([folder]);
+    const sent: OutboxOp[] = [];
+    const again = new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage: { getItem: () => JSON.stringify([{ op: { kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: "New folder" }, folder }, label: "x" }, { op: { kind: "folder", id: folder.id, body: { name: "Course", order: 2 } }, label: "y" }]), setItem: () => undefined }, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    await flush();
+    expect(sent.map((op) => op.kind)).toEqual(["newFolder", "folder"]);
+    expect(again.creatingFolders()).toEqual([]);
+  });
+
+  it("reports the box's refusal of a folder change once", async () => {
+    const { deps, box } = make(async () => {
+      throw refused(409);
+    });
+    box.enqueue({ kind: "folder", id: "f-0000000b", body: { name: "Same" } }, "rename the folder");
+    await flush();
+    expect(deps.failed).toHaveBeenCalledOnce();
   });
 
   const created = (id: string): OutboxOp => ({ kind: "create", id, workspace: "w", body: { id, url: "about:blank", where: "local" }, tab: { id } as NasWebTab });

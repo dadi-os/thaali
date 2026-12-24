@@ -27,6 +27,8 @@ export type ExpandableProps = {
   look?: ExpandableLook;
   /** The border colour of a `card` that needs attention, such as a failed run. */
   tone?: "late";
+  /** `folder` look: a 32 px row for lists of compact rows (the browser sidebar's tabs), with the connector aligned to it. */
+  dense?: boolean;
   /** `folder` look: this row is the chosen one (a sage wash, semibold title). */
   selected?: boolean;
   /** `folder` look: something is dragged over the row or has just landed on it. */
@@ -58,7 +60,7 @@ const STAGGER_S = 0.035;
  * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
  * radius (13 px inside the 14 px box), square at the bottom while open so the fill ends cleanly where the content begins.
  */
-export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, rowProps, children, flush = false }: ExpandableProps) {
+export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, dense = false, onSelect, rowProps, children, flush = false }: ExpandableProps) {
   const id = useId();
   if (look === "folder") {
     const branch = children !== undefined;
@@ -69,7 +71,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
         <div
           {...rowProps}
           data-disclosure="folder"
-          className={`xrow ui-trans relative flex h-10 flex-none items-center gap-1 rounded-[12px] pr-2 pl-1 ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
+          className={`xrow ui-trans relative flex ${dense ? "h-8 rounded-[8px]" : "h-10 rounded-[12px]"} flex-none items-center gap-1 pr-2 pl-1 ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
           style={{ ...rowStyle, ...rowProps?.style }}
         >
           {onSelect === undefined ? (
@@ -78,6 +80,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               data-nav=""
               aria-expanded={branch ? open : undefined}
               aria-labelledby={id}
+              data-drag-through=""
               onClick={onToggle}
               onKeyDown={(event) => {
                 if (branch && ((event.key === "ArrowRight" && !open) || (event.key === "ArrowLeft" && open))) {
@@ -85,7 +88,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
                   onToggle();
                 }
               }}
-              className="absolute inset-0 rounded-[12px]"
+              className={`absolute inset-0 ${dense ? "rounded-[8px]" : "rounded-[12px]"}`}
             />
           ) : null}
           {branch ? (
@@ -95,12 +98,12 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               aria-expanded={onSelect === undefined ? undefined : open}
               tabIndex={onSelect === undefined ? -1 : 0}
               onClick={onSelect === undefined ? undefined : onToggle}
-              className={`ui-trans relative flex size-7 flex-none items-center justify-center rounded-[8px] text-ink-muted ${onSelect === undefined ? "pointer-events-none" : "hover:text-ink"}`}
+              className={`ui-trans relative flex ${dense ? "size-6" : "size-7"} flex-none items-center justify-center rounded-[8px] text-ink-muted ${onSelect === undefined ? "pointer-events-none" : "hover:text-ink"}`}
             >
               <Caret points={open ? "down" : "right"} line={look} />
             </button>
           ) : (
-            <span className="size-7 flex-none" />
+            <span className={`${dense ? "size-6" : "size-7"} flex-none`} />
           )}
           <div className={`relative flex min-w-0 flex-1 items-center ${onSelect === undefined ? "pointer-events-none" : ""}`}>
             {(() => {
@@ -113,7 +116,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
                       </motion.span>
                     </AnimatePresence>
                   </span>
-                  <span id={id} className={`min-w-0 flex-1 truncate text-[14px] ${selected ? "font-semibold" : "font-medium"} text-ink`}>
+                  <span id={id} className={`min-w-0 flex-1 truncate ${dense ? "text-[13.5px]" : "text-[14px]"} ${selected ? "font-semibold" : "font-medium"} text-ink`}>
                     {title}
                   </span>
                 </>
@@ -121,7 +124,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               return onSelect === undefined ? (
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">{content}</div>
               ) : (
-                <button type="button" aria-current={selected ? "true" : "false"} onClick={onSelect} className="ui-trans flex h-10 min-w-0 flex-1 items-center gap-2.5 text-left">
+                <button type="button" aria-current={selected ? "true" : "false"} onClick={onSelect} className={`ui-trans flex ${dense ? "h-8" : "h-10"} min-w-0 flex-1 items-center gap-2.5 text-left`}>
                   {content}
                 </button>
               );
@@ -132,14 +135,14 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
         <AnimatePresence initial={false}>
           {open && branch ? (
             <motion.div key="children" {...REVEAL} className="overflow-hidden">
-              <div className="relative ml-[17px] flex flex-col border-l border-rule pl-2">
+              <div className={`relative flex flex-col border-l border-rule pl-2 ${dense ? "ml-[15px]" : "ml-[17px]"}`}>
                 {Children.toArray(children).map((child, index) => (
                   <motion.div
                     key={index}
                     initial={{ opacity: 0, y: -4 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: SLOW_S, ease: EASE, delay: Math.min(index, STAGGER_MAX) * STAGGER_S }}
-                    className="relative before:absolute before:top-5 before:-left-2 before:h-px before:w-2 before:bg-rule"
+                    className={`relative before:absolute ${dense ? "before:top-4" : "before:top-5"} before:-left-2 before:h-px before:w-2 before:bg-rule`}
                   >
                     {child}
                   </motion.div>

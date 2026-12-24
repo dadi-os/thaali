@@ -141,18 +141,15 @@
     }
   }
 
+  /* The glyph that names a tab's kind, in the sage ink while the tab is lit and in muted ink while it is only a pointer here. */
   .web-mark-ph {
     display: flex;
     width: 100%;
     height: 100%;
     align-items: center;
     justify-content: center;
-    border-radius: 4px;
-    background: var(--hl-press);
-    color: var(--ink);
-    font-size: 10px;
-    font-weight: 600;
-    line-height: 1;
+    color: var(--sage-text);
+    transition: color var(--slow) var(--ease);
   }
 
   /* The workspace tile: a soft square in the workspace's own tint. */
@@ -199,7 +196,9 @@
 
   /* A drag over a row says where the item would land: a sage line along the row's top or bottom edge. */
   .web-row[data-edge="before"]::before,
-  .web-row[data-edge="after"]::after {
+  .web-row[data-edge="after"]::after,
+  .web-side [data-disclosure="folder"][data-edge="before"]::before,
+  .web-side [data-disclosure="folder"][data-edge="after"]::after {
     content: "";
     position: absolute;
     left: 8px;
@@ -210,11 +209,13 @@
     pointer-events: none;
   }
 
-  .web-row[data-edge="before"]::before {
+  .web-row[data-edge="before"]::before,
+  .web-side [data-disclosure="folder"][data-edge="before"]::before {
     top: -1px;
   }
 
-  .web-row[data-edge="after"]::after {
+  .web-row[data-edge="after"]::after,
+  .web-side [data-disclosure="folder"][data-edge="after"]::after {
     bottom: -1px;
   }
 
@@ -225,7 +226,8 @@
     box-shadow: 0 0 0 3px var(--sage-faint);
   }
 
-  .web-row[data-lifted] {
+  .web-row[data-lifted],
+  .web-side [data-disclosure="folder"][data-lifted] {
     opacity: 0.4;
   }
 
@@ -290,7 +292,7 @@
     transform: rotate(-45deg);
   }
 
-  /* A tab that is only a pointer shows the neutral letter in muted ink, never the site's icon. */
+  /* A tab that is only a pointer shows its kind's glyph in muted ink, never the site's icon. */
   .web-mark[data-unloaded] .web-mark-ph {
     color: var(--ink-muted);
   }

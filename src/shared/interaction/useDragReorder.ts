@@ -40,7 +40,7 @@ type Press = { id: string; label: string; x: number; y: number; dragging: boolea
 /**
  * Pointer dragging of an item onto `data-drop` targets, tracked on the window so an item that re-renders mid-drag does not lose it. It serves
  * reordering (the edge says where the item lands among its siblings) and dropping onto a target (the edge is ignored). A press on a control inside the item is the control's; a press that never moves
- * is left to the item's own click; a drag shows a ghost at the pointer, the target under it as hot when it takes the item, and a scrolling
+ * is left to the item's own click (a control marked `data-drag-through`, such as a row-wide toggle, lets the press through to the item); a drag shows a ghost at the pointer, the target under it as hot when it takes the item, and a scrolling
  * region (`.scroll`) under the pointer scrolls when the pointer nears its edge. Escape or a cancelled pointer ends the drag with no drop.
  * The click that ends a drag is swallowed through `wasDragged`. Every drag needs a keyboard path beside it, declared as an action.
  */
@@ -71,7 +71,7 @@ export function useDragReorder<Target>({ parseTarget, canDrop, onDrop, axis = "y
 
   const onPointerDown = (event: ReactPointerEvent<HTMLElement>, id: string, label: string) => {
     const control = (event.target as Element).closest("button, a, input");
-    if (event.button !== 0 || (control !== null && control !== event.currentTarget)) return;
+    if (event.button !== 0 || (control !== null && control !== event.currentTarget && !control.hasAttribute("data-drag-through"))) return;
     stop.current?.();
     press.current = { id, label, x: event.clientX, y: event.clientY, dragging: false };
     let pointer = { x: event.clientX, y: event.clientY };

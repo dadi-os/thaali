@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import { fixtureAgentWorkspace, fixtureTab, fixtureWorkspace } from "../../dev/fixtures/web";
-import { afterOf, insertIndex, isSystemOwned, leftWords, liveAgentWorkspaces, placed, tabsOf, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
+import { afterOf, foldersOf, insertIndex, isSystemOwned, leftWords, liveAgentWorkspaces, placed, tabsOf, visualTabs, withFolderAt, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
 
 const tab = (id: string, workspace: string, pinned: boolean, order: number, expires?: string): NasWebTab => ({ ...fixtureTab(id, workspace, order, pinned, id, "https://a.example"), ...(expires === undefined ? {} : { expires_at: expires }) });
 const tree: NasWebTree = {
@@ -37,19 +37,58 @@ describe("ordering", () => {
   });
 
   it("pins, unpins and reorders tabs within a workspace", () => {
-    const pinned = tabsOf(withTabIn(tree, "t2", "pinned", 1), "a");
+    const pinned = tabsOf(withTabIn(tree, "t2", "pinned", 1, null), "a");
     expect(ids(pinned.pinned)).toEqual(["p1", "t2", "p2"]);
     expect(ids(pinned.temporary)).toEqual(["t1", "t3"]);
     expect(pinned.temporary.map((t) => t.order)).toEqual([0, 1]);
-    const unpinned = tabsOf(withTabIn(tree, "p1", "temporary", 0), "a");
+    const unpinned = tabsOf(withTabIn(tree, "p1", "temporary", 0, null), "a");
     expect(ids(unpinned.pinned)).toEqual(["p2"]);
     expect(ids(unpinned.temporary)).toEqual(["p1", "t1", "t2", "t3"]);
-    expect(ids(tabsOf(withTabIn(tree, "t1", "temporary", 2), "a").temporary)).toEqual(["t2", "t3", "t1"]);
+    expect(ids(tabsOf(withTabIn(tree, "t1", "temporary", 2, null), "a").temporary)).toEqual(["t2", "t3", "t1"]);
   });
 
   it("names the tab to sit after for Nas", () => {
     expect(afterOf(["t1", "t2", "t3"], "t3", 0)).toBeNull();
     expect(afterOf(["t1", "t2", "t3"], "t3", 1)).toBe("t1");
+  });
+});
+
+describe("folders", () => {
+  const inFolder = (id: string, folder: string, pinned: boolean, order: number): NasWebTab => ({ ...tab(id, "a", pinned, order), folder_id: folder });
+  const folder = (id: string, order: number) => ({ id, workspace_id: "a", name: id, order });
+  const held: NasWebTree = { ...tree, folders: [folder("f2", 1), folder("f1", 0)], tabs: [...tree.tabs, inFolder("c1", "f1", false, 0), inFolder("c2", "f1", false, 1), inFolder("d1", "f2", true, 0)] };
+
+  it("lists a workspace's folders in order and keeps a folder's tabs out of the root", () => {
+    expect(ids(foldersOf(held, "a"))).toEqual(["f1", "f2"]);
+    expect(ids(tabsOf(held, "a").temporary)).toEqual(["t1", "t2", "t3"]);
+    expect(ids(tabsOf(held, "a", "f1").temporary)).toEqual(["c1", "c2"]);
+    expect(ids(tabsOf(held, "a", "f2").pinned)).toEqual(["d1"]);
+  });
+
+  it("reads the sidebar's order: root pinned, each folder, root temporary", () => {
+    expect(ids(visualTabs(held, "a"))).toEqual(["p1", "p2", "c1", "c2", "d1", "t1", "t2", "t3"]);
+  });
+
+  it("moves a tab into a folder and numbers both places again", () => {
+    const moved = withTabIn(held, "t2", "temporary", 1, "f1");
+    expect(ids(tabsOf(moved, "a", "f1").temporary)).toEqual(["c1", "t2", "c2"]);
+    expect(tabsOf(moved, "a", "f1").temporary.map((t) => t.order)).toEqual([0, 1, 2]);
+    expect(ids(tabsOf(moved, "a").temporary)).toEqual(["t1", "t3"]);
+    expect(tabsOf(moved, "a").temporary.map((t) => t.order)).toEqual([0, 1]);
+  });
+
+  it("moves a tab out of a folder to the root, pinned or not", () => {
+    const out = withTabIn(held, "c1", "pinned", 0, null);
+    expect(out.tabs.find((t) => t.id === "c1")).toMatchObject({ pinned: true });
+    expect(out.tabs.find((t) => t.id === "c1")?.folder_id).toBeUndefined();
+    expect(ids(tabsOf(out, "a").pinned)).toEqual(["c1", "p1", "p2"]);
+    expect(ids(tabsOf(out, "a", "f1").temporary)).toEqual(["c2"]);
+    expect(tabsOf(out, "a", "f1").temporary.map((t) => t.order)).toEqual([0]);
+  });
+
+  it("puts a folder at a position among its workspace's folders", () => {
+    expect(ids(foldersOf(withFolderAt(held, "f2", 0), "a"))).toEqual(["f2", "f1"]);
+    expect(withFolderAt(held, "missing", 0)).toBe(held);
   });
 });
 

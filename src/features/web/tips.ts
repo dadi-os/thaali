@@ -1,6 +1,6 @@
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import { isAway, pinWords } from "./pin";
-import { leftWords, tabName, tabsOf } from "./tree";
+import { leftWords, tabName } from "./tree";
 
 /** The lines a tooltip shows: the first is the name, the rest are details in the order they matter. */
 export type TipLines = string[];
@@ -36,6 +36,22 @@ export function expiryOf(tab: NasWebTab, now: number): Expiry | null {
   return { kind: tab.created_by.startsWith("agent:") ? "agent" : "temporary", left: Math.max(0, Date.parse(tab.expires_at) - now) };
 }
 
+/** The line under a tab's name in its card: a page's address, a file's path, or what else the tab is. */
+function tabSubject(tab: NasWebTab): string {
+  switch (tab.kind) {
+    case "web":
+      return tab.url === "" || tab.url === "about:blank" ? "" : shortAddress(tab.url);
+    case "file":
+      return (tab.path ?? "").replace(/^box:\/\//, "");
+    case "terminal":
+      return "Terminal";
+    case "session":
+      return tab.task_kind === undefined ? "Helper session" : `${tab.task_kind} helper session`;
+    case "unsupported":
+      return "From a newer version of Dadi";
+  }
+}
+
 /** One line of a tab's card: what it is about (`label`) and its answer. */
 export type CardLine = { label: string; value: string };
 
@@ -60,7 +76,11 @@ export type TabCardModel = { title: string; host: string; lines: CardLine[] };
 /** The card of one tab for a tooltip: {@link TabCardModel}. */
 export function tabCard(tab: NasWebTab, context: { now: number }): TabCardModel {
   const lines: CardLine[] = [];
-  lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Not loaded" });
+  if (tab.kind === "web") {
+    lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Not loaded" });
+  } else if (tab.state === "live" || tab.state === "crashed") {
+    lines.push({ label: "State", value: tab.state === "live" ? "Live" : "Crashed" });
+  }
   const expiry = expiryOf(tab, context.now);
   if (tab.pinned) {
     lines.push({ label: "Pinned", value: "Stays open" });
@@ -79,14 +99,14 @@ export function tabCard(tab: NasWebTab, context: { now: number }): TabCardModel 
   } else if (!Number.isNaN(used)) {
     lines.push({ label: "Last used", value: agoWords(Math.max(0, context.now - used)) });
   }
-  return { title: tabName(tab), host: tab.url === "" || tab.url === "about:blank" ? "" : shortAddress(tab.url), lines };
+  return { title: tabName(tab), host: tabSubject(tab), lines };
 }
 
 /** What a workspace's tooltip says: its name, how many tabs it holds and how many are pinned. */
 export function workspaceTip(tree: NasWebTree, workspace: NasWebWorkspace): TipLines {
   const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
   const lines = [workspace.name, tabs === 0 ? "No tabs" : `${tabs} ${tabs === 1 ? "tab" : "tabs"}`];
-  const kept = tabsOf(tree, workspace.id).pinned.length;
+  const kept = tree.tabs.filter((tab) => tab.workspace_id === workspace.id && tab.pinned).length;
   if (kept > 0) {
     lines.push(`${kept} pinned`);
   }

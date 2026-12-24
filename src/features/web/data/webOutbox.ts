@@ -25,6 +25,10 @@ const send = (op: OutboxOp): Promise<unknown> => {
       return nas.web.opened(op.id);
     case "newWorkspace":
       return nas.web.createWorkspace(op.body).then((made) => void createdWorkspaces.set(op.id, made.workspace));
+    case "newFolder":
+      return nas.web.createFolder(op.workspace, op.body);
+    case "folder":
+      return nas.web.patchFolder(op.id, op.body as { name?: string; order?: number; path?: string });
     case "workspace":
       return nas.web.patchWorkspace(op.id, op.body as { name?: string; order?: number });
   }

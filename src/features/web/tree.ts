@@ -1,4 +1,4 @@
-import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import type { NasWebFolder, NasWebTab, NasWebTabKind, NasWebTree, NasWebWorkspace } from "../../types/nas";
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
@@ -30,10 +30,35 @@ export function isSystemOwned(tree: NasWebTree, id: string): boolean {
   return found !== undefined && isAgentWorkspace(found);
 }
 
-/** A workspace's tabs in order, the pinned ones above the divider and the temporary ones below it. */
-export function tabsOf(tree: NasWebTree, workspaceId: string): { pinned: NasWebTab[]; temporary: NasWebTab[] } {
-  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspaceId).sort(byOrder);
+/** The folders of a user workspace, in order. */
+export function foldersOf(tree: NasWebTree, workspaceId: string): NasWebFolder[] {
+  return tree.folders.filter((folder) => folder.workspace_id === workspaceId).sort(byOrder);
+}
+
+/** The folder a tab sits in, null at the workspace's root. */
+export function folderIdOf(tab: NasWebTab): string | null {
+  return tab.folder_id === undefined || tab.folder_id === "" ? null : tab.folder_id;
+}
+
+/** The tabs of one place in a workspace, `folder` null being its root, in order: the pinned ones above the divider (or first in a folder) and the temporary ones below. */
+export function tabsOf(tree: NasWebTree, workspaceId: string, folder: string | null = null): { pinned: NasWebTab[]; temporary: NasWebTab[] } {
+  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder).sort(byOrder);
   return { pinned: tabs.filter((tab) => tab.pinned), temporary: tabs.filter((tab) => !tab.pinned) };
+}
+
+/** The tab's own siblings: the place it sits in, by tier. */
+export function siblingsOf(tree: NasWebTree, tab: NasWebTab): { pinned: NasWebTab[]; temporary: NasWebTab[] } {
+  return tabsOf(tree, tab.workspace_id, folderIdOf(tab));
+}
+
+/** Every tab of a workspace in the order the sidebar shows them: the root's pinned tabs, then each folder's, then the root's temporary tabs. */
+export function visualTabs(tree: NasWebTree, workspaceId: string): NasWebTab[] {
+  const root = tabsOf(tree, workspaceId);
+  const inFolders = foldersOf(tree, workspaceId).flatMap((folder) => {
+    const held = tabsOf(tree, workspaceId, folder.id);
+    return [...held.pinned, ...held.temporary];
+  });
+  return [...root.pinned, ...inFolders, ...root.temporary];
 }
 
 /** The two places a tab can sit in its workspace: the pinned list or the temporary list. */
@@ -71,18 +96,26 @@ export function withWorkspaceAt(tree: NasWebTree, id: string, index: number): Na
   return { ...tree, workspaces: renumbered(tree.workspaces, placed(workspacesOf(tree).map((workspace) => workspace.id), id, index)) };
 }
 
-/** The tree with a tab in `tier` at position `index` among that tier's tabs of its workspace. */
-export function withTabIn(tree: NasWebTree, id: string, tier: Tier, index: number): NasWebTree {
+/** The tree with a folder at position `index` among its workspace's folders. */
+export function withFolderAt(tree: NasWebTree, id: string, index: number): NasWebTree {
+  const moving = tree.folders.find((folder) => folder.id === id);
+  return moving === undefined ? tree : { ...tree, folders: renumbered(tree.folders, placed(foldersOf(tree, moving.workspace_id).map((folder) => folder.id), id, index)) };
+}
+
+/** The tree with a tab in `tier` of `folder` (null is the root) at position `index` among that place's tabs of the tier; the places it left are numbered again. */
+export function withTabIn(tree: NasWebTree, id: string, tier: Tier, index: number, folder: string | null): NasWebTree {
   const moving = tree.tabs.find((tab) => tab.id === id);
   if (moving === undefined) {
     return tree;
   }
-  const home = tree.tabs.map((tab) => (tab.id === id ? { ...tab, pinned: tier === "pinned" } : tab));
+  const { folder_id: _left, ...rest } = moving;
+  const home = tree.tabs.map((tab) => (tab.id === id ? { ...rest, pinned: tier === "pinned", ...(folder === null ? {} : { folder_id: folder }) } : tab));
   const held = { ...tree, tabs: home };
-  const section = (of: Tier) => tabsOf(held, moving.workspace_id)[of].map((tab) => tab.id);
+  const section = (of: Tier, at: string | null) => tabsOf(held, moving.workspace_id, at)[of].map((tab) => tab.id);
+  const originFolder = folderIdOf(moving);
   const origin = tierOf(moving);
-  const left = origin === tier ? [] : section(origin).filter((other) => other !== id);
-  return { ...held, tabs: renumbered(renumbered(home, placed(section(tier), id, index)), left) };
+  const left = originFolder === folder && origin === tier ? [] : section(origin, originFolder).filter((other) => other !== id);
+  return { ...held, tabs: renumbered(renumbered(home, placed(section(tier, folder), id, index)), left) };
 }
 
 /** The tab the one at `index` of a section sits after, for Nas's `after`; null when it is first. */
@@ -113,8 +146,19 @@ export function tabDomain(tab: NasWebTab): string {
   return tab.url === "" || tab.url === "about:blank" ? "New tab" : tabHost(tab).replace(/^www\./, "");
 }
 
-/** What to call a tab: its title, else its address's host, else "New tab". */
+/** What each kind of tab is called when it has no name of its own. */
+const KIND_NAME: Record<NasWebTabKind, string> = { web: "New tab", file: "File", terminal: "Terminal", session: "Helper session", unsupported: "Unsupported tab" };
+
+/** The last part of a box path, `box://Projects/course/notes.md` being `notes.md`. */
+function basename(path: string): string {
+  return path.replace(/\/+$/, "").split("/").pop() ?? path;
+}
+
+/** What to call a tab: its title, else its address's host, else "New tab". A file, terminal or session tab is called by its title, else its file's name, else its kind. */
 export function tabName(tab: NasWebTab): string {
+  if (tab.kind !== "web") {
+    return tab.title !== "" ? tab.title : tab.path !== undefined && tab.path !== "" ? basename(tab.path) : KIND_NAME[tab.kind];
+  }
   // A pinned tab at its bookmark is called by the bookmark's site; away from it, by the page it is on.
   if (tab.pinned && tab.pinned_url !== undefined && tab.pinned_url !== "" && tab.url === tab.pinned_url) {
     try {
