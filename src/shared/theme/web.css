@@ -141,6 +141,21 @@
     }
   }
 
+  /* The tab's type, small at the bottom right of a more specific picture. */
+  .web-mark-badge {
+    position: absolute;
+    right: -4px;
+    bottom: -4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1px;
+    border-radius: 50%;
+    color: var(--sage);
+    background: var(--paper);
+    box-shadow: 0 0 0 1px var(--rule);
+  }
+
   /* The glyph that names a tab's kind, in the sage ink while the tab is lit and in muted ink while it is only a pointer here. */
   .web-mark-ph {
     display: flex;

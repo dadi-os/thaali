@@ -96,6 +96,9 @@ function Header({ title, onNew }: { title: string; onNew?: (anchor: DOMRect) => 
   );
 }
 
+export { TabMark } from "./rows";
+export { markPlan, type MarkPlan, type TypeGlyph } from "./tabMark";
+
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned above a line, then its folders, then the temporary tabs) over the flat list of
  * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a menu or key path; deleting

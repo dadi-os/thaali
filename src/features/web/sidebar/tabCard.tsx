@@ -1,6 +1,6 @@
 import type { NasWebTab } from "../../../types/nas";
 import type { TabCardModel } from "../tips";
-import { TabMark } from "./rows";
+import { TabMark } from ".";
 
 /**
  * What a tab's tooltip draws: the header (its mark, title, host) and the lines {@link TabCardModel} lists, label quiet on the left and value on the right. The rule for which lines

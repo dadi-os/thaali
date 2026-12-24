@@ -1,5 +1,5 @@
 import { helperOf, isWorking } from "../terminal/helper";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
@@ -12,13 +12,14 @@ import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { toggleMute } from "../local/audio";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
-import type { NasWebTab, NasWebTabKind, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { homeOf, isAway, type Here } from "../pin";
 import { places } from "../file/places";
 import { tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
 import { useDarkGlyph } from "./iconTone";
+import { markPlan, type TypeGlyph } from "./tabMark";
 
 /** What a row needs of the drag in progress. */
 export type RowDrag = {
@@ -66,33 +67,46 @@ export function TipBody({ lines }: { lines: TipLines }) {
   );
 }
 
-/** The glyph that names a kind of tab: the same browser and terminal glyphs the status pill and agent rows use, and the shared set's for the rest. */
-const KIND_GLYPH = { web: "browser", file: "doc", terminal: "terminal", session: "pulse", unsupported: "alert" } as const satisfies Record<NasWebTabKind, IconName>;
+/** The icon name that draws each type glyph. */
+const TYPE_ICON = { browser: "browser", file: "doc", terminal: "terminal", session: "pulse", unsupported: "alert" } as const satisfies Record<TypeGlyph, IconName>;
+
+const FileGlyph = lazy(() => import("./fileGlyphs"));
 
 /**
- * A tab's mark, which says what kind of tab it is: the browser glyph for a page, the file, terminal and session glyphs for the rest. A page whose icon Nas serves shows that icon in its place once it
- * has loaded (never fetched from the site); the glyph stays while the icon loads, when it is absent or fails, and for a tab that is only a pointer here (unloaded), which never shows the site's icon,
- * so loaded and unloaded tabs read at a glance. A lit tab (loaded page, live terminal or session) has its glyph in the sage ink, an unloaded one in muted ink. A crashed tab shows a warning in its place.
+ * A tab's mark, one for every surface that shows a tab (the sidebar, tooltips and headers, quick open, search results, the new tab page). It draws {@link markPlan}'s decision: the specific picture (a loaded
+ * page's icon, served by Nas and never fetched from the site; a file's type glyph; a play sign for a shell running something) with the tab's type as a small badge at the bottom right, or the type glyph
+ * alone at full size when nothing more specific is known. A tab that is only a pointer here, or whose shell is gone, is muted. A crashed page shows a warning.
  */
-export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
+export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; size?: number; parked?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
-  const frozen = tab.state === "frozen";
-  const icon = tab.kind !== "web" || frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : tab.favicon_url;
+  const plan = markPlan(tab, parked, failed);
+  const icon = plan.primary.kind === "favicon" ? plan.primary.url : null;
   const shown = icon !== null && loaded === icon;
   const src = icon === null ? null : nas.web.faviconUrl(icon);
   const dark = useDarkGlyph(src, shown);
   if (tab.state === "crashed") {
     return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
   }
+  const typeGlyph = (glyph: TypeGlyph) => <Icon name={TYPE_ICON[glyph]} size={size - 1} />;
+  const primary = plan.primary;
   return (
-    <span className="web-mark" data-kind={tab.kind} data-unloaded={frozen ? "" : undefined} data-glyph={dark ? "dark" : undefined} style={{ width: size, height: size }} aria-hidden>
-      {shown ? null : (
+    <span className="web-mark" data-kind={tab.kind} data-unloaded={plan.muted ? "" : undefined} data-glyph={dark ? "dark" : undefined} style={{ width: size, height: size }} aria-hidden>
+      {primary.kind === "favicon" && shown ? null : (
         <span className="web-mark-ph">
-          <Icon name={KIND_GLYPH[tab.kind]} size={size - 1} />
+          {primary.kind === "type" ? typeGlyph(primary.glyph) : primary.kind === "play" ? <Icon name="play" size={size - 4} /> : primary.kind === "file" ? (
+            <Suspense fallback={typeGlyph("file")}>
+              <FileGlyph family={primary.family} size={size} />
+            </Suspense>
+          ) : typeGlyph("browser")}
         </span>
       )}
       {icon === null ? null : <img src={src!} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
+      {plan.badge === null ? null : (
+        <span className="web-mark-badge" data-badge={plan.badge}>
+          <Icon name={TYPE_ICON[plan.badge]} size={Math.max(9, Math.round(size * 0.62))} />
+        </span>
+      )}
     </span>
   );
 }
@@ -141,7 +155,7 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
         {...context}
       >
         <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
-          <TabMark tab={tab} />
+          <TabMark tab={tab} parked={parked} />
         </span>
         <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
 

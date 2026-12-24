@@ -1,3 +1,6 @@
+import { TabMark } from "../../features/web/sidebar";
+import { fixtureTab } from "../fixtures/web";
+import type { NasWebTab } from "../../types/nas";
 import { sampleUrl } from "../fixtures/viewer-files";
 import { useEffect, type ReactNode } from "react";
 import { isMeshOnline } from "../../shared/api";
@@ -194,3 +197,35 @@ for (const [key, [name, mediaType, shownAs]] of Object.entries(
     <SampleView name={name} mediaType={mediaType} shownAs={shownAs} />
   );
 }
+
+/** Every combination a tab mark draws, each on the sidebar's row ground, light and dark follow the theme. */
+CASES["web.tabmarks"] = () => {
+  const rows: [string, Partial<NasWebTab>][] = [
+    ["Page with its icon", { state: "live", favicon_url: "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23d9822b'/%3E%3C/svg%3E" }],
+    ["Page, no icon yet", { state: "live" }],
+    ["Page, unloaded", { state: "frozen" }],
+    ["Markdown file", { kind: "file", path: "file:///var/home/dadi/notes.md" }],
+    ["Code file", { kind: "file", path: "file:///var/home/dadi/app.ts" }],
+    ["Image", { kind: "file", path: "file:///var/home/dadi/photo.png" }],
+    ["PDF", { kind: "file", path: "file:///var/home/dadi/paper.pdf" }],
+    ["Spreadsheet", { kind: "file", path: "file:///var/home/dadi/grades.csv" }],
+    ["Archive", { kind: "file", path: "file:///var/home/dadi/backup.zip" }],
+    ["Audio or video", { kind: "file", path: "file:///var/home/dadi/talk.mp4" }],
+    ["Config", { kind: "file", path: "file:///var/home/dadi/app.yaml" }],
+    ["Unknown type", { kind: "file", path: "file:///var/home/dadi/Makefile" }],
+    ["Folder", { kind: "file", path: "file:///var/home/dadi/projects/" }],
+    ["Shell running something", { kind: "terminal", terminal: { alive: true, busy: true } }],
+    ["Shell at a prompt", { kind: "terminal", terminal: { alive: true, busy: false } }],
+    ["Shell, gone", { kind: "terminal", terminal: { alive: false, busy: false } }],
+  ];
+  return (
+    <div style={{ width: 300, padding: 16, display: "flex", flexDirection: "column", gap: 10, fontSize: 13.5 }}>
+      {rows.map(([label, over]) => (
+        <div key={label} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <TabMark tab={{ ...fixtureTab("m", "w", 0, false, label, "https://a.example"), ...over } as NasWebTab} />
+          <span>{label}</span>
+        </div>
+      ))}
+    </div>
+  );
+};
