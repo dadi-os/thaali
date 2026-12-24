@@ -1,5 +1,10 @@
-/** The scheme a link to an agent's browser tab carries: `tab://<id>`. */
+/** The scheme a link to a tab carries: `tab://<id>`. */
 export const TAB_SCHEME = "tab://";
+
+/** The `tab://` link target for the tab `id`. */
+export function tabHref(id: string): string {
+  return `${TAB_SCHEME}${encodeURIComponent(id)}`;
+}
 
 /**
  * Parse a link target of the form `tab://<id>`.
