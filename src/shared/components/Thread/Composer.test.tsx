@@ -47,7 +47,6 @@ function render(over: Partial<ComposerProps>): ComposerProps {
     attachments: [],
     onRemoveAttachment: vi.fn(),
     onPickFiles: vi.fn(),
-    onLinkFromBox: vi.fn(),
     onSubmit: vi.fn(),
     onKeyDown: vi.fn(),
     onDropQuote: vi.fn(),
@@ -85,16 +84,15 @@ describe("Composer offline", () => {
 });
 
 describe("Composer + menu", () => {
-  it("opens a menu, never a picker, with the camera, the device's files and the box in Khisso's order, each doing its own thing", async () => {
+  it("opens a menu, never a picker, with the camera and the device's files in Khisso's order, each doing its own thing", async () => {
     const onCamera = vi.fn();
-    const onLinkFromBox = vi.fn();
     const fileInputRef = createRef<HTMLInputElement>();
-    render({ onCamera, onLinkFromBox, fileInputRef });
+    render({ onCamera, fileInputRef });
     const picker = vi.spyOn(fileInputRef.current!, "click");
     act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Attach"]')!.click());
     expect(picker).not.toHaveBeenCalled();
     const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-    expect(items().map((item) => item.textContent?.trim())).toEqual(["Take a photo", "Upload from this device…", "Link from box…"]);
+    expect(items().map((item) => item.textContent?.trim())).toEqual(["Take a photo", "Upload from this device…"]);
     act(() => items()[0]!.click());
     await act(async () => {});
     expect(onCamera).toHaveBeenCalledTimes(1);
@@ -102,10 +100,6 @@ describe("Composer + menu", () => {
     act(() => items()[1]!.click());
     await act(async () => {});
     expect(picker).toHaveBeenCalledTimes(1);
-    act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Attach"]')!.click());
-    act(() => items()[2]!.click());
-    await act(async () => {});
-    expect(onLinkFromBox).toHaveBeenCalledTimes(1);
   });
 });
 

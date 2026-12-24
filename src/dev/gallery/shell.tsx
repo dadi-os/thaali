@@ -99,7 +99,7 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
           attachments={[]}
           onRemoveAttachment={noop}
           onPickFiles={noop}
-          onUpload={noop} onCamera={noop} onLinkFromBox={noop}
+          onUpload={noop} onCamera={noop}
           onOpen={noop}
           onClose={noop}
           onSend={noop}
@@ -242,7 +242,7 @@ function DockFrame({ open = false, routing = false, offline = false, draft = "",
         attachments={attachments}
         onRemoveAttachment={noop}
         onPickFiles={noop}
-        onUpload={noop} onCamera={noop} onLinkFromBox={noop}
+        onUpload={noop} onCamera={noop}
         onOpen={noop}
         onClose={noop}
         onSend={noop}

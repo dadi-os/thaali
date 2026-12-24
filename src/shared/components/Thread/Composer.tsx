@@ -32,7 +32,6 @@ export type ComposerProps = {
   /** Add files to the draft: picked, pasted, dropped, or a long paste turned into a text file. */
   onPickFiles: (files: FileList | File[] | null) => void;
   /** Open the box's files to pick files and folders to link into the draft. */
-  onLinkFromBox: () => void;
   /** Open the device's camera to take a photo for the draft. */
   onCamera: () => void;
   onSubmit: (e: FormEvent) => void;
@@ -65,7 +64,6 @@ export function Composer({
   attachments,
   onRemoveAttachment,
   onPickFiles,
-  onLinkFromBox,
   onCamera,
   onSubmit,
   onKeyDown,
@@ -96,7 +94,7 @@ export function Composer({
   }, [autoFocus, textareaRef]);
 
   const link = useLinkMenu(draft, setDraft, textareaRef);
-  const plusActions = attachActions({ onCamera, onUpload: () => fileInputRef.current?.click(), onLinkFromBox });
+  const plusActions = attachActions({ onCamera, onUpload: () => fileInputRef.current?.click() });
 
   return (
     <motion.div ref={rootRef} {...RISE} className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-[0.65rem]">

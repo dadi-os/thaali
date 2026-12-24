@@ -1,6 +1,5 @@
-import type { NasFileEntry, NasUploaded } from "../../types/nas";
-import { ApiError } from "../../shared/api/errors";
-import { BOX_HOME, fileMarkdownLink, inboxFolder } from "../../shared/lib/content/fileLink";
+import type { NasUploaded } from "../../types/nas";
+import { fileMarkdownLink, inboxFolder } from "../../shared/lib/content/fileLink";
 import type { DraftAttachment, DraftUpload } from "../../shared/lib/content/attachments";
 
 /** Puts `file` in `folder` on the box and answers where it landed: `nas.uploadFile`. */
@@ -54,37 +53,4 @@ export async function uploadDrafts(
 export function messageWithLinks(paths: string[], typed: string): string {
   const links = paths.map((path) => fileMarkdownLink(path, false));
   return [...links, typed.trim()].filter((line) => line !== "").join("\n");
-}
-
-/**
- * `draft` with a link to each picked entry on its own line, inserted at `caret` (the end when it is null), with a
- * line break kept between the links and the text around them.
- * @returns the new text and where the caret goes: after the inserted lines
- */
-export function insertLinks(draft: string, caret: number | null, entries: NasFileEntry[]): { text: string; caret: number } {
-  const at = caret ?? draft.length;
-  const before = draft.slice(0, at);
-  const after = draft.slice(at);
-  const block = entries.map((entry) => fileMarkdownLink(entry.path, entry.kind === "folder")).join("\n");
-  const lead = before === "" || before.endsWith("\n") ? "" : "\n";
-  const tail = after === "" || after.startsWith("\n") ? "" : "\n";
-  const inserted = `${lead}${block}${tail}`;
-  return { text: `${before}${inserted}${after}`, caret: before.length + inserted.length };
-}
-
-/**
- * Where the box picker opens: this month's Inbox when Nas has it, else the home.
- * @param stat Nas's `statFile`; a 404 means the month has no folder yet, any other failure propagates
- */
-export async function pickerStart(now: Date, stat: (path: string) => Promise<unknown>): Promise<string> {
-  const month = inboxFolder(now);
-  try {
-    await stat(month);
-    return month;
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
-      return BOX_HOME;
-    }
-    throw err;
-  }
 }

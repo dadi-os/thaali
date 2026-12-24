@@ -33,7 +33,6 @@ function render(draft: string, routing: boolean, onSend: () => void): void {
     onPickFiles: vi.fn(),
     onUpload: vi.fn(),
     onCamera: vi.fn(),
-    onLinkFromBox: vi.fn(),
     onOpen: vi.fn(),
     onClose: vi.fn(),
     onSend,

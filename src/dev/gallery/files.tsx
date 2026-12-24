@@ -2,21 +2,16 @@ import { sampleUrl } from "../fixtures/viewer-files";
 import { useEffect, type ReactNode } from "react";
 import { isMeshOnline } from "../../shared/api";
 import { useConnection } from "../../shared/hooks/useConnection";
-import { FileModal } from "../../shared/components/Files";
 import {
   FileViewBody,
   useFileView,
   type FileSource,
 } from "../../features/web/file/FilePreview";
 import { MarkdownBody } from "../../shared/components/Markdown";
-import type { NasFileEntry } from "../../types/nas";
 import { CASES } from "./cases";
 
-/** The file explorer's and the box link's cases, against the fixture tree in `fixtures/files.ts`. */
+/** The box link's and the file viewers' cases, against the fixture tree in `fixtures/files.ts`. */
 
-const noop = () => undefined;
-const HOME = "/var/home/dadi";
-const COURSE = `${HOME}/msu/semester-5/cse-431`;
 
 /** Connects the fixture transport once and shows its children when it is online, as the app does at boot, so a case reads the fixture tree instead of the offline state. */
 export function Connected({ children }: { children: ReactNode }) {
@@ -26,61 +21,6 @@ export function Connected({ children }: { children: ReactNode }) {
   }, [connect]);
   return isMeshOnline(state) ? <>{children}</> : null;
 }
-
-/** The explorer opened at `path` in a window of `width` x `height` (1440 x 900 by default), as the modal sits over the app. */
-function explorer(
-  path: string,
-  props: { onPick?: (entries: NasFileEntry[]) => void } = {},
-  width = 1440,
-  height = 900,
-) {
-  return (
-    <Connected>
-      <div style={{ position: "relative", width, height }}>
-        <FileModal scoped path={path} onClose={noop} {...props} />
-      </div>
-    </Connected>
-  );
-}
-
-/** Adds the row at `path` to the selection with a Command-click once it has listed, as a person would. */
-function SelectAlso({
-  path,
-  children,
-}: {
-  path: string;
-  children: React.ReactNode;
-}) {
-  useEffect(() => {
-    const timer = window.setInterval(() => {
-      const row = [...document.querySelectorAll("[data-path]")].find(
-        (el) => el.getAttribute("data-path") === path,
-      );
-      if (row !== undefined) {
-        window.clearInterval(timer);
-        row.dispatchEvent(
-          new MouseEvent("click", { bubbles: true, metaKey: true }),
-        );
-      }
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [path]);
-  return <>{children}</>;
-}
-
-CASES["files.explorer.folder"] = () =>
-  explorer(`${COURSE}/materials/lecture-09.md`);
-CASES["files.explorer.narrow"] = () =>
-  explorer(`${COURSE}/materials/lecture-09.md`, {}, 760, 640);
-CASES["files.explorer.image"] = () =>
-  explorer(`${HOME}/career/resume/headshot.png`);
-CASES["files.explorer.dead"] = () => explorer(`${COURSE}/submissions/hw2.pdf`);
-CASES["files.explorer.empty"] = () => explorer(`${HOME}/scratch/`);
-CASES["files.explorer.pick"] = () => (
-  <SelectAlso path={`${COURSE}/work`}>
-    {explorer(`${COURSE}/syllabus.pdf`, { onPick: noop })}
-  </SelectAlso>
-);
 
 CASES["files.link.message"] = () => (
   <Connected>

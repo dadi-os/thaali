@@ -100,17 +100,15 @@ export function messageActions(message: ChatMessage, target: Element | null = nu
 export type AttachActionDeps = {
   onCamera: () => void;
   onUpload: () => void;
-  onLinkFromBox: () => void;
 };
 
 /**
  * The + menu of a composer (a thread's and Talk to Dadi's), in Khisso's order: a photo from the device's camera and files from
- * the device upload to this month's Inbox and are sent as file:// links; Link from box links what is already there.
+ * the device upload to this month's Inbox and are sent as file:// links; `@` in the box links what is already there.
  */
 export function attachActions(deps: AttachActionDeps): ActionList {
   return [
     { id: "attach.camera", label: "Take a photo", icon: "camera", run: deps.onCamera },
     { id: "attach.upload", label: "Upload from this device…", icon: "clip", run: deps.onUpload },
-    { id: "attach.box", label: "Link from box…", icon: "link", run: deps.onLinkFromBox },
   ];
 }

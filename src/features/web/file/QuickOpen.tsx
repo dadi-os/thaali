@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
-import { isMeshOnline, nas } from "../../../shared/api";
+import { isMeshOnline } from "../../../shared/api";
+import { BOX_SEARCH_LIMIT, useBoxEntries } from "../../../shared/components/Files/useBoxEntries";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { useListNav } from "../../../shared/interaction/useListNav";
@@ -14,14 +14,8 @@ import { useNewTerminal } from "../terminal/useNewTerminal";
 import { useOpenFile } from "./useOpenFile";
 
 /** How many of the newest paths the palette searches; Nas answers newest first. */
-const SEARCH_LIMIT = 5000;
 /** How many matches are drawn. */
 const SHOWN = 40;
-
-/** Paths nobody opens on purpose: dot folders (the trash, caches) and dependencies. */
-function isNoise(path: string, root: string): boolean {
-  return path.slice(root.length + 1).split("/").some((segment) => segment.startsWith(".") || segment === "node_modules");
-}
 
 /** The characters of `text` with the matched ones in ink, the rest as they were. */
 function Marked({ text, at, offset = 0 }: { text: string; at: number[]; offset?: number }) {
@@ -73,8 +67,8 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
-  const found = useQuery({ queryKey: ["nas", "glob", "palette", root], queryFn: ({ signal }) => nas.globFiles("**/*", root, SEARCH_LIMIT, signal), enabled: isMeshOnline(connection), staleTime: 30_000, retry: false });
-  const entries = useMemo(() => (found.data?.entries ?? []).filter((entry) => !isNoise(entry.path, root)), [found.data, root]);
+  const found = useBoxEntries();
+  const entries = useMemo(() => (root === BOX_HOME ? found.entries : found.entries.filter((entry) => entry.path.startsWith(`${root}/`))), [found.entries, root]);
   const folders = useMemo(() => new Set(entries.filter((entry) => entry.is_dir).map((entry) => entry.path)), [entries]);
   const paths = useMemo(() => {
     const names = entries.map((entry) => entry.path);
@@ -96,7 +90,7 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
   const nav = useListNav(rows.length + lead, query, choose);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [nav.active, rows]);
-  const problem = !isMeshOnline(connection) ? { title: "dadi is unreachable", detail: "Files open when this computer is back on the network." } : found.isError ? { title: "The box didn’t list its files", detail: failureProps(found.error).detail } : null;
+  const problem = !isMeshOnline(connection) ? { title: "dadi is unreachable", detail: "Files open when this computer is back on the network." } : found.status === "failed" ? { title: "The box didn’t list its files", detail: failureProps(found.error).detail } : null;
   return (
     <div className="flex max-h-[min(520px,70vh)] min-h-0 flex-col" data-selectable>
       <input
@@ -120,7 +114,7 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
             <span className="block text-[14px] font-semibold text-ink">{problem.title}</span>
             {problem.detail}
           </p>
-        ) : found.data === undefined ? (
+        ) : found.status === "loading" ? (
           <div aria-busy className="flex flex-col gap-3 px-5 py-4">
             {[70, 52, 84, 46].map((width) => (
               <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
@@ -171,7 +165,7 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
                 );
               })}
             </AnimatePresence>
-            {found.data.truncated ? <p className="px-5 pt-2 pb-1 text-[11.5px] text-ink-faint">Searching the {SEARCH_LIMIT.toLocaleString()} newest files</p> : null}
+            {found.truncated ? <p className="px-5 pt-2 pb-1 text-[11.5px] text-ink-faint">Searching the {BOX_SEARCH_LIMIT.toLocaleString()} newest files</p> : null}
           </>
         )}
       </div>

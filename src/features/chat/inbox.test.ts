@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "../../shared/api/errors";
 import { BOX_HOME, fileMarkdownLink, inboxFolder } from "../../shared/lib/content/fileLink";
 import type { DraftAttachment } from "../../shared/lib/content/attachments";
-import type { NasFileEntry } from "../../types/nas";
-import { insertLinks, messageWithLinks, pickerStart, uploadDrafts, UploadFailed } from "./inbox";
+import { messageWithLinks, uploadDrafts, UploadFailed } from "./inbox";
 
 const INBOX = `${BOX_HOME}/Inbox/2026-11`;
 const NOW = new Date(2026, 10, 26, 9, 30);
@@ -17,7 +15,6 @@ const draft = (name: string, upload: DraftAttachment["upload"] = { state: "stage
   upload,
 });
 
-const entry = (path: string, kind: NasFileEntry["kind"]): NasFileEntry => ({ name: path.split("/").pop()!, path, kind, size: 0, modified: "2026-11-20T12:00:00Z", media_type: "" });
 
 describe("the Inbox month folder", () => {
   it("is the local month at send time, zero padded", () => {
@@ -96,45 +93,3 @@ describe("messageWithLinks", () => {
   });
 });
 
-describe("insertLinks", () => {
-  const file = entry(`${BOX_HOME}/msu/hw3.pdf`, "file");
-  const folder = entry(`${BOX_HOME}/msu/cse-431`, "folder");
-  const block = `${fileMarkdownLink(file.path, false)}\n${fileMarkdownLink(folder.path, true)}`;
-
-  it("inserts each file and folder on its own line at the caret, keeping the text around it on its own lines", () => {
-    const result = insertLinks("look at this please", 12, [file, folder]);
-    expect(result.text).toBe(`look at this\n${block}\n please`);
-    expect(result.caret).toBe(`look at this\n${block}\n`.length);
-  });
-
-  it("appends at the end when there is no caret, and adds no break to an empty draft or after a line break", () => {
-    expect(insertLinks("", null, [file]).text).toBe(fileMarkdownLink(file.path, false));
-    expect(insertLinks("see:\n", null, [file]).text).toBe(`see:\n${fileMarkdownLink(file.path, false)}`);
-  });
-
-  it("marks a folder with a trailing slash", () => {
-    expect(insertLinks("", null, [folder]).text).toMatch(/\/\)$/);
-  });
-});
-
-describe("pickerStart", () => {
-  it("opens at this month's Inbox when it exists", async () => {
-    const stat = vi.fn(async () => ({}));
-    expect(await pickerStart(NOW, stat)).toBe(INBOX);
-    expect(stat).toHaveBeenCalledWith(INBOX);
-  });
-
-  it("opens at the home when the month has no folder yet", async () => {
-    const stat = vi.fn(async () => {
-      throw new ApiError("HTTP 404", "http://nas.dadi", "id", 404);
-    });
-    expect(await pickerStart(NOW, stat)).toBe(BOX_HOME);
-  });
-
-  it("lets any other failure through", async () => {
-    const stat = vi.fn(async () => {
-      throw new ApiError("HTTP 502", "http://nas.dadi", "id", 502);
-    });
-    await expect(pickerStart(NOW, stat)).rejects.toThrow("HTTP 502");
-  });
-});

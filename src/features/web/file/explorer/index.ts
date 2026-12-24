@@ -1,13 +1,9 @@
 /**
- * The file explorer over the box: a folder tree, a sortable list of the open folder, and the actions on files.
+ * What the IDE's tree and folder view share of the box's listings: the sort and row words, the folder and stat queries, and the move picker.
  *
- * Owns: listing, selecting, renaming, moving, trashing and uploading files through the Nas client, and the states
- * (loading, offline, error, empty) a listing can be in.
- *
- * Does not own: what a selected file looks like (the surface passes a preview as children) or where the explorer opens.
+ * Does not own: where a listing is shown (the IDE does).
  */
 
-export { Explorer, type ExplorerProps } from "./Explorer";
 export { iconFor } from "./listing";
 export { resolveBoxPath, statKey, type BoxTarget } from "./useFolder";
 export { MovePicker, type MovePickerProps } from "./MovePicker";

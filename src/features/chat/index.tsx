@@ -44,7 +44,7 @@ import { getReplyRequest, getReplyRequests, subscribeReply } from "../../context
 import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote";
 import { useDismiss } from "../../shared/interaction/dismiss";
 import { useMenuAction } from "../../shared/desktop/menu";
-import { failureTarget, pushToast } from "../../contexts/toasts";
+import { failureTarget } from "../../contexts/toasts";
 import { clearWarning, setWarning } from "../../contexts/health";
 import {
   getPresence,
@@ -59,9 +59,7 @@ import {
   type DraftAttachment,
   type DraftUpload,
 } from "../../shared/lib/content/attachments";
-import type { NasFileEntry } from "../../types/nas";
-import { FileModal } from "../../shared/components/Files";
-import { insertLinks, messageWithLinks, pickerStart, uploadDrafts, UploadFailed } from "./inbox";
+import { messageWithLinks, uploadDrafts, UploadFailed } from "./inbox";
 import { logLine } from "../../shared/lib/log";
 import { hydrateHistory } from "../../shared/hooks/useEvents";
 import { reportSendFailure } from "./sendFailure";
@@ -138,7 +136,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     [],
   );
   /** The path the box picker is open at (to link files into the draft), or null while it is closed. */
-  const [pickerPath, setPickerPath] = useState<string | null>(null);
   /** An upload run is in flight: a second send waits for it instead of uploading the same files twice. */
   const uploadingRef = useRef(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -552,26 +549,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
     });
   };
 
-  const linkFromBox = async () => {
-    try {
-      setPickerPath(await pickerStart(new Date(), (path) => nas.statFile(path)));
-    } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : String(err);
-      logLine("error", message, "box_picker_failed");
-      pushToast({ key: "box_picker_failed", tone: "error", title: "Couldn't open files", body: message, module: "system" });
-    }
-  };
-
-  const insertPicked = (entries: NasFileEntry[]) => {
-    const field = viewingThread ? textareaRef.current : dockTextareaRef.current;
-    const { text, caret } = insertLinks(draft, field ? field.selectionStart : null, entries);
-    setDraft(text);
-    requestAnimationFrame(() => {
-      field?.focus();
-      field?.setSelectionRange(caret, caret);
-    });
-  };
-
   const removeDraftAttachment = (index: number) => {
     setDraftAttachments((prev) => {
       const target = prev[index];
@@ -799,8 +776,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 attachments={draftAttachments}
                 onRemoveAttachment={removeDraftAttachment}
                 onPickFiles={onPickFiles}
-                onLinkFromBox={() => void linkFromBox()}
-                onSubmit={onSubmit}
+                    onSubmit={onSubmit}
                 onKeyDown={onKeyDown}
                 onHeight={setComposerHeight}
               />
@@ -836,7 +812,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             onPickFiles={onPickFiles}
             onUpload={pickFiles}
             onCamera={() => setCameraOpen(true)}
-            onLinkFromBox={() => void linkFromBox()}
             onOpen={() => setDockOpen(true)}
             onClose={() => setDockOpen(false)}
             onSend={() => void sendDadi(draft)}
@@ -847,7 +822,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       </AnimatePresence>
       <AgentPopover agentId={details === null ? null : details.id} anchor={details === null ? null : details.anchor} onSelect={(id) => setDetails((current) => (current === null ? null : { id, anchor: current.anchor }))} onClose={() => setDetails(null)} />
       <Splitter split={rail} label="Resize conversation list" />
-      <FileModal path={pickerPath} onPick={insertPicked} onClose={() => setPickerPath(null)} />
       <CameraModal open={cameraOpen} onUse={(photo) => onPickFiles([photo])} onClose={() => setCameraOpen(false)} />
 
     </aside>

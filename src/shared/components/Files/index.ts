@@ -8,6 +8,5 @@
  */
 
 export { FileLink, type FileLinkProps } from "./FileLink";
-export { FileModal, type FileModalProps } from "./FileModal";
 export { fileActions, type FileActionDeps } from "../../../features/web/file/fileActions";
 export { useBoxEntries, type BoxEntries } from "./useBoxEntries";
