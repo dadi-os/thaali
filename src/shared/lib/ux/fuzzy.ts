@@ -42,3 +42,26 @@ export function rank<Item>(items: readonly Item[], query: string, textOf: (item:
   }
   return matched.sort((a, b) => b.score - a.score);
 }
+
+/**
+ * A match that reads as what was typed, for a list that mixes kinds (tabs, agents, files) where a loose subsequence would flood it with noise: `query` as one run inside `text` (the name's first), else as a
+ * subsequence whose first and last characters lie within a few characters of each other (`crd` finds `Card.tsx`, never `career/resume.pdf`).
+ * @returns null when neither holds
+ */
+export function closeMatch(query: string, text: string): Match | null {
+  const needle = query.trim();
+  if (needle === "") {
+    return null;
+  }
+  const hay = text.toLowerCase();
+  const lower = needle.toLowerCase();
+  const nameStart = text.lastIndexOf("/") + 1;
+  const run = hay.indexOf(lower, nameStart) >= 0 ? hay.indexOf(lower, nameStart) : hay.indexOf(lower);
+  if (run >= 0) {
+    const boundary = run === 0 || "/-_. ".includes(text[run - 1]!);
+    const score = needle.length * 5 + (boundary ? 3 : 0) + (run >= nameStart ? 2 : 0) + (run === nameStart ? 12 : 0) - run * 0.05 - text.length * 0.01;
+    return { score, at: Array.from({ length: needle.length }, (_, index) => run + index) };
+  }
+  const found = fuzzyMatch(needle, text);
+  return found !== null && found.at[found.at.length - 1]! - found.at[0]! + 1 <= needle.length * 2 + 2 ? found : null;
+}
