@@ -1,4 +1,4 @@
-import type { NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebFolder, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { decodeWebTree } from "../decode";
 
@@ -27,7 +27,33 @@ export type NasWebTabChange = {
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */
   after?: string;
   workspace_id?: string;
+  /** The folder to move the tab into; `""` moves it to the workspace root. Applies with `pinned` and `after` to the partition it lands in. */
+  folder_id?: string;
 };
+
+/** What a tab is created with besides its page; the box-owned kinds (`file`, `terminal`, `session`) carry their own fields and no `url`. */
+export type NasWebTabCreate = {
+  /** Client-made `t-` and 8 hex digits, so a retried create makes one tab. */
+  id?: string;
+  url?: string;
+  pinned?: boolean;
+  after?: string;
+  where?: "box" | "local";
+  folder_id?: string;
+  kind?: "file" | "terminal" | "session";
+  path?: string;
+  title?: string;
+  /** `terminal`: where the shell starts; the box chooses the terminal's own id. */
+  cwd?: string;
+  task_kind?: string;
+  task_id?: string;
+};
+
+/** What a folder is created with: a client-made `f-` and 8 hex digits id makes a retried create one folder. */
+export type NasWebFolderCreate = { id: string; name: string; after?: string; path?: string };
+
+/** What a folder PATCH may carry: a name, a position among the workspace's folders, or the box location it is bound to (`""` unbinds). */
+export type NasWebFolderChange = { name?: string; order?: number; path?: string };
 
 /** What a tab is told to do next: go to an address, or step through its history, reload or stop. */
 export type NasWebNavigation = { url: string } | { action: "back" | "forward" | "reload" | "stop" };
@@ -65,8 +91,23 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("DELETE", `/web/workspaces/${encodeURIComponent(id)}`);
     },
 
+    /** POST /web/workspaces/:id/folders — a folder at the end of the workspace, or after `after`; answers 201, or 200 when `id` already exists. `folder_id_conflict` when `id` belongs to another workspace's folder. */
+    createFolder(workspace: string, body: NasWebFolderCreate): Promise<NasWebFolder> {
+      return call("POST", `/web/workspaces/${encodeURIComponent(workspace)}/folders`, body);
+    },
+
+    /** PATCH /web/folders/:id — rename, reposition or rebind a folder. */
+    patchFolder(id: string, change: NasWebFolderChange): Promise<NasWebFolder> {
+      return call("PATCH", `/web/folders/${encodeURIComponent(id)}`, change);
+    },
+
+    /** DELETE /web/folders/:id — removes an empty folder; `folder_not_empty` (409) while it holds tabs. */
+    deleteFolder(id: string): Promise<void> {
+      return call("DELETE", `/web/folders/${encodeURIComponent(id)}`);
+    },
+
     /** POST /web/workspaces/:id/tabs — open a page in the workspace. */
-    createTab(workspace: string, body: { url: string; pinned?: boolean; after?: string; where?: "box" | "local" }): Promise<NasWebTab> {
+    createTab(workspace: string, body: NasWebTabCreate): Promise<NasWebTab> {
       return call("POST", `/web/workspaces/${encodeURIComponent(workspace)}/tabs`, body);
     },
 

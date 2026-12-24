@@ -18,6 +18,7 @@ export function fixtureTab(id: string, workspace: string, order: number, pinned:
   return {
     id,
     workspace_id: workspace,
+    kind: "web",
     pinned,
     where: "box",
     order,
@@ -59,6 +60,7 @@ const workspace = fixtureWorkspace;
 function standard(): NasWebTree {
   return {
     rev: 12,
+    folders: [],
     workspaces: [
       workspace("w-bio", "School", 0),
       workspace("w-lit", "Literature", 1),
@@ -111,7 +113,7 @@ function states(): NasWebTree {
 function many(): NasWebTree {
   const workspaces = Array.from({ length: 50 }, (_, i) => workspace(`w${i}`, i === 7 ? "A workspace named in a very long and unreasonable way for testing" : `Workspace ${i + 1}`, i));
   const tabs = workspaces.flatMap((w, i) => (i % 4 === 0 ? [tab(`m${i}a`, w.id, 0, true, `Pinned ${i}`, `https://site${i}.example.com`), tab(`m${i}b`, w.id, 0, false, `Page ${i}`, `https://site${i}.example.com/page`)] : []));
-  return { rev: 40, workspaces, tabs };
+  return { rev: 40, workspaces, folders: [], tabs };
 }
 
 function agents(): NasWebTree {
@@ -121,6 +123,7 @@ function agents(): NasWebTree {
   const base = standard();
   return {
     rev: 60,
+    folders: [],
     workspaces: [...base.workspaces.filter((w) => w.owner === undefined), ...agentWorkspaces],
     tabs: [...base.tabs.filter((t) => t.workspace_id !== "w-finance" && t.workspace_id !== "w-appmgr"), ...agentWorkspaces.slice(0, 12).map((w, i) => tab(`at${i}`, w.id, 0, false, `Task ${i + 1} page`, `https://site${i}.example.com/agent/${i}`, agentTab((i * 5) % 55, w.owner!.agent_id, i % 3 === 0 ? { task: `task/browser/a${i}`, instruction: `Check page ${i + 1} and report what it says.` } : undefined)))],
   };
@@ -131,9 +134,9 @@ export function webTree(scenario: Scenario): NasWebTree {
   switch (scenario) {
     case "empty":
     case "web-empty":
-      return { rev: 1, workspaces: [], tabs: [] };
+      return { rev: 1, workspaces: [], folders: [], tabs: [] };
     case "web-fresh":
-      return { rev: 3, workspaces: [workspace("w1", "New workspace", 0)], tabs: [] };
+      return { rev: 3, workspaces: [workspace("w1", "New workspace", 0)], folders: [], tabs: [] };
     case "web-no-agents": {
       const base = standard();
       return { ...base, workspaces: base.workspaces.map((w) => (w.owner === undefined ? w : { ...w, live: false })), tabs: base.tabs.filter((t) => t.workspace_id !== "w-appmgr" && t.workspace_id !== "w-finance") };
@@ -147,6 +150,7 @@ export function webTree(scenario: Scenario): NasWebTree {
       // Pointers for pages that run on this device (the local engine's end-to-end check serves them from 127.0.0.1:8765).
       return {
         rev: 2,
+        folders: [],
         workspaces: [workspace("w-local", "On this device", 0), workspace("w-local2", "Second", 1)],
         tabs: [
           fixtureTab("tl1", "w-local", 0, true, "Site One", "http://127.0.0.1:8765/index.html", { where: "local", state: "frozen" }),

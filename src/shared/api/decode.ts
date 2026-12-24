@@ -1,6 +1,6 @@
 import { noteSkew } from "../../contexts/skew";
 import type { MessageKind, ThreadItem, ThreadMessage, ThreadPage, WorkBlock, WorkEntry } from "../../types/hath";
-import type { NasWebTab, NasWebTabState, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import type { NasWebFolder, NasWebTab, NasWebTabKind, NasWebTabState, NasWebTree, NasWebWorkspace } from "../../types/nas";
 
 /** A payload whose envelope is not the shape this app was built for: the whole read fails, and the skew banner says to update. */
 export class ContractError extends Error {
@@ -13,6 +13,7 @@ export class ContractError extends Error {
 
 const MESSAGE_KINDS: ReadonlySet<string> = new Set<MessageKind>(["message", "utterance", "reminder", "helper_result", "tool_result", "watch", "failure"]);
 const TAB_STATES: ReadonlySet<string> = new Set<NasWebTabState>(["live", "frozen", "waking", "crashed"]);
+const TAB_KINDS: ReadonlySet<string> = new Set<NasWebTabKind>(["web", "file", "terminal", "session"]);
 const TAB_PLACES: ReadonlySet<string> = new Set(["box", "local"]);
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -85,19 +86,23 @@ function tabOf(raw: unknown): NasWebTab | null {
   }
   const state = typeof raw.state === "string" && TAB_STATES.has(raw.state) ? raw.state : "unsupported";
   const where = typeof raw.where === "string" && TAB_PLACES.has(raw.where) ? raw.where : "unsupported";
+  const kind = raw.kind === undefined ? "web" : typeof raw.kind === "string" && TAB_KINDS.has(raw.kind) ? raw.kind : "unsupported";
+  if (kind === "unsupported") {
+    noteSkew("web tree", `tab kind ${JSON.stringify(raw.kind)}`);
+  }
   if (state === "unsupported") {
     noteSkew("web tree", `tab state ${JSON.stringify(raw.state)}`);
   }
   if (where === "unsupported") {
     noteSkew("web tree", `tab place ${JSON.stringify(raw.where)}`);
   }
-  return { ...(raw as unknown as NasWebTab), state, where } as NasWebTab;
+  return { ...(raw as unknown as NasWebTab), kind, state, where } as NasWebTab;
 }
 
 /**
  * GET /web/tree, read at the boundary. A tab in a state or place this app does not know stays in the tree marked `unsupported`
  * (the sidebar lists it, the viewer says it cannot show it); a workspace or tab without its identity is left out and noted as
- * skew. A tree without its envelope throws {@link ContractError}.
+ * skew. A tab with no `kind` is a web tab (a box older than kinds); one with a kind this app does not know is `unsupported` the same way. A tree without its envelope throws {@link ContractError}.
  */
 export function decodeWebTree(raw: unknown): NasWebTree {
   if (!isRecord(raw) || typeof raw.rev !== "number" || !Array.isArray(raw.workspaces) || !Array.isArray(raw.tabs)) {
@@ -110,6 +115,14 @@ export function decodeWebTree(raw: unknown): NasWebTree {
     }
     return ok;
   });
+  // BRIDGE: a box older than tree schema 4 sends no `folders`, which reads as none. Delete the `undefined` case once every box sends them.
+  const folders = (raw.folders === undefined ? [] : Array.isArray(raw.folders) ? raw.folders : []).filter((folder): folder is NasWebFolder => {
+    const ok = isRecord(folder) && typeof folder.id === "string" && typeof folder.workspace_id === "string" && typeof folder.name === "string";
+    if (!ok) {
+      noteSkew("web tree", "a folder without id, workspace or name");
+    }
+    return ok;
+  });
   const tabs = raw.tabs.map(tabOf).filter((tab): tab is NasWebTab => tab !== null);
-  return { rev: raw.rev, workspaces, tabs };
+  return { rev: raw.rev, workspaces, folders, tabs };
 }

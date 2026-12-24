@@ -6,6 +6,7 @@ import { afterOf, insertIndex, isSystemOwned, leftWords, liveAgentWorkspaces, pl
 const tab = (id: string, workspace: string, pinned: boolean, order: number, expires?: string): NasWebTab => ({ ...fixtureTab(id, workspace, order, pinned, id, "https://a.example"), ...(expires === undefined ? {} : { expires_at: expires }) });
 const tree: NasWebTree = {
   rev: 1,
+  folders: [],
   workspaces: [fixtureWorkspace("a", "A", 0), fixtureWorkspace("b", "B", 1), fixtureWorkspace("c", "C", 2), fixtureAgentWorkspace("x", "finance-specialist", 0, true), fixtureAgentWorkspace("y", "career-specialist", 1, false)],
   tabs: [tab("p1", "a", true, 0), tab("p2", "a", true, 1), tab("t1", "a", false, 0), tab("t2", "a", false, 1), tab("t3", "a", false, 2)],
 };

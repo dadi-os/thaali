@@ -68,10 +68,44 @@ export type NasWebDriving = {
   instruction: string;
 };
 
+/** What a tab is: a page (`web`), a pointer to a box file, a box terminal or a helper's session. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
+export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "unsupported";
+
+/** A folder of a user workspace (`/web/folders`): a flat, ordered group of tabs. Folders never nest and agent workspaces have none. */
+export type NasWebFolder = {
+  id: string;
+  workspace_id: string;
+  name: string;
+  /** Position among the workspace's folders, ascending. */
+  order: number;
+  /** The box location the folder is bound to (`box://…` or an absolute path); absent for a plain group. */
+  path?: string;
+};
+
+/** A file tab's view state, as the viewer last left it. */
+export type NasWebViewState = {
+  scroll?: { x: number; y: number };
+  cursor?: { line: number; col: number };
+  mode?: "view" | "edit" | "diff";
+};
+
 /** A Nas tab (`/web/tabs`). Pinned tabs never expire; the others do at `expires_at`. */
 export type NasWebTab = {
   id: string;
   workspace_id: string;
+  /** The folder the tab sits in; absent at the workspace's root. A session tab always has one. */
+  folder_id?: string;
+  /** Absent only from a box that predates kinds, which reads as `web`; the decoder always sets it. */
+  kind: NasWebTabKind;
+  /** `file`: the box path the tab points at (`box://…` or absolute). */
+  path?: string;
+  /** `file`: where the viewer left off. */
+  view_state?: NasWebViewState;
+  /** `terminal`: the box terminal the tab shows. */
+  terminal_id?: string;
+  /** `session`: the helper task kind and id the tab follows. */
+  task_kind?: string;
+  task_id?: string;
   pinned: boolean;
   /** A pinned tab's bookmark: the address it goes back to, while `url` is the page it is on now. Absent on an unpinned tab (and, until the box that sets it is deployed, on a pinned one). */
   pinned_url?: string;
@@ -122,6 +156,7 @@ export type NasWebTab = {
 export type NasWebTree = {
   rev: number;
   workspaces: NasWebWorkspace[];
+  folders: NasWebFolder[];
   tabs: NasWebTab[];
 };
 

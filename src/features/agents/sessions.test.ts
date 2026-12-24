@@ -9,7 +9,7 @@ const at = (minAgo: number) => new Date(NOW - minAgo * 60_000).toISOString();
 const tab = (id: string, workspace: string, title: string, usedMin: number, extra: Partial<NasWebTab> = {}) =>
   fixtureTab(id, workspace, 0, false, title, `https://${id}.example.com/page`, { created_by: "agent:finance", last_used_at: at(usedMin), ...extra });
 const task = (id: string, kind: "browser" | "terminal", status: TaskStatus, minAgo: number, purpose = `purpose of ${id}`): AgentTask => ({ id: `task/${kind}/${id}`, kind, status, purpose, current: `~/dir · ${id}`, last_activity: at(minAgo) });
-const tree = (tabs: NasWebTab[]): NasWebTree => ({ rev: 1, workspaces: [fixtureWorkspace("w-mine", "Home", 0), fixtureAgentWorkspace("w-fin", "finance", 0, true), fixtureAgentWorkspace("w-other", "career", 1, true)], tabs });
+const tree = (tabs: NasWebTab[]): NasWebTree => ({ rev: 1, workspaces: [fixtureWorkspace("w-mine", "Home", 0), fixtureAgentWorkspace("w-fin", "finance", 0, true), fixtureAgentWorkspace("w-other", "career", 1, true)], folders: [], tabs });
 const sessions = (...tasks: AgentTask[]): AgentSessions => ({ tasks });
 const keys = (tools: AgentTool[]) => tools.map((tool) => tool.key);
 

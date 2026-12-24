@@ -7,6 +7,7 @@ import { isDroppable, markOf, parseDrop, planDrop } from "./drag";
 
 const tree: NasWebTree = {
   rev: 1,
+  folders: [],
   workspaces: [fixtureWorkspace("a", "A", 0), fixtureWorkspace("b", "B", 1), fixtureWorkspace("c", "C", 2), fixtureAgentWorkspace("x", "finance-specialist", 0, true)],
   tabs: [t("g1", "x", false, 0), t("p1", "a", true, 0), t("t1", "a", false, 0), t("t2", "a", false, 1)],
 };

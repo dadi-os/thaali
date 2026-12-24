@@ -14,7 +14,7 @@ class FakeObserver {
 }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeObserver;
 
-const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], tabs: [] } };
+const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], folders: [], tabs: [] } };
 vi.mock("../data/useWebTree", () => ({ useWebTree: () => ({ query: { data: held.tree }, state: { kind: "ready" } }) }));
 vi.mock("../local/useLocalEngine", () => ({ useLocalEngine: () => undefined }));
 vi.mock("../local/LocalViewer", () => ({ LocalViewer: ({ tab }: { tab: NasWebTab }) => <div data-testid="local-viewer">{tab.id}</div> }));
@@ -68,7 +68,7 @@ beforeEach(() => {
   opened.length = 0;
   connected.length = 0;
   finish = { phase: "live" };
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), agentWorkspace as never], tabs: [box, local, blank, pinned] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), agentWorkspace as never], folders: [], tabs: [box, local, blank, pinned] };
   installSessionFactory(fakeSession);
   host = document.createElement("div");
   document.body.append(host);

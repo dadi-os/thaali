@@ -20,7 +20,7 @@ import { isPendingWorkspace } from "./newWorkspace";
 import { useWebActions, type WebActions } from "./useWebActions";
 import { webOutbox } from "./webOutbox";
 
-const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [] };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [] };
 let actions: WebActions;
 const client = new QueryClient();
 function Probe() {

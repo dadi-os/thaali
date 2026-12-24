@@ -47,6 +47,22 @@ describe("decodeWebTree", () => {
     expect(getSkew().map((note) => note.detail)).toEqual(['tab state "hibernating"', 'tab place "cloud"']);
   });
 
+  it("reads a tab's kind: absent is web, known kinds are kept, others are marked unsupported", () => {
+    const tree = decodeWebTree({
+      rev: 4,
+      workspaces: [{ id: "w", name: "Home", order: 0, created_at: "" }],
+      folders: [{ id: "f-0000000a", workspace_id: "w", name: "Course", order: 0 }, { name: "no id" }],
+      tabs: [tab({ id: "a" }), tab({ id: "b", kind: "terminal", where: "box", folder_id: "f-0000000a" }), tab({ id: "c", kind: "hologram" })],
+    });
+    expect(tree.tabs.map((t) => t.kind)).toEqual(["web", "terminal", "unsupported"]);
+    expect(tree.folders.map((f) => f.id)).toEqual(["f-0000000a"]);
+    expect(getSkew().map((note) => note.detail)).toEqual(["a folder without id, workspace or name", 'tab kind "hologram"']);
+  });
+
+  it("reads a tree from a box older than folders as having none", () => {
+    expect(decodeWebTree({ rev: 1, workspaces: [], tabs: [] }).folders).toEqual([]);
+  });
+
   it("leaves out a workspace or tab without its identity", () => {
     const tree = decodeWebTree({ rev: 1, workspaces: [{ id: "w", name: "A" }, { name: "no id" }], tabs: [{ url: "x" }] });
     expect(tree.workspaces).toHaveLength(1);

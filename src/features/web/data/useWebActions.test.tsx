@@ -27,7 +27,7 @@ import { WEB_TREE_KEY } from "./keys";
 import { useWebActions, type WebActions } from "./useWebActions";
 
 const tab = (id: string, pinned: boolean, order: number): NasWebTab => fixtureTab(id, "w", order, pinned, id, "https://a.example");
-const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [tab("a", false, 0), tab("b", false, 1)] };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [tab("a", false, 0), tab("b", false, 1)] };
 
 let actions: WebActions;
 const client = new QueryClient();

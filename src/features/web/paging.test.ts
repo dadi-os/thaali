@@ -6,7 +6,7 @@ const tabs = [fixtureTab("t1", "w", 0, false, "One", "https://1.example"), fixtu
 
 describe("paging rules", () => {
   it("orders pinned tabs before temporary ones, within one workspace", () => {
-    expect(tabOrder({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs }, "w").map((t) => t.id)).toEqual(["p1", "t1", "t2"]);
+    expect(tabOrder({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs }, "w").map((t) => t.id)).toEqual(["p1", "t1", "t2"]);
   });
 
   it("hands over to a loaded neighbour after a close, right first, and never to an unloaded one", () => {

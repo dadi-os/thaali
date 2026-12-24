@@ -31,7 +31,7 @@ describe("local tab store", () => {
 
   it("gives back the same objects while nothing about a tab changed, so one page's title does not redraw every row", () => {
     const other = { ...pointer, id: "t2" } as NasWebTab;
-    const tree = { rev: 1, workspaces: [], tabs: [pointer, other] };
+    const tree = { rev: 1, workspaces: [], folders: [], tabs: [pointer, other] };
     markLit("t1", "https://a.test/");
     markLit("t2", "https://b.test/");
     const first = withLocalTree(tree);

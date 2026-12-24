@@ -12,7 +12,7 @@ import { BlankTab, offersFor } from "./BlankTab";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
-const make = (tabs: NasWebTab[]): NasWebTree => ({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [blank, ...tabs] });
+const make = (tabs: NasWebTab[]): NasWebTree => ({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [blank, ...tabs] });
 const shown = (tree: NasWebTree, onOpen = vi.fn()) => {
   const host = document.createElement("div");
   document.body.append(host);

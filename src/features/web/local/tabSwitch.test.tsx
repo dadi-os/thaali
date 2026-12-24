@@ -14,7 +14,7 @@ class FakeObserver {
 }
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeObserver;
 
-const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], tabs: [] } };
+const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], folders: [], tabs: [] } };
 vi.mock("../data/useWebTree", () => ({ useWebTree: () => ({ query: { data: held.tree }, state: { kind: "ready" } }) }));
 vi.mock("./useLocalEngine", () => ({ useLocalEngine: () => undefined }));
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } }, isMeshOnline: () => true }));
@@ -92,7 +92,7 @@ beforeEach(async () => {
   pendingOpens.clear();
   resetLocal();
   setBrowserEngine(engine);
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [a, b, c, blank] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, c, blank] };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);

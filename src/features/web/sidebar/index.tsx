@@ -36,7 +36,7 @@ import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from ".
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
-const NO_TREE: NasWebTree = { rev: 0, workspaces: [], tabs: [] };
+const NO_TREE: NasWebTree = { rev: 0, workspaces: [], folders: [], tabs: [] };
 /** How often the expiry words are re-read, in ms. */
 const TICK_MS = 30_000;
 

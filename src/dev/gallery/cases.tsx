@@ -347,7 +347,7 @@ CASES["camera.modal.denied"] = () => <CameraModal open onUse={() => undefined} o
 function BlankTabCase({ pins }: { pins: number }) {
   const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
   const pinned = Array.from({ length: pins }, (_, i) => fixtureTab(`p${i}`, "w", i, true, i === 2 ? "A pinned page with a rather long title that is cut" : `Pinned ${i}`, `https://p${i}.example/`));
-  const tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [blank, ...pinned, { ...fixtureTab("r", "w", 1, false, "Recently used", "https://recent.example/"), last_used_at: "2026-12-02T00:00:00Z" }] };
+  const tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [blank, ...pinned, { ...fixtureTab("r", "w", 1, false, "Recently used", "https://recent.example/"), last_used_at: "2026-12-02T00:00:00Z" }] };
   return (
     <MemoryRouter>
       <div style={{ position: "relative", width: 640, height: 420 }}>
