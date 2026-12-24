@@ -33,14 +33,14 @@ export function isLive(presence: AgentPresence | undefined): boolean {
 }
 
 /**
- * A pinned tile's one line under the name: the agent's status line when it works or waits (an unread agent that is also busy
- * shows what it is doing; the pin and the tile carry the unread), else `N unread`. Never the agent's thought: that is the popover's.
+ * A pinned row's words for its tooltip and screen reader: the agent's status line when it works or waits (an unread agent that is
+ * also busy shows what it is doing; the bubble carries the unread), else `N unread`. Never the agent's thought: that is the popover's.
  */
 export function nowLine(presence: AgentPresence | undefined, unread: number): string {
   return statusLine(presence) ?? (unread > 0 ? `${unread} unread` : "");
 }
 
-/** Everything a tile says, for a screen reader: the name, the line, and its unread replies when the line does not already say so. */
+/** Everything a pinned row says, for a screen reader: the name, the line, and its unread replies when the line does not already say so. */
 export function nowWords(name: string, presence: AgentPresence | undefined, unread: number): string {
   const line = nowLine(presence, unread);
   const parts = [name, line];
@@ -70,27 +70,7 @@ export function splitPinned<T extends Pick<Conversation, "agent_id" | "agent_nam
   return { pinned, rest };
 }
 
-/** The space between cards, in px. */
-export const NOW_GAP_PX = 6;
-
-/** Every Now card's size, in px: one portrait card whatever the count, so a lone agent never spans the rail. */
-export const NOW_CARD = { width: 88, height: 124, orb: 48 } as const;
-
-/** How many cards a row of the grid holds in `width` px (at least one): the arrow keys move up and down by it. */
-export function nowColumns(width: number): number {
-  return Math.max(1, Math.floor((width + NOW_GAP_PX) / (NOW_CARD.width + NOW_GAP_PX)));
-}
-
-/** The widest a card grows to share a row's spare room, in px. */
-export const NOW_CARD_MAX_PX = 120;
-
-/**
- * Every card's width in a grid `width` px wide: as many columns as fit at the card's own width, then the row's spare room
- * shared between them (at most {@link NOW_CARD_MAX_PX}), so a full row spans the view. One width for every card, so a lone
- * card or a short last row is the same card, never stretched.
- */
-export function nowCardWidth(width: number): number {
-  const columns = nowColumns(width);
-  const shared = Math.floor((width - NOW_GAP_PX * (columns - 1)) / columns);
-  return Math.max(NOW_CARD.width, Math.min(NOW_CARD_MAX_PX, shared));
+/** The count a pinned row's bubble shows: the number up to 99, then `99+`, so the bubble never grows past three characters. */
+export function unreadLabel(unread: number): string {
+  return unread > 99 ? "99+" : String(unread);
 }

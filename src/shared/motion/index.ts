@@ -7,6 +7,9 @@
 /** The easing every interface transition shares: quick off the mark, a long soft landing. */
 export const EASE = [0.22, 0.61, 0.36, 1] as const;
 
+/** A leading status slot opening or closing beside an agent's name: the name slides over as the slot's width moves. */
+export const SLOT_SLIDE = { duration: 0.18, ease: EASE } as const;
+
 /** An ease-in for things leaving: they pick up speed instead of braking. */
 export const EASE_OUT = [0.4, 0, 1, 1] as const;
 

@@ -19,7 +19,6 @@ import { HATCH, planLook } from "./planLook";
 import { keptBy, planTone } from "./plans";
 import { factsTitle, planFacts } from "./planFacts";
 import { useOwnerAgent } from "./taskActions";
-import { AgentAvatar } from "../../shared/ui/AgentAvatar";
 import { nextPlanId, planStatus, timeState, type TimeState } from "./timeState";
 import { plannedClock } from "./zones";
 
@@ -92,11 +91,11 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
     ? []
     : [
         // Live words (now, next) lead; a finished plan's words come after where and who, since its check already says how it went.
-        ...(line === "" || !(state === "now" || state === "next") ? [] : [{ key: "status", text: line, icon: undefined }]),
-        ...extra.map((fact) => ({ key: fact.kind, text: fact.text, icon: fact.kind === "agent" ? agent?.icon : undefined })),
-        ...(line === "" || state === "now" || state === "next" ? [] : [{ key: "status", text: line, icon: undefined }]),
-        ...(there === null ? [] : [{ key: "there", text: there, icon: undefined }]),
-        { key: "length", text: `${formatSpan(segment.endMin - segment.startMin)} long`, icon: undefined },
+        ...(line === "" || !(state === "now" || state === "next") ? [] : [{ key: "status", text: line }]),
+        ...extra.map((fact) => ({ key: fact.kind, text: fact.text })),
+        ...(line === "" || state === "now" || state === "next" ? [] : [{ key: "status", text: line }]),
+        ...(there === null ? [] : [{ key: "there", text: there }]),
+        { key: "length", text: `${formatSpan(segment.endMin - segment.startMin)} long` },
       ];
   const fit = Math.max(0, Math.floor((height - 16 - 20 - 2) / 18));
   const quiet = look.kind === "past" || look.kind === "declined";
@@ -152,8 +151,7 @@ function Block({ segment, now, state, zone, top, height, selected, compact, onOp
       ) : (
         <>
           {rows.slice(0, fit).map((row, index) => (
-            <span key={row.key} data-fact={row.key} style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, paddingLeft: row.icon === undefined ? 17 : 15 }}>
-              {row.icon === undefined ? null : <span style={{ display: "flex", flex: "none" }}><AgentAvatar icon={row.icon} size={16} /></span>}
+            <span key={row.key} data-fact={row.key} style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, paddingLeft: 17 }}>
               <Truncate text={row.text} style={{ fontSize: 13, lineHeight: "18px", color: row.key === "status" && index === 0 && (state === "now" || state === "next") ? "var(--sage-text)" : "var(--ink-muted)" }} />
             </span>
           ))}

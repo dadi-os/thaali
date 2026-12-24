@@ -73,9 +73,7 @@ export function AgentSheetPanel({ agent, latest, tasks, onHaltTask, reminders, o
   return (
     <Card className="min-h-0 w-full" style={{ border: "none", background: "transparent", boxShadow: "none", borderRadius: 0 }}>
       <PopoverHeader
-        title={
-          <AgentName name={agent.name} icon={agent.icon} avatarSize={40} />
-        }
+        title={<AgentName name={agent.name} />}
         action={
           <Button tone="sage" size="sm" onClick={onOpenThread}>
             Open thread

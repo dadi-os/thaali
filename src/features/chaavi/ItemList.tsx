@@ -8,7 +8,7 @@ import { StateView } from "../../shared/states/ModuleState";
 import { Truncate } from "../../shared/ui/Truncate";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
-import { glyphFit } from "../../shared/lib/agentIcon/glyphFit";
+import { glyphFit } from "../../shared/lib/glyphFit";
 import { itemSubtitle, TYPE_META } from "./draft";
 import { isStale, usedExact, usedShort } from "./usage";
 

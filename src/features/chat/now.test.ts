@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPresence, PresenceState } from "../../types/hath";
-import { NOW_CARD, NOW_CARD_MAX_PX, NOW_GAP_PX, nowCardWidth, nowColumns, isLive, nowLine, nowWords, splitPinned, statusLine } from "./now";
+import { isLive, nowLine, nowWords, splitPinned, statusLine, unreadLabel } from "./now";
 
 function presence(state: PresenceState, activity: string | null = null): AgentPresence {
   return { state, activity, waiting_on: [], since: null };
@@ -56,30 +56,8 @@ describe("nowLine", () => {
   });
 });
 
-describe("nowColumns", () => {
-  it("fits fixed portrait cards: two in the narrowest rail, three in the default, five in the widest, never fewer than one", () => {
-    expect(nowColumns(240)).toBe(2);
-    expect(nowColumns(280)).toBe(3);
-    expect(nowColumns(540)).toBe(5);
-    expect(nowColumns(40)).toBe(1);
-  });
-});
-
-describe("nowCardWidth", () => {
-  it("shares a row's spare room between its cards so a full row spans the grid, never below the card's own width or past the cap", () => {
-    for (const width of [248, 288, 330, 388, 470, 548]) {
-      const columns = nowColumns(width);
-      const card = nowCardWidth(width);
-      expect(card).toBeGreaterThanOrEqual(NOW_CARD.width);
-      expect(card).toBeLessThanOrEqual(NOW_CARD_MAX_PX);
-      const row = columns * card + (columns - 1) * NOW_GAP_PX;
-      expect(row).toBeLessThanOrEqual(width);
-      if (card < NOW_CARD_MAX_PX) expect(width - row).toBeLessThan(columns);
-    }
-  });
-
-  it("never shrinks a card below its own width in a narrow grid, and caps it in a wide one", () => {
-    expect(nowCardWidth(60)).toBe(NOW_CARD.width);
-    expect(nowCardWidth(2000)).toBeLessThanOrEqual(NOW_CARD_MAX_PX);
+describe("unreadLabel", () => {
+  it("shows the count up to 99 and 99+ beyond", () => {
+    expect(["1", "9", "10", "99", "100", "1204"].map((n) => unreadLabel(Number(n)))).toEqual(["1", "9", "10", "99", "99+", "99+"]);
   });
 });

@@ -2,7 +2,6 @@ import { decodeThreadPage } from "../decode";
 import type { Transport } from "../transport";
 import type {
   AgentDetail,
-  AgentIconCatalogue,
   AgentRecord,
   AgentTask,
   HathHealth,
@@ -30,15 +29,6 @@ export function createHathClient(transport: Transport, baseUrl: string) {
       return transport.request({
         baseUrl,
         path: "/health",
-        method: "GET",
-      });
-    },
-
-    /** GET /icons — the agent icon catalogue: its version and every key. */
-    listIcons(): Promise<AgentIconCatalogue> {
-      return transport.request({
-        baseUrl,
-        path: "/icons",
         method: "GET",
       });
     },

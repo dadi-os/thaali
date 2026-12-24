@@ -28,7 +28,6 @@ function Harness() {
     <ThreadHeader
       onBack={() => undefined}
       title="schedule-specialist"
-      icon="calendar"
       onOpenDetails={() => undefined}
       onSearch={() => setSearching(!searching)}
       searching={searching}

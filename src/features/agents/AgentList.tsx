@@ -110,7 +110,7 @@ function AgentListRow({ row: { agent, depth }, presence, selected, dimmed, showN
         <div className="flex min-w-0 flex-1 items-center gap-2 text-left" style={{ paddingLeft: depth * INDENT }}>
           {depth > 0 ? <span className="-mt-1 size-2.5 flex-none rounded-bl-[4px] border-b border-l border-sage-line" /> : null}
           <span className={`size-2 flex-none rounded-full ${isLive(state) ? "bg-sage" : "bg-ink-ghost"}`} />
-          <AgentName name={agent.name} icon={agent.icon} avatarSize={24} selectable={false} className={`text-[14px] ${depth > 0 ? "font-medium" : "font-semibold"}`} />
+          <AgentName name={agent.name} selectable={false} className={`text-[14px] ${depth > 0 ? "font-medium" : "font-semibold"}`} />
         </div>
         <span className="w-[124px] flex-none text-left">
           {state === "idle" ? <span className="text-[13px] text-ink-muted">{STATE_LABEL[state]}</span> : <span className="text-[13px] font-medium text-sage-text">{STATE_LABEL[state]}</span>}

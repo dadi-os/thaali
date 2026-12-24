@@ -1,4 +1,4 @@
-import { iconPath, type IconFit, type IconName } from "../../ui/Icon";
+import { iconPath, type IconFit, type IconName } from "../ui/Icon";
 import { pathBounds } from "./pathBounds";
 
 /** How far a glyph's path extent (its longer side, in grid units) is brought to, so every glyph reads about as large as the next. */

@@ -85,7 +85,7 @@ const PATHS = {
 } as const;
 
 
-/** Glyphs only the agent icon catalogue draws, in the same grid and stroke; the catalogue's other keys reuse the set above. */
+/** Glyphs beyond the interface set, in the same grid and stroke, for workspace and Chaavi marks. */
 const AGENT_PATHS = {
   briefcase: "M4 8h16a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1zM9 8V6a1 1 0 011-1h4a1 1 0 011 1v2M3 13h18",
   building: "M6 21V4a1 1 0 011-1h10a1 1 0 011 1v17M3 21h18M10 7h.01M14 7h.01M10 11h.01M14 11h.01M10 21v-4h4v4",
@@ -147,7 +147,7 @@ const AGENT_PATHS = {
 /** The name of one UI icon in the set. */
 export type UiIconName = keyof typeof PATHS;
 
-/** The name of one glyph only the agent icon catalogue draws. */
+/** The name of one extra glyph beyond the interface set. */
 export type AgentGlyphName = keyof typeof AGENT_PATHS;
 
 /** The name of one icon in the set. */
@@ -156,7 +156,7 @@ export type IconName = UiIconName | AgentGlyphName;
 /** Every UI icon name, in the order the set lists them. */
 export const ICON_NAMES = Object.keys(PATHS) as UiIconName[];
 
-/** Every glyph the agent catalogue adds to the set. */
+/** Every extra glyph beyond the interface set. */
 export const AGENT_GLYPH_NAMES = Object.keys(AGENT_PATHS) as AgentGlyphName[];
 
 const ALL_PATHS: Record<IconName, string> = { ...PATHS, ...AGENT_PATHS };
