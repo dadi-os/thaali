@@ -2,13 +2,15 @@
 //
 // Each finding is printed as a `fullscreen:` line and reported, not failed on: a headless runner's window manager may refuse full screen, and the caller
 // fails only if the app exits. What is checked:
-//   window   the window enters and leaves full screen through the commands the UI uses, and says so;
-//   bar      moving the page view between its tucked and revealed places changes where it is and not its size (the page's viewport is unchanged);
+//   window   the window enters and leaves the system's full screen (his own, independent of tab full screen: the app no longer asks for it) and says so;
+//   bar      moving the page view between its tucked and revealed places changes where it is and not its size, in a windowed window (tab full screen alone,
+//            under the 40 px title bar) and in a full-screen one (both on);
 //   nesting  a page's own full screen is reported to the app on the way in and out, and leaves a window that was already full screen as it was.
 import http from "node:http";
 
 const BAR = 44;
 const EDGE = 1;
+const TITLEBAR = 40;
 
 export async function fullscreenProbe(ctx) {
   const { call, targets, connect, evaluate, siteOrigins, sleep } = ctx;
@@ -40,7 +42,20 @@ export async function fullscreenProbe(ctx) {
     }
     if (run === null) throw new Error("the probe page never appeared");
 
+    // Tab full screen alone: the window stays windowed, the region starts under the title bar and the page moves between TITLEBAR+EDGE and TITLEBAR+BAR.
+    const moveBar = async (label, width, height) => {
+      const view = { x: 0, width, height };
+      await call("browser_set_rect", { rect: { ...view, y: TITLEBAR + BAR }, seq: ++seq });
+      await sleep(400);
+      const revealed = await run("JSON.stringify([innerWidth, innerHeight])");
+      await call("browser_set_rect", { rect: { ...view, y: TITLEBAR + EDGE }, seq: ++seq });
+      await sleep(400);
+      const tucked = await run("JSON.stringify([innerWidth, innerHeight])");
+      note(`bar (${label}): page viewport with the bar up ${revealed}, tucked ${tucked}: ${revealed === tucked ? "moved, not resized" : "RESIZED"}`);
+    };
     const before = await isFull();
+    await moveBar(`windowed ${before ? "(already full screen)" : ""}`.trim(), size.width, size.height - TITLEBAR - EDGE);
+
     const asked = Date.now();
     await call("plugin:window|set_fullscreen", { label: "main", value: true });
     const entered = await until(isFull, true);
@@ -48,14 +63,7 @@ export async function fullscreenProbe(ctx) {
     await sleep(1500);
 
     const full = JSON.parse(await evaluate("JSON.stringify({ width: innerWidth, height: innerHeight })"));
-    const view = { x: 0, width: full.width, height: full.height - EDGE };
-    await call("browser_set_rect", { rect: { ...view, y: BAR }, seq: ++seq });
-    await sleep(400);
-    const revealed = await run("JSON.stringify([innerWidth, innerHeight])");
-    await call("browser_set_rect", { rect: { ...view, y: EDGE }, seq: ++seq });
-    await sleep(400);
-    const tucked = await run("JSON.stringify([innerWidth, innerHeight])");
-    note(`bar: window ${full.width}x${full.height}; page viewport with the bar up ${revealed}, tucked ${tucked}: ${revealed === tucked ? "moved, not resized" : "RESIZED"}`);
+    await moveBar("with system full screen", full.width, full.height - TITLEBAR - EDGE);
 
     await evaluate(`(() => { window.__fsSeen = []; return window.__TAURI_INTERNALS__.invoke("plugin:event|listen", { event: "browser-event", target: { kind: "Any" }, handler: window.__TAURI_INTERNALS__.transformCallback((e) => { if (e.payload.kind === "page_fullscreen") window.__fsSeen.push(e.payload.tab + ":" + e.payload.on); }) }).then(() => 0); })()`);
     const seen = () => evaluate("window.__fsSeen.join(' ')");

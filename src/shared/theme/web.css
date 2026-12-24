@@ -427,8 +427,14 @@
    */
   .web-region[data-fullscreen] {
     position: fixed;
+    top: 0;
     z-index: calc(var(--z-titlebar) + 1);
     overflow: hidden;
+  }
+
+  /* His own tab full screen fills the window below the title bar, which stays (traffic lights, window controls, and where the pointer also brings the bar). */
+  .web-region[data-fullscreen="tab"] {
+    top: 40px;
   }
 
   /* The page frame of an agent's tab takes a gray tint, a little stronger than a workspace's, so a system-owned tab cannot be mistaken for his. */

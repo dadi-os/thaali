@@ -1,6 +1,9 @@
 /**
- * Full screen for one tab: the page takes the whole window and the window goes full screen, so a shared screen shows a plain page and nothing of Dadi.
- * This file is the rule set (a reducer and its store) with no window, engine or React in it; `useFullscreen.ts` runs what it asks for.
+ * Full screen for one tab: the page fills the Thaali window (the sidebars and shell step away; the title bar stays), so a shared screen shows a plain page.
+ * It is a mode of the app's layout only and never asks the operating system for anything: the system's full screen (green button, Ctrl+Cmd+F, F11) is
+ * his own and independent, so the two combine freely and neither changes the other. A page's own full screen (a video) is the exception that takes
+ * the whole window, title bar included; the runtime puts the window full screen for it, and the app only follows what the page reports.
+ * This file is the rule set (a reducer and its store) with no window, engine or React in it; `useFullscreen.ts` runs what it needs.
  * The design is `browser-spec-2026-12-16/tab-fullscreen-design.md`.
  */
 
@@ -12,12 +15,6 @@ export type Fullscreen = {
   user: boolean;
   /** The tab whose page is showing an element full screen (a video), or null. */
   page: string | null;
-  /** Whether the window is full screen, as last reported by the system. */
-  window: boolean;
-  /** The window was already full screen when he entered, so leaving keeps it that way. */
-  keepWindow: boolean;
-  /** The window has been seen full screen since he entered; only then does the window leaving full screen end the mode. */
-  seen: boolean;
 };
 
 /** What can happen to it. */
@@ -26,53 +23,34 @@ export type FullscreenEvent =
   | { type: "toggle" }
   /** There is no local page to show any more, or he left some other way. */
   | { type: "exit" }
-  /** The system reports the window's state. */
-  | { type: "window"; full: boolean }
   /** A page entered or left the HTML full screen of one of its elements. */
-  | { type: "page"; tab: string; on: boolean }
-  /** The window refused to go full screen. */
-  | { type: "refused" };
+  | { type: "page"; tab: string; on: boolean };
 
-/** What the window must be asked for after an event, or null for nothing. */
-export type WindowCommand = "enter" | "leave" | null;
+/** Nothing full screen. */
+export const FULLSCREEN_OFF: Fullscreen = { user: false, page: null };
 
-/** Nothing full screen, in a window. */
-export const FULLSCREEN_OFF: Fullscreen = { user: false, page: null, window: false, keepWindow: false, seen: false };
-
-const left = (state: Fullscreen): Fullscreen => ({ ...state, user: false, keepWindow: false, seen: false });
-
-/** The state after `event`, and what to ask of the window. */
-export function reduceFullscreen(state: Fullscreen, event: FullscreenEvent): { state: Fullscreen; command: WindowCommand } {
+/** The state after `event`. */
+export function reduceFullscreen(state: Fullscreen, event: FullscreenEvent): Fullscreen {
   switch (event.type) {
     case "toggle":
-      if (state.user) {
-        return { state: left(state), command: state.keepWindow ? null : "leave" };
-      }
-      // A window that is already full screen (his own Ctrl+Cmd+F, or a video's) is not asked again, and is left as it is on the way out.
-      return { state: { ...state, user: true, keepWindow: state.window, seen: state.window }, command: state.window ? null : "enter" };
+      return { ...state, user: !state.user };
     case "exit":
-      return state.user ? { state: left(state), command: state.keepWindow ? null : "leave" } : { state, command: null };
-    case "window": {
-      const next = { ...state, window: event.full };
-      if (!state.user) {
-        return { state: next, command: null };
-      }
-      if (event.full) {
-        return { state: { ...next, seen: true }, command: null };
-      }
-      // The report that arrives before the transition (still windowed) is not him leaving; once it has been seen full screen, a windowed window is.
-      return { state: state.seen ? left(next) : next, command: null };
+      return state.user ? { ...state, user: false } : state;
+    case "page": {
+      const page = event.on ? event.tab : state.page === event.tab ? null : state.page;
+      return page === state.page ? state : { ...state, page };
     }
-    case "page":
-      return { state: { ...state, page: event.on ? event.tab : state.page === event.tab ? null : state.page }, command: null };
-    case "refused":
-      return { state: left(state), command: null };
   }
 }
 
 /** Whether `tab`'s page has the whole window: he asked, or the page itself is showing an element full screen. */
 export function takesWindow(state: Fullscreen, tab: string | null): boolean {
   return state.user || (tab !== null && state.page === tab);
+}
+
+/** Whether `tab`'s page covers the title bar too: only a page's own element full screen does; his own full screen leaves the title bar (traffic lights, window controls) in place. */
+export function coversTitleBar(state: Fullscreen, tab: string | null): boolean {
+  return tab !== null && state.page === tab;
 }
 
 /** Whether the toolbar can be brought up over `tab`: only in his own full screen, never over a video's. */
@@ -99,7 +77,9 @@ export function barShown(allowed: boolean, why: BarReasons): boolean {
   return allowed && (why.hint || why.hover || why.typing || why.busy || why.covered);
 }
 
-/** The row at the top of the window the page never covers in tab full screen: where the pointer is felt. */
+/** The title bar's height in px: the top of a tab's full screen. The pointer resting in the title bar also brings the bar, so the trigger is never a single pixel row. */
+export const TITLEBAR_PX = 40;
+/** The row at the top of the full-screen region the page never covers: the second place the pointer is felt. */
 export const EDGE_PX = 1;
 /** How long the bar stays up on entering, in ms. */
 export const HINT_MS = 1_600;
@@ -110,23 +90,15 @@ export const LINGER_MS = 500;
 
 /**
  * Where the native page view goes, from where the slot is drawn (`slot`). In a window, and with the bar up, it is the slot. In tab full screen with the bar
- * tucked the same box is moved up to just under the edge row, over the bar: a move, never a resize, so the page does not reflow.
+ * tucked the same box is moved up to just under the edge row (`top` is where the full-screen region starts: under the title bar), over the bar: a move, never a resize, so the page does not reflow.
  */
-export function pageRectFor(slot: PageRect, taken: boolean, allowed: boolean, shown: boolean): PageRect {
-  return taken && allowed && !shown ? { ...slot, y: EDGE_PX } : slot;
+export function pageRectFor(slot: PageRect, taken: boolean, allowed: boolean, shown: boolean, top: number): PageRect {
+  return taken && allowed && !shown ? { ...slot, y: top + EDGE_PX } : slot;
 }
 
 /** The part of `rect` inside a window `height` tall: what toasts and layers are placed against (the page view may hang below the window while the bar is up). */
 export function visiblePart(rect: PageRect, height: number): PageRect {
   return { ...rect, height: Math.max(1, Math.min(rect.height, height - rect.y)) };
-}
-
-/**
- * How far the bar is pushed down, in px. On a Mac without a notch the system menu bar slides over the top of a full-screen window when the pointer brings it
- * down, so the bar sits under it; on a notched Mac the menu bar is in the band above the window (the window is shorter than the screen), and elsewhere there is none.
- */
-export function barInset(os: string | null, screen: { height: number; availTop: number }, windowHeight: number): number {
-  return os === "macos" && windowHeight >= screen.height ? Math.max(0, Math.round(screen.availTop)) : 0;
 }
 
 /** The toast keys let through in full screen: the failure of something he just did to the page. The rest wait or are dropped. */
@@ -138,7 +110,6 @@ type Listener = () => void;
 
 let current: Fullscreen = FULLSCREEN_OFF;
 const listeners = new Set<Listener>();
-let commander: (command: Exclude<WindowCommand, null>) => void = () => undefined;
 
 /** Full screen as it stands. */
 export function getFullscreen(): Fullscreen {
@@ -153,34 +124,20 @@ export function subscribeFullscreen(listener: Listener): () => void {
   };
 }
 
-/** Names what carries a command to the window (`useFullscreen`); returns the function that takes it away again. */
-export function setWindowCommander(run: (command: Exclude<WindowCommand, null>) => void): () => void {
-  commander = run;
-  return () => {
-    if (commander === run) {
-      commander = () => undefined;
-    }
-  };
-}
-
-/** Applies `event`: the store changes first, so the layout is already the new one when the window is asked. */
+/** Applies `event`. */
 export function sendFullscreen(event: FullscreenEvent): void {
-  const { state, command } = reduceFullscreen(current, event);
+  const state = reduceFullscreen(current, event);
   if (state !== current) {
     current = state;
     for (const listener of listeners) {
       listener();
     }
   }
-  if (command !== null) {
-    commander(command);
-  }
 }
 
 /** Back to nothing full screen (tests). */
 export function resetFullscreen(): void {
   current = FULLSCREEN_OFF;
-  commander = () => undefined;
   for (const listener of listeners) {
     listener();
   }

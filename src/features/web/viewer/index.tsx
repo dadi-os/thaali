@@ -12,7 +12,7 @@ import { useWebTree } from "../data/useWebTree";
 import { isSystemOwned, tabName } from "../tree";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
-import { takesWindow } from "../local/fullscreen";
+import { coversTitleBar, takesWindow } from "../local/fullscreen";
 import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 
@@ -47,7 +47,7 @@ export function PageRegion() {
   return (
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? "" : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={`Browser: ${tabName(shown)}`}>
+        <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={`Browser: ${tabName(shown)}`}>
           {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}

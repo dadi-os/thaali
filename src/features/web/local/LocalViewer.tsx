@@ -32,8 +32,7 @@ import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
 import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
 import { loginKey, loginPrompt, permissionKey, permissionPrompt } from "./notices";
-import { barAllowed, barInset, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, visiblePart } from "./fullscreen";
-import { detectDesktopOs } from "../../../shared/desktop/os";
+import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
 import { askOf, clearAsk, localDownloads, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
@@ -51,7 +50,7 @@ function measure(element: HTMLElement): PageRect {
  * take the page that was there off at once. The page left is never on screen after the click. The arriving page is put over its picture once it has drawn,
  * fading in where the platform can. The slot's own drawing cross-fades from one tab to the next and waits on nothing.
  *
- * In full screen (`fullscreen.ts`) the region covers the window and nothing here is laid out differently: the toolbar is still drawn at the top and the
+ * In full screen (`fullscreen.ts`) the region fills the window under the title bar and nothing here is laid out differently: the toolbar is still drawn at the top and the
  * native page lies over it from the edge row down. Bringing the bar up is one move of the page view down to its slot, tucking it the move back; the page is
  * never resized for it.
  */
@@ -113,6 +112,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   /** How the page view is placed now, read by the effect that reports it (which outlives a render). */
   const placing = useRef({ taken, allowed, shown });
   placing.current = { taken, allowed, shown };
+  const shownNow = useRef(shown);
+  shownNow.current = shown;
   const reportNow = useRef<() => void>(() => undefined);
   // Entering shows the bar for a moment (the first frame is the ordinary bar over the page, and it shows where the way back is), then the page covers it.
   useEffect(() => {
@@ -135,6 +136,21 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       stop();
       window.removeEventListener("blur", putBarAway);
       clearTimeout(hoverTimer.current);
+    };
+  }, [allowed]);
+  // The title bar stays in his own full screen, so the pointer resting in it brings the bar as the top edge of the page does (at the screen's top edge in system full screen the macOS menu bar slides over the title bar and the two come together).
+  useEffect(() => {
+    const titlebar = document.querySelector(".titlebar");
+    if (!allowed || titlebar === null) {
+      return undefined;
+    }
+    const enter = () => hoverSoon(true, shownNow.current ? 0 : DWELL_MS);
+    const out = () => hoverSoon(false, LINGER_MS);
+    titlebar.addEventListener("pointerenter", enter);
+    titlebar.addEventListener("pointerleave", out);
+    return () => {
+      titlebar.removeEventListener("pointerenter", enter);
+      titlebar.removeEventListener("pointerleave", out);
     };
   }, [allowed]);
   const saveLogin = () =>
@@ -178,7 +194,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       return undefined;
     }
     let cancelled = false;
-    const place = () => pageRectFor(measure(element), placing.current.taken, placing.current.allowed, placing.current.shown);
+    const place = () => pageRectFor(measure(element), placing.current.taken, placing.current.allowed, placing.current.shown, bar.current?.getBoundingClientRect().top ?? 0);
     const rect = place();
     const warm = litPage(pointer.id) !== undefined;
     // The tab is marked lit before the page is created: the engine reports its load as it goes, and a report for a tab not yet marked would be dropped.
@@ -597,8 +613,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   }, [menu, downloadsAt, fill, sitePermissions, asked === null]);
 
   // With the bar tucked the page sits above where its slot is drawn, by the bar's height.
-  const lift = taken && allowed && !shown ? Math.max(0, (region.current?.getBoundingClientRect().top ?? EDGE_PX) - EDGE_PX) : 0;
-  const inset = allowed ? barInset(detectDesktopOs(), { height: window.screen.height, availTop: (window.screen as { availTop?: number }).availTop ?? 0 }, window.innerHeight) : 0;
+  const lift = taken && allowed && !shown ? Math.max(0, (region.current?.getBoundingClientRect().top ?? EDGE_PX) - (bar.current?.getBoundingClientRect().top ?? 0) - EDGE_PX) : 0;
   useFieldChip({ tab: pointer.id, region, lift, host: hostOf(), field: fieldOf(pointer.id), busy: menu !== null || downloadsAt !== null || fill !== null || sitePermissions || asked !== null });
 
   return (
@@ -608,7 +623,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         className="web-bar flex-none"
         hidden={taken && !allowed}
         data-shown={allowed && shown ? "" : undefined}
-        style={allowed ? { paddingTop: inset, paddingLeft: detectDesktopOs() === "macos" ? TRAFFIC_LIGHTS_PX : undefined } : undefined}
         onPointerEnter={allowed ? () => hoverSoon(true, shown ? 0 : DWELL_MS) : undefined}
         onPointerLeave={allowed ? () => hoverSoon(false, LINGER_MS) : undefined}
         onKeyDown={allowed ? (event) => (event.key === "Escape" ? putBarAway() : undefined) : undefined}
@@ -633,7 +647,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       </div>
       {/* In full screen the slot is as tall as the page view (the window, less the edge row under his own full screen) whether or not the bar is up, so the picture that stands in is never a different size from the page. */}
-      <div ref={region} className="relative min-h-0 flex-1" data-local-page="" style={taken ? { flex: "none", height: allowed ? `calc(100dvh - ${EDGE_PX}px)` : "100dvh" } : undefined}>
+      <div ref={region} className="relative min-h-0 flex-1" data-local-page="" style={taken ? { flex: "none", height: allowed ? `calc(100dvh - ${TITLEBAR_PX}px - ${EDGE_PX}px)` : "100dvh" } : undefined}>
         {/* A new tab in full screen is a plain ground under the bar, its address ready: the app's own blank page, with its links into Dadi, is not shown on a shared screen. */}
         {blank && !taken ? <BlankTab tree={tree} tab={tab} onOpen={(url) => setLaunch({ tab: pointer.id, url })} /> : null}
         {blank ? null : <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />}
@@ -646,9 +660,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     </div>
   );
 }
-
-/** The room kept clear at the left of the full-screen bar on macOS, in px: the traffic lights come down over it with the system menu bar. */
-const TRAFFIC_LIGHTS_PX = 72;
 
 /** The slot's drawing of one tab arriving over the one before: a short cross-fade. The one before stays whole underneath until it is covered, so the slot never dips to its ground. */
 const SLOT_IN = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 1, transition: { duration: FAST_S } }, transition: { duration: FAST_S, ease: EASE } } as const;

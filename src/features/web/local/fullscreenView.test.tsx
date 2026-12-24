@@ -26,15 +26,6 @@ vi.mock("../../../shared/desktop/overlay", () => ({
   closeOverlay: vi.fn(async () => undefined),
   sendOverlayReply: vi.fn(async () => undefined),
 }));
-const win = vi.hoisted(() => ({ set: vi.fn(async (_full: boolean) => undefined), report: (_full: boolean) => undefined as void }));
-vi.mock("../../../shared/desktop/window", () => ({
-  setWindowFullscreen: win.set,
-  isWindowFullscreen: async () => false,
-  watchFullscreen: (onChange: (full: boolean) => void) => {
-    win.report = onChange;
-    return () => undefined;
-  },
-}));
 vi.mock("motion/react", async (original) => {
   const real = await original<typeof import("motion/react")>();
   const { createElement } = await import("react");
@@ -110,7 +101,6 @@ beforeEach(async () => {
   resetPrompts();
   rects.length = 0;
   evaluated.length = 0;
-  win.set.mockClear();
   overlays.open.mockClear();
   resetLocal();
   resetToasts();
@@ -145,11 +135,10 @@ afterEach(async () => {
 });
 
 describe("a tab in full screen", () => {
-  it("covers the window with the same region, asks the window once, and hides, opens or remounts nothing", async () => {
+  it("fills the window with the same region, never asks the system for full screen, and hides, opens or remounts nothing", async () => {
     await toggle();
     await pass(50);
-    expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
-    expect(win.set.mock.calls).toEqual([[true]]);
+    expect(region()?.getAttribute("data-fullscreen")).toBe("tab");
     expect(calls.filter((call) => call !== "rect")).toEqual([]);
     expect(Object.keys(flashCounts()).filter((cause) => cause.startsWith("unmount:") || cause.startsWith("mount:"))).toEqual([]);
     expect(bar().querySelector("[aria-label='Exit full screen']")).not.toBeNull();
@@ -209,14 +198,13 @@ describe("a tab in full screen", () => {
     expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
   });
 
-  it("leaves by the bar's button, the menu item or the chord's action, and gives the window back", async () => {
+  it("leaves by the bar's button, the menu item or the chord's action", async () => {
     await toggle();
     await pass(50);
     await act(async () => bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!.click());
     await pass(50);
     expect(getFullscreen().user).toBe(false);
     expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
-    expect(win.set.mock.calls).toEqual([[true], [false]]);
     expect(bar().querySelector("[aria-label='Back to Dadi']")).not.toBeNull();
     await act(async () => void runMenuAction("tab.fullscreen", undefined, 10_000));
     expect(getFullscreen().user).toBe(true);
@@ -224,16 +212,30 @@ describe("a tab in full screen", () => {
     expect(getFullscreen().user).toBe(false);
   });
 
-  it("ends when the window leaves full screen some other way, and when no local page is left to show", async () => {
+  it("is not changed by the system's full screen (the window resizing), and ends when no local page is left to show", async () => {
     await toggle();
-    await act(async () => win.report(true));
-    await act(async () => win.report(false));
-    expect(getFullscreen().user).toBe(false);
-    expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
-    await toggle();
+    await act(async () => void (window.innerHeight = 1117, window.dispatchEvent(new Event("resize"))));
+    await pass(50);
+    expect(getFullscreen().user).toBe(true);
     await open(null);
     await pass(50);
     expect(getFullscreen().user).toBe(false);
+  });
+
+  it("brings the bar when the pointer rests in the title bar, which stays", async () => {
+    const titlebar = document.createElement("div");
+    titlebar.className = "titlebar";
+    document.body.append(titlebar);
+    await toggle();
+    await pass(HINT_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    await act(async () => titlebar.dispatchEvent(new MouseEvent("pointerenter")));
+    await pass(DWELL_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await act(async () => titlebar.dispatchEvent(new MouseEvent("pointerleave")));
+    await pass(LINGER_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    titlebar.remove();
   });
 
   it("shows a new tab as a plain ground with the bar up, not the app's own blank page", async () => {
@@ -266,12 +268,11 @@ describe("a tab in full screen", () => {
 });
 
 describe("a video's own full screen", () => {
-  it("gives its tab the whole window with no bar, and returns it; the window is not asked (the runtime does that)", async () => {
+  it("gives its tab the whole window, title bar included, with no bar, and returns it", async () => {
     await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: true }));
     await pass(50);
-    expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
+    expect(region()?.getAttribute("data-fullscreen")).toBe("page");
     expect(bar().hidden).toBe(true);
-    expect(win.set).not.toHaveBeenCalled();
     await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: false }));
     await pass(50);
     expect(region()?.hasAttribute("data-fullscreen")).toBe(false);

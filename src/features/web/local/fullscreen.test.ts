@@ -1,78 +1,53 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import { barAllowed, barInset, barShown, EDGE_PX, FULLSCREEN_OFF, getFullscreen, pageRectFor, reduceFullscreen, resetFullscreen, sendFullscreen, setWindowCommander, takesWindow, toastPasses, visiblePart, type Fullscreen, type FullscreenEvent } from "./fullscreen";
+import { afterEach, describe, expect, it } from "vitest";
+import { barAllowed, barShown, coversTitleBar, EDGE_PX, FULLSCREEN_OFF, getFullscreen, pageRectFor, reduceFullscreen, resetFullscreen, sendFullscreen, takesWindow, TITLEBAR_PX, toastPasses, visiblePart, type Fullscreen, type FullscreenEvent } from "./fullscreen";
 
-/** Runs events in order; returns the last state and every window command asked for. */
-function run(events: FullscreenEvent[], from: Fullscreen = FULLSCREEN_OFF): { state: Fullscreen; commands: string[] } {
-  const commands: string[] = [];
-  let state = from;
-  for (const event of events) {
-    const next = reduceFullscreen(state, event);
-    state = next.state;
-    if (next.command !== null) {
-      commands.push(next.command);
-    }
-  }
-  return { state, commands };
-}
+/** Runs events in order; returns the last state. */
+const run = (events: FullscreenEvent[], from: Fullscreen = FULLSCREEN_OFF): Fullscreen => events.reduce(reduceFullscreen, from);
 
 describe("tab full screen: the rules", () => {
-  it("entering takes the window full screen and leaving gives it back", () => {
-    const entered = run([{ type: "toggle" }]);
-    expect(entered.state.user).toBe(true);
-    expect(entered.commands).toEqual(["enter"]);
-    const out = run([{ type: "window", full: true }, { type: "toggle" }], entered.state);
-    expect(out.state.user).toBe(false);
-    expect(out.commands).toEqual(["leave"]);
+  it("toggles on and off, and ending it with nothing on changes nothing", () => {
+    expect(run([{ type: "toggle" }]).user).toBe(true);
+    expect(run([{ type: "toggle" }, { type: "toggle" }]).user).toBe(false);
+    expect(run([{ type: "toggle" }, { type: "exit" }]).user).toBe(false);
+    expect(reduceFullscreen(FULLSCREEN_OFF, { type: "exit" })).toBe(FULLSCREEN_OFF);
   });
 
-  it("a window that was already full screen is not asked again and stays full screen on the way out", () => {
-    const { state, commands } = run([{ type: "window", full: true }, { type: "toggle" }, { type: "toggle" }]);
-    expect(commands).toEqual([]);
-    expect(state).toMatchObject({ user: false, window: true });
+  it("is independent of the system's window full screen: the state has no window in it, so tab on/off and window on/off combine freely", () => {
+    // The window's own state never reaches the reducer: all four combinations are the tab's state alone.
+    expect(Object.keys(FULLSCREEN_OFF).sort()).toEqual(["page", "user"]);
+    const on = run([{ type: "toggle" }]);
+    expect(takesWindow(on, "t1")).toBe(true);
+    expect(barAllowed(on, "t1")).toBe(true);
+    expect(takesWindow(FULLSCREEN_OFF, "t1")).toBe(false);
   });
 
-  it("the windowed report that arrives before the transition does not end it", () => {
-    const { state, commands } = run([{ type: "toggle" }, { type: "window", full: false }]);
-    expect(state.user).toBe(true);
-    expect(commands).toEqual(["enter"]);
+  it("his own full screen leaves the title bar; only a page's element covers it", () => {
+    const user = run([{ type: "toggle" }]);
+    expect(takesWindow(user, "t1")).toBe(true);
+    expect(coversTitleBar(user, "t1")).toBe(false);
+    const video = run([{ type: "page", tab: "t1", on: true }]);
+    expect(takesWindow(video, "t1")).toBe(true);
+    expect(coversTitleBar(video, "t1")).toBe(true);
+    expect(coversTitleBar(video, "t2")).toBe(false);
   });
 
-  it("the window leaving full screen by another route (the green button, Ctrl+Cmd+F, F11) ends it without asking the window again", () => {
-    const { state, commands } = run([{ type: "toggle" }, { type: "window", full: true }, { type: "window", full: false }]);
-    expect(state.user).toBe(false);
-    expect(commands).toEqual(["enter"]);
-  });
-
-  it("leaving before the window got there still asks it to come back (interrupted mid-transition)", () => {
-    expect(run([{ type: "toggle" }, { type: "toggle" }]).commands).toEqual(["enter", "leave"]);
-  });
-
-  it("no local page left to show ends it; with nothing on, that asks nothing", () => {
-    expect(run([{ type: "toggle" }, { type: "exit" }])).toMatchObject({ state: { user: false }, commands: ["enter", "leave"] });
-    expect(run([{ type: "exit" }]).commands).toEqual([]);
-  });
-
-  it("a refused window undoes the mode", () => {
-    expect(run([{ type: "toggle" }, { type: "refused" }]).state.user).toBe(false);
-  });
-
-  it("a video's own full screen gives that tab the window, with no bar, and nests inside tab full screen", () => {
-    const video = run([{ type: "page", tab: "t1", on: true }]).state;
+  it("a video's own full screen gives that tab the window with no bar, alone or inside tab full screen, and the other tabs keep theirs", () => {
+    const video = run([{ type: "page", tab: "t1", on: true }]);
     expect(takesWindow(video, "t1")).toBe(true);
     expect(takesWindow(video, "t2")).toBe(false);
     expect(barAllowed(video, "t1")).toBe(false);
-    // Inside tab full screen: the bar is off over the video and back when it ends; the window is never asked, since the runtime owns that.
-    const nested = run([{ type: "toggle" }, { type: "window", full: true }, { type: "page", tab: "t1", on: true }]);
-    expect(barAllowed(nested.state, "t1")).toBe(false);
-    expect(barAllowed(nested.state, "t2")).toBe(true);
-    const after = run([{ type: "page", tab: "t1", on: false }], nested.state);
-    expect(after.commands).toEqual([]);
-    expect(after.state).toMatchObject({ user: true, page: null });
-    expect(barAllowed(after.state, "t1")).toBe(true);
+    const nested = run([{ type: "toggle" }, { type: "page", tab: "t1", on: true }]);
+    expect(barAllowed(nested, "t1")).toBe(false);
+    expect(barAllowed(nested, "t2")).toBe(true);
+    const after = run([{ type: "page", tab: "t1", on: false }], nested);
+    expect(after).toEqual({ user: true, page: null });
+    expect(barAllowed(after, "t1")).toBe(true);
+    // Leaving tab full screen under a video leaves the video.
+    expect(run([{ type: "toggle" }], nested)).toEqual({ user: false, page: "t1" });
   });
 
   it("another tab leaving full screen does not clear the one that is in it", () => {
-    expect(run([{ type: "page", tab: "t1", on: true }, { type: "page", tab: "t2", on: false }]).state.page).toBe("t1");
+    expect(run([{ type: "page", tab: "t1", on: true }, { type: "page", tab: "t2", on: false }]).page).toBe("t1");
   });
 });
 
@@ -88,24 +63,18 @@ describe("the bar", () => {
 
   it("moves the page view and never resizes it", () => {
     const slot = { x: 0, y: 44, width: 1440, height: 899 };
-    expect(pageRectFor(slot, true, true, false)).toEqual({ x: 0, y: EDGE_PX, width: 1440, height: 899 });
-    expect(pageRectFor(slot, true, true, true)).toEqual(slot);
+    expect(pageRectFor(slot, true, true, false, 0)).toEqual({ x: 0, y: EDGE_PX, width: 1440, height: 899 });
+    // Under the title bar the page is tucked to just under the region's own top.
+    expect(pageRectFor(slot, true, true, false, TITLEBAR_PX)).toEqual({ x: 0, y: TITLEBAR_PX + EDGE_PX, width: 1440, height: 899 });
+    expect(pageRectFor(slot, true, true, true, 0)).toEqual(slot);
     // In a window, and under a video's own full screen (the bar is not drawn, so the slot is the window), the page is where its slot is.
-    expect(pageRectFor({ x: 300, y: 84, width: 800, height: 700 }, false, false, false)).toEqual({ x: 300, y: 84, width: 800, height: 700 });
-    expect(pageRectFor({ x: 0, y: 0, width: 1440, height: 900 }, true, false, false)).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
+    expect(pageRectFor({ x: 300, y: 84, width: 800, height: 700 }, false, false, false, 0)).toEqual({ x: 300, y: 84, width: 800, height: 700 });
+    expect(pageRectFor({ x: 0, y: 0, width: 1440, height: 900 }, true, false, false, 0)).toEqual({ x: 0, y: 0, width: 1440, height: 900 });
   });
 
   it("places toasts against the part of the page inside the window", () => {
     expect(visiblePart({ x: 0, y: 44, width: 1440, height: 899 }, 900)).toEqual({ x: 0, y: 44, width: 1440, height: 856 });
     expect(visiblePart({ x: 0, y: 1, width: 1440, height: 899 }, 900)).toEqual({ x: 0, y: 1, width: 1440, height: 899 });
-  });
-
-  it("sits under the system menu bar only on a Mac whose full-screen window is as tall as the screen", () => {
-    expect(barInset("macos", { height: 900, availTop: 25 }, 900)).toBe(25);
-    // A notched Mac: the window ends under the band the menu bar lives in.
-    expect(barInset("macos", { height: 1117, availTop: 38 }, 1079)).toBe(0);
-    expect(barInset("windows", { height: 1080, availTop: 0 }, 1080)).toBe(0);
-    expect(barInset(null, { height: 900, availTop: 25 }, 900)).toBe(0);
   });
 });
 
@@ -123,18 +92,11 @@ describe("what may be drawn over a full-screen page", () => {
 describe("the store", () => {
   afterEach(() => resetFullscreen());
 
-  it("changes before the window is asked, so the layout is the new one when the system looks", () => {
-    const seen: boolean[] = [];
-    setWindowCommander(() => seen.push(getFullscreen().user));
+  it("holds the state, and a no-op event changes nothing", () => {
     sendFullscreen({ type: "toggle" });
-    sendFullscreen({ type: "toggle" });
-    expect(seen).toEqual([true, false]);
-  });
-
-  it("asks nothing of a commander that was taken away", () => {
-    const run = vi.fn();
-    setWindowCommander(run)();
-    sendFullscreen({ type: "toggle" });
-    expect(run).not.toHaveBeenCalled();
+    expect(getFullscreen().user).toBe(true);
+    const before = getFullscreen();
+    sendFullscreen({ type: "page", tab: "t1", on: false });
+    expect(getFullscreen()).toBe(before);
   });
 });
