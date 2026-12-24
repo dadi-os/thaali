@@ -34,9 +34,28 @@ export function markMuted(tab: string, value: boolean): void {
   publish(new Map(lit));
 }
 
-/** A login a page submitted that Chaavi does not hold: the site and username only. */
-export type LoginOffer = { host: string; username: string };
+/** A login a page submitted and moved on from: the site, the username and whether it was a password change. Whether Chaavi holds it is decided after (`logins.ts`). */
+export type LoginOffer = { host: string; username: string; change: boolean };
 let offers = new Map<string, LoginOffer>();
+/** The Chaavi item each tab was last filled from, to tell which login a password-only or change form belongs to. */
+const filledFrom = new Map<string, string>();
+const loginForms = new Set<(tab: string, form: "login" | "username" | "new" | "") => void>();
+
+/** Remembers that `tab` was just filled from Chaavi item `item`. */
+export function noteFilled(tab: string, item: string): void {
+  filledFrom.set(tab, item);
+}
+
+/** The Chaavi item `tab` was last filled from, if any. */
+export function lastFilledOf(tab: string): string | undefined {
+  return filledFrom.get(tab);
+}
+
+/** Hears the sign-in form a lit tab's page shows, as it changes; returns the unsubscribe function. */
+export function onLoginForm(listener: (tab: string, form: "login" | "username" | "new" | "") => void): () => void {
+  loginForms.add(listener);
+  return () => void loginForms.delete(listener);
+}
 
 const NEVER_KEY = "thaali.neverSaveLogin";
 
@@ -253,8 +272,12 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     publish(new Map(lit));
     return;
   }
+  if (event.kind === "login_form") {
+    loginForms.forEach((listener) => listener(event.tab, event.form));
+    return;
+  }
   if (event.kind === "login_submitted") {
-    offers = new Map(offers).set(event.tab, { host: event.host, username: event.username });
+    offers = new Map(offers).set(event.tab, { host: event.host, username: event.username, change: event.change });
     publish(new Map(lit));
     return;
   }
@@ -293,6 +316,7 @@ export function markDim(tab: string): void {
     const next = new Map(lit);
     next.delete(tab);
     fields.delete(tab);
+    filledFrom.delete(tab);
     publish(next);
   }
 }
@@ -300,6 +324,7 @@ export function markDim(tab: string): void {
 /** Empties the store (tests). */
 export function resetLocal(): void {
   sleeping.clear();
+  filledFrom.clear();
   publish(new Map());
 }
 

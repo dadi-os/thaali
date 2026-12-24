@@ -63,13 +63,36 @@
   };
   document.addEventListener("focusin", (event) => consider(event.composedPath()[0]), true);
   document.addEventListener("focusout", () => setTimeout(() => consider(deepActive()), 0), true);
+  // The top document also says which sign-in form the page shows (`login_form.js`), when it changes: on load, as a single-page app draws
+  // its form, as a two-step sign-in moves from the username to the password, and as a same-origin frame below changes (it asks the top
+  // to look again). The app fills a sign-in form from it, and tells a failed sign-in (the form is back) from one that went through.
+  const loginForm = __LOGIN_FORM__;
+  let formShown = null, formTimer = 0, formAt = 0;
+  const checkForm = () => {
+    formTimer = 0;
+    formAt = Date.now();
+    let found;
+    try { found = loginForm(document); } catch (e) { return; }
+    const password = !!(found.password || found.current || found.fresh.length);
+    const key = [found.kind || "", !!found.user, password].join("|");
+    if (key === formShown) return;
+    formShown = key;
+    send({ t: "form", form: found.kind || "", user: !!found.user, password });
+  };
+  // At most about twice a second: the walk covers every element, and a busy page changes all the time.
+  const recheck = () => { if (top && formTimer === 0) formTimer = setTimeout(checkForm, Math.max(150, 500 - (Date.now() - formAt))); };
   // A field that appears focused (autofocus, the second step of a sign-in replacing the first) and one that moves are caught by watching the document.
   let pending = 0;
-  const watch = () => { if (pending === 0) pending = setTimeout(() => { pending = 0; consider(deepActive()); }, 120); };
+  const watch = () => {
+    if (pending === 0) pending = setTimeout(() => { pending = 0; consider(deepActive()); }, 120);
+    if (top) recheck();
+    else { try { const relay = window.top.__dadiFields; if (relay && typeof relay.recheck === "function") relay.recheck(); } catch (e) { /* a cross-origin top */ } }
+  };
   const start = () => { new MutationObserver(watch).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["type", "style", "class", "hidden"] }); watch(); };
   if (document.documentElement) start(); else document.addEventListener("DOMContentLoaded", start, { once: true });
   window.addEventListener("scroll", watch, true);
   window.addEventListener("resize", watch);
+  window.addEventListener("load", watch);
   // A press on the page never reaches the app's own document, so the app is told of it (to put away an address being edited).
   window.addEventListener("pointerdown", (event) => { if (event.isTrusted) send({ t: "pagedown" }); }, true);
   // A press, or Enter or Space, in any frame: the app opens a window the page asks for right after it in front, and one nothing asked for behind.
@@ -79,7 +102,7 @@
   // While the app shows its suggestion it sets `__dadiFields.open` to the number of rows; the arrow keys then move in it, Enter takes the
   // highlighted one and Escape puts it away. The keys go to the app, which owns the highlight.
   let armed = false;
-  const state = { open: 0, send };
+  const state = { open: 0, send, recheck };
   if (top) Object.defineProperty(window, "__dadiFields", { value: state, configurable: true });
   const live = () => (top ? state : window.top.__dadiFields);
   document.addEventListener("keydown", (event) => {

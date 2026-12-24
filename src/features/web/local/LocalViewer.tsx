@@ -4,7 +4,6 @@ import { BREATH_S, EASE, FAST_S, SLOW_S } from "../../../shared/motion";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
-import { note } from "../../../contexts/note";
 import { closePrompt, showPrompt } from "../../../contexts/prompts";
 import { revealFile } from "../../../shared/desktop/download";
 import { browserEngine, defaultBrowserStatus, focusApp, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
@@ -31,9 +30,10 @@ import { describeActions, useOverlay } from "./useOverlay";
 import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
 import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
-import { loginKey, loginPrompt, permissionKey, permissionPrompt } from "./notices";
+import { permissionKey, permissionPrompt } from "./notices";
+import { useChaaviLogins } from "./useChaaviLogins";
 import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
-import { askOf, clearAsk, localDownloads, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, localDownloads, fieldOf, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -89,7 +89,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const engineState = warmOf(pointer.workspace_id)?.engine;
   const shownFailure = failure ?? openFailure(pointer.id) ?? (engineState?.state === "failed" ? engineState.message : null);
   const ask = askOf(pointer.id);
-  const offer = offerOf(pointer.id);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, getFullscreen);
   const taken = takesWindow(fullscreen, pointer.id);
   const allowed = barAllowed(fullscreen, pointer.id);
@@ -153,15 +152,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       titlebar.removeEventListener("pointerleave", out);
     };
   }, [allowed]);
-  const saveLogin = () =>
-    engine.saveLogin(pointer.id).then(
-      () => {
-        clearOffer(pointer.id);
-        note("Saved to Chaavi");
-      },
-      (error) => pushToast({ key: "web-login-saved", tone: "error", title: "Couldn’t save the login", body: failureWords(error) }),
-    );
-  const declineLogin = () => void engine.dropLogin(pointer.id).finally(() => clearOffer(pointer.id));
   const answer = (allowed: boolean) => {
     if (ask === undefined) {
       return;
@@ -525,17 +515,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked?.id]);
 
-  // A login the page submitted, and a permission it asked for, are asked under the address bar: they never take room from the page, and they go when answered or when the page moves on.
-  useEffect(() => {
-    if (offer === undefined) {
-      closePrompt(loginKey(pointer.id));
-    } else if (neverSavedHosts().includes(offer.host)) {
-      declineLogin();
-    } else {
-      showPrompt(loginPrompt(offer, pointer.id, { save: () => void saveLogin(), later: declineLogin, never: () => { neverSaveFor(offer.host); declineLogin(); } }));
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [offer?.host, offer?.username]);
+  // A login the page submitted (`useChaaviLogins`), and a permission it asked for, are asked under the address bar: they never take room from the page, and they go when answered or when the page moves on.
+  useChaaviLogins({ tab: pointer.id, url: tab.url, ours: !owned && pointer.created_by === "user" });
   useEffect(() => {
     if (ask === undefined) {
       closePrompt(permissionKey(pointer.id));
@@ -544,13 +525,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.origin, ask?.permission]);
-  useEffect(
-    () => () => {
-      closePrompt(loginKey(pointer.id));
-      closePrompt(permissionKey(pointer.id));
-    },
-    [pointer.id],
-  );
+  useEffect(() => () => closePrompt(permissionKey(pointer.id)), [pointer.id]);
 
   const menuList: ActionList = [...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions];
   useEffect(() => {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../shared/api", () => ({ chaavi: {} }));
 vi.mock("../../../shared/desktop/browser", () => ({ fillLocal: vi.fn() }));
+vi.mock("./store", () => ({ noteFilled: vi.fn() }));
 
 import type { ChaaviItem } from "../../../types/chaavi";
 import { matchOf, registrableDomain, toFillItem } from "./fillSource";

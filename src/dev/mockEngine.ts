@@ -72,6 +72,7 @@ export function installMockEngine(setEngine: (engine: BrowserEngine) => void): v
     setPermission: async () => undefined,
     permissions: async () => [],
     saveLogin: async () => undefined,
+    loginMatches: async () => null,
     setMuted: async () => undefined,
     answerDisplay: async () => undefined,
     dropLogin: async () => undefined,

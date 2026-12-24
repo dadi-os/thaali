@@ -69,6 +69,7 @@ const engine: BrowserEngine = {
   setPermission: async () => undefined,
   permissions: async () => [],
   saveLogin: async () => undefined,
+  loginMatches: async () => null,
   setMuted: async () => undefined,
   answerDisplay: async () => undefined,
   dropLogin: async () => undefined,

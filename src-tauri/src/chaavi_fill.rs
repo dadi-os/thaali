@@ -25,10 +25,16 @@ pub struct FillResult {
     pub skipped: Vec<String>,
 }
 
+/// The shared reading of a page's sign-in fields (`login_form.js`): the fill below, the page's form watcher and the save capture all use it.
+pub(crate) const LOGIN_FORM: &str = include_str!("login_form.js");
+
 /// The page-side half. It runs once, leaves no globals, refuses unless the page is still on `host`
-/// (or a subdomain of it), and returns only field names. `secrets` is a flat object of strings.
+/// (or a subdomain of it), and returns only field names. `secrets` is a flat object of strings, or null to ask which login
+/// fields are there and still empty without filling anything. `auto` is a fill nobody asked for: it fills only a sign-in form
+/// (never a sign-up or change form), only empty fields, nothing when a field already holds something else, and nothing when the
+/// form posts to another site. No fill ever submits.
 const PAGE_SCRIPT: &str = r#"(() => {
-  const host = __HOST__, kind = __KIND__, secrets = __SECRETS__;
+  const host = __HOST__, kind = __KIND__, secrets = __SECRETS__, auto = __AUTO__;
   const page = location.hostname;
   if (location.protocol !== "https:" && page !== "localhost" && page !== "127.0.0.1") return JSON.stringify({ error: "insecure_page" });
   if (page !== host && !page.endsWith("." + host)) return JSON.stringify({ error: "origin_changed" });
@@ -42,7 +48,6 @@ const PAGE_SCRIPT: &str = r#"(() => {
     }
     return out;
   };
-  const inputs = collect(document, []).filter(visible);
   const token = (el) => (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
   const hint = (el) => ((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.placeholder || "")).toLowerCase();
   const set = (el, value) => {
@@ -56,12 +61,25 @@ const PAGE_SCRIPT: &str = r#"(() => {
   const put = (name, el, value) => { if (el && value) { set(el, value); filled.push(name); } else { skipped.push(name); } };
   const text = (el) => el.tagName === "INPUT" && ["text", "email", "tel", "search", ""].includes((el.type || "").toLowerCase());
   if (kind === "login") {
-    const pw = inputs.find((el) => el.type === "password");
-    const before = pw ? inputs.filter((el) => text(el) && (el.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING)) : inputs.filter(text);
-    const user = before.find((el) => token(el).some((t) => t === "username" || t === "email")) || before[before.length - 1];
+    const form = (__LOGIN_FORM__)(document);
+    const site = (h) => { const l = h.toLowerCase().split("."); return l.slice(l.length > 2 && l[l.length - 1].length === 2 && ["co", "com", "org", "net", "ac", "edu", "gov"].includes(l[l.length - 2]) ? -3 : -2).join("."); };
+    if (auto && ((form.kind !== "login" && form.kind !== "username") || (form.action !== null && site(form.action) !== site(page)))) return JSON.stringify({ filled, skipped: ["form"] });
+    const user = form.user && !form.user.readOnly ? form.user : null;
+    const pw = form.password || (auto ? null : form.current || form.fresh[0] || null);
+    if (secrets === null) return JSON.stringify({ empty: [["username", user], ["password", pw]].filter(([, el]) => el && el.value === "").map(([name]) => name) });
+    if (auto) {
+      // A field the person already typed in is theirs: a different value there means another account, and nothing is filled.
+      if ((user && user.value !== "" && user.value !== secrets.username) || (pw && pw.value !== "" && pw.value !== secrets.password)) return JSON.stringify({ filled, skipped: ["typed"] });
+      if (user && user.value === "") put("username", user, secrets.username);
+      if (pw && pw.value === "") put("password", pw, secrets.password);
+      return JSON.stringify({ filled, skipped });
+    }
     put("username", user, secrets.username);
     put("password", pw, secrets.password);
-  } else if (kind === "totp") {
+    return JSON.stringify({ filled, skipped });
+  }
+  const inputs = collect(document, []).filter(visible);
+  if (kind === "totp") {
     const code = inputs.find((el) => token(el).includes("one-time-code")) || inputs.find((el) => text(el) && /otp|code|token|verif/.test(hint(el)));
     put("code", code, secrets.code);
   } else if (kind === "card") {
@@ -75,6 +93,16 @@ const PAGE_SCRIPT: &str = r#"(() => {
   }
   return JSON.stringify({ filled, skipped });
 })()"#;
+
+/// The page script for one fill, with its placeholders filled in.
+pub(crate) fn page_script(host: &str, kind: &str, secrets: &Value, auto: bool) -> Result<String, String> {
+    Ok(PAGE_SCRIPT
+        .replace("__LOGIN_FORM__", LOGIN_FORM)
+        .replace("__HOST__", &serde_json::to_string(host).map_err(|e| e.to_string())?)
+        .replace("__KIND__", &serde_json::to_string(kind).map_err(|e| e.to_string())?)
+        .replace("__AUTO__", if auto { "true" } else { "false" })
+        .replace("__SECRETS__", &secrets.to_string()))
+}
 
 pub(crate) fn proxy_url(app: &AppHandle, path: &str) -> Result<String, String> {
     // Development builds only: a stand-in vault on loopback for the fill check, never a real one.
@@ -131,9 +159,28 @@ fn urlencode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
-/// Fills `item` into the lit tab `tab`, which must still be on `host` (or a subdomain). Never submits.
+/// Runs `script` in the tab's top document and reads back the JSON object it returned.
+async fn run_page(app: &AppHandle, tab: &str, host: &str, script: String) -> Result<Value, String> {
+    let answer = crate::browser::browser_eval(app.clone(), tab.to_string(), script).await?;
+    // `answer` is the JSON-encoded string the script returned: names only.
+    let inner: String = serde_json::from_str(&answer).map_err(|_| "fill_failed: the page gave no answer".to_string())?;
+    let parsed: Value = serde_json::from_str(&inner).map_err(|_| "fill_failed: the page gave no answer".to_string())?;
+    if let Some(error) = parsed.get("error").and_then(Value::as_str) {
+        return Err(format!("{error}: the page is no longer on {host}"));
+    }
+    Ok(parsed)
+}
+
+fn names(parsed: &Value, key: &str) -> Vec<String> {
+    parsed.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
+}
+
+/// Fills `item` into the lit tab `tab`, which must still be on `host` (or a subdomain). Never submits. `auto` is the fill a page's sign-in form gets by
+/// itself: the page is first asked, without any secret, whether it has an empty username or password to fill, and Chaavi is read (and the use recorded)
+/// only when it has; fields already holding something are never overwritten.
 #[tauri::command]
-pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: String, item: String, kind: FillKind, host: String) -> Result<FillResult, String> {
+pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: String, item: String, kind: FillKind, host: String, auto: Option<bool>) -> Result<FillResult, String> {
+    let auto = auto.unwrap_or(false) && matches!(kind, FillKind::Login);
     if host.is_empty() || host.contains('"') {
         return Err("invalid_request: the page host is missing".into());
     }
@@ -146,20 +193,44 @@ pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: Stri
     if page != host && !page.ends_with(&format!(".{host}")) {
         return Err(format!("origin_changed: the page is no longer on {host}"));
     }
-    let values = secrets(&app, &item, kind).await?;
-    let script = PAGE_SCRIPT
-        .replace("__HOST__", &serde_json::to_string(&host).map_err(|e| e.to_string())?)
-        .replace("__KIND__", &serde_json::to_string(&format!("{kind:?}").to_lowercase()).map_err(|e| e.to_string())?)
-        .replace("__SECRETS__", &values.to_string());
-    let answer = crate::browser::browser_eval(app, tab, script).await?;
-    // `answer` is the JSON-encoded string the script returned: names only.
-    let inner: String = serde_json::from_str(&answer).map_err(|_| "fill_failed: the page gave no answer".to_string())?;
-    let parsed: Value = serde_json::from_str(&inner).map_err(|_| "fill_failed: the page gave no answer".to_string())?;
-    if let Some(error) = parsed.get("error").and_then(Value::as_str) {
-        return Err(format!("{error}: the page is no longer on {host}"));
+    let kind_name = format!("{kind:?}").to_lowercase();
+    if auto {
+        let probe = run_page(&app, &tab, &host, page_script(&host, &kind_name, &Value::Null, true)?).await?;
+        if names(&probe, "empty").is_empty() {
+            return Ok(FillResult { filled: Vec::new(), skipped: names(&probe, "skipped") });
+        }
     }
-    let names = |key: &str| parsed.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default();
-    Ok(FillResult { filled: names("filled"), skipped: names("skipped") })
+    let values = secrets(&app, &item, kind).await?;
+    let parsed = run_page(&app, &tab, &host, page_script(&host, &kind_name, &values, auto)?).await?;
+    let filled = names(&parsed, "filled");
+    if matches!(kind, FillKind::Login) && filled.iter().any(|f| f == "password") {
+        remember_fill(&tab, &item, text(&values, "password").as_str());
+    }
+    Ok(FillResult { filled, skipped: names(&parsed, "skipped") })
+}
+
+/// What this process remembers of a page: the item last filled into it (with a digest of the password it filled, to tell a submitted
+/// password is that one without reading Chaavi again) and whether its sign-in form is showing a password field.
+#[derive(Default)]
+struct PageMemory {
+    filled: Option<(String, [u8; 32])>,
+    password_shown: bool,
+}
+
+static PAGES: std::sync::LazyLock<std::sync::Mutex<std::collections::HashMap<String, PageMemory>>> = std::sync::LazyLock::new(Default::default);
+
+fn digest(password: &str) -> [u8; 32] {
+    use sha2::Digest;
+    sha2::Sha256::digest(password.as_bytes()).into()
+}
+
+fn remember_fill(tab: &str, item: &str, password: &str) {
+    PAGES.lock().unwrap_or_else(|e| e.into_inner()).entry(tab.to_string()).or_default().filled = Some((item.to_string(), digest(password)));
+}
+
+/// Forgets what was kept about a tab's page, when the tab goes.
+pub(crate) fn forget(tab: &str) {
+    PAGES.lock().unwrap_or_else(|e| e.into_inner()).remove(tab);
 }
 
 /// The frames of one page: which is the top one, and which frame each script context belongs to.
@@ -169,14 +240,67 @@ struct Frames {
     contexts: std::collections::HashMap<i64, String>,
 }
 
-/// A login a page submitted. The password is held only here until it is saved or dropped.
+/// A login a page submitted. The password is held only here until it is saved, compared or dropped.
 pub struct CapturedLogin {
     pub host: String,
     pub username: String,
     password: String,
+    /// The page was a password change: `password` is the new password.
+    change: bool,
+    /// The top frame navigated since the submit.
+    navigated: bool,
+    /// React was told; from then the capture waits for an answer.
+    offered: bool,
 }
 
-/// Listens on the page's DevTools binding for submitted logins. When Chaavi has none for this site and username, the tab is told to offer saving it.
+/// How long after a submit's navigation the new page is looked at: a login page that comes back with a password field means the login failed.
+const SETTLE: std::time::Duration = std::time::Duration::from_millis(2500);
+
+/// Tells React of the tab's captured login, once: the page moved on from the form.
+fn offer(app: &AppHandle, tab: &str) {
+    let told = {
+        let state = app.state::<crate::browser::BrowserState>();
+        let mut logins = state.logins.lock().unwrap();
+        match logins.get_mut(tab) {
+            Some(c) if !c.offered => {
+                c.offered = true;
+                Some((c.host.clone(), c.username.clone(), c.change))
+            }
+            _ => None,
+        }
+    };
+    if let Some((host, username, change)) = told {
+        crate::browser::emit_login(app, tab, host, username, change);
+    }
+}
+
+/// A navigation of the top frame after a submit: once the new page has settled, a password field on it means the sign-in failed (or asks again) and the
+/// capture is dropped; no password field means it went through, and React is told.
+fn after_navigation(app: &AppHandle, tab: &str) {
+    {
+        let state = app.state::<crate::browser::BrowserState>();
+        let mut logins = state.logins.lock().unwrap();
+        let Some(c) = logins.get_mut(tab).filter(|c| !c.offered && !c.navigated) else { return };
+        c.navigated = true;
+    }
+    let (app, tab) = (app.clone(), tab.to_string());
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(SETTLE).await;
+        let shown = PAGES.lock().unwrap_or_else(|e| e.into_inner()).get(&tab).is_some_and(|p| p.password_shown);
+        if shown {
+            let state = app.state::<crate::browser::BrowserState>();
+            let mut logins = state.logins.lock().unwrap();
+            if logins.get(&tab).is_some_and(|c| !c.offered) {
+                logins.remove(&tab);
+            }
+            return;
+        }
+        offer(&app, &tab);
+    });
+}
+
+/// Listens on the page's DevTools binding for submitted logins and for the page's sign-in form. A submitted login is held until the page moves on from
+/// its form; React is then told the site and username, and decides whether to offer saving or updating it.
 pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::browser::TabId, binding: &str, nonce: &str) {
     use tauri_runtime_cef::{DevToolsProtocol, WebviewCefExt};
     let (handle, tab, name, nonce) = (app.clone(), tab.clone(), binding.to_string(), nonce.to_string());
@@ -188,7 +312,14 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
         let DevToolsProtocol::Event { method, params } = p else { return };
         let Ok(v) = serde_json::from_slice::<Value>(&params) else { return };
         match method.as_str() {
-            "Page.frameNavigated" if v["frame"]["parentId"].is_null() => frames.lock().unwrap().top = v["frame"]["id"].as_str().map(str::to_string),
+            "Page.frameNavigated" if v["frame"]["parentId"].is_null() => {
+                frames.lock().unwrap().top = v["frame"]["id"].as_str().map(str::to_string);
+                if let Some(tab_id) = tab.get() {
+                    PAGES.lock().unwrap_or_else(|e| e.into_inner()).entry(tab_id.clone()).or_default().password_shown = false;
+                    crate::browser::emit_login_form(&handle, &tab_id, "");
+                    after_navigation(&handle, &tab_id);
+                }
+            }
             "Runtime.executionContextCreated" if v["context"]["auxData"]["isDefault"].as_bool().unwrap_or(false) => {
                 if let (Some(id), Some(frame)) = (v["context"]["id"].as_i64(), v["context"]["auxData"]["frameId"].as_str()) {
                     frames.lock().unwrap().contexts.insert(id, frame.to_string());
@@ -232,6 +363,13 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                     Some("chipkey") => return crate::browser::emit_chip_key(&handle, &tab_id, c["key"].as_str().unwrap_or_default()),
                     // Carries the nonce, as a chord does: a page that found the binding cannot claim the window by saying it is full screen.
                     Some("fullscreen") if c["n"] == nonce.as_str() => return crate::browser::emit_page_fullscreen(&handle, &tab_id, c["on"].as_bool().unwrap_or(false)),
+                    Some("form") => {
+                        let form = c["form"].as_str().filter(|f| ["login", "username", "new"].contains(f)).unwrap_or_default();
+                        PAGES.lock().unwrap_or_else(|e| e.into_inner()).entry(tab_id.clone()).or_default().password_shown = c["password"].as_bool().unwrap_or(false);
+                        return crate::browser::emit_login_form(&handle, &tab_id, form);
+                    }
+                    // The submitted form went away without a navigation (a single-page sign-in moved on).
+                    Some("login_done") => return offer(&handle, &tab_id),
                     _ => {}
                 }
                 if c["t"] == "passkey" {
@@ -247,17 +385,8 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 if claimed != host || password.is_empty() {
                     return;
                 }
-                let (handle, tab_id) = (handle.clone(), tab_id.clone());
-                tauri::async_runtime::spawn(async move {
-                    match known(&handle, &host, &username).await {
-                        Ok(true) => {}
-                        Ok(false) => {
-                            handle.state::<crate::browser::BrowserState>().logins.lock().unwrap().insert(tab_id.clone(), CapturedLogin { host: host.clone(), username: username.clone(), password });
-                            crate::browser::emit_login(&handle, &tab_id, host, username);
-                        }
-                        Err(e) => crate::logutil::emit_with("warn", &format!("save-login check: {e}"), Some(e.split(':').next().unwrap_or("chaavi_error"))),
-                    }
-                });
+                let change = c["change"].as_bool().unwrap_or(false);
+                handle.state::<crate::browser::BrowserState>().logins.lock().unwrap().insert(tab_id, CapturedLogin { host, username, password, change, navigated: false, offered: false });
             }
             _ => {}
         }
@@ -279,38 +408,64 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
     }
 }
 
-/// Whether Chaavi already holds a login for `host` with this username.
-async fn known(app: &AppHandle, host: &str, username: &str) -> Result<bool, String> {
-    let response = reqwest::Client::new()
-        .get(proxy_url(app, &format!("/v1/items?type=login&uri={}", urlencode(&format!("https://{host}"))))?)
-        .header("X-Dadi-Actor", "thaali")
-        .timeout(std::time::Duration::from_secs(8))
-        .send()
-        .await
-        .map_err(|e| format!("chaavi_unreachable: {e}"))?;
-    if !response.status().is_success() {
-        return Err(format!("chaavi_error: Chaavi answered {}", response.status()));
+/// Which of `items` (Chaavi login ids React found for the submitted site and username) holds the password the tab's page submitted, if any. The item this
+/// tab was last filled from is told by the digest kept at fill time; any other is read from Chaavi (which records it as used by Thaali).
+#[tauri::command]
+pub async fn browser_login_matches(app: AppHandle, tab: String, items: Vec<String>) -> Result<Option<String>, String> {
+    let submitted = app.state::<crate::browser::BrowserState>().logins.lock().unwrap().get(&tab).map(|c| digest(&c.password)).ok_or("no_pending_login: there is no login to compare")?;
+    let filled = PAGES.lock().unwrap_or_else(|e| e.into_inner()).get(&tab).and_then(|p| p.filled.clone());
+    if let Some((item, fill)) = &filled {
+        if items.contains(item) && *fill == submitted {
+            return Ok(Some(item.clone()));
+        }
     }
-    let v: Value = response.json().await.map_err(|_| "chaavi_error: unreadable item list".to_string())?;
-    Ok(v["items"].as_array().is_some_and(|items| items.iter().any(|i| i["login"]["username"].as_str().unwrap_or_default() == username && i["login"]["uris"].as_array().is_some_and(|u| u.iter().any(|u| u["uri"].as_str().and_then(|u| tauri::Url::parse(u).ok()).and_then(|u| u.host_str().map(str::to_string)).as_deref() == Some(host))))))
+    for item in items.iter().filter(|i| filled.as_ref().is_none_or(|(f, _)| f != *i)) {
+        let stored = chaavi_post(&app, &format!("/v1/items/{}/login", urlencode(item))).await?;
+        if digest(&text(&stored, "password")) == submitted {
+            return Ok(Some(item.clone()));
+        }
+    }
+    Ok(None)
 }
 
-/// Saves the login the tab's page submitted as a new Chaavi item named for the site.
-#[tauri::command]
-pub async fn browser_save_login(app: AppHandle, tab: String) -> Result<(), String> {
-    let captured = app.state::<crate::browser::BrowserState>().logins.lock().unwrap().remove(&tab).ok_or("no_pending_login: there is no login to save")?;
-    let body = serde_json::json!({"type": "login", "name": captured.host, "login": {"username": captured.username, "password": captured.password, "uris": [{"uri": format!("https://{}", captured.host)}]}});
+async fn chaavi_send(app: &AppHandle, method: reqwest::Method, path: &str, body: &Value) -> Result<(), String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let response = reqwest::Client::new()
-        .post(proxy_url(&app, "/v1/items")?)
+        .request(method, proxy_url(app, path)?)
         .header("X-Dadi-Actor", "thaali")
-        .json(&body)
+        .json(body)
         .timeout(std::time::Duration::from_secs(8))
         .send()
         .await
         .map_err(|e| format!("chaavi_unreachable: {e}"))?;
-    if !response.status().is_success() {
-        return Err(format!("chaavi_error: Chaavi answered {}", response.status()));
+    let status = response.status();
+    if status.is_success() {
+        return Ok(());
     }
+    // Chaavi answers `{ error: { type, message } }`; its type is passed on (`vault_locked`, `not_found`, ...).
+    let code = response.json::<Value>().await.ok().and_then(|v| v["error"]["type"].as_str().map(str::to_string)).unwrap_or_else(|| "chaavi_error".into());
+    Err(format!("{code}: Chaavi answered {status}"))
+}
+
+/// Saves the login the tab's page submitted: as a new Chaavi item named for the site, or, given `item`, as that item's new password (Chaavi keeps the old one
+/// in the item's password history). The username is set on the item only when it had none. The capture is kept when the write fails, so it can be tried again.
+#[tauri::command]
+pub async fn browser_save_login(app: AppHandle, tab: String, item: Option<String>, set_username: Option<bool>) -> Result<(), String> {
+    let (host, username, password) = app.state::<crate::browser::BrowserState>().logins.lock().unwrap().get(&tab).map(|c| (c.host.clone(), c.username.clone(), c.password.clone())).ok_or("no_pending_login: there is no login to save")?;
+    match &item {
+        Some(id) => {
+            let mut login = serde_json::json!({ "password": password });
+            if set_username.unwrap_or(false) && !username.is_empty() {
+                login["username"] = Value::String(username);
+            }
+            chaavi_send(&app, reqwest::Method::PATCH, &format!("/v1/items/{}", urlencode(id)), &serde_json::json!({ "login": login })).await?;
+        }
+        None => {
+            let body = serde_json::json!({"type": "login", "name": host, "login": {"username": username, "password": password, "uris": [{"uri": format!("https://{host}")}]}});
+            chaavi_send(&app, reqwest::Method::POST, "/v1/items", &body).await?;
+        }
+    }
+    app.state::<crate::browser::BrowserState>().logins.lock().unwrap().remove(&tab);
     Ok(())
 }
 

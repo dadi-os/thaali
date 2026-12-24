@@ -187,6 +187,7 @@ pub fn run() {
             widevine::widevine_status,
             chaavi_fill::browser_fill,
             chaavi_fill::browser_save_login,
+            chaavi_fill::browser_login_matches,
             chaavi_fill::browser_drop_login,
             sync::browser_sync_pull,
             sync::browser_sync_apply,

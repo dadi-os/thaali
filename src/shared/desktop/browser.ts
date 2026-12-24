@@ -12,7 +12,10 @@ export type BrowserEvent =
   | { kind: "popup"; opener: string; url: string; background: boolean }
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
-  | { kind: "login_submitted"; tab: string; host: string; username: string }
+  /** A page submitted a login and moved on from its form; `change` when it was a password change (the captured password is the new one). */
+  | { kind: "login_submitted"; tab: string; host: string; username: string; change: boolean }
+  /** The sign-in form the top page shows now: a sign-in, the username step of one, a sign-up or change form, or none (`""`). */
+  | { kind: "login_form"; tab: string; form: "login" | "username" | "new" | "" }
   | { kind: "key"; tab: string; key: string }
   | { kind: "audio"; tab: string; playing: boolean }
   | { kind: "passkey"; tab: string }
@@ -95,8 +98,13 @@ export type BrowserEngine = {
   /** Saves the answer for an origin in a workspace (`null` forgets it); it applies to the page's next request. */
   setPermission(workspace: string, origin: string, permission: string, allowed: boolean | null): Promise<void>;
   permissions(): Promise<SavedPermission[]>;
-  /** Saves the login the page just submitted as a Chaavi item (the password goes from this device's process to Chaavi, never through the UI). */
-  saveLogin(tab: string): Promise<void>;
+  /**
+   * Saves the login the page just submitted (the password goes from this device's process to Chaavi, never through the UI): a new item, or, given `item`, that
+   * item's new password, with its username set too when `setUsername`. Rejects with Chaavi's error code; the capture is kept to try again.
+   */
+  saveLogin(tab: string, item?: string, setUsername?: boolean): Promise<void>;
+  /** Which of `items` holds the password the page just submitted, or null; the comparison happens in this device's process. */
+  loginMatches(tab: string, items: string[]): Promise<string | null>;
   setMuted(tab: string, muted: boolean): Promise<void>;
   /** Answers a page's request to share the screen. Sharing asks macOS for Screen Recording permission and rejects with `screen_recording_denied` without it. */
   answerDisplay(id: number, share: boolean): Promise<void>;
@@ -121,7 +129,8 @@ const tauriEngine: BrowserEngine = {
   permissions: () => invoke("browser_permissions", {}),
   setMuted: (tab, muted) => invoke("browser_set_muted", { tab, muted }),
   answerDisplay: (id, share) => invoke("browser_display_answer", { id, share }),
-  saveLogin: (tab) => invoke("browser_save_login", { tab }),
+  saveLogin: (tab, item, setUsername) => invoke("browser_save_login", { tab, item: item ?? null, setUsername: setUsername ?? false }),
+  loginMatches: (tab, items) => invoke("browser_login_matches", { tab, items }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
   snapshot: (tab) => invoke("browser_snapshot", { tab }),
@@ -223,9 +232,12 @@ export function setDefaultBrowser(): Promise<string | null> {
 /** What a fill wrote, by field name only. */
 export type FillResult = { filled: string[]; skipped: string[] };
 
-/** Fills a Chaavi item into a lit local page. The secret is read and written inside the Thaali process; only field names come back. `host` is the site the person was shown. */
-export function fillLocal(tab: string, item: string, kind: "login" | "card" | "totp", host: string): Promise<FillResult> {
-  return invoke<FillResult>("browser_fill", { tab, item, kind, host });
+/**
+ * Fills a Chaavi item into a lit local page. The secret is read and written inside the Thaali process; only field names come back. `host` is the site the person was shown.
+ * `auto` is the fill a sign-in form gets by itself: only a sign-in form, only its empty fields, and Chaavi is read only when there is one to fill.
+ */
+export function fillLocal(tab: string, item: string, kind: "login" | "card" | "totp", host: string, auto = false): Promise<FillResult> {
+  return invoke<FillResult>("browser_fill", { tab, item, kind, host, auto });
 }
 
 /** Another device pushed `workspace`'s sign-ins at `version`: take them into the profile running here (a push of our own is recognised and ignored). */

@@ -10,20 +10,25 @@ export const loginKey = (tab: string) => `web-login-${tab}`;
 /** The prompt key of a tab's permission request. */
 export const permissionKey = (tab: string) => `web-permission-${tab}`;
 
+/** What a submitted login is offered as: a new item, or a new password for the item named. */
+export type LoginAsk = { host: string; username: string } & ({ mode: "save" } | { mode: "update"; item: string });
+
 /**
- * The question asked under the address bar after a page submits a login Chaavi does not hold. Saving sends the password from this device's process straight to Chaavi; it never reaches this screen.
- * Leaving it alone is Not now; Never for this site is remembered on this device.
+ * The question asked under the address bar after a page submits a login Chaavi does not hold, or one whose password differs from the item it belongs to.
+ * Saving sends the password from this device's process straight to Chaavi; it never reaches this screen. Leaving it alone is Not now; Never for this site
+ * is remembered on this device.
  */
-export function loginPrompt(offer: { host: string; username: string }, tab: string, answers: { save: () => void; later: () => void; never: () => void }): PromptInput {
+export function loginPrompt(ask: LoginAsk, tab: string, answers: { save: () => void; later: () => void; never: () => void }): PromptInput {
+  const who = ask.username === "" ? ask.host : `${ask.username} on ${ask.host}`;
   return {
     key: loginKey(tab),
     module: "chaavi",
-    title: "Save login to Chaavi?",
-    body: offer.username === "" ? offer.host : `${offer.username} on ${offer.host}`,
+    title: ask.mode === "update" ? "Update the password in Chaavi?" : "Save login to Chaavi?",
+    body: ask.mode === "update" ? `${ask.item} · ${who}` : who,
     visibleMs: LOGIN_OFFER_MS,
     heldInFullscreen: true,
     actions: [
-      { label: "Save", fill: true, run: answers.save },
+      { label: ask.mode === "update" ? "Update" : "Save", fill: true, run: answers.save },
       { label: "Not now", run: answers.later },
       { label: "Never for this site", run: answers.never },
     ],

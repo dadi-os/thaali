@@ -3,6 +3,7 @@ import { fillLocal } from "../../../shared/desktop/browser";
 import type { ChaaviItem } from "../../../types/chaavi";
 import type { NasWebFieldFocus, NasWebFillItem } from "../../../types/nas";
 import type { FillSource } from "../viewer/fill";
+import { noteFilled } from "./store";
 
 /** Second-level labels under which a registered name takes three labels (`example.co.uk`); the few that matter, since there is no public-suffix list in the app. */
 const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "edu", "gov"]);
@@ -66,7 +67,10 @@ export function localFillSource(tab: string, pageHost: () => string): FillSource
     },
     async fill(offer, item, confirmOrigin) {
       const host = confirmOrigin ?? offer.slice(offer.indexOf(":") + 1);
-      await fillLocal(tab, item.id, item.type, host);
+      const result = await fillLocal(tab, item.id, item.type, host);
+      if (item.type === "login" && result.filled.includes("password")) {
+        noteFilled(tab, item.id);
+      }
     },
   };
 }

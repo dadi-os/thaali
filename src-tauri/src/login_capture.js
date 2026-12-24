@@ -25,27 +25,49 @@
   const bind = (payload) => { const f = globalThis[__BINDING__]; if (typeof f === "function") f(payload); };
   let last = "";
   window.addEventListener("message", (event) => { if (event.data && event.data.__dadiPasskey === true) bind(JSON.stringify({ t: "passkey" })); });
-  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 && !el.disabled; };
-  const capture = (root) => {
-    const scope = root && root.querySelectorAll ? root : document;
-    const pws = [...scope.querySelectorAll("input[type=password]")].filter((el) => visible(el) && el.value !== "");
-    if (pws.length === 0) return;
-    const pw = pws[0];
-    // A sign-up form repeats the password; both must agree or it is a change form, which is left alone.
-    if (pws.length > 1 && pws.some((el) => el.value !== pw.value)) return;
-    const texts = [...scope.querySelectorAll("input")].filter((el) => ["text", "email", "tel", ""].includes((el.type || "").toLowerCase()) && visible(el) && el.value !== "" && (el.compareDocumentPosition(pw) & Node.DOCUMENT_POSITION_FOLLOWING));
-    const user = texts.length ? texts[texts.length - 1].value : "";
-    const key = location.hostname + "\n" + user + "\n" + pw.value.length;
+  // The fields are read the way the fill reads them (`login_form.js`). A sign-in sends its username and password; a sign-up its new
+  // password (the repeats must agree); a change form its new password, marked `change`, for the login it belongs to.
+  const loginForm = __LOGIN_FORM__;
+  let watching = 0;
+  const capture = () => {
+    let found;
+    try { found = loginForm(document); } catch (e) { return; }
+    let password = null, change = false;
+    if (found.kind === "login" && found.password && found.password.value !== "") {
+      password = found.password;
+    } else if (found.kind === "new" && found.fresh.length > 0 && found.fresh[0].value !== "") {
+      if (found.fresh.some((el) => el.value !== found.fresh[0].value)) return;
+      password = found.fresh[0];
+      change = found.current !== null;
+    }
+    if (password === null) return;
+    const user = found.user ? found.user.value.trim() : "";
+    const key = location.hostname + "\n" + user + "\n" + password.value + "\n" + change;
     if (key === last) return;
     last = key;
-    bind(JSON.stringify({ t: "login", host: location.hostname, username: user, password: pw.value }));
+    bind(JSON.stringify({ t: "login", host: location.hostname, username: user, password: password.value, change }));
+    // A page that signs in without navigating (a single-page app) shows it by taking the form away: once the password field is gone and no
+    // other has taken its place, the app is told. A form that stays (a wrong password) is not a sign-in that went through.
+    clearInterval(watching);
+    const until = Date.now() + 20000;
+    watching = setInterval(() => {
+      if (Date.now() > until) { clearInterval(watching); last = ""; return; }
+      const r = password.isConnected ? password.getBoundingClientRect() : null;
+      if (r !== null && r.width > 4 && r.height > 4) return;
+      let again;
+      try { again = loginForm(document); } catch (e) { return; }
+      if (again.password || again.fresh.length) return;
+      clearInterval(watching);
+      last = "";
+      bind(JSON.stringify({ t: "login_done" }));
+    }, 400);
   };
-  document.addEventListener("submit", (event) => capture(event.target), true);
+  document.addEventListener("submit", capture, true);
   document.addEventListener("click", (event) => {
     const el = event.target instanceof Element ? event.target.closest("button, input[type=submit], [role=button]") : null;
-    if (el) capture(el.closest("form") || document);
+    if (el) capture();
   }, true);
-  document.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) capture(event.target.form || document); }, true);
+  document.addEventListener("keydown", (event) => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) capture(); }, true);
 
   // Whether the page is making sound: a media element playing unmuted, or a running AudioContext.
   const contexts = new Set();

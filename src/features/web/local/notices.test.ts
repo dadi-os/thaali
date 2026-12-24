@@ -9,7 +9,7 @@ describe("page questions asked in place", () => {
 
   it("offers to save a login with three answers, and waits out a full screen", () => {
     const a = answers();
-    showPrompt(loginPrompt({ host: "okta.example", username: "me" }, "t1", a));
+    showPrompt(loginPrompt({ host: "okta.example", username: "me", mode: "save" }, "t1", a));
     const [prompt] = getPrompts();
     expect(prompt).toMatchObject({ title: "Save login to Chaavi?", body: "me on okta.example", heldInFullscreen: true });
     expect(prompt!.actions!.map((x) => x.label)).toEqual(["Save", "Not now", "Never for this site"]);
@@ -18,9 +18,19 @@ describe("page questions asked in place", () => {
     expect(getPrompts()).toEqual([]);
   });
 
+  it("offers an update naming the item it changes", () => {
+    const a = answers();
+    showPrompt(loginPrompt({ host: "login.example.test", username: "ada", mode: "update", item: "Example" }, "t1", a));
+    const [prompt] = getPrompts();
+    expect(prompt).toMatchObject({ title: "Update the password in Chaavi?", body: "Example · ada on login.example.test" });
+    expect(prompt!.actions!.map((x) => x.label)).toEqual(["Update", "Not now", "Never for this site"]);
+    pressPrompt(prompt!.id, 0);
+    expect(a.save).toHaveBeenCalledOnce();
+  });
+
   it("counts running out of time as Not now, once", () => {
     const a = answers();
-    showPrompt(loginPrompt({ host: "h", username: "" }, "t1", a));
+    showPrompt(loginPrompt({ host: "h", username: "", mode: "save" }, "t1", a));
     const { id } = getPrompts()[0]!;
     dismissPrompt(id);
     dismissPrompt(id);
@@ -29,7 +39,7 @@ describe("page questions asked in place", () => {
 
   it("withdraws an offer the page took back without running it", () => {
     const a = answers();
-    showPrompt(loginPrompt({ host: "h", username: "u" }, "t1", a));
+    showPrompt(loginPrompt({ host: "h", username: "u", mode: "save" }, "t1", a));
     closePrompt(loginKey("t1"));
     expect(getPrompts()).toEqual([]);
     expect(a.later).not.toHaveBeenCalled();

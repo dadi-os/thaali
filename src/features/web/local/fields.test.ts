@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { Window } from "happy-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const SCRIPT = readFileSync(join(__dirname, "../../../../src-tauri/src/fields.js"), "utf8").replace(/__BINDING__/g, JSON.stringify("__dadiTest"));
+const SRC = join(__dirname, "../../../../src-tauri/src");
+const SCRIPT = readFileSync(join(SRC, "fields.js"), "utf8").replace("__LOGIN_FORM__", () => readFileSync(join(SRC, "login_form.js"), "utf8")).replace(/__BINDING__/g, JSON.stringify("__dadiTest"));
 
 type Sent = { t: string; kind?: string; x?: number; y?: number; w?: number; h?: number; key?: string };
 let sent: Sent[];

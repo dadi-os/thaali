@@ -410,8 +410,12 @@ pub enum BrowserEvent {
     Popup { opener: String, url: String, background: bool },
     Download { tab: String, url: String, state: String, path: Option<String> },
     Permission { tab: String, workspace: String, origin: String, permission: String },
-    /// A page submitted a login that Chaavi does not hold. Only the site and username are told; the password stays in this process until saved or dropped.
-    LoginSubmitted { tab: String, host: String, username: String },
+    /// A page submitted a login and then moved on (it navigated to a page with no password field, or its form went away). Only the site, the username and whether
+    /// it was a password change (`change`: the password is the new one) are told; React decides whether Chaavi holds it already. The password stays in this
+    /// process until saved, compared or dropped.
+    LoginSubmitted { tab: String, host: String, username: String, change: bool },
+    /// The top page's sign-in form changed: `form` is `login`, `username` (a first step), `new` (sign-up or password change) or empty when none is shown.
+    LoginForm { tab: String, form: String },
     /// A browser-level chord (the modifier plus `key`) pressed while a page had focus; React runs it as it would a press in its own window.
     Key { tab: String, key: String },
     /// Whether the page is making sound.
@@ -704,7 +708,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
     let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
-    let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), include_str!("links.js"), include_str!("paint.js"), keys);
+    let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), include_str!("links.js"), include_str!("paint.js"), keys).replace("__LOGIN_FORM__", crate::chaavi_fill::LOGIN_FORM);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
@@ -1098,6 +1102,7 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
     state.urls.lock().unwrap().remove(tab);
     state.painted.lock().unwrap().remove(tab);
     state.logins.lock().unwrap().remove(tab);
+    crate::chaavi_fill::forget(tab);
     app.state::<crate::sync::SyncState>().favicons.lock().unwrap().remove(tab);
 }
 
@@ -1279,8 +1284,13 @@ pub(crate) fn emit_event(app: &AppHandle, event: BrowserEvent) {
     emit(app, event);
 }
 
-pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: String) {
-    emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
+pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: String, change: bool) {
+    emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username, change });
+}
+
+/// Tells React which sign-in form the top page shows now.
+pub(crate) fn emit_login_form(app: &AppHandle, tab: &str, form: &str) {
+    emit(app, BrowserEvent::LoginForm { tab: tab.to_string(), form: form.to_string() });
 }
 
 /// The app's undo, which a page's script sends only when the page had no use for the key; kept out of [`PAGE_CHORDS`], which are swallowed outright.
