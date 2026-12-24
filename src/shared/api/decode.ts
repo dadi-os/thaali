@@ -12,7 +12,7 @@ export class ContractError extends Error {
 }
 
 const MESSAGE_KINDS: ReadonlySet<string> = new Set<MessageKind>(["message", "utterance", "reminder", "helper_result", "tool_result", "watch", "failure"]);
-const TAB_STATES: ReadonlySet<string> = new Set<NasWebTabState>(["live", "frozen", "waking", "crashed"]);
+const TAB_STATES: ReadonlySet<string> = new Set<NasWebTabState>(["live", "frozen", "waking", "crashed", "gone"]);
 const TAB_KINDS: ReadonlySet<string> = new Set<NasWebTabKind>(["web", "file", "terminal", "session"]);
 const TAB_PLACES: ReadonlySet<string> = new Set(["box", "local"]);
 

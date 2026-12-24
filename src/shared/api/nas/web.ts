@@ -21,6 +21,8 @@ export function webErrorType(error: unknown): string | null {
 
 /** What a PATCH of a tab may carry: pinning and position in place, or `workspace_id` to move it to another profile. */
 export type NasWebTabChange = {
+  /** A new title; Nas takes it for file, terminal and session tabs of the user's. */
+  title?: string;
   pinned?: boolean;
   /** Sets only the bookmark of a pinned tab: it loads nothing and opens nothing (409 `tab_not_pinned` on a tab that is not pinned, 400 `invalid_url` for a bad address). */
   pinned_url?: string;
@@ -50,10 +52,10 @@ export type NasWebTabCreate = {
 };
 
 /** What a folder is created with: a client-made `f-` and 8 hex digits id makes a retried create one folder. */
-export type NasWebFolderCreate = { id: string; name: string; after?: string; path?: string };
+export type NasWebFolderCreate = { id: string; name: string; after?: string };
 
-/** What a folder PATCH may carry: a name, a position among the workspace's folders, or the box location it is bound to (`""` unbinds). */
-export type NasWebFolderChange = { name?: string; order?: number; path?: string };
+/** What a folder PATCH may carry: a name or a position among the workspace's folders. */
+export type NasWebFolderChange = { name?: string; order?: number };
 
 /** What a tab is told to do next: go to an address, or step through its history, reload or stop. */
 export type NasWebNavigation = { url: string } | { action: "back" | "forward" | "reload" | "stop" };

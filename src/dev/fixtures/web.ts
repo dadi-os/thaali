@@ -97,7 +97,6 @@ function files(): NasWebTree {
   const home = "file:///var/home/dadi";
   return {
     ...base,
-    folders: base.folders.map((folder) => (folder.id === "f-b0000001" ? { ...folder, path: `${home}/projects` } : folder)),
     tabs: [
       ...base.tabs,
       file("f1", 10, `${home}/projects/thaali/src/schedule.ts`, "schedule.ts"),
@@ -128,7 +127,7 @@ function folders(): NasWebTree {
     ...base,
     rev: 30,
     folders: [
-      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 0, path: "file:///var/home/dadi/School/Biology 201" },
+      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 0 },
       { id: "f-b0000002", workspace_id: here, name: "Scratch", order: 1 },
       { id: "f-b0000003", workspace_id: here, name: "Reading list with a name too long to fit the sidebar", order: 2 },
     ],

@@ -14,7 +14,7 @@ export type OutboxOp =
   /** Makes a workspace the device already shows under a temporary id (`workspace`, until the box answers with its own). */
   | { kind: "newWorkspace"; id: string; body: { name: string }; workspace: NasWebWorkspace }
   /** Makes a folder the device already shows, under the id the device made for it (`f-` and 8 hex digits). `folder` is what the device shows meanwhile. */
-  | { kind: "newFolder"; id: string; workspace: string; body: { id: string; name: string; path?: string }; folder: NasWebFolder }
+  | { kind: "newFolder"; id: string; workspace: string; body: { id: string; name: string }; folder: NasWebFolder }
   /** Renames, repositions or rebinds a folder. */
   | { kind: "folder"; id: string; body: Record<string, unknown> };
 

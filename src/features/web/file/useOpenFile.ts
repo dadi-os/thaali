@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { setOpenTab } from "../../../contexts/webTab";
+import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { WEB_TREE_KEY } from "../data/keys";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -11,7 +11,7 @@ import { placeFileTab } from "./open";
 export type OpenFileOptions = { background?: boolean };
 
 /**
- * Opens a path of the box as a tab of the workspace on show: the tab already pointing at it is focused, else one is made in the folder bound to the path's place (see {@link placeFileTab}).
+ * Opens a path of the box as a tab of the workspace on show: the tab already pointing at it is focused, else one is made beside the tab it was opened from (see {@link placeFileTab}).
  * A failure reaches the person as a toast, since a click has no field to show it in.
  */
 export function useOpenFile(): (path: string, folder: boolean, options?: OpenFileOptions) => Promise<void> {
@@ -25,7 +25,7 @@ export function useOpenFile(): (path: string, folder: boolean, options?: OpenFil
         throw new Error("The workspaces have not loaded yet.");
       }
       const target = { path, folder };
-      const placed = placeFileTab(tree, workspace, target);
+      const placed = placeFileTab(tree, workspace, target, getOpenTab());
       const tab = placed.tab ?? (await web.createFileTab(workspace, target, placed.folder));
       if (options.background !== true) {
         setOpenTab(tab.id);

@@ -67,7 +67,7 @@ export type NasWebWorkspace = {
 };
 
 /** Whether a tab holds a live page, is frozen to a snapshot, is being woken (set by Nas) or lost its page involuntarily. `unsupported` is set by this app, never by Nas, for a state it does not know (see `shared/api/decode.ts`). */
-export type NasWebTabState = "live" | "frozen" | "waking" | "crashed" | "unsupported";
+export type NasWebTabState = "live" | "frozen" | "waking" | "crashed" | "gone" | "unsupported";
 
 /** The helper run working in an agent's tab; present only while it works, and never stored. */
 export type NasWebDriving = {
@@ -89,8 +89,6 @@ export type NasWebFolder = {
   name: string;
   /** Position among the workspace's folders, ascending. */
   order: number;
-  /** The box location the folder is bound to (`file://…` or an absolute path); absent for a plain group. */
-  path?: string;
 };
 
 /** A file tab's view state, as the viewer last left it. */
@@ -98,6 +96,17 @@ export type NasWebViewState = {
   scroll?: { x: number; y: number };
   cursor?: { line: number; col: number };
   mode?: "view" | "edit" | "diff";
+};
+
+/** What a helper is doing in the shell it works in; `paused` is Ankur having taken it by typing. */
+export type NasHelperState = "working" | "paused" | "idle" | "asking";
+
+/** A terminal tab's live state: whether the shell is alive, whether a command occupies it, where it is, and for a helper's shell what the helper is doing. */
+export type NasWebTerminalState = {
+  alive: boolean;
+  busy: boolean;
+  cwd?: string;
+  helper?: NasHelperState;
 };
 
 /** A Nas tab (`/web/tabs`). Pinned tabs never expire; the others do at `expires_at`. */
@@ -114,6 +123,8 @@ export type NasWebTab = {
   view_state?: NasWebViewState;
   /** `terminal`: the box terminal the tab shows. */
   terminal_id?: string;
+  /** `terminal`: the shell's live state, present after the box's first reconcile. */
+  terminal?: NasWebTerminalState;
   /** `session`: the helper task kind and id the tab follows. */
   task_kind?: string;
   task_id?: string;
