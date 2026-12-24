@@ -10,6 +10,7 @@ import { fuzzyMatch, rank } from "../../../shared/lib/ux/fuzzy";
 import { Modal } from "../../../shared/overlay/Modal";
 import { FADE, SPRING_GLIDE, stagger } from "../../../shared/motion";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
+import { useNewTerminal } from "../terminal/useNewTerminal";
 import { useOpenFile } from "./useOpenFile";
 
 /** How many of the newest paths the palette searches; Nas answers newest first. */
@@ -52,19 +53,26 @@ export function QuickOpen() {
 function Palette({ onClose }: { onClose: () => void }) {
   const { state: connection } = useConnection();
   const openBox = useOpenFile();
+  const newTerminal = useNewTerminal();
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
   const found = useQuery({ queryKey: ["nas", "glob", "palette"], queryFn: () => nas.globFiles("**/*", BOX_HOME, SEARCH_LIMIT), enabled: isMeshOnline(connection), staleTime: 30_000, retry: false });
   const paths = useMemo(() => (found.data?.paths ?? []).filter((path) => !isNoise(path)), [found.data]);
   const rows = useMemo(() => rank(paths, query, (path) => path.slice(BOX_HOME.length + 1)).slice(0, SHOWN), [paths, query]);
+  const lead = query.trim() !== "" && fuzzyMatch(query.trim(), "New terminal") !== null ? 1 : 0;
   const choose = (index: number, background: boolean) => {
-    void openBox(rows[index]!.item, false, { background });
+    if (index < lead) {
+      void newTerminal();
+      onClose();
+      return;
+    }
+    void openBox(rows[index - lead]!.item, false, { background });
     if (!background) {
       onClose();
     }
   };
-  const nav = useListNav(rows.length, query, choose);
+  const nav = useListNav(rows.length + lead, query, choose);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [nav.active, rows]);
   const problem = !isMeshOnline(connection) ? { title: "dadi is unreachable", detail: "Files open when this computer is back on the network." } : found.isError ? { title: "The box didn’t list its files", detail: failureProps(found.error).detail } : null;
@@ -75,7 +83,7 @@ function Palette({ onClose }: { onClose: () => void }) {
         role="combobox"
         aria-expanded
         aria-controls="quick-open-list"
-        aria-activedescendant={rows.length === 0 ? undefined : `quick-open-${nav.active}`}
+        aria-activedescendant={rows.length + lead === 0 ? undefined : `quick-open-${nav.active}`}
         aria-label="Open a file"
         autoComplete="off"
         spellCheck={false}
@@ -97,15 +105,23 @@ function Palette({ onClose }: { onClose: () => void }) {
               <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
             ))}
           </div>
-        ) : rows.length === 0 ? (
+        ) : rows.length + lead === 0 ? (
           <p role="status" className="px-5 py-8 text-center text-[13px] text-ink-muted">
             Nothing matches “{query}”
           </p>
         ) : (
           <>
             {query.trim() === "" ? <p className="px-5 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-ink-faint uppercase">Newest</p> : null}
+            {lead === 0 ? null : (
+              <div id="quick-open-0" role="option" aria-selected={nav.active === 0} onPointerMove={() => nav.setActive(0)} onClick={() => choose(0, false)} className="relative mx-1.5 flex cursor-default items-baseline gap-3 rounded-[10px] px-3.5 py-2 text-[13.5px] text-ink">
+                {nav.active === 0 ? <motion.span layoutId="quick-open-active" transition={SPRING_GLIDE} className="absolute inset-0 rounded-[10px] bg-[var(--hl-on)]" /> : null}
+                <span className="relative">New terminal</span>
+                <span className="relative min-w-0 flex-1 truncate text-right text-[12px] text-ink-faint">in the box home</span>
+              </div>
+            )}
             <AnimatePresence initial={false}>
-              {rows.map(({ item: path }, index) => {
+              {rows.map(({ item: path }, rowIndex) => {
+                const index = rowIndex + lead;
                 const relative = path.slice(BOX_HOME.length + 1);
                 const name = baseName(path);
                 const where = parentPath(path) === BOX_HOME ? "" : relative.slice(0, relative.length - name.length - 1);

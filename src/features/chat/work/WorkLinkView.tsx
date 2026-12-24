@@ -11,7 +11,7 @@ import { baseName, fileHref } from "../../../shared/lib/content/fileLink";
 import { TAB_SCHEME } from "../../../shared/lib/content/tabLink";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { Icon } from "../../../shared/ui/Icon";
-import { useOpenTask } from "../../agents/takeover/openTask";
+import { useOpenTask } from "../../agents/openTask";
 import { WEB_TREE_KEY } from "../../web/data/keys";
 import type { WorkLink } from "./links";
 

@@ -29,6 +29,7 @@
       "text": "File",
       "items": [
         { "id": "tab.new", "text": "New Tab", "accel": "CmdOrCtrl+T" },
+        { "id": "terminal.new", "text": "New Terminal", "accel": "Ctrl+`" },
         { "id": "workspace.new", "text": "New Workspace…", "accel": "CmdOrCtrl+Shift+N" },
         { "id": "tab.openLocation", "text": "Open Location…", "accel": "CmdOrCtrl+L" },
         { "id": "file.quickOpen", "text": "Open File…", "accel": "CmdOrCtrl+O" },
@@ -137,9 +138,7 @@
       "text": "Agents",
       "items": [
         { "id": "dock.open", "text": "Talk to Dadi", "accel": "CmdOrCtrl+K" },
-        { "id": "menu.openAgent", "text": "Open Working Agent", "rows": { "source": "agents", "action": "agent.open", "empty": "Nothing working" } },
-        { "separator": true },
-        { "id": "takeover.return", "text": "Return Control to Agent", "accel": "CmdOrCtrl+." }
+        { "id": "menu.openAgent", "text": "Open Working Agent", "rows": { "source": "agents", "action": "agent.open", "empty": "Nothing working" } }
       ]
     },
     {

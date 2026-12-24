@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from "motion/react";
 import { PAGE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
 import { PageRegion, WebSidebar } from "../../../features/web";
-import { TakeoverModal } from "../../../features/agents/takeover";
 import { FileHost } from "../../../features/web/file";
 import { ForgetDeviceDialog } from "../../../features/onboarding/ForgetDevice";
 import { StatusLights } from "./StatusLights";
@@ -118,7 +117,6 @@ export function AppShell() {
           ) : null}
         </AnimatePresence>
       </div>
-      <TakeoverModal />
       <FileHost />
       <Toaster />
       <PromptHost />

@@ -2,7 +2,6 @@ import { PromptCard } from "../../shared/overlay/PromptCard";
 import type { ReactNode } from "react";
 import type { NasTask } from "../../shared/api/nas";
 import { agentTasks, nasTasks } from "../fixtures/tasks";
-import { terminalCapture } from "../fixtures/nas";
 import { Badge } from "../../shared/ui/Badge";
 import { Button, ButtonGroup, IconButton, Pill, type ButtonSize, type ButtonTone } from "../../shared/ui/Button";
 import { pageAddress } from "../../features/agents/sessions";
@@ -246,9 +245,11 @@ export function previewOf(nas: NasTask) {
   if (nas.kind === "terminal") {
     return (
       <TaskPreview kind="terminal" caption={nas.resource ? `${shortId} · ${nas.resource}` : shortId} label={label} onOpen={noop}>
-        <pre style={{ margin: 0, padding: "10px 12px", fontFamily: "var(--font-numeric)", fontSize: 11.5, lineHeight: "17px", height: "100%", overflow: "hidden", whiteSpace: "pre-wrap", overflowWrap: "anywhere", display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
-          <div>{terminalCapture().output}</div>
-        </pre>
+        <div style={{ height: "100%", padding: "12px 14px", display: "flex", flexDirection: "column", justifyContent: "flex-end", gap: 8 }}>
+          {placeholder("52%", 9)}
+          {placeholder("86%", 9)}
+          {placeholder("34%", 9)}
+        </div>
       </TaskPreview>
     );
   }

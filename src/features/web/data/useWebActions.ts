@@ -14,7 +14,7 @@ import { WEB_TREE_KEY } from "./keys";
 import { timed } from "../../../shared/diagnostics/flash";
 import { failureWords } from "./failure";
 import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
-import { clientIdsRefused, mintFolderId, mintTabId, refusedClientId, withNewTab } from "./newTab";
+import { clientIdsRefused, mintFolderId, mintTabId, refusedClientId, withNewTab, withNewTerminal } from "./newTab";
 import { forgetSnapshot, forgetSnapshots } from "../local/snapshots";
 import { createdWorkspaces, webOutbox } from "./webOutbox";
 import { pendingWorkspace } from "./newWorkspace";
@@ -132,7 +132,7 @@ export function useWebActions() {
       const folder = held()?.folders.find((candidate) => candidate.id === id);
       await waited(() => nas.web.deleteFolder(id));
       if (folder !== undefined) {
-        recordUndo({ label: `delete ${folder.name}`, undo: () => waited(() => nas.web.createFolder(folder.workspace_id, { id: folder.id, name: folder.name, ...(folder.path === undefined ? {} : { path: folder.path }) })).then(() => queued("restore the folder position", (tree) => withFolderAt(tree, folder.id, folder.order), { kind: "folder", id: folder.id, body: { order: folder.order } })) });
+        recordUndo({ label: `delete ${folder.name}`, undo: () => waited(() => nas.web.createFolder(folder.workspace_id, { id: folder.id, name: folder.name })).then(() => queued("restore the folder position", (tree) => withFolderAt(tree, folder.id, folder.order), { kind: "folder", id: folder.id, body: { order: folder.order } })) });
       }
     },
     /** Changes a pinned tab's bookmark; the page it is on is left alone. */
@@ -222,6 +222,27 @@ export function useWebActions() {
     /** Makes a file tab pointing at a box path, in `folder` (null is the workspace root), under a client-made id so a retried create makes one tab. Waits for the box: a file tab has no page to show meanwhile. */
     createFileTab: (workspace: string, target: FileTarget, folder: string | null): Promise<NasWebTab> =>
       adopt(() => nas.web.createTab(workspace, { id: mintTabId(), kind: "file", path: tabPathOf(target), title: baseName(target.path), ...(folder === null ? {} : { folder_id: folder }) })),
+    /**
+     * Makes a terminal in a user workspace, in `folder` (null is the root), starting in the box home: the tab is shown at once under a client-made id and the create reaches Nas through the retry queue,
+     * which makes the shell under that id once however often it is sent. The box chooses the terminal's own id. A create the queue gives up on is reported with Retry and the tab goes.
+     */
+    createTerminal: async (workspace: string, folder: string | null): Promise<NasWebTab> => {
+      const before = held();
+      if (before === undefined) {
+        throw new Error("The workspaces have not loaded yet.");
+      }
+      const id = mintTabId();
+      const made = withNewTerminal(before, id, workspace, folder);
+      await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
+      queryClient.setQueryData(WEB_TREE_KEY, made.tree);
+      webOutbox.enqueue({ kind: "create", id, workspace, body: { id, kind: "terminal", ...(folder === null ? {} : { folder_id: folder }) }, tab: made.tab }, "open the terminal", () => void settle(), () => {
+        void settle();
+        return false;
+      });
+      return made.tab;
+    },
+    /** Gives a file, terminal or session tab of Ankur's a new name; waits for Nas, so a refusal reaches the dialog that asked. */
+    renameTab: (id: string, title: string) => waited(() => nas.web.patchTab(id, { title })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();

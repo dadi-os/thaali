@@ -1,3 +1,6 @@
+import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
+import { helperOf } from "../terminal/helper";
+import { useNewTerminal } from "../terminal/useNewTerminal";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
@@ -102,6 +105,8 @@ export function WebSidebar() {
   useMountFlash("sidebar");
   const { query, state } = useWebTree();
   const web = useWebActions();
+  const newTerminal = useNewTerminal();
+  const [ending, setEnding] = useState<NasWebTab | null>(null);
   const choices = useSidebarChoices();
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
@@ -223,6 +228,10 @@ export function WebSidebar() {
         setOpenTab(created.id);
       })
       .catch(failed("Couldn’t open a tab"));
+  const newTerminalIn = (target: NasWebWorkspace, folder: NasWebFolder | null) => {
+    if (folder !== null) openFolders.set(folder.id, true);
+    void newTerminal({ workspace: target.id, folder: folder?.id ?? null });
+  };
   const newTab = (target: NasWebWorkspace) => newTabIn(target, null);
   const newFolder = (target: NasWebWorkspace) =>
     void web
@@ -256,13 +265,17 @@ export function WebSidebar() {
         .then((closed) => (closed ? leave(tab) : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
         .catch(failed("Couldn’t close the tab")),
     deleteTab: (tab) =>
-      void web
-        .deleteTab(tab)
-        .then(() => leave(tab))
-        .catch(failed("Couldn’t delete the tab")),
+      tab.kind === "terminal"
+        ? setEnding(tab)
+        : void web
+            .deleteTab(tab)
+            .then(() => leave(tab))
+            .catch(failed("Couldn’t delete the tab")),
+    renameTab: (tab) => setField({ title: tab.kind === "terminal" ? "Rename terminal" : "Rename tab", label: "Name", initial: tab.title, confirm: "Rename", submit: (value) => web.renameTab(tab.id, value) }),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index, folder) => void web.placeTab(id, tier, index, folder),
     newTabIn,
+    newTerminalIn,
     newFolder,
     renameFolder: (folder) => setNamingFolder(folder.id),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
@@ -279,6 +292,22 @@ export function WebSidebar() {
         ask={removal}
         onClose={() => setRemoval(null)}
         onDelete={(target) => web.deleteWorkspace(target.id)}
+      />
+      <ConfirmDialog
+        open={ending !== null}
+        title="End this shell?"
+        detail={ending !== null && helperOf(ending) !== null ? "Ends the helper’s shell. The helper starts a new one at its next step." : "Closing the tab ends its shell and everything running in it."}
+        confirmLabel="End shell"
+        icon="close"
+        onCancel={() => setEnding(null)}
+        onConfirm={() => {
+          const tab = ending!;
+          setEnding(null);
+          void web
+            .deleteTab(tab)
+            .then(() => leave(tab))
+            .catch(failed("Couldn’t end the shell"));
+        }}
       />
       <MoveDialog
         tree={tree}
@@ -391,6 +420,7 @@ export function WebSidebar() {
   const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
   const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id && !isPendingWorkspace(candidate.id));
   useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
+  useMenuAction("terminal.new", () => void newTerminal(), workspace !== null && !isPendingWorkspace(workspace.id));
   useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && !isPendingWorkspace(workspace.id) && openId === null);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
   useMenuAction(
@@ -475,7 +505,7 @@ export function WebSidebar() {
         anchor={newAnchor}
         onClose={() => setNewAnchor(null)}
         width={190}
-        actions={workspace === null ? [] : [{ id: "new-tab", label: "New tab", icon: "plus", run: () => newTab(workspace) }, { id: "new-folder", label: "New folder", icon: "folder", run: () => newFolder(workspace) }, "separator", { id: "open-file", label: "Open file…", shortcut: "mod+o", run: () => void runMenuAction("file.quickOpen") }]}
+        actions={workspace === null ? [] : [{ id: "new-tab", label: "New tab", icon: "plus", run: () => newTab(workspace) }, { id: "new-terminal", label: "New terminal", icon: "terminal", shortcut: "ctrl+`", run: () => newTerminalIn(workspace, null) }, { id: "new-folder", label: "New folder", icon: "folder", run: () => newFolder(workspace) }, "separator", { id: "open-file", label: "Open file…", shortcut: "mod+o", run: () => void runMenuAction("file.quickOpen") }]}
       />
       {dialogs}
     </aside>

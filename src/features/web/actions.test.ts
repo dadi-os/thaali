@@ -4,7 +4,7 @@ import { webTree } from "../../dev/fixtures/web";
 import { folderActions, tabActions, workspaceActions, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop, newTabIn: noop, newFolder: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
+const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop, newTabIn: noop, newTerminalIn: noop, renameTab: noop, newFolder: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 const has = (list: ReturnType<typeof tabActions>, id: string) => list.some((a) => a !== "separator" && a.id === id);
 
@@ -47,6 +47,12 @@ describe("action lists", () => {
     void find(list, "open").run();
     expect(watched).toEqual([agentTab]);
   });
+  it("offers a helper's shell Open and End shell, which Nas allows, and nothing it refuses", () => {
+    const shell = { ...tree.tabs.find((t) => t.id === "t8")!, kind: "terminal" as const, url: "" };
+    const list = tabActions(tree, shell, handlers);
+    expect(list.filter((a): a is Action => a !== "separator").map((a) => a.id)).toEqual(["open", "end-shell"]);
+    expect(find(list, "end-shell").destructive).toBe(true);
+  });
 
   describe("folders and other kinds of tab", () => {
     const base = webTree("normal");
@@ -63,7 +69,7 @@ describe("action lists", () => {
     const ids = (list: ReturnType<typeof tabActions>) => list.filter((a): a is Action => a !== "separator").map((a) => a.id);
     it("offers moving a tab into each other folder and out of its own, and the page-only actions to pages only", () => {
       const terminal = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers);
-      expect(ids(terminal)).toEqual(["pin", "move-down", "move-folder:f-00000002", "move-root", "delete"]);
+      expect(ids(terminal)).toEqual(["pin", "rename", "move-down", "move-folder:f-00000002", "move-root", "delete"]);
       expect(find(terminal, "delete")).toMatchObject({ label: "Close tab", detail: "Ends its shell", destructive: true });
       const page = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers);
       expect(ids(page)).toEqual(expect.arrayContaining(["move-folder:f-00000001", "move-folder:f-00000002", "move-workspace", "copy-url"]));
@@ -74,7 +80,7 @@ describe("action lists", () => {
     });
     it("lists a folder's own actions, with delete destructive", () => {
       const list = folderActions(withKinds, withKinds.workspaces[0]!, folders[0]!, handlers);
-      expect(ids(list)).toEqual(["new-tab", "rename", "move-down", "delete"]);
+      expect(ids(list)).toEqual(["new-tab", "new-terminal", "rename", "move-down", "delete"]);
       expect(find(list, "delete").destructive).toBe(true);
       expect(has(workspaceActions(withKinds, withKinds.workspaces[0]!, handlers), "new-folder")).toBe(true);
     });

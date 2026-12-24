@@ -27,6 +27,15 @@ export function withNewTab(tree: NasWebTree, id: string, workspace: string, url:
   return { tree: placed, tab: placed.tabs.find((other) => other.id === id) ?? tab };
 }
 
+/** The terminal tab a device shows the moment it makes one: a live shell of Ankur's, last in its folder or at the workspace root, whose shell the box will start under the same id. */
+export function withNewTerminal(tree: NasWebTree, id: string, workspace: string, folder: string | null): { tree: NasWebTree; tab: NasWebTab } {
+  const temporary = tabsOf(tree, workspace, folder).temporary;
+  const now = new Date().toISOString();
+  const tab: NasWebTab = { id, workspace_id: workspace, pinned: false, kind: "terminal", where: "box", order: temporary.length, url: "", title: "Terminal", state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", created_at: now, last_used_at: now } as NasWebTab;
+  const placed = withTabIn({ ...tree, tabs: [...tree.tabs, tab] }, id, "temporary", temporary.length, folder);
+  return { tree: placed, tab: placed.tabs.find((other) => other.id === id) ?? tab };
+}
+
 // BRIDGE: a box older than the client-made tab id refuses `id` as an unknown field (400 invalid_request), and this client then opens tabs the old way, waiting for the box to
 // mint the id. Delete this, `refusedClientId` and the old path in `createTab` (useWebActions.ts) once every box accepts `id`.
 let refused = false;

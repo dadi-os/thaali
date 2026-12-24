@@ -6,7 +6,7 @@ import { formatClock, formatRelative } from "../../lib/ux/time";
 import { RISE } from "../../motion";
 import { Icon } from "../../ui/Icon";
 import { Clamp, Truncate } from "../../ui/Truncate";
-import { useOpenTask } from "../../../features/agents/takeover/openTask";
+import { useOpenTask } from "../../../features/agents/openTask";
 import { taskActions } from "./actions";
 import { TaskStatus } from "./TaskStatus";
 

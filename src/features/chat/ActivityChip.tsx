@@ -9,7 +9,7 @@ import { useThought } from "./work/useThread";
 import { StatusDetail } from "./work/StatusDetail";
 import { setOpenTab } from "../../contexts/webTab";
 import type { AgentTool } from "../agents/sessions";
-import { useOpenTask } from "../agents/takeover/openTask";
+import { useOpenTask } from "../agents/openTask";
 import { ToolList } from "./work/ToolList";
 import { ToolStack } from "./work/ToolStack";
 import { FAILURE_TINT, isFailureWake, wakeHeader, wakeOf } from "./work/wake";

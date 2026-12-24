@@ -12,7 +12,7 @@ import { HelperTasks, type SheetTask } from "./HelperTasks";
 import { agentFacts, type LatestThreadFeed } from "./facts";
 import { ReminderRow } from "./ReminderRow";
 import { activeReminders } from "./reminders";
-import { useOpenTask } from "../takeover/openTask";
+import { useOpenTask } from "../openTask";
 
 /** What a section that is read on its own can be showing. */
 export type SheetFeed<T> = { kind: "ready"; items: T } | { kind: "loading" } | { kind: "error"; message: string };

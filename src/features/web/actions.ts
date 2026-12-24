@@ -32,6 +32,8 @@ export type WebActionHandlers = {
   remove: (workspace: NasWebWorkspace) => void;
   moveTab: (tab: NasWebTab) => void;
   closeTab: (tab: NasWebTab) => void;
+  /** Asks for a new name for a file or terminal tab. */
+  renameTab: (tab: NasWebTab) => void;
   /** Deletes a tab for good (Cmd+Z brings it back). */
   deleteTab: (tab: NasWebTab) => void;
   /** Update pinned tab: the page it is on becomes the bookmark, or the bookmark's address is asked for. */
@@ -41,6 +43,8 @@ export type WebActionHandlers = {
   placeTab: (id: string, tier: Tier, index: number, folder?: string | null) => void;
   /** Opens a new tab in the folder, or at the workspace's root when it is null. */
   newTabIn: (workspace: NasWebWorkspace, folder: NasWebFolder | null) => void;
+  /** Opens a new terminal in the folder, or at the workspace's root when it is null. */
+  newTerminalIn: (workspace: NasWebWorkspace, folder: NasWebFolder | null) => void;
   newFolder: (workspace: NasWebWorkspace) => void;
   renameFolder: (folder: NasWebFolder) => void;
   deleteFolder: (folder: NasWebFolder) => void;
@@ -65,8 +69,9 @@ function stuck(at: number, size: number, direction: "up" | "down"): string | und
 /** What can be done to a tab of an agent's workspace: open it and copy its address. Nas refuses everything else with `workspace_system_owned` (and the tab ends by itself an hour after its last use), so nothing else is offered. */
 function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionList {
   return usable([
-    { id: "open", label: "Open", icon: "globe", run: () => handlers.openTab(tab) },
+    { id: "open", label: "Open", icon: tab.kind === "terminal" ? "terminal" : "globe", run: () => handlers.openTab(tab) },
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) },
+    ...(tab.kind === "terminal" ? [{ id: "end-shell", label: "End shell…", detail: "The helper starts a new one at its next step", icon: "close" as const, destructive: true, run: () => handlers.deleteTab(tab) }] : []),
   ]);
 }
 
@@ -92,6 +97,7 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     tier === "temporary"
       ? { id: "pin", label: "Pin", detail: web ? "A pinned tab never closes on its own" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
       : { id: "unpin", label: "Unpin", detail: web ? "It will close after 36 hours unused" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
+    ...(web ? [] : [{ id: "rename", label: "Rename…", icon: "pencil" as const, run: () => handlers.renameTab(tab) }]),
     ...(tier === "pinned" && web ? [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, disabledReason: pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
@@ -113,6 +119,7 @@ export function folderActions(tree: NasWebTree, workspace: NasWebWorkspace, fold
   const at = siblings.findIndex((other) => other.id === folder.id);
   return usable([
     { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTabIn(workspace, folder) },
+    { id: "new-terminal", label: "New terminal", icon: "terminal", run: () => handlers.newTerminalIn(workspace, folder) },
     { id: "rename", label: "Rename…", shortcut: "F2", icon: "pencil", run: () => handlers.renameFolder(folder) },
     "separator",
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeFolder(folder.id, at - 1) },
@@ -128,6 +135,7 @@ export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, h
   const at = siblings.findIndex((other) => other.id === workspace.id);
   return usable([
     { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTab(workspace) },
+    { id: "new-terminal", label: "New terminal", icon: "terminal", run: () => handlers.newTerminalIn(workspace, null) },
     { id: "new-folder", label: "New folder", icon: "folder", run: () => handlers.newFolder(workspace) },
     { id: "rename", label: "Rename…", icon: "pencil", run: () => handlers.rename(workspace) },
     "separator",
