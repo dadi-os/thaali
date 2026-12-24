@@ -79,7 +79,8 @@ export function decodeThreadPage(raw: unknown): ThreadPage {
   return { items, next_before: raw.next_before };
 }
 
-function tabOf(raw: unknown): NasWebTab | null {
+/** One tab as the box sends it, read at the boundary; null when it has no identity. */
+export function tabOf(raw: unknown): NasWebTab | null {
   if (!isRecord(raw) || typeof raw.id !== "string" || typeof raw.workspace_id !== "string") {
     noteSkew("web tree", "a tab without id or workspace");
     return null;

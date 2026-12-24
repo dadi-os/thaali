@@ -26,7 +26,6 @@ import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
 import { HELPER_WORD, helperOf, helperTask } from "./helper";
 import { openPty } from "./link";
-import { registerTyper } from "./send";
 import type { ScreenControls } from "./Screen";
 import { useLinkOpener } from "./useLinkOpener";
 import type { NasWebTree } from "../../../types/nas";
@@ -88,7 +87,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
     }
   }, [ready, starting, attachment]);
   useEffect(() => () => attachment.dispose(), [attachment]);
-  useEffect(() => registerTyper(tab.id, (text) => attachment.input(encoder.encode(text))), [attachment, tab.id]);
   useEffect(() => attachment.setOnline(isMeshOnline(connection)), [attachment, connection]);
   useEffect(() => {
     if (tab.state === "gone") {

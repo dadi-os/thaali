@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { fixtureAgentWorkspace, fixtureTab } from "../../../dev/fixtures/web";
-import { applyWebEvent, isWebEvent } from "./reducer";
+import { applyPatchEvent, applyWebEvent, isWebEvent } from "./reducer";
 
 const tab = (id: string): NasWebTab => fixtureTab(id, "w", 0, true, "A", "https://a.example");
 const tree: NasWebTree = { rev: 5, workspaces: [], folders: [], tabs: [tab("t1"), tab("t2")] };
@@ -64,5 +64,29 @@ describe("applyWebEvent", () => {
     }
     expect(current).toBe(held);
     expect(applyWebEvent(held, { type: "tab_state", tab: "t1", rev: 5, title: "New" } as never).tree).not.toBe(held);
+  });
+});
+
+describe("patch events", () => {
+  const base = { rev: 10, workspaces: [], folders: [], tabs: [{ id: "a", workspace_id: "w", kind: "web", order: 0, pinned: false, where: "box", state: "frozen", url: "", title: "", created_by: "user" }] } as unknown as NasWebTree;
+  const upsert = (rev: number, part: number, parts: number, id: string) => ({ type: "tab_upsert", rev, part, parts, tab: { id, workspace_id: "w", kind: "web", order: 1, pinned: false, where: "box", state: "frozen", url: "", title: id, created_by: "user" } }) as never;
+  const remove = (rev: number, part: number, parts: number, id: string) => ({ type: "tab_remove", rev, part, parts, id }) as never;
+
+  it("applies the parts of the next commit in order and takes its revision after the last", () => {
+    const one = applyPatchEvent(base, upsert(11, 1, 2, "b"), null);
+    expect(one.refetch).toBe(false);
+    expect(one.tree.rev).toBe(10);
+    expect(one.progress).toEqual({ rev: 11, next: 2, parts: 2 });
+    const two = applyPatchEvent(one.tree, remove(11, 2, 2, "a"), one.progress);
+    expect(two.tree.rev).toBe(11);
+    expect(two.tree.tabs.map((tab) => tab.id)).toEqual(["b"]);
+    expect(two.progress).toBeNull();
+  });
+
+  it("reads the tree again when a part or a revision is missing", () => {
+    expect(applyPatchEvent(base, upsert(12, 1, 1, "b"), null).refetch).toBe(true);
+    expect(applyPatchEvent(base, upsert(11, 2, 2, "b"), null).refetch).toBe(true);
+    const one = applyPatchEvent(base, upsert(11, 1, 3, "b"), null);
+    expect(applyPatchEvent(one.tree, upsert(11, 3, 3, "c"), one.progress).refetch).toBe(true);
   });
 });

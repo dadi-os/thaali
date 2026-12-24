@@ -18,6 +18,11 @@ describe("live place sync", () => {
     expect(follows(sent, B, C)).toBe(true);
   });
 
+  it("ignores a place the box says this device wrote, and follows another device's", () => {
+    expect(follows(idle, A, B, "thaali-1", "thaali-1")).toBe(false);
+    expect(follows(idle, A, B, "thaali-2", "thaali-1")).toBe(true);
+  });
+
   it("lets a place waiting to be sent win over an arrival", () => {
     expect(follows(navigated(idle), A, B)).toBe(false);
     expect(follows(flushed(navigated(idle), B), B, C)).toBe(true);

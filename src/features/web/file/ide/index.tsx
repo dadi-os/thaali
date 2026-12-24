@@ -17,7 +17,7 @@ import { PathPalette } from "../QuickOpen";
 import { targetOf } from "../target";
 import { useOpenFile } from "../useOpenFile";
 import { places } from "../places";
-import { flushed, follows, idle, navigated, type Sync } from "../sync";
+import { deviceId, flushed, follows, idle, navigated, type Sync } from "../sync";
 import { useViewStateSaver } from "../viewState";
 import { IdeContext, type Ide } from "./context";
 import { rootOf } from "./model";
@@ -57,7 +57,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   const openBox = useOpenFile();
   const saveView = useViewStateSaver(tab);
   const initialView = useMemo(() => tab.view_state, [tab.id]);
-  useSyncExternalStore(session.subscribe, session.snapshot);
+  const resume = useSyncExternalStore(session.subscribe, session.snapshot);
   useSyncExternalStore(places.subscribe, places.snapshot);
   const [measure, size] = useSize<HTMLDivElement>();
   const [pref, setPref] = useState<RailPref>(readRail);
@@ -106,13 +106,18 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   useEffect(() => {
     const arrived = tab.path;
     const asked = arrived === undefined ? null : parseFileHref(arrived);
-    if (arrived !== undefined && asked !== null && shownLink !== undefined && follows(sync.current, shownLink, arrived)) {
+    if (arrived !== undefined && asked !== null && shownLink !== undefined && follows(sync.current, shownLink, arrived, tab.by, deviceId())) {
       session.show(asked.path);
       setFollowing(asked.path);
     }
     // Only a new path from the box can be another device's move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab.path]);
+  useEffect(() => {
+    saveView({ open_files: [...session.docs.keys()], active: session.current, expanded: [...session.expanded] });
+    // What the tab has open is sent with the rest of its view state, so another device opens the same files.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resume]);
   useEffect(() => {
     if (following === null) {
       return;

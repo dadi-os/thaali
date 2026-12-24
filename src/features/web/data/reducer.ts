@@ -1,4 +1,5 @@
-import type { NasWebChanged, NasWebTab, NasWebTabPatch, NasWebTree } from "../../../types/nas";
+import { tabOf } from "../../../shared/api/decode";
+import type { NasWebChanged, NasWebFolder, NasWebTab, NasWebTabPatch, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 
 /** The fields of a `tab_state` event that are not tab fields. */
 const ENVELOPE = ["type", "tab", "rev"];
@@ -19,10 +20,64 @@ export type WebEventResult = {
   refetch: boolean;
 };
 
+/** One part of a commit's patch events (`GET /events?v=4`): the entities it upserts or removes, numbered `part` of `parts` under the commit's `rev`. */
+export type NasWebPatch = { type: "tab_upsert" | "folder_upsert" | "workspace_upsert" | "tab_remove" | "folder_remove" | "workspace_remove"; rev: number; part: number; parts: number; tab?: unknown; folder?: NasWebFolder; workspace?: NasWebWorkspace; id?: string };
+
+const PATCH_TYPES = ["tab_upsert", "folder_upsert", "workspace_upsert", "tab_remove", "folder_remove", "workspace_remove"];
+
+/** Where a commit's patch events have got to: the next part expected and when the commit's revision is reached. Null between commits. */
+export type CommitProgress = { rev: number; next: number; parts: number } | null;
+
 /** Whether `event` is one of the browsing events the tree reduces. */
-export function isWebEvent(event: unknown): event is NasWebChanged | NasWebTabPatch {
+export function isWebEvent(event: unknown): event is NasWebChanged | NasWebTabPatch | NasWebPatch {
   const type = typeof event === "object" && event !== null ? (event as { type?: unknown }).type : undefined;
-  return type === "web_changed" || type === "tab_state";
+  return type === "web_changed" || type === "tab_state" || (typeof type === "string" && PATCH_TYPES.includes(type));
+}
+
+const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
+
+/**
+ * Apply one patch event. A patch is taken only as part 1 of the commit after the held revision or as the next part of the commit being applied; the tree's revision becomes the commit's after its last part.
+ * Anything else means a patch was dropped, so the tree is read again. {@link CommitProgress} carries what the commit still owes.
+ */
+export function applyPatchEvent(tree: NasWebTree, event: NasWebPatch, progress: CommitProgress): { tree: NasWebTree; progress: CommitProgress; refetch: boolean } {
+  const starts = progress === null && event.part === 1 && event.rev === tree.rev + 1;
+  const continues = progress !== null && event.rev === progress.rev && event.part === progress.next;
+  if (!starts && !continues) {
+    return { tree, progress: null, refetch: true };
+  }
+  let next = tree;
+  switch (event.type) {
+    case "tab_upsert": {
+      const tab = tabOf(event.tab);
+      if (tab === null) {
+        return { tree, progress: null, refetch: true };
+      }
+      next = { ...tree, tabs: tree.tabs.some((held) => held.id === tab.id) ? tree.tabs.map((held) => (held.id === tab.id ? tab : held)) : [...tree.tabs, tab] };
+      break;
+    }
+    case "tab_remove":
+      next = { ...tree, tabs: tree.tabs.filter((held) => held.id !== event.id) };
+      break;
+    case "folder_upsert": {
+      const folder = event.folder!;
+      next = { ...tree, folders: (tree.folders.some((held) => held.id === folder.id) ? tree.folders.map((held) => (held.id === folder.id ? folder : held)) : [...tree.folders, folder]).sort(byOrder) };
+      break;
+    }
+    case "folder_remove":
+      next = { ...tree, folders: tree.folders.filter((held) => held.id !== event.id) };
+      break;
+    case "workspace_upsert": {
+      const workspace = event.workspace!;
+      next = { ...tree, workspaces: tree.workspaces.some((held) => held.id === workspace.id) ? tree.workspaces.map((held) => (held.id === workspace.id ? workspace : held)) : [...tree.workspaces, workspace] };
+      break;
+    }
+    case "workspace_remove":
+      next = { ...tree, workspaces: tree.workspaces.filter((held) => held.id !== event.id) };
+      break;
+  }
+  const last = event.part >= event.parts;
+  return { tree: last ? { ...next, rev: event.rev } : next, progress: last ? null : { rev: event.rev, next: event.part + 1, parts: event.parts }, refetch: false };
 }
 
 /**

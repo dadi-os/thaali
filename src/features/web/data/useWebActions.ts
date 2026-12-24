@@ -6,7 +6,7 @@ import type { NasWebFolder, NasWebTab, NasWebTree, NasWebViewState, NasWebWorksp
 import { afterOf, foldersOf, folderIdOf, siblingsOf, tabName, tabsOf, tierOf, workspacesOf, withFolderAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedHome, updatePinnedTab } from "../pin";
 import { places } from "../file/places";
-import { quoteDir, typeInto } from "../terminal/send";
+import { deviceId } from "../file/sync";
 import { findOpenTab } from "../resolveOpen";
 import { tabPathOf, type FileTarget } from "../file/target";
 import { baseName } from "../../../shared/lib/content/fileLink";
@@ -143,15 +143,11 @@ export function useWebActions() {
     goHome: async (tab: NasWebTab): Promise<void> => {
       if (tab.kind === "file") {
         places.ask(tab.id, tab.pinned_path ?? tab.path ?? "");
+        await waited(() => nas.web.patchTab(tab.id, { home: true, device: deviceId() }));
         return;
       }
       if (tab.kind === "terminal") {
-        if (tab.terminal?.busy === true) {
-          throw new Error("The shell is running something. It can go home once it is back at a prompt.");
-        }
-        if (!typeInto(tab.id, `cd -- ${quoteDir(tab.pinned_cwd ?? "")}\r`)) {
-          throw new Error("The shell is not on screen to type into.");
-        }
+        await waited(() => nas.web.patchTab(tab.id, { home: true, device: deviceId() }));
         return;
       }
       if (tab.pinned_url !== undefined && tab.pinned_url !== "" && litPage(tab.id) !== undefined) {
@@ -260,12 +256,12 @@ export function useWebActions() {
     /** Remembers where a file tab was left: on screen at once, and sent through the retry queue as a view state, which Nas takes alone and without a new revision. */
     setViewState: (id: string, viewState: NasWebViewState): void => {
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, view_state: viewState } : tab)) });
-      webOutbox.enqueue({ kind: "patch", id, body: { view_state: viewState } }, "remember where the file was left", undefined, () => void settle());
+      webOutbox.enqueue({ kind: "patch", id, body: { view_state: viewState, device: deviceId() } }, "remember where the file was left", undefined, () => void settle());
     },
     /** Tells the box where a file tab is now, so another device opens it there: on screen at once, and sent through the retry queue as the tab's current path, alone and without a new revision. The pinned path is not touched. */
     setPlace: (id: string, link: string): void => {
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, path: link } : tab)) });
-      webOutbox.enqueue({ kind: "patch", id, body: { path: link } }, "follow the file tab", undefined, () => void settle());
+      webOutbox.enqueue({ kind: "patch", id, body: { path: link, device: deviceId() } }, "follow the file tab", undefined, () => void settle());
     },
     renameTab: (id: string, title: string) => waited(() => nas.web.patchTab(id, { title })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */

@@ -104,6 +104,12 @@ export type NasWebViewState = {
   scroll?: { x: number; y: number };
   cursor?: { line: number; col: number };
   mode?: "view" | "edit" | "diff";
+  /** The files open in the tab (absolute paths or `file://` links). */
+  open_files?: string[];
+  /** The file on show among them. */
+  active?: string;
+  /** The folders open in the tree. */
+  expanded?: string[];
 };
 
 /** What a helper is doing in the shell it works in. */
@@ -136,6 +142,8 @@ export type NasWebTab = {
   /** `session`: the helper task kind and id the tab follows. */
   task_kind?: string;
   task_id?: string;
+  /** Who wrote the live place last, a device id; set by a `tab_state` event, never by the tree. */
+  by?: string;
   pinned: boolean;
   /** A pinned tab's bookmark: the address it goes back to, while `url` is the page it is on now. Absent on an unpinned tab (and, until the box that sets it is deployed, on a pinned one). */
   pinned_url?: string;

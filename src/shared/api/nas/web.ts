@@ -39,6 +39,10 @@ export type NasWebTabChange = {
   view_state?: NasWebViewState;
   /** A file tab's current place, a `file://` link; it must be the only field. The pinned path is untouched. */
   path?: string;
+  /** The device making the change, echoed back as `by` so it can tell its own writes. */
+  device?: string;
+  /** A pinned file or terminal tab goes back to its bookmark; it must be the only field besides `device`. */
+  home?: true;
 };
 
 /** What a tab is created with besides its page; the box-owned kinds (`file`, `terminal`, `session`) carry their own fields and no `url`. */
@@ -83,7 +87,7 @@ export function createWebClient(transport: Transport, baseUrl: string) {
   return {
     /** GET /web/tree — workspaces (the user's, then the agents') and tabs at one `rev`. A Nas without browsing answers 404. */
     tree(): Promise<NasWebTree> {
-      return call<unknown>("GET", "/web/tree").then(decodeWebTree);
+      return call<unknown>("GET", "/web/tree?v=4").then(decodeWebTree);
     },
 
     /** POST /web/workspaces — a new workspace with a fresh, signed-out profile and a first tab. */

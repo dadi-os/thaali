@@ -4,9 +4,12 @@ import { logLine } from "../../../shared/lib/log";
 import type { QueryClient } from "@tanstack/react-query";
 import type { NasWebTree } from "../../../types/nas";
 import { WEB_TREE_KEY } from "./keys";
-import { applyWebEvent, isWebEvent } from "./reducer";
+import { applyPatchEvent, applyWebEvent, isWebEvent, type CommitProgress, type NasWebPatch } from "./reducer";
 import { reduceTabEvent } from "./tabEvents";
 import { reduceFileEvent } from "../file/events";
+
+/** What the patch events of the commit being applied still owe, per cache. */
+const progress = new WeakMap<QueryClient, CommitProgress>();
 
 /**
  * Take a Nas event if it is a browsing one: patch the cached tree in place, or read it again when the event says the tree moved on without
@@ -31,9 +34,13 @@ export function reduceWebEvent(queryClient: QueryClient, event: unknown): boolea
   if (held === undefined) {
     return true;
   }
-  const { tree, refetch } = applyWebEvent(held, event);
+  const patched = "part" in event ? applyPatchEvent(held, event as NasWebPatch, progress.get(queryClient) ?? null) : null;
+  if (patched !== null) {
+    progress.set(queryClient, patched.progress);
+  }
+  const { tree, refetch } = patched ?? applyWebEvent(held, event as Parameters<typeof applyWebEvent>[1]);
   if (tree !== held) {
-    flash("tree_patch", event.type === "tab_state" ? `${event.tab} ${Object.keys(event).filter((field) => !["type", "tab", "rev"].includes(field)).join(",")}` : event.type);
+    flash("tree_patch", event.type === "tab_state" ? `${(event as { tab: string }).tab} ${Object.keys(event).filter((field) => !["type", "tab", "rev"].includes(field)).join(",")}` : event.type);
     queryClient.setQueryData(WEB_TREE_KEY, tree);
   } else {
     flash("event_noop", event.type);
