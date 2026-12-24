@@ -234,7 +234,7 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 /** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi (over a full-screen tab, the way out of full screen). A thin bar under it runs while the page loads. */
 export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing }: ToolbarProps) {
   return (
-    <div className="relative flex h-11 flex-none items-center gap-0.5 px-2">
+    <div data-web-toolbar="" className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />

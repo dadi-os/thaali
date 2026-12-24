@@ -7,7 +7,8 @@ import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
 import { ConversationRow } from "../../shared/components/Thread/ConversationRow";
 import type { SurfaceActionDeps } from "../../shared/components/Thread/actions";
 import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
-import { dismissToast, getToasts, pushToast } from "../../contexts/toasts";
+import { pushToast } from "../../contexts/toasts";
+import { note } from "../../contexts/note";
 import { FADE, SPRING_REFLOW } from "../../shared/motion";
 import { StateView } from "../../shared/states/ModuleState";
 import { ScrollEdge } from "../../shared/ui/ScrollEdge";
@@ -39,8 +40,6 @@ export type ConversationListProps = {
   onRetry: () => void;
   /** What each agent is doing: the ones that work or wait are in Now, with Hath's activity. */
   presences: PresenceMap;
-  /** Each agent's icon key, by id. */
-  icons: Record<string, string>;
   /** Messages to you held while you were busy, per agent. */
   unread: Record<string, number>;
   /** The mesh is out of reach: the last answers stay, dimmed. */
@@ -75,7 +74,6 @@ export function ConversationList({
   historyError,
   onRetry,
   presences,
-  icons,
   unread,
   offline,
   wide,
@@ -88,6 +86,8 @@ export function ConversationList({
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
   const [stopping, setStopping] = useState<Stopping | null>(null);
+  /** The agents a confirmed stop is still working on. */
+  const [halting, setHalting] = useState<ReadonlySet<string>>(new Set());
   const reduced = useReducedMotion() ?? false;
   const needle = query.trim().toLowerCase();
   const shown = needle ? conversations.filter((conv) => conv.agent_name.toLowerCase().includes(needle)) : conversations;
@@ -110,29 +110,25 @@ export function ConversationList({
     transition: reduced ? { duration: 0 } : SPRING_REFLOW,
   };
   /**
-   * Stops the agent once Ankur confirmed: the dialog closes at once, a quiet "Stopping…" toast stands while Hath works, and the
-   * outcome takes its place: "Stopped.", what Hath could not halt, or why the stop failed.
+   * Stops the agent once Ankur confirmed: the dialog closes at once and the agent's row reads "Stopping…" while Hath works. A stop
+   * that went through says so quietly; what Hath could not halt, or why the stop failed, toasts and stays.
    */
   const stop = async (target: Stopping) => {
     setStopping(null);
     const key = `hath:stop:${target.agentId}`;
-    const pendingKey = `${key}:pending`;
-    pushToast({ key: pendingKey, tone: "info", module: "hath", title: `Stopping ${target.name}…` });
-    const settle = (outcome: Parameters<typeof pushToast>[0]) => {
-      const pending = getToasts().find((toast) => toast.key === pendingKey);
-      if (pending !== undefined) dismissToast(pending.id);
-      pushToast(outcome);
-    };
+    setHalting((held) => new Set(held).add(target.agentId));
     try {
       const result = await hath.stopAgent(target.agentId);
       await queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
       if (result.halt_failed.length === 0) {
-        settle({ key, tone: "ok", module: "hath", title: `Stopped ${target.name}.`, body: "It stays stopped until you or another agent message it." });
+        note(`Stopped ${target.name}`);
       } else {
-        settle({ key, tone: "error", persistent: true, module: "hath", title: `Stopped ${target.name}, but not every helper`, body: result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ") });
+        pushToast({ key, tone: "error", persistent: true, module: "hath", title: `Stopped ${target.name}, but not every helper`, body: result.halt_failed.map((f) => `Could not halt ${f.task.replace(/^task\//, "")}: ${f.error}`).join("; ") });
       }
     } catch (failure) {
-      settle({ key, tone: "error", persistent: true, module: "hath", title: `Could not stop ${target.name}`, body: failure instanceof Error ? failure.message : String(failure) });
+      pushToast({ key, tone: "error", persistent: true, module: "hath", title: `Could not stop ${target.name}`, body: failure instanceof Error ? failure.message : String(failure) });
+    } finally {
+      setHalting((held) => new Set([...held].filter((agentId) => agentId !== target.agentId)));
     }
   };
 
@@ -202,19 +198,19 @@ export function ConversationList({
                       tiles={pinned}
                       presences={presences}
                       unread={unread}
-                      icons={icons}
                       selectedAgentId={selectedAgentId}
                       onOpen={onOpenAgent}
                       onShowDetails={onShowDetails}
                       actionsOf={actionsOf}
+                      halting={halting}
                     />
                   ) : null}
                   {rest.map((conv) => (
                     <motion.div key={conv.agent_id} {...pin} className="flex-none overflow-hidden pb-0.5">
                       <ConversationRow
                         conversation={conv}
-                        icon={icons[conv.agent_id]}
                         presence={presences[conv.agent_id]}
+                        halting={halting.has(conv.agent_id)}
                         selected={conv.agent_id === selectedAgentId}
                         wide={wide}
                         now={now}

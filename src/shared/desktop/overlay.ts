@@ -1,5 +1,6 @@
 import { layeredActive } from "./layered";
 import type { IconName } from "../ui/Icon";
+import type { ToastModule } from "../../contexts/toasts";
 import type { FillState } from "../../features/web/viewer/FillPopover";
 import type { NasWebFillItem } from "../../types/nas";
 import { isTauriRuntime } from "./runtime";
@@ -17,8 +18,21 @@ export type OverlaySurface =
   | { kind: "chip"; items: NasWebFillItem[]; host: string }
   /** The stack of toasts, drawn above a running page. It never takes focus. An empty stack lets the last toast leave before the view is put away. */
   | { kind: "toasts"; toasts: OverlayToast[] }
+  /** A question asked in place under the address bar. It takes the keyboard only when it has a line to edit. */
+  | { kind: "prompt"; prompt: OverlayPrompt }
   /** Nothing: a view made ahead of its first surface, so that surface opens in a running view. */
   | { kind: "idle" };
+
+/** A prompt as the overlay draws it; its answers stay in the window that asked. */
+export type OverlayPrompt = {
+  id: number;
+  module: ToastModule | null;
+  title: string;
+  body: string | null;
+  actions: { label: string; fill?: boolean }[];
+  /** A line to change, as it stands. */
+  edit: { value: string; confirmLabel: string; error: string | null } | null;
+};
 
 /** A toast as the overlay draws it; the buttons and what they do stay in the window that owns the toast. */
 export type OverlayToast = {
@@ -28,8 +42,6 @@ export type OverlayToast = {
   title: string;
   body: string | null;
   actions: { label: string; fill?: boolean }[];
-  /** A line to change in the toast, as it stands. */
-  edit: { value: string; confirmLabel: string; error: string | null } | null;
   /** Time left in ms, or null for a toast that stays. */
   remainingMs: number | null;
   /** Changes when the toast was pushed again. */

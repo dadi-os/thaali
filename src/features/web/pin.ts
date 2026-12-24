@@ -1,4 +1,7 @@
 import { pushToast } from "../../contexts/toasts";
+import { note } from "../../contexts/note";
+import { recordUndo } from "../../contexts/undo";
+import { showPrompt } from "../../contexts/prompts";
 import type { NasWebTab } from "../../types/nas";
 import { classifyAddress, getSearchEngine } from "./address";
 
@@ -53,8 +56,8 @@ export function pinAddressFrom(text: string): { url: string } | { error: string 
 export type PinDeps = { setPinnedUrl: (id: string, url: string) => Promise<unknown>; failure: (error: unknown) => string };
 
 /**
- * Update pinned tab, one action for every case. A page running here that is not at its bookmark becomes the bookmark, and a toast says so with Undo. A tab
- * that is not running here shows its bookmark in a toast with the address to change in place; Confirm sends it and loads nothing.
+ * Update pinned tab, one action for every case. A page running here that is not at its bookmark becomes the bookmark, and a quiet note says so; Cmd+Z puts the old one back. A tab
+ * that is not running here shows its bookmark under the address bar, to change in place; Confirm sends it and loads nothing.
  */
 export async function updatePinnedTab(tab: NasWebTab, deps: PinDeps): Promise<void> {
   const key = `web-pin-${tab.id}`;
@@ -67,19 +70,13 @@ export async function updatePinnedTab(tab: NasWebTab, deps: PinDeps): Promise<vo
         pushToast({ key, tone: "error", title: "Couldn’t update the pinned tab", body: deps.failure(error) });
         return;
       }
-      pushToast({
-        key,
-        tone: "ok",
-        title: `Pinned tab updated to ${pinWords(tab.url)}`,
-        action: { label: "Undo", run: () => void deps.setPinnedUrl(tab.id, before).catch((error) => pushToast({ key, tone: "error", title: "Couldn’t undo that", body: deps.failure(error) })) },
-      });
+      recordUndo({ label: "update the pinned tab", undo: () => deps.setPinnedUrl(tab.id, before) });
+      note(`Pinned tab updated to ${pinWords(tab.url)}`);
       return;
     case "edit":
-      pushToast({
+      showPrompt({
         key,
-        tone: "info",
         title: "Pinned address",
-        persistent: true,
         edit: {
           value: before,
           confirmLabel: "Confirm",
@@ -90,6 +87,7 @@ export async function updatePinnedTab(tab: NasWebTab, deps: PinDeps): Promise<vo
             }
             try {
               await deps.setPinnedUrl(tab.id, read.url);
+              recordUndo({ label: "update the pinned tab", undo: () => deps.setPinnedUrl(tab.id, before) });
               return null;
             } catch (error) {
               return deps.failure(error);

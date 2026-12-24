@@ -1,3 +1,4 @@
+import { PromptCard } from "../../shared/overlay/PromptCard";
 import type { ReactNode } from "react";
 import type { NasTask } from "../../shared/api/nas";
 import { agentTasks, nasTasks } from "../fixtures/tasks";
@@ -12,7 +13,6 @@ import { Icon, ICON_NAMES } from "../../shared/ui/Icon";
 import { Card } from "../../shared/ui/Card";
 import { Expandable } from "../../shared/ui/Expandable";
 import { CameraModal } from "../../shared/components/Thread/CameraModal";
-import { OfflineNotice } from "../../shared/states/OfflineNotice";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -152,7 +152,6 @@ CASES["card.plain"] = () => (
   </Card>
 );
 
-CASES["pill.offline"] = () => <OfflineNotice text="dadi unreachable" spin={false} />;
 CASES["banner.stale"] = () => <StaleBanner text="Showing what Nas reported 4 minutes ago" onRetry={noop} />;
 CASES["state.error"] = () => (
   <div style={{ height: 220, display: "flex" }}>
@@ -207,6 +206,16 @@ CASES["web.menu.local"] = () => <PageMenuCase on={false} />;
 CASES["web.menu.fullscreen"] = () => <PageMenuCase on />;
 CASES["web.blank.empty"] = () => <BlankTabCase pins={0} />;
 CASES["web.blank.pinned"] = () => <BlankTabCase pins={9} />;
+/** The questions asked under the address bar. */
+const PROMPTS = {
+  "prompt.login": { module: "chaavi", title: "Save login to Chaavi?", body: "me@example.com on sso.example.com", actions: [{ label: "Save", fill: true }, { label: "Not now" }, { label: "Never for this site" }], edit: null },
+  "prompt.permission": { module: null, title: "meet.example.com wants to use your camera", body: null, actions: [{ label: "Allow", fill: true }, { label: "Block" }], edit: null },
+  "prompt.pin": { module: null, title: "Pinned address", body: null, actions: [], edit: { value: "https://docs.example.com/start", confirmLabel: "Confirm", error: "That is not a web address" } },
+} as const;
+for (const [name, prompt] of Object.entries(PROMPTS)) {
+  CASES[name] = () => <PromptCard prompt={{ id: 1, ...prompt, actions: [...prompt.actions] }} onPress={noop} onSubmit={noop} />;
+}
+
 CASES["toast.info.hover"] = () => <Toast kind="info" title="finance-specialist" body="Both pending charges are expected: Spotify and the gym." />;
 
 CASES["tooltip.bubble"] = () => (

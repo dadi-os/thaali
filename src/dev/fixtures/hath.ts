@@ -18,34 +18,6 @@ import { ago, DAY, HOUR, MIN } from "./time";
 /** One agent of the tree: id, parent and the first line of its prompt. */
 type AgentSeed = readonly [id: string, parent: string | null, role: string];
 
-/**
- * The icon each fixture agent chose, as a key of the catalogue.
- */
-const ICON_OF: Readonly<Record<string, string>> = {
-  "career-manager": "briefcase",
-  "networking-specialist": "handshake",
-  "resume-specialist": "document",
-  "recruiter-specialist": "envelope",
-  "project-manager": "checklist",
-  "dadi-project-manager": "rocket",
-  "robostangs-manager": "gear",
-  "coding-manager": "code",
-  "browser-manager": "globe",
-  "education-specialist": "graduation-cap",
-  "cse-300-specialist": "book",
-  "cse-335-specialist": "notebook",
-  "schedule-specialist": "calendar",
-  "health-specialist": "heart-pulse",
-  "efficiency-specialist": "clock",
-  "finance-specialist": "wallet",
-  "iah-241-specialist-archive-1010": "palette",
-  "application-manager-archive-1010": "inbox",
-  "cse-431-specialist-archive-1011": "terminal",
-};
-
-/** The icons one-shot workers and the long-named agent chose, cycled by their number. */
-const WORKER_ICONS = ["magnifier", "compass", "map", "globe", "cloud", "bug", "puzzle", "key", "star", "flag", "folder", "sparkles"] as const;
-
 const TREE: readonly AgentSeed[] = [
   ["career-manager", null, "You run Ankur's job search: applications, networking, resumes and recruiters."],
   ["networking-specialist", "career-manager", "You own Ankur's LinkedIn and email outreach and keep the tracker."],
@@ -120,12 +92,6 @@ function presenceFor(scenario: Scenario, id: string): AgentPresence {
   return { state: "idle", activity: null, waiting_on: [], since: null };
 }
 
-/** The icon an agent chose: its own, or a worker's by number. */
-function iconOf(id: string, i: number): string {
-  const own = ICON_OF[id];
-  return own !== undefined ? own : WORKER_ICONS[i % WORKER_ICONS.length]!;
-}
-
 function record(scenario: Scenario, [id, parent, role]: AgentSeed, i: number): AgentRecord {
   return {
     id,
@@ -134,7 +100,6 @@ function record(scenario: Scenario, [id, parent, role]: AgentSeed, i: number): A
     description: null,
     parent_agent_id: parent,
     active: !id.includes("-archive-"),
-    icon: iconOf(id, i),
     running: runningFor(scenario, id),
     presence: presenceFor(scenario, id),
     sessions: { tasks: agentTasks(scenario, id) },

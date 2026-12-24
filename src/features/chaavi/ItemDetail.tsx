@@ -25,9 +25,6 @@ const COPIED_MS = 4_000;
 /** What a copied secret's row says in place of its value. */
 const COPIED_NOTE = "Copied · clears from the clipboard in 30 s";
 
-/** What the toast for a copied secret says under its title. */
-const CLEARS_NOTE = "It clears from the clipboard in 30 seconds.";
-
 /** One row of an item, from its public data. A secret never carries its value: it is asked for when the row is revealed or copied. */
 type Field =
   | { kind: "plain"; key: string; label: string; value: string; mono?: boolean; copy?: boolean; open?: boolean; note?: string }
@@ -125,6 +122,21 @@ function reportFailure(title: string, err: unknown): void {
   pushToast({ key: `chaavi-${title}`, tone: "error", title, body: err instanceof Error ? err.message : String(err) });
 }
 
+/** Which row was just copied, for {@link COPIED_MS}, and the call that says one was. */
+function useCopied(): [string | null, (key: string) => void] {
+  const [key, setKey] = useState<string | null>(null);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return [
+    key,
+    (next) => {
+      window.clearTimeout(timer.current);
+      setKey(next);
+      timer.current = window.setTimeout(() => setKey(null), COPIED_MS);
+    },
+  ];
+}
+
 /** A code split in the middle, as it is read out: `482913` as `482 913`. */
 function spacedCode(code: string): string {
   const digits = code.replace(/\s+/g, "");
@@ -145,12 +157,14 @@ type FieldRowProps = {
   reveal?: { shown: boolean; pending: boolean; onToggle: () => void };
   /** The copy control: unset when the row cannot be copied. */
   onCopy?: () => void;
+  /** The value was just copied: the copy control shows a check. */
+  copied?: boolean;
   /** Carried by the website row's open control. */
   onOpen?: () => void;
 };
 
 /** One field of an item: its name over its value, with the controls the field has. */
-function FieldRow({ label, value, mono = false, multiline = false, extra, reveal, onCopy, onOpen }: FieldRowProps) {
+function FieldRow({ label, value, mono = false, multiline = false, extra, reveal, onCopy, copied = false, onOpen }: FieldRowProps) {
   const name = label.toLowerCase();
   const context = useContextActions(() => [
     ...(onCopy ? [{ id: "copy", label: `Copy ${name}`, icon: "copy" as const, run: onCopy }] : []),
@@ -162,7 +176,7 @@ function FieldRow({ label, value, mono = false, multiline = false, extra, reveal
       {extra}
       {onOpen ? <IconButton icon="link" label="Open website" onClick={onOpen} /> : null}
       {reveal ? <IconButton icon="eye" label={`${reveal.shown ? "Hide" : "Reveal"} ${name}`} selected={reveal.shown ? true : undefined} disabled={reveal.pending || undefined} onClick={reveal.onToggle} /> : null}
-      {onCopy ? <IconButton icon="copy" label={`Copy ${name}`} onClick={onCopy} /> : null}
+      {onCopy ? <IconButton icon={copied ? "check" : "copy"} label={copied ? "Copied" : `Copy ${name}`} onClick={onCopy} /> : null}
     </>
   );
   return (
@@ -188,6 +202,7 @@ type TotpRowProps = {
 function TotpRow({ itemId }: TotpRowProps) {
   const [totp, setTotp] = useState<(ChaaviTotp & { at: number }) | null>(null);
   const [loading, setLoading] = useState(false);
+  const [copied, markCopiedNow] = useCopied();
   const [now, setNow] = useState(() => Date.now());
 
   const load = () => {
@@ -225,8 +240,9 @@ function TotpRow({ itemId }: TotpRowProps) {
   return (
     <FieldRow
       label="One-time code"
-      value={totp ? spacedCode(totp.code) : "••• •••"}
-      mono
+      value={copied !== null ? COPIED_NOTE : totp ? spacedCode(totp.code) : "••• •••"}
+      mono={copied === null}
+      copied={copied !== null}
       extra={
         totp ? (
           <span className="relative size-8 flex-none">
@@ -242,7 +258,7 @@ function TotpRow({ itemId }: TotpRowProps) {
       onCopy={() => {
         (totp ? Promise.resolve(totp.code) : chaavi.getTotp(itemId).then((next) => next.code))
           .then((code) => copySecret(code.replace(/\s+/g, "")))
-          .then(() => pushToast({ key: "chaavi-copied-totp", tone: "ok", title: "One-time code copied", body: CLEARS_NOTE }))
+          .then(() => markCopiedNow("totp"))
           .catch((err: unknown) => reportFailure("Couldn't copy the one-time code", err));
       }}
     />
@@ -272,16 +288,7 @@ export type ItemDetailProps = {
 export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDelete, onScope, now }: ItemDetailProps) {
   const [revealed, setRevealed] = useState<Record<string, string>>({});
   const [pendingKey, setPendingKey] = useState<string | null>(null);
-  const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const copiedTimer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (copiedTimer.current !== null) {
-        window.clearTimeout(copiedTimer.current);
-      }
-    },
-    [],
-  );
+  const [copiedKey, setCopiedKey] = useCopied();
 
   const folder = folders.find((entry) => entry.id === item.folderId);
   const where: BreadcrumbItem[] = [
@@ -319,14 +326,7 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
           markCopied();
         }
       })
-      .then(() => {
-        pushToast({ key: `chaavi-copied-${field.key}`, tone: "ok", title: `${field.label} copied`, body: CLEARS_NOTE });
-        setCopiedKey(field.key);
-        if (copiedTimer.current !== null) {
-          window.clearTimeout(copiedTimer.current);
-        }
-        copiedTimer.current = window.setTimeout(() => setCopiedKey(null), COPIED_MS);
-      })
+      .then(() => setCopiedKey(field.key))
       .catch((err: unknown) => reportFailure(`Couldn't copy ${field.label.toLowerCase()}`, err));
   };
 
@@ -337,7 +337,7 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
 
   const copyPlainField = (field: Extract<Field, { kind: "plain" }>) => {
     copyText(field.value)
-      .then(() => pushToast({ key: `chaavi-copied-${field.key}`, tone: "ok", title: `${field.label} copied` }))
+      .then(() => setCopiedKey(field.key))
       .catch((err: unknown) => reportFailure(`Couldn't copy ${field.label.toLowerCase()}`, err));
   };
 
@@ -373,6 +373,7 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
                 extra={field.note ? <span className="text-[13px] whitespace-nowrap text-ink-muted">{field.note}</span> : undefined}
                 onOpen={field.open ? () => openExternal(websiteUrl(field.value)).catch((err: unknown) => reportFailure("Couldn't open the website", err)) : undefined}
                 onCopy={field.copy === false ? undefined : () => copyPlainField(field)}
+                copied={copiedKey === field.key}
               />
             );
           }
@@ -387,6 +388,7 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
               multiline={shown !== undefined && field.multiline}
               reveal={{ shown: shown !== undefined, pending: pendingKey === field.key, onToggle: () => toggleReveal(field) }}
               onCopy={field.copy === false ? undefined : () => copySecretField(field)}
+              copied={copied}
             />
           );
         })}

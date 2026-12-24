@@ -2,15 +2,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const copied: string[] = [];
-const pushed: { title: string }[] = [];
+const noted: string[] = [];
 vi.mock("../../shared/desktop/clipboard", () => ({ copyText: async (text: string) => void copied.push(text) }));
-vi.mock("../../contexts/toasts", () => ({ pushToast: (toast: { title: string }) => void pushed.push(toast) }));
+vi.mock("../../contexts/note", () => ({ note: (text: string) => void noted.push(text) }));
 
 import { copyTabAddress, fieldSelection } from "./actions";
 
 afterEach(() => {
   copied.length = 0;
-  pushed.length = 0;
+  noted.length = 0;
   document.body.innerHTML = "";
 });
 
@@ -18,7 +18,7 @@ describe("Copy Tab Address", () => {
   it("copies the tab's address and says so", async () => {
     await copyTabAddress("https://now.example/page");
     expect(copied).toEqual(["https://now.example/page"]);
-    expect(pushed.map((toast) => toast.title)).toEqual(["Copied address"]);
+    expect(noted).toEqual(["Address copied"]);
   });
 
   it("leaves the address alone while text is selected in a field", async () => {

@@ -1,7 +1,7 @@
 import type { ConnectionState } from "../shared/api/transport";
 import { transport, usingMesh } from "../shared/api";
 import { logLine } from "../shared/lib/log";
-import { pushToast } from "./toasts";
+import { clearWarning, setWarning } from "./health";
 
 type Listener = (state: ConnectionState) => void;
 
@@ -114,6 +114,11 @@ export function publishLink(next: LinkState): void {
     return;
   }
   link = next;
+  if (next === "failed") {
+    setWarning({ key: "link_failed", tone: "error", module: "dadi", label: "Can’t connect", detail: "Unable to establish a connection to dadi." });
+  } else {
+    clearWarning("link_failed");
+  }
   for (const listener of linkListeners) {
     listener();
   }
@@ -232,7 +237,6 @@ async function startAttempt(refresh: boolean): Promise<void> {
       attemptId += 1;
       logLine("warn", "joining dadi did not finish in time", "mesh_attempt_failed");
       publishLink("failed");
-      pushToast({ key: "link_failed", tone: "error", title: "Unable to establish connection" });
     }
   }, ATTEMPT_MS);
   let wait = RETRY_MS;

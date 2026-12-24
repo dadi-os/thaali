@@ -257,7 +257,6 @@ export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: Som
     try {
       const { stored } = await sendScheduleAsk(hath, agent.id, task.title, day);
       resolveOptimistic(agent.id, temp, stored.seq, stored.created_at);
-      pushToast({ key: `planner:ask:${task.id}`, tone: "ok", title: `Sent to ${agent.name}`, body: `${task.title} · ${label}`, target: { kind: "chat", agentId: agent.id } });
     } catch (error) {
       removeMessage(agent.id, temp);
       guard.release(task.id, dayKey);
@@ -282,7 +281,7 @@ export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: Som
     setArmedId(null);
     if (task === null) return;
     if (agent === null) {
-      pushToast({ key: "planner:schedule-nobody", tone: "info", title: "No agent keeps this task", body: task.title });
+      pushToast({ key: "planner:schedule-nobody", tone: "error", title: "No agent keeps this task", body: task.title });
       return;
     }
     void ask(task, agent, day);

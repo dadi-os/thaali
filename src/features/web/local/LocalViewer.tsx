@@ -3,7 +3,10 @@ import { AnimatePresence, motion, usePresence } from "motion/react";
 import { BREATH_S, EASE, FAST_S, SLOW_S } from "../../../shared/motion";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
-import { dismissToastKey, pushToast } from "../../../contexts/toasts";
+import { pushToast } from "../../../contexts/toasts";
+import { note } from "../../../contexts/note";
+import { closePrompt, showPrompt } from "../../../contexts/prompts";
+import { revealFile } from "../../../shared/desktop/download";
 import { browserEngine, defaultBrowserStatus, focusApp, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { confirmOwner } from "../../../shared/desktop/owner";
 import { webOutbox } from "../data/webOutbox";
@@ -28,10 +31,10 @@ import { describeActions, useOverlay } from "./useOverlay";
 import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
 import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
-import { loginKey, loginNotice, permissionKey, permissionNotice } from "./notices";
+import { loginKey, loginPrompt, permissionKey, permissionPrompt } from "./notices";
 import { barAllowed, barInset, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, visiblePart } from "./fullscreen";
 import { detectDesktopOs } from "../../../shared/desktop/os";
-import { askOf, clearAsk, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, localDownloads, neverSaveFor, neverSavedHosts, fieldOf, clearDisplay, displayAsk, clearOffer, offerOf, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -65,6 +68,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
+  const [downloadsAt, setDownloadsAt] = useState<DOMRect | null>(null);
   // One view serves every tab's menu, popover and dialogs; it is made ahead of the first, so that one opens as fast as the rest.
   const overlay = useOverlay("page", true);
   /** Whether a surface that takes the keyboard is up, so the keyboard is handed back when it goes. */
@@ -105,7 +109,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setHover(false);
     setHint(false);
   };
-  const shown = barShown(allowed, { hint, hover, typing, busy: blank || finding || menu !== null || fill !== null || sitePermissions || shownFailure !== null, covered });
+  const shown = barShown(allowed, { hint, hover, typing, busy: blank || finding || menu !== null || downloadsAt !== null || fill !== null || sitePermissions || shownFailure !== null, covered });
   /** How the page view is placed now, read by the effect that reports it (which outlives a render). */
   const placing = useRef({ taken, allowed, shown });
   placing.current = { taken, allowed, shown };
@@ -137,7 +141,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     engine.saveLogin(pointer.id).then(
       () => {
         clearOffer(pointer.id);
-        pushToast({ key: "web-login-saved", tone: "info", title: "Saved to Chaavi" });
+        note("Saved to Chaavi");
       },
       (error) => pushToast({ key: "web-login-saved", tone: "error", title: "Couldn’t save the login", body: failureWords(error) }),
     );
@@ -505,29 +509,29 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked?.id]);
 
-  // A login the page submitted, and a permission it asked for, are toasts: they never take room from the page, and they go when answered or when the page moves on.
+  // A login the page submitted, and a permission it asked for, are asked under the address bar: they never take room from the page, and they go when answered or when the page moves on.
   useEffect(() => {
     if (offer === undefined) {
-      dismissToastKey(loginKey(pointer.id));
+      closePrompt(loginKey(pointer.id));
     } else if (neverSavedHosts().includes(offer.host)) {
       declineLogin();
     } else {
-      pushToast(loginNotice(offer, pointer.id, { save: () => void saveLogin(), later: declineLogin, never: () => { neverSaveFor(offer.host); declineLogin(); } }));
+      showPrompt(loginPrompt(offer, pointer.id, { save: () => void saveLogin(), later: declineLogin, never: () => { neverSaveFor(offer.host); declineLogin(); } }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer?.host, offer?.username]);
   useEffect(() => {
     if (ask === undefined) {
-      dismissToastKey(permissionKey(pointer.id));
+      closePrompt(permissionKey(pointer.id));
     } else {
-      pushToast(permissionNotice(ask, pointer.id, { answer, dropped: () => clearAsk(pointer.id) }));
+      showPrompt(permissionPrompt(ask, pointer.id, { answer, dropped: () => clearAsk(pointer.id) }));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask?.origin, ask?.permission]);
   useEffect(
     () => () => {
-      dismissToastKey(loginKey(pointer.id));
-      dismissToastKey(permissionKey(pointer.id));
+      closePrompt(loginKey(pointer.id));
+      closePrompt(permissionKey(pointer.id));
     },
     [pointer.id],
   );
@@ -538,12 +542,24 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (asked !== null) {
       return;
     }
-    if (menu !== null || fill !== null || sitePermissions) {
+    if (menu !== null || downloadsAt !== null || fill !== null || sitePermissions) {
       surfaced.current = true;
     }
     if (menu !== null) {
       const { rows, run } = describeActions(menuList);
       void overlay.open({ kind: "menu", actions: rows, width: 220 }, menu, { action: run, dismiss: () => setMenu(null) }).catch(failed);
+    } else if (downloadsAt !== null) {
+      const { rows, run } = describeActions(
+        localDownloads().map((download) => ({
+          id: download.id,
+          label: download.name,
+          icon: "download" as const,
+          detail: download.state === "failed" ? "The download failed" : download.state === "done" ? "Show in folder" : "Downloading",
+          disabledReason: download.state === "done" && download.path !== undefined ? undefined : download.state === "failed" ? "The download failed" : "Still downloading",
+          run: () => void revealFile(download.path!).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t show the file", body: failureWords(error) })),
+        })),
+      );
+      void overlay.open({ kind: "menu", actions: rows, width: 280 }, downloadsAt, { action: run, dismiss: () => setDownloadsAt(null) }).catch(failed);
     } else if (fill !== null) {
       const state = fill.state;
       void overlay
@@ -578,12 +594,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, fill, sitePermissions, asked === null]);
+  }, [menu, downloadsAt, fill, sitePermissions, asked === null]);
 
   // With the bar tucked the page sits above where its slot is drawn, by the bar's height.
   const lift = taken && allowed && !shown ? Math.max(0, (region.current?.getBoundingClientRect().top ?? EDGE_PX) - EDGE_PX) : 0;
   const inset = allowed ? barInset(detectDesktopOs(), { height: window.screen.height, availTop: (window.screen as { availTop?: number }).availTop ?? 0 }, window.innerHeight) : 0;
-  useFieldChip({ tab: pointer.id, region, lift, host: hostOf(), field: fieldOf(pointer.id), busy: menu !== null || fill !== null || sitePermissions || asked !== null });
+  useFieldChip({ tab: pointer.id, region, lift, host: hostOf(), field: fieldOf(pointer.id), busy: menu !== null || downloadsAt !== null || fill !== null || sitePermissions || asked !== null });
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
@@ -599,7 +615,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       >
       <Toolbar
         tab={tab}
-        downloads={[]}
+        downloads={localDownloads()}
         blocked={null}
         zoom={zoomOf(pointer.id)}
         fillReady={tab.state === "live"}
@@ -608,7 +624,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onGo={(url) => (blank ? Promise.resolve(setLaunch({ tab: pointer.id, url })) : engine.control(tab.id, { op: "navigate", url })).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
         onFit={() => zoomBy(0)}
         onFill={() => void raiseFill()}
-        onDownloads={() => undefined}
+        onDownloads={setDownloadsAt}
         onMenu={setMenu}
         fullscreen={allowed}
         onEditing={setTyping}

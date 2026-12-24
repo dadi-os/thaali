@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { MemoryRouter } from "react-router-dom";
+import { MotionConfig } from "motion/react";
 import { PageHeader } from "../../shared/layout/shell/PageHeader";
 import { ConversationList } from "../../features/chat/list";
 import { ConversationRow as RailRow } from "../../shared/components/Thread/ConversationRow";
@@ -8,7 +9,8 @@ import { RAIL_KEY_STEP_PX, RAIL_KEY_STEP_SHIFT_PX, RAIL_MAX_PX, RAIL_MIN_PX } fr
 import { Splitter, type SplitState } from "../../shared/ui/Splitter";
 import { TitleBar } from "../../shared/layout/shell/TitleBar";
 import { Button } from "../../shared/ui/Button";
-import { OfflineNotice } from "../../shared/states/OfflineNotice";
+import { StatusLights } from "../../shared/layout/shell/StatusLights";
+import { resetWarnings, setWarning } from "../../contexts/health";
 import type { DraftAttachment } from "../../shared/lib/content/attachments";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
 import type { PresenceMap } from "../../contexts/presence";
@@ -35,11 +37,6 @@ function unreadOf(scenario: Scenario): Record<string, number> {
 /** What the fixtures' agents are doing, per agent. */
 function presenceOf(scenario: Scenario): PresenceMap {
   return Object.fromEntries(hath.agents(scenario).map((a) => [a.id, a.presence]));
-}
-
-/** The fixtures' agents' icons, per agent. */
-function iconsOf(scenario: Scenario): Record<string, string> {
-  return Object.fromEntries(hath.agents(scenario).map((a) => [a.id, a.icon]));
 }
 
 /** The user's messages to one agent in the fixtures: the draft texts the dock cases type. */
@@ -83,7 +80,6 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
           historyError={error ?? null}
           onRetry={noop}
           presences={presenceOf(scenario)}
-          icons={iconsOf(scenario)}
           unread={unreadOf(scenario)}
           offline={offline}
           wide={width >= 440}
@@ -113,12 +109,22 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
   );
 }
 
-for (const [name, notice] of [
-  ["plain", null],
-  ["reconnecting", <OfflineNotice key="r" text="Reconnecting to dadi…" />],
-  ["unreachable", <OfflineNotice key="u" text="dadi unreachable" spin={false} />],
+const light = (key: string, label: string, tone: "error" | "info" = "error") => ({ key, tone, label, module: "system" as const, detail: "A detail of what is wrong, in one sentence.", target: { kind: "logs" as const, service: "nas", q: "", at: "2026-12-23T12:00:00Z" } });
+
+for (const [name, warnings] of [
+  ["plain", []],
+  ["onelight", [light("a", "Chaavi not live")]],
+  ["manylights", [light("a", "Chaavi not live"), light("b", "Ghar not live"), light("c", "Updating 40%", "info")]],
 ] as const) {
-  CASES[`shell.titlebar.${name}`] = () => <TitleBar wordmark notice={notice} onHome={noop} />;
+  CASES[`shell.titlebar.${name}`] = () => {
+    resetWarnings();
+    warnings.forEach(setWarning);
+    return (
+      <MemoryRouter>
+        <TitleBar wordmark status={<StatusLights />} onHome={noop} />
+      </MemoryRouter>
+    );
+  };
 }
 
 CASES["shell.pageheader.plain"] = () => (
@@ -175,7 +181,6 @@ function NowRail({ count, width, long = false }: { count: number; width: number;
           historyError={null}
           onRetry={noop}
           presences={presences}
-          icons={{ ...iconsOf("normal"), [NOW_LONG]: "briefcase", "recruiter-specialist": "envelope", "project-manager": "rocket" }}
           unread={unread}
           offline={false}
           wide={width >= 440}
@@ -198,6 +203,56 @@ for (const count of [0, 1, 2, 3, 4, 5, 6, 12]) {
 CASES["rail.now.long.300"] = () => <NowRail count={3} width={300} long />;
 CASES["rail.now.long.260"] = () => <NowRail count={6} width={260} long />;
 
+/** Every agent state the rail draws, in one list: pinned with unread 1, 9 and 99+ (one of them also working, one waiting), then working, waiting and idle rows. */
+const STATUS_ROWS: Array<{ id: string; unread: number; state: "working" | "waiting" | "idle" }> = [
+  { id: "finance-specialist", unread: 1, state: "idle" },
+  { id: "networking-specialist", unread: 9, state: "working" },
+  { id: "career-manager", unread: 150, state: "waiting" },
+  { id: "coding-manager", unread: 0, state: "working" },
+  { id: "schedule-specialist", unread: 0, state: "waiting" },
+  { id: "health-specialist", unread: 0, state: "idle" },
+  { id: NOW_LONG, unread: 3, state: "working" },
+];
+
+function StatusRail({ reduced }: { reduced: boolean }) {
+  const conversations: Conversation[] = STATUS_ROWS.map((row, i) => ({ agent_id: row.id, agent_name: row.id, last_message: hath.threads("normal")[i]!.last_message, last_at: new Date(Date.now() - (i * 37 + 3) * 60_000).toISOString(), from_user: false }));
+  const presences: PresenceMap = Object.fromEntries(
+    STATUS_ROWS.map((row) => [
+      row.id,
+      row.state === "idle"
+        ? { state: "idle" as const, activity: null, waiting_on: [], since: null }
+        : row.state === "working"
+          ? { state: "working" as const, activity: "Reading gradescope.com", waiting_on: [], since: new Date().toISOString() }
+          : { state: "waiting" as const, activity: "Waiting on career-manager", waiting_on: [{ kind: "agent" as const, agent_id: "career-manager" }], since: new Date().toISOString() },
+    ]),
+  );
+  return (
+    <MotionConfig reducedMotion={reduced ? "always" : "user"}>
+      <MemoryRouter>
+        <aside className="rail" style={{ width: 300, height: 640 }}>
+          <ConversationList
+            conversations={conversations}
+            selectedAgentId={null}
+            historyStatus="ready"
+            historyError={null}
+            onRetry={noop}
+            presences={presences}
+            unread={Object.fromEntries(STATUS_ROWS.map((row) => [row.id, row.unread]))}
+            offline={false}
+            wide={false}
+            now={Date.now()}
+            onOpenAgent={noop}
+            onShowDetails={noop}
+            onDismissKeyboard={noop}
+          />
+        </aside>
+      </MemoryRouter>
+    </MotionConfig>
+  );
+}
+CASES["rail.status"] = () => <StatusRail reduced={false} />;
+CASES["rail.status.reduced"] = () => <StatusRail reduced />;
+
 CASES["rail.loading.300"] = () => <Rail scenario="normal" width={300} history="loading" />;
 CASES["rail.empty.300"] = () => <Rail scenario="empty" width={300} history="ready" />;
 CASES["rail.offline.300"] = () => <Rail scenario="normal" width={300} history="ready" offline />;
@@ -210,10 +265,9 @@ CASES["rail.handle.focus"] = () => <Rail scenario="normal" width={300} history="
 CASES["rail.handle.drag"] = () => <Rail scenario="normal" width={300} history="ready" handle={{ dragging: true }} />;
 
 const ROW = conversationsOf("normal").find((c) => c.agent_id === SELECTED)!;
-const ROW_ICON = hath.agents("normal").find((a) => a.id === SELECTED)!.icon;
 const row = (selected: boolean, wide: boolean) => () => (
   <div style={{ width: 300, padding: "0 4px" }}>
-    <RailRow conversation={ROW} icon={ROW_ICON} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onShowDetails={noop} actions={{ unread: 0, stoppable: false, onOpenInHath: noop, onStop: noop }} />
+    <RailRow conversation={ROW} selected={selected} wide={wide} now={Date.now()} onOpen={noop} onShowDetails={noop} actions={{ unread: 0, stoppable: false, onOpenInHath: noop, onStop: noop }} />
   </div>
 );
 CASES["rail.row.rest"] = row(false, false);

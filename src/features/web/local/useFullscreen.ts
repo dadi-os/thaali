@@ -44,7 +44,7 @@ export function useFullscreen(tab: string | null, local: boolean): Fullscreen {
     };
   }, []);
 
-  // Nothing of the app is drawn over a page that has the window: toasts wait (a page's own permission request and the failure of something just done to the page excepted), and no notification is raised.
+  // Nothing of the app is drawn over a page that has the window: toasts wait (the failure of something just done to the page excepted; a page's own permission request is a prompt, not a toast, and shows), and no notification is raised.
   useEffect(() => {
     if (!taken) {
       return undefined;

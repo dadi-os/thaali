@@ -294,6 +294,7 @@ export class MeshTransport implements Transport {
     baseUrl: string;
     path: string;
     onEvent: (data: unknown) => void;
+    onOpen?: () => void;
     onClose?: () => void;
   }): () => void {
     if (this.port === null || !this.active) {
@@ -309,6 +310,7 @@ export class MeshTransport implements Transport {
       opts.onEvent,
       abort.signal,
       opts.onClose,
+      opts.onOpen,
     );
 
     return () => {
@@ -518,6 +520,7 @@ export class MeshTransport implements Transport {
     onEvent: (data: unknown) => void,
     signal: AbortSignal,
     onClose?: () => void,
+    onOpen?: () => void,
   ): Promise<void> {
     if (this.port === null) {
       return;
@@ -554,6 +557,7 @@ export class MeshTransport implements Transport {
         closed();
         return;
       }
+      onOpen?.();
 
       this.markSuccess();
 

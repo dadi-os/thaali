@@ -9,7 +9,6 @@ import * as chaavi from "./chaavi";
 import { FixtureFiles } from "./files";
 import * as ghar from "./ghar";
 import * as hath from "./hath";
-import { icons } from "./icons";
 import * as nas from "./nas";
 import { webTree } from "./web";
 import { FixtureWeb } from "./webTree";
@@ -94,7 +93,6 @@ export class Fixtures {
     const agent = /^\w+ \/agents\/([^/]+)(\/\w+)?$/.exec(route);
     if (route === "GET /health") return hath.health();
     if (route === "GET /agents") return { agents: hath.agents(s).map((a) => this.stoppedAgent(a)) };
-    if (route === "GET /icons") return icons();
     if (route === "GET /threads") return { threads: hath.threads(s) };
     if (route === "POST /devices/presence") {
       return { ...(body as { node_name: string; platform: string; app_version: string }), at: ago(0) };

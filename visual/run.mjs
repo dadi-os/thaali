@@ -24,7 +24,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", "gallery-agent-icons": "/?gallery=agent.icons.sheet", "gallery-agent-glass": "/?gallery=agent.avatar.glass", ...Object.fromEntries(["working", "waiting", "idle", "stopped", "tasks-mixed", "tasks-idle", "tasks-asleep", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "mdsource", "xml", "json", "swift", "noext", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["docx", "xlsx", "csv", "pptx", "zip", "targz", "pdf", "mp3", "webm", "mp4", "svg", "heic", "ipynb", "unknown"].map((c) => [`gallery-view-${c}`, `/?gallery=files.view.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
+const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", ...Object.fromEntries(["plain", "onelight", "manylights"].map((c) => [`gallery-titlebar-${c}`, `/?gallery=shell.titlebar.${c}`])), ...Object.fromEntries(["login", "permission", "pin"].map((c) => [`gallery-prompt-${c}`, `/?gallery=prompt.${c}`])), "gallery-agent-rows": "/?gallery=agent.rows", "gallery-rail-status": "/?fixtures=normal&gallery=rail.status", "gallery-rail-status-reduced": "/?fixtures=normal&gallery=rail.status.reduced", ...Object.fromEntries(["working", "waiting", "idle", "stopped", "tasks-mixed", "tasks-idle", "tasks-asleep", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "mdsource", "xml", "json", "swift", "noext", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["docx", "xlsx", "csv", "pptx", "zip", "targz", "pdf", "mp3", "webm", "mp4", "svg", "heic", "ipynb", "unknown"].map((c) => [`gallery-view-${c}`, `/?gallery=files.view.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
 const SCENARIOS = ["normal", "loading", "offline", "blip", "module-offline", "errors", "empty", "long", "many", "asking"];
 /** Width by height; the portrait monitor is 1080x1920. */
 const SIZES = { "1440": [1440, 900], "900": [900, 700], "1920": [1920, 1080], "1080x1920": [1080, 1920] };
@@ -149,16 +149,16 @@ function presenceJobs() {
 }
 
 /**
- * The rail's Now grid (`--flow now`): every gallery count (0, 1, 2, 3, 4, 6, 12 live agents) at the narrowest, default and widest
- * rail and the long names; then, in the app, the grid reflowing as an agent starts, another finishes and a third is read, with
- * a tile's position sampled every frame (`window.__tileSamples`, printed into results) so the frames prove it glides rather
+ * The rail's pinned rows (`--flow now`): every gallery count (0, 1, 2, 3, 4, 6, 12 pinned agents) at the narrowest, default and widest
+ * rail and the long names; then, in the app, the rows moving as an agent starts, another finishes and a third is read, with
+ * a pinned row's position sampled every frame (`window.__tileSamples`, printed into results) so the frames prove it glides rather
  * than jumps; then hover, keyboard focus moved by the arrow keys, the right-click menu and Stop's confirmation.
  */
 function nowJobs() {
   const gallery = [0, 1, 2, 3, 4, 5, 6, 12].flatMap((n) => [260, 300, 560].map((w) => `${n}.${w}`)).concat(["long.300", "long.260"]);
   const cases = gallery.map((c) => ({ name: `flow-now-case-${c}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${c}`, width: c.endsWith("560") ? 600 : 360, height: 860, settleMs: 1500, steps: [{ shot: `flow-now-case-${c}.png` }, { checks: "settled" }] }));
   const presence = (agent_id, state, activity = null) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], standing: null, since: null } });
-  /** Records the rect of the tile named `name` each time it moves. */
+  /** Records the rect of the pinned row named `name` each time it moves. */
   const sample = (name) =>
     `(() => { window.__tileSamples = []; let last = null; const tick = () => { const tile = [...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)})); const r = tile?.getBoundingClientRect(); const at = r ? Math.round(r.left) + "," + Math.round(r.top) : null; if (at !== last) { window.__tileSamples.push([performance.now() | 0, at]); last = at; } requestAnimationFrame(tick); }; tick(); })(); 0`;
   /** Records the top of the rail row named `name` each time it moves (null while it is pinned). */
@@ -200,7 +200,7 @@ function nowJobs() {
       { wait: 300 },
       { shot: "flow-now-hover.png" },
       { eval: `${tile("finance-specialist")}.focus(); document.documentElement.dataset.input = "keyboard"; 0` },
-      { eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })); 0` },
+      { eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); 0` },
       { wait: 300 },
       { shot: "flow-now-focus-arrow.png" },
       { eval: `document.activeElement.getAttribute("aria-label") + " | focus-visible " + document.activeElement.matches(":focus-visible") + " | outline " + getComputedStyle(document.activeElement).outlineStyle + " | input " + document.documentElement.dataset.input` },
@@ -212,8 +212,6 @@ function nowJobs() {
       { shot: "flow-now-stop-confirm.png" },
     ],
   };
-  /** A lone card hovered (its fill drawn as :hover draws it, which the capture cannot raise) and a card in a full row focused, to judge that the hit area is the card. */
-  const card = (count) => ({ name: `flow-now-card-${count}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${count}.300`, width: 360, height: 860, settleMs: 1500, steps: [{ eval: 'document.querySelector(".now-tile").style.backgroundColor = "var(--hl-hover)"; 0' }, { wait: 200 }, { shot: `flow-now-card-${count}-hover.png` }, { eval: '(() => { const r = document.querySelector(".now-tile").getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height); })()' }] });
   /** The pinned group (unread only, one of them also working) over one unheaded list: a working row, a waiting row, idle rows with their last message. */
   const mixed = {
     name: "flow-now-mixed",
@@ -229,7 +227,7 @@ function nowJobs() {
       { shot: "flow-now-mixed.png" },
     ],
   };
-  return [...cases, card(1), card(3), reflow, mixed];
+  return [...cases, reflow, mixed];
 }
 
 /**
@@ -425,11 +423,11 @@ function helperModalJobs() {
 }
 
 /**
- * The rail as Khisso lists it (`--flow rail-idle`): 0, 1, 3 and 6 agents pinned in Now at 300 px, and 6 at 260 and 560 px to
- * show the grid reflowing, with Now unheaded and one "Idle N" heading over everyone else; the headings are read back.
+ * The rail as Khisso lists it (`--flow rail-idle`): 0, 1, 3 and 6 agents pinned at 300 px, and 6 at 260 and 560 px to
+ * show the rows at each width, with the pinned group unheaded and one "Idle N" heading over everyone else; the headings are read back.
  */
 function railIdleJobs() {
-  const read = `[...document.querySelectorAll(".ui-label")].map((el) => el.textContent).join(" | ") + " | tiles " + document.querySelectorAll(".now-tile").length + " | cells " + document.querySelectorAll(".rail-row").length`;
+  const read = `[...document.querySelectorAll(".ui-label")].map((el) => el.textContent).join(" | ") + " | pinned rows " + document.querySelectorAll(".now-tile").length + " | cells " + document.querySelectorAll(".rail-row").length`;
   return ["0.300", "1.300", "3.300", "6.300", "6.260", "6.560"].map((c) => ({ name: `flow-rail-idle-${c}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${c}`, width: c.endsWith("560") ? 600 : 360, height: 860, settleMs: 1500, steps: [{ shot: `flow-rail-idle-${c}.png` }, { eval: read }] }));
 }
 

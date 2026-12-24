@@ -2,6 +2,7 @@ import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 import { planner } from "../../shared/api";
 import { failureTarget, pushToast } from "../../contexts/toasts";
+import { recordUndo } from "../../contexts/undo";
 import type { Plan } from "../../types/planner";
 import { hasEnded } from "./layout";
 
@@ -36,13 +37,17 @@ export async function patchPlanOptimistic(client: QueryClient, planId: string, p
   }
 }
 
-/** Says whether Ankur was at a plan, or clears the answer: shown at once everywhere, put back with a toast when the write fails. */
-export function useSetAttended(): (plan: Pick<Plan, "id">, attended: boolean | null) => void {
+/** Says whether Ankur was at a plan, or clears the answer: shown at once everywhere, put back with a toast when the write fails. Cmd+Z takes it back. */
+export function useSetAttended(): (plan: Pick<Plan, "id" | "attended" | "title">, attended: boolean | null) => void {
   const client = useQueryClient();
   return (plan, attended) => {
-    setAttendedOptimistic(client, (id, value) => planner.setAttended({ plan_id: id, attended: value }), plan.id, attended).catch((error: unknown) =>
-      pushToast({ key: "planner:attended", tone: "error", title: "Couldn’t save attendance", body: error instanceof Error ? error.message : String(error), target: failureTarget(error) }),
-    );
+    const write = (next: boolean | null) => setAttendedOptimistic(client, (id, value) => planner.setAttended({ plan_id: id, attended: value }), plan.id, next);
+    const sent = write(attended);
+    const forget = recordUndo({ label: `attendance for ${plan.title}`, undo: () => sent.then(() => write(plan.attended)) });
+    sent.catch((error: unknown) => {
+      forget();
+      pushToast({ key: "planner:attended", tone: "error", title: "Couldn’t save attendance", body: error instanceof Error ? error.message : String(error), target: failureTarget(error) });
+    });
   };
 }
 

@@ -1,5 +1,5 @@
 import { copyText } from "../../shared/desktop/clipboard";
-import { pushToast } from "../../contexts/toasts";
+import { note } from "../../contexts/note";
 import { tidyActions, type ActionList } from "../../shared/interaction/actions";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import { pinUpdateCase } from "./pin";
@@ -8,7 +8,7 @@ import { isSystemOwned, tabsOf, tierOf, workspacesOf, type Tier } from "./tree";
 /** What the sidebar's actions ask of the sidebar: each opens a dialog or sends a change, so the lists stay plain data about one noun. */
 /** Copies a page address and says so. */
 export function copyAddress(url: string): Promise<void> {
-  return copyText(url).then(() => pushToast({ key: "web-copied", tone: "ok", title: "Copied address" }));
+  return copyText(url).then(() => note("Address copied"));
 }
 
 /** Whether text is selected in a field of the app (the address bar, a dialog): Copy Tab Address copies that selection and leaves the address alone. */
@@ -32,7 +32,7 @@ export type WebActionHandlers = {
   remove: (workspace: NasWebWorkspace) => void;
   moveTab: (tab: NasWebTab) => void;
   closeTab: (tab: NasWebTab) => void;
-  /** Deletes a tab for good (its toast offers Undo). */
+  /** Deletes a tab for good (Cmd+Z brings it back). */
   deleteTab: (tab: NasWebTab) => void;
   /** Update pinned tab: the page it is on becomes the bookmark, or the bookmark's address is asked for. */
   updatePinned: (tab: NasWebTab) => void;

@@ -1,3 +1,4 @@
+import { note } from "../../../contexts/note";
 import { nas } from "../../api";
 import { copyText } from "../../desktop/clipboard";
 import { saveFile } from "../../desktop/download";
@@ -52,10 +53,22 @@ export async function renameEntry(entry: NasFileEntry, name: string): Promise<st
   return (await nas.moveFile(entry.path, childPath(parentPath(entry.path), next))).path;
 }
 
-/** Move each entry into `folder` under its own name, stopping at the first refusal; the ones before it have moved. */
-export async function moveEntries(entries: readonly NasFileEntry[], folder: string): Promise<void> {
+/** One entry that went from one path to another, so it can be put back. */
+export type Moved = { from: string; to: string };
+
+/** Move each entry into `folder` under its own name, stopping at the first refusal; the ones before it have moved, and `moved` hears each. */
+export async function moveEntries(entries: readonly NasFileEntry[], folder: string, moved?: (one: Moved) => void): Promise<void> {
   for (const entry of entries) {
-    await nas.moveFile(entry.path, childPath(folder, entry.name));
+    const to = childPath(folder, entry.name);
+    await nas.moveFile(entry.path, to);
+    moved?.({ from: entry.path, to });
+  }
+}
+
+/** Puts moved entries back where they were, newest first. */
+export async function putBack(moves: readonly Moved[]): Promise<void> {
+  for (const { from, to } of [...moves].reverse()) {
+    await nas.moveFile(to, from);
   }
 }
 
@@ -86,10 +99,11 @@ export async function uploadFiles(folder: string, files: readonly File[]): Promi
   return renamed;
 }
 
-/** Move each entry to the trash, stopping at the first refusal; the ones before it are gone. */
-export async function trashEntries(entries: readonly NasFileEntry[]): Promise<void> {
+/** Move each entry to the trash, stopping at the first refusal; the ones before it are gone, and `moved` hears where each went. */
+export async function trashEntries(entries: readonly NasFileEntry[], moved?: (one: Moved) => void): Promise<void> {
   for (const entry of entries) {
-    await nas.trashFile(entry.path);
+    const { path } = await nas.trashFile(entry.path);
+    moved?.({ from: entry.path, to: path });
   }
 }
 
@@ -108,8 +122,8 @@ export function fileActions(entries: readonly NasFileEntry[], deps: FileActionDe
   const saveable = one !== null && one.kind === "file" ? undefined : "Select a single file";
   const list: ActionList = [
     ...(deps.onOpen === undefined ? [] : [{ id: "file.open", label: "Open", icon: "chevron" as const, disabledReason: many, run: () => deps.onOpen!(one!) }]),
-    { id: "file.copy-link", label: entries.length > 1 ? "Copy links" : "Copy link", icon: "link" as const, shortcut: "mod+c", run: () => copyLinks(entries) },
-    { id: "file.copy-path", label: entries.length > 1 ? "Copy paths" : "Copy path", icon: "copy" as const, run: () => copyPaths(entries) },
+    { id: "file.copy-link", label: entries.length > 1 ? "Copy links" : "Copy link", icon: "link" as const, shortcut: "mod+c", run: () => copyLinks(entries).then(() => note(entries.length > 1 ? "Links copied" : "Link copied")) },
+    { id: "file.copy-path", label: entries.length > 1 ? "Copy paths" : "Copy path", icon: "copy" as const, run: () => copyPaths(entries).then(() => note(entries.length > 1 ? "Paths copied" : "Path copied")) },
     { id: "file.save", label: "Download to this device", icon: "download" as const, disabledReason: saveable, run: () => saveEntry(one!) },
     ...(deps.onRename === undefined && deps.onMove === undefined && deps.onNewFolder === undefined ? [] : (["separator"] as const)),
     ...(deps.onRename === undefined ? [] : [{ id: "file.rename", label: "Rename", icon: "pencil" as const, disabledReason: many, run: () => deps.onRename!(one!) }]),

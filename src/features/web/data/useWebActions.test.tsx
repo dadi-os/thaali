@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetUndo, undoLast } from "../../../contexts/undo";
 import { ApiError } from "../../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
@@ -41,6 +42,7 @@ beforeEach(() => {
   createTab.mockReset();
   moveTab.mockReset();
   toasts.length = 0;
+  resetUndo();
   client.setQueryData(WEB_TREE_KEY, tree);
   act(() => createRoot(document.createElement("div")).render(<QueryClientProvider client={client}><Probe /></QueryClientProvider>));
 });
@@ -79,15 +81,14 @@ describe("closing and deleting local tabs", () => {
     expect(deleteTab).not.toHaveBeenCalled();
   });
 
-  it("deleting removes the record and offers Undo that makes the tab again", async () => {
+  it("deleting removes the record with no toast, and undo makes the tab again", async () => {
     const pointer = local({ pinned: false, pinned_url: undefined, url: "https://a.example/x" });
     client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [pointer] });
     createTab.mockResolvedValue(pointer);
     await actions.deleteTab(pointer);
     expect(deleteTab).toHaveBeenCalledWith("p");
-    const toast = toasts[toasts.length - 1] as { title: string; visibleMs: number; action: { run: () => void } };
-    expect(toast).toMatchObject({ title: "Deleted p", visibleMs: 6000 });
-    toast.action.run();
+    expect(toasts).toEqual([]);
+    void undoLast();
     await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ url: "https://a.example/x", where: "local" })));
   });
 });

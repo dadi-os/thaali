@@ -1,4 +1,5 @@
 import { copyText } from "../../shared/desktop/clipboard";
+import { note } from "../../contexts/note";
 import type { ActionList } from "../../shared/interaction/actions";
 import type { ChaaviItem } from "../../types/chaavi";
 import { websiteUrl } from "./draft";
@@ -51,9 +52,9 @@ export function itemActions(item: ChaaviItem, deps: ItemActionDeps): ActionList 
     { id: "edit", label: "Edit", icon: "pencil", run: deps.edit },
     { id: "favorite", label: item.favorite ? "Remove from favorites" : "Add to favorites", icon: "star", run: deps.toggleFavorite },
     "separator",
-    { id: "copy-name", label: "Copy name", icon: "copy", run: () => copyText(item.name) },
-    ...(username === null || username === "" ? [] : [{ id: "copy-username", label: "Copy username", icon: "copy" as const, run: () => copyText(username) }]),
-    ...(website === null ? [] : [{ id: "copy-website", label: "Copy website", icon: "link" as const, run: () => copyText(website) }]),
+    { id: "copy-name", label: "Copy name", icon: "copy", run: () => copyText(item.name).then(() => note("Name copied")) },
+    ...(username === null || username === "" ? [] : [{ id: "copy-username", label: "Copy username", icon: "copy" as const, run: () => copyText(username).then(() => note("Username copied")) }]),
+    ...(website === null ? [] : [{ id: "copy-website", label: "Copy website", icon: "link" as const, run: () => copyText(website).then(() => note("Website copied")) }]),
     "separator",
     { id: "delete", label: "Delete", icon: "trash", destructive: true, run: deps.remove },
   ];

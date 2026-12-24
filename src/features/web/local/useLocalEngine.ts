@@ -14,6 +14,7 @@ import { workspacesOf } from "../tree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
 import { replayPageKey } from "./pageKeys";
+import { syncProblem, syncRecovered } from "./syncHealth";
 import { sendFullscreen } from "./fullscreen";
 import { pendingReports, applyBrowserEvent, litPage, markLit, setWarm } from "./store";
 
@@ -43,32 +44,6 @@ function report(event: Extract<BrowserEvent, { kind: "state" }>): void {
     });
   }, REPORT_MS);
   pendingReports.set(event.tab, { change: merged, timer });
-}
-
-const SYNC_WORDS: Record<string, { title: string; body: string }> = {
-  sync_key_mismatch: { title: "Sign-in sync can’t read what was saved", body: "The Chaavi item “dadi-browser-sync” was changed or replaced. Sign-ins stay on this device only." },
-  sync_too_large: { title: "Sign-ins are too big to sync", body: "This workspace holds more cookies and site data than Nas keeps." },
-  chaavi_unreachable: { title: "Sign-ins aren’t syncing", body: "Chaavi isn’t answering." },
-  nas_unreachable: { title: "Sign-ins aren’t syncing", body: "Nas isn’t answering." },
-};
-
-/** Tells Ankur about what a page did that he would otherwise not see: a download, or sign-in sync giving up. */
-function announce(event: BrowserEvent): void {
-  if (event.kind === "download") {
-    const name = (event.path ?? event.url).split(/[\\/]/).pop() ?? "file";
-    if (event.state === "started") pushToast({ key: `web-download-${event.url}`, tone: "info", title: `Downloading ${name}` });
-    else if (event.state === "done") pushToast({ key: `web-download-${event.url}`, tone: "info", title: `Downloaded ${name}`, body: "Saved in Downloads" });
-    else pushToast({ key: `web-download-${event.url}`, tone: "error", title: `Couldn’t download ${name}` });
-  } else if (event.kind === "sync_problem") {
-    // Only a failure Ankur can act on is told: the box being offline at start, or a refusal about a workspace, is background noise that the log already holds.
-    const words = SYNC_WORDS[event.code];
-    if (words === undefined) {
-      logLine("info", `sign-in sync: ${event.code}`);
-      return;
-    }
-    // One notice for all of sync, updated in place, whichever workspace failed.
-    pushToast({ key: "web-sync", tone: "error", visibleMs: 8_000, ...words });
-  }
 }
 
 /** The workspaces whose browser this device warms: Ankur's own. An agent's workspace is system-owned and Nas refuses every sync call about it. */
@@ -115,7 +90,12 @@ export function useLocalEngine(): void {
         if (event.kind === "page_fullscreen") {
           sendFullscreen({ type: "page", tab: event.tab, on: event.on });
         }
-        announce(event);
+        if (event.kind === "sync_problem") {
+          syncProblem(event.workspace, event.code);
+        }
+        if (event.kind === "sync_recovered") {
+          syncRecovered(event.workspace);
+        }
         if (event.kind === "state" && litPage(event.tab) !== undefined) {
           report(event);
         }

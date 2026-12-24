@@ -1,46 +1,48 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { closeToast, dismissToastKey, getToasts, pressToast, pushToast, resetToasts } from "../../../contexts/toasts";
-import { loginKey, loginNotice, permissionNotice } from "./notices";
+import { closePrompt, dismissPrompt, getPrompts, pressPrompt, resetPrompts, showPrompt } from "../../../contexts/prompts";
+import { loginKey, loginPrompt, permissionPrompt } from "./notices";
 
 const answers = () => ({ save: vi.fn(), later: vi.fn(), never: vi.fn() });
 
-describe("page notices as toasts", () => {
-  beforeEach(resetToasts);
+describe("page questions asked in place", () => {
+  beforeEach(resetPrompts);
 
-  it("offers to save a login with three answers", () => {
+  it("offers to save a login with three answers, and waits out a full screen", () => {
     const a = answers();
-    pushToast(loginNotice({ host: "okta.example", username: "me" }, "t1", a));
-    const [toast] = getToasts();
-    expect(toast).toMatchObject({ title: "Save login to Chaavi?", body: "me on okta.example", persistent: false });
-    expect(toast!.actions.map((x) => x.label)).toEqual(["Save", "Not now", "Never for this site"]);
-    pressToast(toast!.id, 2);
+    showPrompt(loginPrompt({ host: "okta.example", username: "me" }, "t1", a));
+    const [prompt] = getPrompts();
+    expect(prompt).toMatchObject({ title: "Save login to Chaavi?", body: "me on okta.example", heldInFullscreen: true });
+    expect(prompt!.actions!.map((x) => x.label)).toEqual(["Save", "Not now", "Never for this site"]);
+    pressPrompt(prompt!.id, 2);
     expect(a.never).toHaveBeenCalledOnce();
-    expect(getToasts()[0]!.leaving).toBe(true);
+    expect(getPrompts()).toEqual([]);
   });
 
-  it("counts dismissing or running out of time as Not now, and an answer as no such thing", () => {
+  it("counts running out of time as Not now, once", () => {
     const a = answers();
-    pushToast(loginNotice({ host: "h", username: "" }, "t1", a));
-    closeToast(getToasts()[0]!.id);
-    expect(a.later).toHaveBeenCalledOnce();
-    closeToast(getToasts()[0]!.id);
+    showPrompt(loginPrompt({ host: "h", username: "" }, "t1", a));
+    const { id } = getPrompts()[0]!;
+    dismissPrompt(id);
+    dismissPrompt(id);
     expect(a.later).toHaveBeenCalledOnce();
   });
 
   it("withdraws an offer the page took back without running it", () => {
     const a = answers();
-    pushToast(loginNotice({ host: "h", username: "u" }, "t1", a));
-    dismissToastKey(loginKey("t1"));
-    expect(getToasts()[0]!.leaving).toBe(true);
+    showPrompt(loginPrompt({ host: "h", username: "u" }, "t1", a));
+    closePrompt(loginKey("t1"));
+    expect(getPrompts()).toEqual([]);
     expect(a.later).not.toHaveBeenCalled();
   });
 
-  it("keeps a permission request up until it is answered", () => {
+  it("asks a permission until it is answered, full screen or not", () => {
     const answer = vi.fn();
-    pushToast(permissionNotice({ workspace: "w", origin: "https://meet.example", permission: "camera" }, "t1", { answer, dropped: vi.fn() }));
-    const [toast] = getToasts();
-    expect(toast).toMatchObject({ title: "meet.example wants to use your camera", persistent: true });
-    pressToast(toast!.id, 1);
+    showPrompt(permissionPrompt({ workspace: "w", origin: "https://meet.example", permission: "camera" }, "t1", { answer, dropped: vi.fn() }));
+    const [prompt] = getPrompts();
+    expect(prompt!.title).toBe("meet.example wants to use your camera");
+    expect(prompt!.heldInFullscreen).toBeUndefined();
+    expect(prompt!.visibleMs).toBeUndefined();
+    pressPrompt(prompt!.id, 1);
     expect(answer).toHaveBeenCalledWith(false);
   });
 });

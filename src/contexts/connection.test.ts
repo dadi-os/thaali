@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const pushToast = vi.fn();
+const setWarning = vi.fn();
 
 /** A fresh connection module over a mesh transport that fails `failures` joins before it connects (Infinity: never). */
 async function setup(failures: number, savedOff = false, tunnelUp = true) {
@@ -40,7 +40,7 @@ async function setup(failures: number, savedOff = false, tunnelUp = true) {
   };
   vi.doMock("../shared/api", () => ({ transport: mesh, usingMesh: true }));
   vi.doMock("../shared/lib/log", () => ({ logLine: () => undefined }));
-  vi.doMock("./toasts", () => ({ pushToast }));
+  vi.doMock("./health", () => ({ setWarning, clearWarning: () => undefined }));
   const connection = await import("./connection");
   return { mesh, connection, emit };
 }
@@ -48,7 +48,7 @@ async function setup(failures: number, savedOff = false, tunnelUp = true) {
 describe("the link to dadi", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    pushToast.mockClear();
+    setWarning.mockClear();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -104,7 +104,7 @@ describe("the link to dadi", () => {
     expect(mesh.connect).toHaveBeenCalledTimes(1);
   });
 
-  it("retries inside one attempt, then reads failed after 20 s, with a toast and nothing persisted", async () => {
+  it("retries inside one attempt, then reads failed after 20 s, with its warning lit and nothing persisted", async () => {
     const { mesh, connection } = await setup(Infinity, false, false);
     await connection.bootstrapMesh();
     await vi.advanceTimersByTimeAsync(0);
@@ -115,7 +115,7 @@ describe("the link to dadi", () => {
     expect(mesh.connect.mock.calls.length).toBeGreaterThan(2);
     await vi.advanceTimersByTimeAsync(2_000);
     expect(connection.getLinkState()).toBe("failed");
-    expect(pushToast).toHaveBeenCalledWith(expect.objectContaining({ title: "Unable to establish connection" }));
+    expect(setWarning).toHaveBeenCalledWith(expect.objectContaining({ label: "Can’t connect" }));
     const tries = mesh.connect.mock.calls.length;
     await vi.advanceTimersByTimeAsync(60_000);
     expect(mesh.connect).toHaveBeenCalledTimes(tries);

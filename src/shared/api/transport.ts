@@ -40,6 +40,8 @@ export interface Transport {
     baseUrl: string;
     path: string;
     onEvent: (data: unknown) => void;
+    /** The service has answered and the stream is live. */
+    onOpen?: () => void;
     onClose?: () => void;
   }): () => void;
 

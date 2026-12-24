@@ -20,6 +20,7 @@ export type BrowserEvent =
   | { kind: "page_down"; tab: string }
   | { kind: "chip_key"; tab: string; key: "up" | "down" | "enter" | "esc" }
   | { kind: "sync_problem"; workspace: string; code: string }
+  | { kind: "sync_recovered"; workspace: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
   | { kind: "warm"; workspace: string; engine: EngineState; sync: SyncState }
   | { kind: "open_failed"; tab: string; message: string }

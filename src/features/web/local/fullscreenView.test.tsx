@@ -54,6 +54,7 @@ vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await orig
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { setOpenTab } from "../../../contexts/webTab";
 import { getToasts, pushToast, resetToasts } from "../../../contexts/toasts";
+import { getPrompts, resetPrompts } from "../../../contexts/prompts";
 import { setBrowserEngine, type BrowserEngine, type PageRect } from "../../../shared/desktop/browser";
 import { runMenuAction } from "../../../shared/desktop/menu";
 import { flashCounts, resetFlashCounts } from "../../../shared/diagnostics/flash";
@@ -106,6 +107,7 @@ const lastRect = () => rects[rects.length - 1];
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
   calls.length = 0;
+  resetPrompts();
   rects.length = 0;
   evaluated.length = 0;
   win.set.mockClear();
@@ -246,7 +248,7 @@ describe("a tab in full screen", () => {
     expect(host.textContent).toContain("A blank page");
   });
 
-  it("holds the app's toasts back and lets a page's permission request through; what asked something shows on the way out", async () => {
+  it("holds the app's toasts back while a page's permission request is still asked; what asked something shows on the way out", async () => {
     await toggle();
     await pass(50);
     await act(async () => {
@@ -255,10 +257,11 @@ describe("a tab in full screen", () => {
       applyBrowserEvent({ kind: "permission", tab: "t-a", workspace: "w", origin: "https://a.example", permission: "camera" });
     });
     await pass(50);
-    expect(getToasts().map((toast) => toast.key)).toEqual(["web-permission-t-a"]);
+    expect(getToasts()).toEqual([]);
+    expect(getPrompts().map((prompt) => prompt.key)).toEqual(["web-permission-t-a"]);
     await toggle();
     await pass(50);
-    expect(getToasts().map((toast) => toast.key)).toEqual(["web-permission-t-a", "web-login-t-a"]);
+    expect(getToasts().map((toast) => toast.key)).toEqual(["web-login-t-a"]);
   });
 });
 

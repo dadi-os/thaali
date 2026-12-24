@@ -1,3 +1,4 @@
+import { recordUndo } from "../../../../contexts/undo";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { AnchoredMenu } from "../../../overlay/AnchoredMenu";
@@ -12,7 +13,7 @@ import { Breadcrumb, type BreadcrumbItem } from "../../../ui/Breadcrumb";
 import { Icon } from "../../../ui/Icon";
 import { Skeleton } from "../../../ui/Skeleton";
 import type { NasFileEntry } from "../../../../types/nas";
-import { copyLinks, createFolder, fileActions, moveEntries, renameEntry, trashEntries, uploadFiles, type FileActionDeps } from "../fileActions";
+import { copyLinks, createFolder, fileActions, moveEntries, putBack, renameEntry, trashEntries, uploadFiles, type FileActionDeps, type Moved } from "../fileActions";
 import { FileList } from "./FileList";
 import { FolderTree } from "./FolderTree";
 import { arrange, DEFAULT_SORT, isFolder, nextSort, type Sort, type SortKey } from "./listing";
@@ -99,6 +100,23 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
     await refresh();
   };
 
+  /** Registers entries that moved, to be put back by Cmd+Z. */
+  const undoable = (label: string, moves: readonly Moved[]) => {
+    if (moves.length > 0) {
+      recordUndo({ label, undo: () => putBack(moves).finally(refresh) });
+    }
+  };
+
+  /** Runs a move of many entries, registering the ones that went even when a later one is refused. */
+  const movingAll = async (label: string, run: (moved: (one: Moved) => void) => Promise<void>) => {
+    const moves: Moved[] = [];
+    try {
+      await run((one) => moves.push(one));
+    } finally {
+      undoable(label, moves);
+    }
+  };
+
   const attempt = async (work: () => Promise<void>) => {
     setError(null);
     setInfo(null);
@@ -166,6 +184,7 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
     }
     void attempt(async () => {
       const path = await renameEntry(entry, name);
+      undoable(`rename ${entry.name}`, [{ from: entry.path, to: path }]);
       onSelectionChange(selection.map((s) => (s.path === entry.path ? { ...s, path, name: baseName(path) } : s)));
     });
   };
@@ -299,7 +318,7 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
         pending={pending}
         error={dialogError}
         onCancel={() => setMoving(null)}
-        onMove={(target) => void confirm(() => moveEntries(moving!, target), () => setMoving(null))}
+        onMove={(target) => void confirm(() => movingAll("move", (moved) => moveEntries(moving!, target, moved)), () => setMoving(null))}
         onTreeError={fail}
       />
       <ConfirmDialog
@@ -310,7 +329,7 @@ export function Explorer({ folder, onFolderChange, selection, onSelectionChange,
         pending={pending}
         error={dialogError}
         onCancel={() => setTrashing(null)}
-        onConfirm={() => void confirm(() => trashEntries(trashing!), () => setTrashing(null))}
+        onConfirm={() => void confirm(() => movingAll("move to the trash", (moved) => trashEntries(trashing!, moved)), () => setTrashing(null))}
       />
     </div>
   );

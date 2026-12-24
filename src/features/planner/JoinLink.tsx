@@ -1,4 +1,5 @@
 import { pushToast } from "../../contexts/toasts";
+import { note } from "../../contexts/note";
 import { openExternal } from "../../shared/desktop/open";
 import { copyText } from "../../shared/desktop/clipboard";
 import { useContextActions } from "../../shared/interaction/contextMenu";
@@ -22,10 +23,14 @@ export function joinCall(link: MeetingLink): void {
 }
 
 /** Copies the call's address exactly as given, saying so plainly when it cannot. */
-function copyCall(link: MeetingLink): Promise<void> {
-  return copyText(link.url).catch((error: unknown) => {
-    pushToast({ key: "planner:copy-link", tone: "error", title: "Couldn’t copy the link", body: error instanceof Error ? error.message : String(error) });
-  });
+function copyCall(link: MeetingLink): Promise<boolean> {
+  return copyText(link.url).then(
+    () => true,
+    (error: unknown) => {
+      pushToast({ key: "planner:copy-link", tone: "error", title: "Couldn’t copy the link", body: error instanceof Error ? error.message : String(error) });
+      return false;
+    },
+  );
 }
 
 /**
@@ -36,7 +41,7 @@ function copyCall(link: MeetingLink): Promise<void> {
 export function CallLink({ link }: CallLinkProps) {
   const context = useContextActions(() => [
     { id: "open-link", label: "Open link", icon: "video", run: () => joinCall(link) },
-    { id: "copy-link", label: "Copy link", icon: "copy", run: () => copyCall(link) },
+    { id: "copy-link", label: "Copy link", icon: "copy", run: () => copyCall(link).then((copied) => (copied ? note("Link copied") : undefined)) },
   ]);
   return (
     <Tooltip side="top" content={<span className="break-all">{link.url}</span>}>

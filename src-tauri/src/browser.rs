@@ -369,6 +369,8 @@ pub enum BrowserEvent {
     Display { id: u64, origin: String, wants_audio: bool },
     /// Sign-in sync has a problem the person should know about, by error code.
     SyncProblem { workspace: String, code: String },
+    /// A pull or push of a workspace's sign-ins went through, ending any problem told of it.
+    SyncRecovered { workspace: String },
     /// A workspace's browser changed readiness: its engine (spare page, request context) and its sign-in sync.
     Warm { workspace: String, engine: crate::warm::Engine, sync: crate::warm::SyncReady },
     /// A tab could not be navigated to its address after its page was claimed.
@@ -1207,6 +1209,9 @@ pub(crate) fn emit_event(app: &AppHandle, event: BrowserEvent) {
 pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: String) {
     emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username });
 }
+
+/// The app's undo, which a page's script sends only when the page had no use for the key; kept out of [`PAGE_CHORDS`], which are swallowed outright.
+pub(crate) const UNDO_CHORD: &str = "mod+z";
 
 /// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
 /// back, forward, pin, tab full screen, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.

@@ -1,3 +1,4 @@
+import { recordUndo } from "../contexts/undo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
@@ -193,13 +194,23 @@ export function ChaaviPage() {
     onSettled: () => void invalidate(),
   });
 
+  /** Stars or files an item, taken back by Cmd+Z. */
+  const change = (item: ChaaviItem, body: ChaaviUpdateItem) => {
+    const before: ChaaviUpdateItem = body.favorite === undefined ? { folderId: item.folderId } : { favorite: item.favorite };
+    const forget = recordUndo({
+      label: body.favorite === undefined ? `move ${item.name}` : `${body.favorite ? "star" : "unstar"} ${item.name}`,
+      undo: () => chaavi.updateItem(item.id, before).finally(invalidate),
+    });
+    patch.mutate({ id: item.id, body }, { onError: forget });
+  };
+
   const drag = useItemDrag({
     container: page,
     onSelect: setPickedId,
     onDrop: (item: ChaaviItem, target: DropTarget) => {
-      const change = dropChange(item, target);
-      if (change !== null) {
-        patch.mutate({ id: item.id, body: change });
+      const moved = dropChange(item, target);
+      if (moved !== null) {
+        change(item, moved);
       }
     },
   });
@@ -220,7 +231,7 @@ export function ChaaviPage() {
     itemActions(item, {
       open: () => setPickedId(item.id),
       edit: () => setOverlay({ kind: "edit", item }),
-      toggleFavorite: () => patch.mutate({ id: item.id, body: { favorite: !item.favorite } }),
+      toggleFavorite: () => change(item, { favorite: !item.favorite }),
       remove: () => setOverlay({ kind: "delete", item }),
     });
 
@@ -274,7 +285,7 @@ export function ChaaviPage() {
             folders={folders}
             busy={patch.isPending || remove.isPending}
             onEdit={() => setOverlay({ kind: "edit", item: selected })}
-            onToggleFavorite={() => patch.mutate({ id: selected.id, body: { favorite: !selected.favorite } })}
+            onToggleFavorite={() => change(selected, { favorite: !selected.favorite })}
             onDelete={() => setOverlay({ kind: "delete", item: selected })}
             onScope={setScope}
             now={now}
@@ -299,7 +310,9 @@ export function ChaaviPage() {
               if (activeScope.kind === "folder" && isWithin(activeScope.path, from)) {
                 setScope({ kind: "folder", path: to + activeScope.path.slice(from.length) });
               }
-              folderOp.mutate({ op: "rename", from, to });
+              const names = subtreeRenames(folders, from, to).map(({ id }) => ({ id, name: folders.find((folder) => folder.id === id)!.name }));
+              const forget = recordUndo({ label: "rename the folder", undo: () => Promise.all(names.map(({ id, name }) => chaavi.renameFolder(id, name))).finally(invalidate) });
+              folderOp.mutate({ op: "rename", from, to }, { onError: forget });
             }}
             onDelete={(id) => folderOp.mutate({ op: "delete", id })}
           />

@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getToasts, pressToast, resetToasts, submitToast } from "../../contexts/toasts";
+import { getToasts, resetToasts } from "../../contexts/toasts";
+import { getPrompts, resetPrompts, submitPrompt } from "../../contexts/prompts";
+import { resetUndo, undoLast } from "../../contexts/undo";
+import { getNote, resetNote } from "../../contexts/note";
 import type { NasWebTab } from "../../types/nas";
 import { fixtureTab } from "../../dev/fixtures/web";
 import { isAway, pinAddressFrom, pinnedAddress, pinUpdateCase, pinWords, updatePinnedTab } from "./pin";
@@ -8,7 +11,12 @@ import { tabName } from "./tree";
 const pinned = (extra: Partial<NasWebTab>): NasWebTab => ({ ...fixtureTab("t1", "w", 0, true, "Docs page", "https://docs.example/start"), pinned_url: "https://docs.example/start", state: "live", ...extra });
 
 describe("pinned tab as a bookmark", () => {
-  beforeEach(resetToasts);
+  beforeEach(() => {
+    resetToasts();
+    resetUndo();
+    resetNote();
+    resetPrompts();
+  });
 
   it("stands the current address in for a missing bookmark, only on screen", () => {
     expect(pinnedAddress(pinned({ pinned_url: undefined }))).toBe("https://docs.example/start");
@@ -32,32 +40,32 @@ describe("pinned tab as a bookmark", () => {
     const setPinnedUrl = vi.fn().mockResolvedValue(undefined);
     await updatePinnedTab(pinned({ url: "https://www.docs.example/deep/" }), { setPinnedUrl, failure: String });
     expect(setPinnedUrl).toHaveBeenCalledWith("t1", "https://www.docs.example/deep/");
-    const [toast] = getToasts();
-    expect(toast!.title).toBe("Pinned tab updated to docs.example/deep");
-    pressToast(toast!.id, 0);
+    expect(getToasts()).toEqual([]);
+    expect(getNote()?.text).toBe("Pinned tab updated to docs.example/deep");
+    await undoLast();
     expect(setPinnedUrl).toHaveBeenLastCalledWith("t1", "https://docs.example/start");
   });
 
   it("asks for the address when the page is not running, and sends only the bookmark on Confirm", async () => {
     const setPinnedUrl = vi.fn().mockResolvedValue(undefined);
     await updatePinnedTab(pinned({ state: "frozen" }), { setPinnedUrl, failure: String });
-    const [toast] = getToasts();
-    expect(toast!.edit).toMatchObject({ value: "https://docs.example/start", confirmLabel: "Confirm" });
-    await submitToast(toast!.id, "wiki.example");
+    const [prompt] = getPrompts();
+    expect(prompt!.edit).toMatchObject({ value: "https://docs.example/start", confirmLabel: "Confirm" });
+    await submitPrompt(prompt!.id, "wiki.example");
     expect(setPinnedUrl).toHaveBeenCalledWith("t1", "https://wiki.example");
-    expect(getToasts()[0]!.leaving).toBe(true);
+    expect(getPrompts()).toEqual([]);
   });
 
-  it("shows why an address was refused and keeps the toast", async () => {
+  it("shows why an address was refused and keeps asking", async () => {
     const setPinnedUrl = vi.fn().mockRejectedValue(new Error("invalid_url"));
     await updatePinnedTab(pinned({ state: "frozen" }), { setPinnedUrl, failure: (e) => (e as Error).message });
-    const [toast] = getToasts();
-    await submitToast(toast!.id, "how do I cook rice");
-    expect(getToasts()[0]!.edit!.error).toBe("That is not a web address");
+    const [prompt] = getPrompts();
+    await submitPrompt(prompt!.id, "how do I cook rice");
+    expect(getPrompts()[0]!.error).toBe("That is not a web address");
     expect(setPinnedUrl).not.toHaveBeenCalled();
-    await submitToast(toast!.id, "wiki.example");
-    expect(getToasts()[0]!.edit!.error).toBe("invalid_url");
-    expect(getToasts()[0]!.leaving).toBe(false);
+    await submitPrompt(prompt!.id, "wiki.example");
+    expect(getPrompts()[0]!.error).toBe("invalid_url");
+    expect(getToasts()).toEqual([]);
   });
 
   it("reads host and path as words", () => {

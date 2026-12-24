@@ -1,13 +1,14 @@
 import { useEffect, useState } from "react";
 import { pushToast } from "../../contexts/toasts";
-import { checkForUpdates, listenUpdate, updateStatus, updateWords, type UpdatePhase } from "./shell";
+import { clearWarning, setWarning } from "../../contexts/health";
+import { checkForUpdates, listenUpdate, updateStatus, updateLight, type UpdatePhase } from "./shell";
 import { isTauriRuntime } from "./runtime";
 import { logLine } from "../lib/log";
 
 /**
  * Where the desktop update stands, for the page to show (the banner's Update button). The check, download and install run in Rust and start only from a click,
- * the native menu, or the recovery panel; this hook only listens (so a reloaded page picks up an update that is already running) and never shows a toast: the
- * result is told once, by {@link useUpdateToasts}, however many places read the phase.
+ * the native menu, or the recovery panel; this hook only listens (so a reloaded page picks up an update that is already running) and shows nothing of its own:
+ * {@link useUpdateLight} keeps the one warning light, however many places read the phase.
  */
 export function useDesktopUpdate(trigger = "banner"): { phase: UpdatePhase; check: () => void } {
   const [phase, setPhase] = useState<UpdatePhase>({ phase: "idle" });
@@ -26,41 +27,49 @@ export function useDesktopUpdate(trigger = "banner"): { phase: UpdatePhase; chec
   }, []);
   return {
     phase,
-    check: () => void checkForUpdates(trigger).catch((error: unknown) => pushToast({ key: "desktop_update", tone: "error", title: "Could not check for updates", body: String(error) })),
+    check: () => void checkForUpdates(trigger).catch(couldNotCheck),
   };
 }
 
-let toastUsers = 0;
-let stopToasts: (() => void) | undefined;
+let lightUsers = 0;
+let stopLights: (() => void) | undefined;
 
 /**
- * Tells the result of an update check, once: a toast per phase that has words (checking is quiet; the menu's status line shows it). Mount it at the app level; a second
- * mounted copy shares the one listener, so the toast never doubles.
+ * Keeps the update's warning light true: lit while an update downloads, installs or has failed. Mount it at the app level; a
+ * second mounted copy shares the one listener.
  */
-export function useUpdateToasts(): void {
+export function useUpdateLight(): void {
   useEffect(() => {
     if (!isTauriRuntime()) {
       return undefined;
     }
-    toastUsers += 1;
-    if (toastUsers === 1) {
+    lightUsers += 1;
+    if (lightUsers === 1) {
       let gone = false;
+      const retry = () => void checkForUpdates("light").catch(couldNotCheck);
       void listenUpdate((next) => {
-        const words = updateWords(next);
-        if (words !== null) {
-          pushToast({ key: "desktop_update", ...words });
+        const light = updateLight(next, retry);
+        if (light === null) {
+          clearWarning("desktop_update");
+        } else {
+          setWarning(light);
         }
-      }).then((unlisten) => (gone ? unlisten() : (stopToasts = unlisten)));
-      stopToasts = () => {
+      }).then((unlisten) => (gone ? unlisten() : (stopLights = unlisten)));
+      stopLights = () => {
         gone = true;
       };
     }
     return () => {
-      toastUsers -= 1;
-      if (toastUsers === 0) {
-        stopToasts?.();
-        stopToasts = undefined;
+      lightUsers -= 1;
+      if (lightUsers === 0) {
+        stopLights?.();
+        stopLights = undefined;
       }
     };
   }, []);
+}
+
+/** A check Ankur asked for that could not start. */
+function couldNotCheck(error: unknown): void {
+  pushToast({ key: "desktop_update", tone: "error", title: "Could not check for updates", body: String(error) });
 }

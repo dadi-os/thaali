@@ -4,6 +4,7 @@
  */
 
 import { isTauriRuntime } from "./runtime";
+import type { Warning } from "../../contexts/health";
 
 /** Where an update check stands, as Rust reports it (`shell-update`). */
 export type UpdatePhase =
@@ -46,18 +47,19 @@ export async function listenUpdate(listener: (phase: UpdatePhase) => void): Prom
   return listen<UpdatePhase>("shell-update", (event) => listener(event.payload));
 }
 
-/** The words an update phase is shown in (a toast, a banner line), or null for the quiet phases. */
-export function updateWords(phase: UpdatePhase): { tone: "info" | "ok" | "error"; title: string; body?: string } | null {
+/** The warning light an update phase shows, or null for the phases with nothing to show: a check that found nothing says nothing. `retry` checks again. */
+export function updateLight(phase: UpdatePhase, retry: () => void): Warning | null {
+  const light = { key: "desktop_update", module: "system" as const };
   switch (phase.phase) {
-    case "up_to_date":
-      return { tone: "ok", title: "Dadi is up to date", body: phase.version };
     case "downloading":
-      return phase.percent === null || phase.percent === 0 ? { tone: "info", title: `Updating to ${phase.version}`, body: "Dadi restarts when it is installed." } : null;
+      return { ...light, tone: "info", label: phase.percent === null ? "Updating" : `Updating ${Math.round(phase.percent)}%`, detail: `Downloading ${phase.version}. Dadi restarts when it is installed.` };
+    case "installing":
+      return { ...light, tone: "info", label: "Installing", detail: `Installing ${phase.version}. Dadi restarts in a moment.` };
     case "failed":
-      return { tone: "error", title: "Could not update", body: phase.reason };
+      return { ...light, tone: "error", label: "Update failed", detail: phase.reason, action: { label: "Try again", run: retry } };
     case "idle":
     case "checking":
-    case "installing":
+    case "up_to_date":
       return null;
   }
 }

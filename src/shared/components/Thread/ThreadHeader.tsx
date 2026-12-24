@@ -2,7 +2,6 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useSize } from "../../hooks/useSize";
 import { EASE, FADE, FAST_S } from "../../motion";
-import { AgentAvatar } from "../../ui/AgentAvatar";
 import { AgentName } from "../../ui/AgentName";
 import { IconButton } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -16,8 +15,6 @@ export type ThreadHeaderProps = {
   onBack: () => void;
   /** The agent's full name; null while it loads, which shows a breathing empty bubble. */
   title: string | null;
-  /** The agent's icon key; undefined while the agent is still loading. */
-  icon: string | undefined;
   /** Why the name could not be loaded, shown in the bubble in place of it. */
   error?: string | null;
   /** The bubble is pressed, with where it is drawn; it is static text without this. */
@@ -49,7 +46,7 @@ const GROW_S = 0.26;
  * name bubble fades and slides aside (and, in a narrow rail, Back too); the field's words and controls fade in inside it.
  * Closing runs the same motion back and returns focus to the magnifier. Nothing under the header moves. Reduced motion is instant.
  */
-export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails, onSearch, searching = false, searchField }: ThreadHeaderProps) {
+export function ThreadHeader({ onBack, title, error = null, onOpenDetails, onSearch, searching = false, searchField }: ThreadHeaderProps) {
   const bubble = "pane-bubble max-w-full rounded-full py-[7px] pr-4 pl-[7px] text-[14.5px] leading-tight font-semibold";
   const reduced = useReducedMotion() ?? false;
   const [row, size] = useSize<HTMLDivElement>();
@@ -99,13 +96,11 @@ export function ThreadHeader({ onBack, title, icon, error = null, onOpenDetails,
               aria-label={`${title} details`}
               className={`${bubble} pane-bubble--interactive inline-flex min-w-0 items-center gap-2.5 text-left text-ink`}
             >
-              <AgentAvatar icon={icon} size={24} />
               <AgentName name={title} selectable={false} className="truncate leading-[19px]" />
               <span className="flex flex-none text-ink-ghost"><Icon name="chevron" size={10} /></span>
             </motion.button>
           ) : (
             <motion.span key="title" {...FADE} className={`${bubble} inline-flex min-w-0 items-center gap-2.5 text-ink`}>
-              <AgentAvatar icon={icon} size={24} />
               <AgentName name={title} selectable className="truncate leading-[19px]" />
             </motion.span>
           )}

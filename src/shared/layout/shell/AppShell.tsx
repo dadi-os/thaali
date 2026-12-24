@@ -7,7 +7,7 @@ import { PageRegion, WebSidebar } from "../../../features/web";
 import { TakeoverModal } from "../../../features/agents/takeover";
 import { FileModalHost } from "../../components/Files";
 import { ForgetDeviceDialog } from "../../../features/onboarding/ForgetDevice";
-import { OfflinePill } from "./OfflinePill";
+import { StatusLights } from "./StatusLights";
 import { Onboarding, type BootState } from "../../../features/onboarding";
 import { ProvisionOverlay } from "../../../features/onboarding/ProvisionOverlay";
 import { FieldBloom } from "../FieldBloom";
@@ -16,9 +16,11 @@ import { TitleBar } from "./TitleBar";
 import { ContextMenuHost } from "../../overlay/ContextMenuHost";
 import { TooltipHost } from "../../overlay/Tooltip";
 import { Toaster } from "./Toaster";
+import { PromptHost } from "./PromptHost";
 import { bootstrapMesh } from "../../../contexts/connection";
 import { useConnection } from "../../hooks/useConnection";
-import { useActivityToasts } from "../../../features/chat/useActivityToasts";
+import { startToastDelivery } from "../../desktop/toastDelivery";
+import { useUndoKeys } from "../../interaction/undoKeys";
 import { startLayered } from "../../desktop/layered";
 import { watchLayers } from "../../desktop/layers";
 import { useDesktopMenu } from "../../desktop/useDesktopMenu";
@@ -54,7 +56,8 @@ export function AppShell() {
 
   useEvents();
   useLiveQueries();
-  useActivityToasts();
+  useUndoKeys();
+  useEffect(() => startToastDelivery(), []);
   useDeviceRemote();
   useEffect(() => {
     void startLayered();
@@ -81,7 +84,7 @@ export function AppShell() {
       <div aria-hidden className="absolute inset-0 -z-10">
         <FieldBloom />
       </div>
-      <TitleBar wordmark={!showOnboarding} notice={<OfflinePill />} power={usingMesh && !showOnboarding ? <PowerButton /> : null} onHome={() => navigate("/")} />
+      <TitleBar wordmark={!showOnboarding} status={<StatusLights />} power={usingMesh && !showOnboarding ? <PowerButton /> : null} onHome={() => navigate("/")} />
 
       <SkewBanner />
       <div className="relative flex min-h-0 flex-1">
@@ -118,6 +121,7 @@ export function AppShell() {
       <TakeoverModal />
       <FileModalHost />
       <Toaster />
+      <PromptHost />
       <ContextMenuHost />
       <TooltipHost />
       <ProvisionOverlay

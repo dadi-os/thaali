@@ -110,8 +110,8 @@ describe("the bar", () => {
 });
 
 describe("what may be drawn over a full-screen page", () => {
-  it("lets through a permission request and the failure of what he just did to the page, and nothing else", () => {
-    expect(toastPasses("web-permission-t1")).toBe(true);
+  it("lets through the failure of what he just did to the page, and nothing else", () => {
+    expect(toastPasses("web-permission")).toBe(true);
     expect(toastPasses("web-navigate")).toBe(true);
     expect(toastPasses("web-display")).toBe(true);
     for (const key of ["web-login-t1", "web-login-saved", "web-tab-gone", "ghar-device-1", "planner-soon", "agent:finance", "diagnostics", "web-default"]) {

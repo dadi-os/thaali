@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CHORDS, MENU_ITEMS, UI_ACTION_IDS, chordOf } from "./menu";
 import { PAGE_CHORDS } from "../../features/web/local/pageKeys";
-import { updateWords } from "./shell";
+import { updateLight } from "./shell";
 
 const SRC = join(__dirname, "../..");
 const menuRs = readFileSync(join(SRC, "../src-tauri/src/menu.rs"), "utf8");
@@ -66,10 +66,12 @@ describe("the menu table", () => {
   });
 });
 
-describe("update words", () => {
-  it("says the result of a check, and nothing while it works", () => {
-    expect(updateWords({ phase: "up_to_date", version: "0.0.9" })?.title).toBe("Dadi is up to date");
-    expect(updateWords({ phase: "failed", reason: "timed out" })).toMatchObject({ tone: "error", body: "timed out" });
-    expect(updateWords({ phase: "checking" })).toBeNull();
+describe("update light", () => {
+  it("lights for a download and a failure, and is dark for a check, its empty answer included", () => {
+    const retry = () => undefined;
+    expect(updateLight({ phase: "failed", reason: "timed out" }, retry)).toMatchObject({ tone: "error", detail: "timed out" });
+    expect(updateLight({ phase: "downloading", version: "0.0.9", percent: null }, retry)).toMatchObject({ tone: "info", label: "Updating" });
+    expect(updateLight({ phase: "up_to_date", version: "0.0.9" }, retry)).toBeNull();
+    expect(updateLight({ phase: "checking" }, retry)).toBeNull();
   });
 });

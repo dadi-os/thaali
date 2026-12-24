@@ -129,9 +129,9 @@ export function barInset(os: string | null, screen: { height: number; availTop: 
   return os === "macos" && windowHeight >= screen.height ? Math.max(0, Math.round(screen.availTop)) : 0;
 }
 
-/** The toast keys let through in full screen: a page's permission request, and the failure of something he just did to the page. The rest wait or are dropped. */
+/** The toast keys let through in full screen: the failure of something he just did to the page. The rest wait or are dropped. */
 export function toastPasses(key: string): boolean {
-  return key.startsWith("web-permission-") || ["web-navigate", "web-local", "web-fill", "web-display", "web-overlay", "web-fullscreen"].includes(key);
+  return ["web-navigate", "web-local", "web-fill", "web-display", "web-overlay", "web-fullscreen", "web-permission"].includes(key);
 }
 
 type Listener = () => void;

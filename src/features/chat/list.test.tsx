@@ -11,6 +11,7 @@ const stopAgent = vi.hoisted(() => vi.fn());
 vi.mock("../../shared/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../shared/api")>()), hath: { stopAgent } }));
 
 import { ConversationList } from "./list";
+import { getNote } from "../../contexts/note";
 import { getToasts, resetToasts } from "../../contexts/toasts";
 import { installContextMenu, type ContextRequest } from "../../shared/interaction/contextMenu";
 import type { Action } from "../../shared/interaction/actions";
@@ -47,7 +48,6 @@ function render(presences: PresenceMap, unread: Record<string, number> = {}) {
             historyError={null}
             onRetry={() => {}}
             presences={presences}
-            icons={{}}
             unread={unread}
             offline={false}
             wide={false}
@@ -83,22 +83,48 @@ describe("ConversationList", () => {
     expect(rows()).toEqual(["today", "worker", "yesterday", "older"]);
   });
 
-  it("marks a working or waiting agent's icon and shows its activity or what it waits on instead of its last message", () => {
+  it("opens a status slot beside a working or waiting agent's name and shows its activity or what it waits on instead of its last message", () => {
     render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null }, today: { state: "waiting", activity: null, waiting_on: [{ kind: "agent", agent_id: "career-manager" }], since: null } });
     expect(rowOf("worker").textContent).toContain("Reading piazza.com");
     expect(rowOf("worker").textContent).not.toContain("from worker");
-    expect(rowOf("worker").querySelector(".row-mark")).not.toBeNull();
+    expect(rowOf("worker").querySelector("[data-status-slot]")?.getAttribute("data-status-slot")).toBe("working");
     expect(rowOf("today").textContent).toContain("Waiting on career-manager");
-    expect(rowOf("today").querySelector(".row-mark")).not.toBeNull();
+    expect(rowOf("today").querySelector("[data-status-slot]")?.getAttribute("data-status-slot")).toBe("waiting");
     expect(rowOf("yesterday").textContent).toContain("from yesterday");
-    expect(rowOf("yesterday").querySelector(".row-mark")).toBeNull();
+    expect(rowOf("yesterday").querySelector("[data-status-slot]")).toBeNull();
   });
 
-  it("keeps the mark and the activity line on a pinned agent that is also working", () => {
-    render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null } }, { worker: 3 });
-    expect(host.querySelectorAll(".now-tile")).toHaveLength(1);
-    expect(tiles()[0]).toContain("Reading piazza.com");
-    expect(host.querySelector(".now-tile .now-mark")).not.toBeNull();
+  it("draws no icon or avatar anywhere in the list", () => {
+    render({ worker: { state: "working", activity: null, waiting_on: [], since: null } }, { yesterday: 2 });
+    expect(host.querySelector(".agent-avatar")).toBeNull();
+  });
+
+  it("pins by unread count alone: a bubble on the right edge, with the status slot beside the name when also working", () => {
+    render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null } }, { worker: 3, yesterday: 120 });
+    expect(host.querySelectorAll(".now-tile")).toHaveLength(2);
+    const pinned = (id: string) => [...host.querySelectorAll<HTMLElement>(".now-tile")].find((el) => el.getAttribute("aria-label")?.startsWith(id))!;
+    expect(pinned("worker").getAttribute("aria-label")).toBe("worker, working, Reading piazza.com, 3 unread");
+    expect(pinned("worker").querySelector("[data-status-slot]")?.getAttribute("data-status-slot")).toBe("working");
+    expect(pinned("worker").querySelector("[data-unread-bubble]")?.textContent).toBe("3");
+    expect(pinned("yesterday").querySelector("[data-status-slot]")).toBeNull();
+    expect(pinned("yesterday").querySelector("[data-unread-bubble]")?.textContent).toBe("99+");
+    expect(pinned("yesterday").getAttribute("aria-label")).toBe("yesterday, 120 unread");
+  });
+
+  it("moves between pinned rows with the arrow keys, Home and End", () => {
+    render({}, { today: 1, yesterday: 1, worker: 1 });
+    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>(".now-tile")];
+    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+    const press = (key: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
+    act(() => buttons()[0]!.focus());
+    press("ArrowDown");
+    expect(document.activeElement).toBe(buttons()[1]);
+    press("End");
+    expect(document.activeElement).toBe(buttons()[2]);
+    press("ArrowUp");
+    expect(document.activeElement).toBe(buttons()[1]);
+    press("Home");
+    expect(document.activeElement).toBe(buttons()[0]);
   });
 });
 
@@ -121,14 +147,14 @@ describe("Stop from the list", () => {
     });
   }
 
-  it("asks first, then says Stopping and then Stopped in a toast, never in a popover", async () => {
+  it("asks first, then says Stopped quietly, with no toast", async () => {
     resetToasts();
     stopAgent.mockResolvedValue({ stopped_tasks: [], halt_failed: [] });
     render(working);
     await stopWorker();
     expect(stopAgent).toHaveBeenCalledWith("worker");
-    const shown = getToasts().filter((toast) => !toast.leaving).map((toast) => [toast.tone, toast.title, toast.body, toast.persistent]);
-    expect(shown).toEqual([["ok", "Stopped worker.", "It stays stopped until you or another agent message it.", false]]);
+    expect(getToasts()).toEqual([]);
+    expect(getNote()?.text).toBe("Stopped worker");
   });
 
   it("says which helpers could not be halted, as an error that stays until dismissed", async () => {

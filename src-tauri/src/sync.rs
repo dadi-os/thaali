@@ -211,6 +211,11 @@ async fn key(app: &AppHandle) -> Result<[u8; 32], String> {
     Ok(Sha256::digest(format!("dadi-browser-sync/v1\0{secret}").as_bytes()).into())
 }
 
+/// Tells React a workspace's sign-ins went through, so a problem told earlier is over.
+fn recovered(app: &AppHandle, workspace: &str) {
+    crate::browser::emit_event(app, crate::browser::BrowserEvent::SyncRecovered { workspace: workspace.to_string() });
+}
+
 /// Tells React sign-in sync has a problem it cannot fix itself, by its error code.
 fn problem(app: &AppHandle, workspace: &str, error: &str) {
     let code = error.split(':').next().unwrap_or("sync_failed");
@@ -293,6 +298,9 @@ async fn attempt(app: &AppHandle, wv: &tauri::Webview, workspace: &str) -> crate
             SyncReady::Unsynced { code: e.split(':').next().unwrap_or("sync_failed").to_string() }
         }
     };
+    if matches!(ready, SyncReady::Synced) {
+        recovered(app, workspace);
+    }
     app.state::<SyncState>().set_status(workspace, ready.clone());
     crate::warm::announce(app, workspace);
     ready
@@ -357,6 +365,7 @@ pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String
                 dirty.remove(workspace);
             }
         }
+        recovered(app, workspace);
         return Ok(report(&merged, new_version));
     }
     Err("sync_conflict: the blob changed twice while pushing".into())

@@ -4,10 +4,11 @@ import { useNavigate, type NavigateFunction } from "react-router-dom";
 import { ToastStack } from "../../overlay/ToastStack";
 import { openAgent } from "../../../contexts/chat";
 import { requestDock } from "../../../contexts/dock";
-import { closeToast, dismissToast, getToasts, pressToast, removeToast, submitToast, subscribeToasts, type Toast as ToastData, type ToastTarget } from "../../../contexts/toasts";
+import { closeToast, dismissToast, getToasts, pressToast, removeToast, subscribeToasts, type Toast as ToastData, type ToastTarget } from "../../../contexts/toasts";
 import { getPageLayer, routeLayer, subscribePageLayer } from "../../desktop/layers";
 import { overlaysAvailable, type OverlayToast } from "../../desktop/overlay";
 import { toastInsets, toastStack } from "./toastPlacement";
+import { focusedSince, subscribeFocus, windowFocused } from "../../desktop/focus";
 import { useOverlay } from "../../../features/web/local/useOverlay";
 
 /** How long a toast stays up after its last push; hovering or focusing it holds the clock. */
@@ -55,7 +56,7 @@ function contentBox(win: { width: number; height: number }): { x: number; y: num
 }
 
 /** What a toast looks like to the overlay view: its words and the labels of its buttons, with the time it has left. */
-export function describeToast(toast: ToastData, now: number): OverlayToast {
+export function describeToast(toast: ToastData, now: number, focused = true): OverlayToast {
   const marked = toast.actions.some((action) => action.fill === true);
   return {
     id: toast.id,
@@ -64,8 +65,8 @@ export function describeToast(toast: ToastData, now: number): OverlayToast {
     title: toast.count > 1 ? `${toast.title} ×${toast.count}` : toast.title,
     body: toast.body,
     actions: toast.actions.map((action) => ({ label: action.label, fill: marked ? action.fill === true : undefined })),
-    edit: toast.edit === null ? null : { value: toast.edit.value, confirmLabel: toast.edit.confirmLabel, error: toast.edit.error },
-    remainingMs: toast.persistent ? null : Math.max(800, (toast.visibleMs ?? VISIBLE_MS) - (now - toast.at)),
+    // A toast's time is not spent while nobody is looking.
+    remainingMs: toast.persistent || !focused ? null : Math.max(800, (toast.visibleMs ?? VISIBLE_MS) - (now - Math.max(toast.at, focusedSince()))),
     at: toast.at,
   };
 }
@@ -80,6 +81,7 @@ export function Toaster() {
   const toasts = useSyncExternalStore(subscribeToasts, getToasts);
   const page = useSyncExternalStore(subscribePageLayer, getPageLayer);
   const navigate = useNavigate();
+  const focused = useSyncExternalStore(subscribeFocus, windowFocused);
   const overlay = useOverlay("toasts", page !== null);
   const shown = toasts.filter((toast) => !toast.leaving);
   const win = { width: window.innerWidth, height: window.innerHeight };
@@ -117,8 +119,8 @@ export function Toaster() {
     }
     clearTimeout(retire.current);
     const now = Date.now();
-    const surface = shown.map((toast) => describeToast(toast, now));
-    const signature = JSON.stringify([insets.right, insets.bottom, surface.map(({ remainingMs: _gone, ...rest }) => rest)]);
+    const surface = shown.map((toast) => describeToast(toast, now, focused));
+    const signature = JSON.stringify([focused, insets.right, insets.bottom, surface.map(({ remainingMs: _gone, ...rest }) => rest)]);
     if (signature === drawn.current) {
       return undefined;
     }
@@ -129,11 +131,9 @@ export function Toaster() {
         { kind: "toasts", toasts: surface },
         null,
         {
-          toast: (id, op, index, value) => {
+          toast: (id, op, index) => {
             const toast = find(id);
-            if (op === "submit") {
-              void submitToast(id, value ?? "");
-            } else if (op === "press" && index !== undefined) {
+            if (op === "press" && index !== undefined) {
               pressToast(id, index);
             } else if (op === "close") {
               closeToast(id);
@@ -152,7 +152,7 @@ export function Toaster() {
     return undefined;
     // The stack is described again when a toast comes, goes or is pushed again, or the page moves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [route, toasts, insets.right, insets.bottom, page === null]);
+  }, [route, toasts, focused, insets.right, insets.bottom, page === null]);
   useEffect(() => () => clearTimeout(retire.current), []);
   useEffect(() => {
     for (const toast of toasts) {
@@ -179,8 +179,7 @@ export function Toaster() {
           title: toast.count > 1 ? `${toast.title} ×${toast.count}` : toast.title,
           body: toast.body,
           actions: toast.actions.map((action, index) => ({ label: action.label, fill: marked(toast) ? action.fill === true : undefined, onRun: () => pressToast(toast.id, index) })),
-          edit: toast.edit === null ? undefined : { value: toast.edit.value, confirmLabel: toast.edit.confirmLabel, error: toast.edit.error, onSubmit: (value: string) => void submitToast(toast.id, value) },
-          visibleMs: toast.persistent ? null : (toast.visibleMs ?? VISIBLE_MS),
+          visibleMs: toast.persistent || !focused ? null : (toast.visibleMs ?? VISIBLE_MS),
           restartKey: toast.at,
           onActivate: () => {
             if (toast.target) {

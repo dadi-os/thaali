@@ -22,14 +22,15 @@ vi.mock("./shell", async (original) => ({
   },
 }));
 
-import { useDesktopUpdate, useUpdateToasts } from "./useDesktopUpdate";
+import { getWarnings, resetWarnings } from "../../contexts/health";
+import { useDesktopUpdate, useUpdateLight } from "./useDesktopUpdate";
 
 function Reader({ trigger }: { trigger: string }) {
   const { check } = useDesktopUpdate(trigger);
   return <button onClick={check}>{trigger}</button>;
 }
 function Toasts() {
-  useUpdateToasts();
+  useUpdateLight();
   return null;
 }
 
@@ -37,6 +38,7 @@ let root: Root;
 let host: HTMLElement;
 beforeEach(() => {
   toasts.length = 0;
+  resetWarnings();
   checks.length = 0;
   listeners = 0;
   emit = () => undefined;
@@ -50,24 +52,22 @@ afterEach(() => {
 });
 
 describe("the desktop update", () => {
-  it("tells a result once however many places read the phase and however many toast hooks are mounted", async () => {
+  it("lights one warning while an update downloads or fails, and nothing toasts", async () => {
     await act(async () => {
       root.render(
         <>
           <Reader trigger="banner" />
-          <Reader trigger="viewer" />
           <Toasts />
           <Toasts />
         </>,
       );
     });
+    await act(async () => emit({ phase: "downloading", version: "0.0.2", percent: 40 }));
+    expect(getWarnings().map((warning) => warning.label)).toEqual(["Updating 40%"]);
+    await act(async () => emit({ phase: "failed", reason: "timed out" }));
+    expect(getWarnings().map((warning) => [warning.label, warning.detail])).toEqual([["Update failed", "timed out"]]);
     await act(async () => emit({ phase: "up_to_date", version: "0.0.1" }));
-    expect(toasts.map((toast) => toast.title)).toEqual(["Dadi is up to date"]);
-  });
-
-  it("keeps checking quiet", async () => {
-    await act(async () => root.render(<Toasts />));
-    await act(async () => emit({ phase: "checking" }));
+    expect(getWarnings()).toEqual([]);
     expect(toasts).toEqual([]);
   });
 

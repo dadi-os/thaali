@@ -148,8 +148,6 @@ export type AgentRecord = {
   description: string | null;
   parent_agent_id: string | null;
   active: boolean;
-  /** The icon the agent chose, a key of the icon catalogue (`GET /icons`); Hath requires one. */
-  icon: string;
   running: AgentRunning;
   presence: AgentPresence;
   sessions: AgentSessions;
@@ -317,6 +315,14 @@ export type HathHealth = {
   started_at: string;
 };
 
+/** A notification as Hath sends it: `id` names what it is about, `text` is plain. A `message` is titled with its agent's name. */
+export type HathNotification = { type: "notification"; id: string; text: string; at: string } & (
+  | { kind: "message"; agent_id: string; seq: number }
+  | { kind: "agent_error"; agent_id: string; title: string }
+  | { kind: "route_failed"; title: string }
+  | { kind: "plan_soon"; plan_id: string; starts_at: string; title: string }
+);
+
 /** Hath SSE event envelope. */
 export type HathEvent =
   | {
@@ -332,8 +338,8 @@ export type HathEvent =
     }
   /** The agent's work changed (a turn or tool result written, something reached it, work began or went idle): refetch its newest thread page and an open block. At most once a second while it works. */
   | { type: "work_changed"; agent_id: string; at: string }
-  /** An agent wrote to the user and Hath says it is notification-worthy; `text` is a plain-text preview. `id` is `<agent_id>:<seq>`. */
-  | { type: "notification"; id: string; agent_id: string; seq: number; text: string; at: string }
+  /** Something Hath says is worth notifying: an agent's message, an agent's work failing, something said that was not routed, a plan about to start. */
+  | HathNotification
   | { type: "thread_read"; agent_id: string; read_seq: number; unread: number; at: string }
   | { type: "router_started"; at: string }
   | { type: "router_finished"; at: string }
@@ -347,7 +353,6 @@ export type HathEvent =
       agent_id: string;
       parent_agent_id: string | null;
       name: string;
-      icon: string;
       at: string;
     }
   | {
@@ -355,7 +360,6 @@ export type HathEvent =
       agent_id: string;
       name: string;
       active: boolean;
-      icon: string;
       at: string;
     }
   /** An agent's presence changed; Hath sends it at most once a second per agent, only when it differs from the last one sent. */
@@ -373,9 +377,3 @@ export type HathEvent =
       args: Record<string, unknown>;
       at: string;
     };
-
-/** GET /icons: the catalogue's version and its keys, in catalogue order. */
-export type AgentIconCatalogue = {
-  version: number;
-  icons: string[];
-};

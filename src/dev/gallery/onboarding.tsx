@@ -32,7 +32,7 @@ function OnboardingFrame() {
   const connected = link === "connected";
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden" style={{ background: "var(--field-bloom)" }}>
-      <TitleBar wordmark={connected} notice={null} power={connected ? <PowerButton /> : null} onHome={() => undefined} />
+      <TitleBar wordmark={connected} status={null} power={connected ? <PowerButton /> : null} onHome={() => undefined} />
       <div className="relative flex min-h-0 flex-1">{connected ? null : <Onboarding boot={{ status: "ready" }} />}</div>
       <ForgetDeviceDialog open={forgetOpen} onClose={() => setForgetOpen(false)} />
     </div>

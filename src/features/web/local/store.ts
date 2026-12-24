@@ -1,6 +1,6 @@
 import { pushToast } from "../../../contexts/toasts";
 import type { BrowserEvent, WarmStatus } from "../../../shared/desktop/browser";
-import type { NasWebLocalPatch, NasWebTab, NasWebTree } from "../../../types/nas";
+import type { NasWebDownload, NasWebLocalPatch, NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** What this device knows about a tab whose page is running here. A tab with no entry is a dim pointer. */
 export type LocalPage = {
@@ -104,6 +104,15 @@ export function clearAsk(tab: string): void {
   }
 }
 
+/** How many of this device's downloads the toolbar lists. */
+const DOWNLOADS_KEPT = 20;
+let downloads: NasWebDownload[] = [];
+
+/** What this device's own pages have downloaded since the app started, newest first. */
+export function localDownloads(): NasWebDownload[] {
+  return downloads;
+}
+
 const warmth = new Map<string, WarmStatus>();
 const openFailures = new Map<string, string>();
 
@@ -184,6 +193,14 @@ export function markLit(tab: string, url: string, title = ""): void {
 export function applyBrowserEvent(event: BrowserEvent): void {
   if (event.kind === "warm") {
     setWarm([{ workspace: event.workspace, engine: event.engine, sync: event.sync }]);
+    return;
+  }
+  if (event.kind === "download") {
+    // The engine names the file when it starts; the report that it ended may carry no path.
+    const path = event.path ?? downloads.find((download) => download.id === event.url)?.path;
+    const name = (path ?? event.url).split(/[\\/]/).pop() || "file";
+    downloads = [{ type: "tab_download" as const, tab: event.tab, id: event.url, name, state: event.state, path }, ...downloads.filter((download) => download.id !== event.url)].slice(0, DOWNLOADS_KEPT);
+    publish(new Map(lit));
     return;
   }
   if (event.kind === "open_failed") {

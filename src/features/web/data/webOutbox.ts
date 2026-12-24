@@ -1,5 +1,6 @@
 import { nas } from "../../../shared/api";
-import { dismissToastKey, pushToast } from "../../../contexts/toasts";
+import { pushToast } from "../../../contexts/toasts";
+import { clearWarning, setWarning } from "../../../contexts/health";
 import { logLine } from "../../../shared/lib/log";
 import { failureWords } from "./failure";
 import type { NasWebWorkspace } from "../../../types/nas";
@@ -36,12 +37,12 @@ export const webOutbox = new Outbox({
   storage: { getItem: (key) => (typeof localStorage === "undefined" ? null : localStorage.getItem(key)), setItem: (key, value) => (typeof localStorage === "undefined" ? undefined : localStorage.setItem(key, value)) },
   reconnecting: () => {
     logLine("warn", "web changes are waiting for the box; retrying", "web_outbox_retry");
-    pushToast({ key: "web-reconnecting", tone: "info", title: "Reconnecting", body: "Your changes are kept and will reach the box shortly." });
+    setWarning({ key: "web-outbox", tone: "info", module: "system", label: "Changes waiting", detail: "The box isn’t answering. Your browser changes are kept and will reach it." });
   },
-  settled: () => dismissToastKey("web-reconnecting"),
+  settled: () => clearWarning("web-outbox"),
   failed: (label, error, retry) => {
     const reason = failureWords(error);
-    dismissToastKey("web-reconnecting");
+    clearWarning("web-outbox");
     logLine("error", `web change failed: ${label}: ${reason}`, "web_outbox_failed");
     pushToast({ key: `web-outbox:${label}`, tone: "error", title: `Couldn’t ${label}`, body: reason, action: { label: "Retry", run: retry } });
   },

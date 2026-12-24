@@ -45,6 +45,7 @@ import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote"
 import { useDismiss } from "../../shared/interaction/dismiss";
 import { useMenuAction } from "../../shared/desktop/menu";
 import { failureTarget, pushToast } from "../../contexts/toasts";
+import { clearWarning, setWarning } from "../../contexts/health";
 import {
   getPresence,
   isRouting,
@@ -388,7 +389,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   /**
    * Keep the conversation list's previews current. The list only loads on connect and
    * otherwise follows SSE, which has no replay, so a dropped event left a stale preview
-   * until reconnect. A failed refresh is logged and toasted, and the next one tries again.
+   * until reconnect. A failed refresh is logged and lights a warning until one succeeds.
    */
   useEffect(() => {
     if (!connected) {
@@ -400,17 +401,14 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       }
       hath
         .listThreads()
-        .then(({ threads }) => mergeConversations(threads))
+        .then(({ threads }) => {
+          clearWarning("threads_refresh");
+          mergeConversations(threads);
+        })
         .catch((err: unknown) => {
           const message = err instanceof Error ? err.message : String(err);
           logLine("warn", message, "threads_refresh_failed");
-          pushToast({
-            key: "threads_refresh_failed",
-            tone: "error",
-            title: "Chat list refresh failed",
-            body: message,
-            target: failureTarget(err),
-          });
+          setWarning({ key: "threads_refresh", tone: "error", module: "hath", label: "Chats not refreshing", detail: message, target: failureTarget(err) ?? undefined });
         });
     };
     const timer = setInterval(refresh, LIST_REFRESH_MS);
@@ -690,7 +688,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const liveBrowser = useLingering(picked.browser, PIN_LINGER_MS, openAgentId);
   const liveTerminal = useLingering(picked.terminal, PIN_LINGER_MS, openAgentId);
 
-  const icons = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, agent.icon]));
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
 
   const dockRequests = useSyncExternalStore(subscribeDock, getDockRequests, getDockRequests);
@@ -745,7 +742,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
           <ThreadHeader
             onBack={backToList}
             title={openAgentRecord ? openAgentRecord.name : null}
-            icon={openAgentRecord?.icon}
             error={openAgentView?.kind === "error" ? openAgentView.message : null}
             onOpenDetails={openAgentId === null ? undefined : (anchor) => setDetails({ id: openAgentId, anchor })}
             onSearch={openAgentRecord ? () => (searching ? setSearchQuery(null) : openSearch()) : undefined}
@@ -833,7 +829,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             historyError={chat.historyError}
             onRetry={() => void hydrateHistory()}
             presences={presences}
-            icons={icons}
             unread={chat.unread}
             offline={!connected}
             wide={rail.width >= WIDE_ROW_PX}

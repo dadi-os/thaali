@@ -28,4 +28,19 @@
     event.stopImmediatePropagation();
     if (!event.repeat) bind(JSON.stringify({ t: "key", key: combo, n: nonce }));
   }, true);
+  // Cmd/Ctrl+Z is the page's: text undo, an editor, a canvas app. It goes to the app, which takes back its own last action, only when nothing in the page
+  // could use it: no field or frame has focus (a custom element may hold one in a closed shadow root), and no handler of the page took the key.
+  const typing = () => {
+    let a = document.activeElement;
+    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+    return document.designMode === "on" || Boolean(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME|FRAME|OBJECT|EMBED)$/.test(a.tagName) || a.tagName.includes("-")));
+  };
+  window.addEventListener("keydown", (event) => {
+    if (!event.isTrusted || event.isComposing || event.repeat || event.altKey || event.shiftKey || event.key.toLowerCase() !== "z") return;
+    if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || typing()) return;
+    // After the page's own handlers have had it.
+    setTimeout(() => {
+      if (!event.defaultPrevented) bind(JSON.stringify({ t: "key", key: "mod+z", n: nonce }));
+    }, 0);
+  });
 })();

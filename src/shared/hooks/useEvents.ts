@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { queryOptions, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { HATH_URL, hath, transport } from "../api";
-import { type AgentRecord, type HathEvent, type ThreadPage, type WorkBlock } from "../../types/hath";
+import { type AgentRecord, type HathEvent, type HathNotification } from "../../types/hath";
 import { nextThought, type HeldThought } from "../lib/thought";
 import type { ConnectionState } from "../api/transport";
 import { subscribeConnection } from "../../contexts/connection";
@@ -23,9 +23,11 @@ import {
   setRouting,
 } from "../../contexts/presence";
 import { pushToast } from "../../contexts/toasts";
+import { clearWarning, setWarning } from "../../contexts/health";
+import { windowFocused } from "../desktop/focus";
+import { raiseNative } from "../desktop/toastDelivery";
 import { logLine } from "../lib/log";
 import { notifyAgentMessage } from "../desktop/notify";
-import { catalogueGap } from "../lib/agentIcon/catalogue";
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
@@ -53,15 +55,9 @@ export function latestThreadQuery(agentId: string) {
   return queryOptions({ queryKey: latestThreadKey(agentId), queryFn: () => hath.getThread(agentId, { limit: 1 }) });
 }
 
-/** The block the agent is working in, on a thread page; null when it is idle there. */
-function runningBlock(page: ThreadPage | undefined): WorkBlock | null {
-  return page?.items.find((item): item is WorkBlock => item.type === "work" && item.running) ?? null;
-}
-
 /**
  * Keeps an agent's work live from Hath's events (docs/thread-api.md). `agent_thought` updates the held thought of the model call
- * in flight. `work_changed` reads the thread again, and the newest page with one unit: when the block
- * that was running there has ended failed, it toasts. Only observed queries refetch.
+ * in flight. `work_changed` reads the thread again. Only observed queries refetch.
  */
 export function workLive(queryClient: QueryClient): { handle: (event: HathEvent) => void } {
   return {
@@ -75,27 +71,40 @@ export function workLive(queryClient: QueryClient): { handle: (event: HathEvent)
       }
       const agentId = event.agent_id;
       void queryClient.invalidateQueries({ queryKey: threadKey(agentId) });
+      void queryClient.invalidateQueries({ queryKey: latestThreadKey(agentId) });
       void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
       // Work is when an agent sets or uses up its reminders: read them again besides `schedules_changed`.
       void queryClient.invalidateQueries({ queryKey: ["agent-reminders", agentId] });
-      const was = runningBlock(queryClient.getQueryData<ThreadPage>(latestThreadKey(agentId)));
-      void queryClient.fetchQuery({ ...latestThreadQuery(agentId), staleTime: 0 }).then(
-        (page) => {
-          const now = page.items.find((item): item is WorkBlock => item.type === "work" && item.id === was?.id);
-          if (was !== null && now !== undefined && !now.running && now.failed) {
-            pushToast({
-              key: `work_failed:${agentId}`,
-              tone: "error",
-              title: `${agentNameFromCache(queryClient, agentId)} stopped on an error`,
-              body: "Its work failed; its thread shows where.",
-              target: { kind: "logs", service: "hath", q: agentId, at: event.at },
-            });
-          }
-        },
-        (error: unknown) => logLine("warn", `latest thread read failed for ${agentId}: ${error instanceof Error ? error.message : String(error)}`, "thread_latest_failed"),
-      );
     },
   };
+}
+
+/**
+ * Deliver a notification Hath raised. A message's toast already came with the message, so it only notifies natively, while the
+ * window is not focused. The rest toast, and the toast delivery notifies for the ones that arrive unseen.
+ */
+export function announceNotification(queryClient: QueryClient, raised: HathNotification): void {
+  // BRIDGE: a Hath without notification kinds sends only agent messages and names none; delete once the box runs the newer one.
+  const event = (raised as { kind?: string }).kind === undefined ? ({ ...raised, kind: "message" } as HathNotification) : raised;
+  switch (event.kind) {
+    case "message":
+      if (!windowFocused()) {
+        raiseNative(notifyAgentMessage(event.id, agentNameFromCache(queryClient, event.agent_id), event.text));
+      }
+      return;
+    case "agent_error":
+      pushToast({ key: event.id, tone: "error", module: "hath", title: `${agentNameFromCache(queryClient, event.agent_id)} stopped on an error`, body: event.text, target: { kind: "chat", agentId: event.agent_id } });
+      return;
+    case "route_failed":
+      // The window that sent it says so where the words were typed.
+      if (!hasLocalSend()) {
+        pushToast({ key: event.id, tone: "error", module: "dadi", title: event.title, body: event.text, target: { kind: "router" } });
+      }
+      return;
+    case "plan_soon":
+      pushToast({ key: event.id, tone: "info", module: "planner", title: event.title, body: event.text, target: { kind: "planner" } });
+      return;
+  }
 }
 
 function isHathEvent(data: unknown): data is HathEvent {
@@ -126,36 +135,6 @@ function agentNameFromCache(
 ): string {
   const agents = queryClient.getQueryData<AgentRecord[]>(AGENTS_QUERY_KEY);
   return agents?.find((a) => a.id === agentId)?.name ?? agentId;
-}
-
-/**
- * Text to find a Hath log line by its message. Nas matches it against the raw JSON line,
- * where quotes, backslashes and newlines are escaped, so it stops before the first of them.
- */
-function logSearchText(message: string): string {
-  return message.split(/["\\\n]/)[0]!.trim();
-}
-
-let catalogueChecked = false;
-
-/**
- * GET /icons, once per run: Hath serves the catalogue with its version, and a key or version this build's checked-in copy lacks means Hath
- * shipped before this app did (the contract ships a key to the clients first), so it is logged as an error. A failed read is logged and read again on the next connect.
- */
-async function checkIconCatalogue(): Promise<void> {
-  if (catalogueChecked) {
-    return;
-  }
-  try {
-    const served = await hath.listIcons();
-    catalogueChecked = true;
-    const { missing, newer } = catalogueGap(served);
-    if (missing.length > 0 || newer) {
-      logLine("error", `Hath serves icon catalogue v${served.version}; this build cannot draw: ${missing.join(", ") || "(no key, newer version)"}`, "agent_icon_catalogue_ahead");
-    }
-  } catch (err) {
-    logLine("warn", err instanceof Error ? err.message : String(err), "agent_icon_catalogue_failed");
-  }
 }
 
 /** GET /agents, seeding each agent's presence so it never reads older than the list a view shows. Every view's agents query reads through this. */
@@ -199,9 +178,8 @@ export async function hydrateHistory(): Promise<void> {
  * and an agent's thread on `work_changed` (see {@link workLive}), with the thinking of its model call in flight
  * kept from `agent_thought`.
  * An agent → user message is counted unread (unless its chat is open in a visible window) and
- * toasted (unless its chat is open), a `thread_read` from any device takes Hath's count, and,
- * and a Hath `notification` event raises a native notification while the window is hidden or unfocused (Hath decides what qualifies). Failed work and
- * routing, and a dropped stream, toast as errors.
+ * toasted (unless its chat is open or the window is unfocused), a `thread_read` from any device takes Hath's count, and,
+ * and a Hath `notification` event is delivered by {@link announceNotification} (Hath decides what qualifies). A stream that keeps dropping lights a warning.
  */
 export function useEvents(): void {
   const queryClient = useQueryClient();
@@ -224,6 +202,7 @@ export function useEvents(): void {
 
     const work = workLive(queryClient);
 
+    /** Offline: the reconnecting light says so, and this stream's has nothing to add. */
     const teardownStream = () => {
       unwatchStream?.();
       unwatchStream = null;
@@ -261,17 +240,16 @@ export function useEvents(): void {
         if (data.from_agent_id !== null) {
           const name = agentNameFromCache(queryClient, data.agent_id);
           countAgentMessage(data.agent_id, { windowVisible: document.visibilityState === "visible" });
-          announceAgentMessage(data.agent_id, name, data.content);
+          // Unfocused, Hath's notification event is what tells him.
+          if (windowFocused()) {
+            announceAgentMessage(data.agent_id, name, data.content);
+          }
         }
         return;
       }
 
       if (data.type === "notification") {
-        notifyAgentMessage(data.id, agentNameFromCache(queryClient, data.agent_id), data.text).catch((err: unknown) => {
-          const message = err instanceof Error ? err.message : String(err);
-          logLine("error", message, "notification_failed");
-          pushToast({ key: "notification_failed", tone: "error", title: "Notification failed", body: message });
-        });
+        announceNotification(queryClient, data);
         return;
       }
 
@@ -297,15 +275,6 @@ export function useEvents(): void {
 
       if (data.type === "router_finished" || data.type === "router_failed") {
         setRouting(false);
-        if (data.type === "router_failed" && !hasLocalSend()) {
-          pushToast({
-            key: "router_failed",
-            tone: "error",
-            title: "Dadi could not route that",
-            body: data.message,
-            target: { kind: "logs", service: "hath", q: logSearchText(data.message), at: data.at },
-          });
-        }
         return;
       }
 
@@ -342,11 +311,12 @@ export function useEvents(): void {
       backoff = Math.min(backoff * 2, MAX_BACKOFF_MS);
       logLine("warn", `${reason}; retrying in ${delay}ms`, code);
       if (delay >= TOAST_AFTER_MS && transport.connectionState() === "connected") {
-        pushToast({
-          key: "events_stream",
+        setWarning({
+          key: "stream:hath",
           tone: "error",
-          title: "Live updates dropped",
-          body: `${reason}; retrying in ${Math.round(delay / 1000)}s`,
+          module: "hath",
+          label: "Hath not live",
+          detail: `${reason}; retrying in ${Math.round(delay / 1000)}s`,
           target: { kind: "logs", service: "hath", q: "", at: new Date().toISOString() },
         });
       }
@@ -368,6 +338,7 @@ export function useEvents(): void {
         baseUrl: HATH_URL,
         path: "/events",
         onEvent: handleEvent,
+        onOpen: () => clearWarning("stream:hath"),
         onClose: () => {
           if (gen !== generation || !transport.isActive()) {
             return;
@@ -390,7 +361,6 @@ export function useEvents(): void {
         return;
       }
       void hydrateHistory();
-      void checkIconCatalogue();
 
       unwatchStream = transport.onConnectionChange((state) => {
         if (gen !== generation) {

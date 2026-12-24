@@ -331,12 +331,13 @@ export class FixtureTransport implements Transport {
     };
   }
 
-  stream(opts: { baseUrl: string; path: string; onEvent: (data: unknown) => void; onClose?: () => void }): () => void {
+  stream(opts: { baseUrl: string; path: string; onEvent: (data: unknown) => void; onOpen?: () => void; onClose?: () => void }): () => void {
     const entry: Stream = { host: hostOf(opts.baseUrl), path: opts.path, onEvent: opts.onEvent, onClose: opts.onClose };
     if (this.scenario === "nas-live" && entry.host === "nas" && isNasLivePath(opts.path)) {
       return this.nasLiveEvents(opts);
     }
     this.streams.add(entry);
+    queueMicrotask(() => (this.streams.has(entry) ? opts.onOpen?.() : undefined));
     const stopScript = this.scenario === "thinking" && entry.host === "hath" && entry.path === "/events" ? this.playThinking(entry) : null;
     return () => {
       stopScript?.();

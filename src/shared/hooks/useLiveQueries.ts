@@ -2,7 +2,8 @@ import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { CHAAVI_URL, GHAR_URL, NAS_URL, YAAD_URL, isMeshOnline, transport } from "../api";
 import { logLine } from "../lib/log";
-import { pushToast } from "../../contexts/toasts";
+import { clearWarning, setWarning } from "../../contexts/health";
+import type { ToastModule } from "../../contexts/toasts";
 import { useConnection } from "./useConnection";
 import { WEB_TREE_KEY } from "../../features/web/data/keys";
 import { reduceWebEvent } from "../../features/web/data/events";
@@ -10,9 +11,9 @@ import { reduceWebEvent } from "../../features/web/data/events";
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
 /**
- * A dropped stream toasts only once it has kept failing this long between retries (about half
+ * A dropped stream lights a warning only once it has kept failing this long between retries (about half
  * a minute of drops) while the mesh itself is up; shorter blips, like a flaky Wi-Fi, are only
- * logged, and a mesh that is down is the offline pill's to say.
+ * logged, and a mesh that is down is the reconnecting light's to say.
  */
 const TOAST_AFTER_MS = 15_000;
 /** Changes that land within this window refetch once, so a burst of writes costs one round trip. */
@@ -40,7 +41,7 @@ const LIVE_SOURCES: readonly LiveSource[] = [
 /**
  * Follow one service's event stream: every event refetches that service's active
  * queries. The stream has no replay and a suspended phone drops it silently, so each
- * (re)open and each return to a visible window refetches too. A drop toasts and reopens
+ * (re)open and each return to a visible window refetches too. A drop that keeps failing lights a warning; it reopens
  * with backoff (doubling up to MAX_BACKOFF_MS, reset once a stream has lived that long).
  */
 export function follow(source: LiveSource, queryClient: QueryClient): () => void {
@@ -49,6 +50,7 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
   let coalesceTimer: ReturnType<typeof setTimeout> | null = null;
   let backoff = INITIAL_BACKOFF_MS;
   let disposed = false;
+  const light = `live_stream:${source.name}`;
 
   const refetch = (keys: ReadonlyArray<readonly string[]> = source.keys) => {
     for (const queryKey of keys) {
@@ -76,6 +78,7 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
     stopStream = transport.stream({
       baseUrl: source.baseUrl,
       path: source.path,
+      onOpen: () => clearWarning(light),
       onEvent: (data) => {
         if (source.handle?.(queryClient, data) !== true) {
           onChange();
@@ -93,11 +96,12 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
         const reason = `${source.name} event stream closed; retrying in ${Math.round(delay / 1000)}s`;
         logLine("warn", reason, "live_stream_closed");
         if (delay >= TOAST_AFTER_MS && transport.connectionState() === "connected") {
-          pushToast({
-            key: `live_stream:${source.name}`,
+          setWarning({
+            key: light,
             tone: "error",
-            title: "Live updates dropped",
-            body: reason,
+            module: source.name === "nas" ? "system" : (source.name as ToastModule),
+            label: `${source.name[0]!.toUpperCase()}${source.name.slice(1)} not live`,
+            detail: reason,
             target: { kind: "logs", service: source.name, q: "", at: new Date().toISOString() },
           });
         }
@@ -116,6 +120,7 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
   document.addEventListener("visibilitychange", onVisibility);
   return () => {
     disposed = true;
+    clearWarning(light);
     document.removeEventListener("visibilitychange", onVisibility);
     stopStream?.();
     if (reconnectTimer !== null) {

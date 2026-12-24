@@ -4,6 +4,7 @@ import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
 import type { Action, ActionList } from "../../shared/interaction/actions";
 import { openAgent } from "../../contexts/chat";
 import { pushToast } from "../../contexts/toasts";
+import { note } from "../../contexts/note";
 import { copyText } from "../../shared/desktop/clipboard";
 import { openExternal } from "../../shared/desktop/open";
 import { requestCompose } from "../../contexts/reply";
@@ -93,7 +94,7 @@ export function usePlanActions(details?: (plan: Plan) => void): (plan: Plan) => 
         requestCompose(`I want to talk about "${plan.title}"`);
       },
       join: (url) => void openExternal(url).catch((error: unknown) => pushToast({ key: "planner:join", tone: "error", title: "Couldn’t open the call", body: error instanceof Error ? error.message : String(error) })),
-      copyLink: (url) => void copyText(url).then(() => pushToast({ key: "planner:copy-link", tone: "info", title: "Link copied" }), (error: unknown) => pushToast({ key: "planner:copy-link", tone: "error", title: "Couldn’t copy the link", body: error instanceof Error ? error.message : String(error) })),
+      copyLink: (url) => void copyText(url).then(() => note("Link copied"), (error: unknown) => pushToast({ key: "planner:copy-link", tone: "error", title: "Couldn’t copy the link", body: error instanceof Error ? error.message : String(error) })),
       showInYaad: (id) => navigate(`/yaad?focus=${id}`),
       details: details === undefined ? undefined : () => details(plan),
     });

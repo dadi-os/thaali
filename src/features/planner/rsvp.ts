@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { planner } from "../../shared/api";
 import { failureTarget, pushToast } from "../../contexts/toasts";
+import { recordUndo } from "../../contexts/undo";
 import type { Plan } from "../../types/planner";
 import { patchPlanOptimistic } from "./attended";
 import { hasEnded } from "./layout";
@@ -25,13 +26,17 @@ export function rsvpChoice(plan: Plan): RsvpAnswer | "" {
 
 /**
  * Records whether Ankur is going, or clears the answer: shown at once everywhere, put back with a toast when Yaad refuses
- * (a plan that has ended answers 409 plan_ended), refetched after. It tells no agent; attendance is a separate answer.
+ * (a plan that has ended answers 409 plan_ended), refetched after. It tells no agent; attendance is a separate answer. Cmd+Z takes it back.
  */
-export function useSetRsvp(): (plan: Pick<Plan, "id">, rsvp: Plan["rsvp"]) => void {
+export function useSetRsvp(): (plan: Pick<Plan, "id" | "rsvp" | "title">, rsvp: Plan["rsvp"]) => void {
   const client = useQueryClient();
   return (plan, rsvp) => {
-    patchPlanOptimistic(client, plan.id, { rsvp }, () => planner.setRsvp({ plan_id: plan.id, rsvp })).catch((error: unknown) =>
-      pushToast({ key: "planner:rsvp", tone: "error", title: "Couldn’t save your answer", body: error instanceof Error ? error.message : String(error), target: failureTarget(error) }),
-    );
+    const write = (next: Plan["rsvp"]) => patchPlanOptimistic(client, plan.id, { rsvp: next }, () => planner.setRsvp({ plan_id: plan.id, rsvp: next }));
+    const sent = write(rsvp);
+    const forget = recordUndo({ label: `answer for ${plan.title}`, undo: () => sent.then(() => write(plan.rsvp)) });
+    sent.catch((error: unknown) => {
+      forget();
+      pushToast({ key: "planner:rsvp", tone: "error", title: "Couldn’t save your answer", body: error instanceof Error ? error.message : String(error), target: failureTarget(error) });
+    });
   };
 }

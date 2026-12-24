@@ -24,7 +24,7 @@ import { useInterrupt } from "./interrupt";
 import { FilledMark, InputNotice, StatusLayer } from "./notices";
 import { PromptSurface } from "./prompts";
 import { viewerStatus } from "./status";
-import { useDownloadToasts, useDownloads, useFieldFocus, usePrompts } from "./useTabData";
+import { useDownloads, useFieldFocus, usePrompts } from "./useTabData";
 import { useViewerSession } from "./useViewerSession";
 import { menuActions, pageActions, type ViewerActionDeps } from "./viewerActions";
 import { Viewport } from "./Viewport";
@@ -43,7 +43,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const interrupt = useInterrupt(tab);
   const prompts = usePrompts(tab.id);
   const downloads = useDownloads(tab.id);
-  useDownloadToasts(downloads);
   const focus = useFieldFocus(tab.id);
   const owned = isSystemOwned(tree, tab.workspace_id);
   const live = tab.state === "live";

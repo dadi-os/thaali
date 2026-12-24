@@ -9,6 +9,7 @@ import type { ToastModule } from "../contexts/toasts";
 import type { Action, ActionList } from "../shared/interaction/actions";
 import { FillPopover } from "../features/web/viewer/FillPopover";
 import { ToastStack } from "../shared/overlay/ToastStack";
+import { PromptCard } from "../shared/overlay/PromptCard";
 import { detectDesktopOs } from "../shared/desktop/os";
 import { ChipList } from "../features/web/local/ChipList";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
@@ -79,6 +80,8 @@ export function Overlay({ id }: { id: string }) {
   const grown = useRef({ width: 0, height: 0 });
   const shaped = detectDesktopOs() === "macos";
   const dismiss = () => void sendOverlayEvent({ id, type: "dismiss" });
+  /** Set while the surface is a question the page waits on: pressing elsewhere leaves it up. */
+  const stays = useRef(false);
 
   useDismiss({ open: true, onDismiss: dismiss, surface: box, outside: false });
   // Browser chords pressed while this view has focus run in the window that opened it.
@@ -111,9 +114,10 @@ export function Overlay({ id }: { id: string }) {
       }
     });
     // A press outside lands in another view, which takes focus from this one.
-    window.addEventListener("blur", dismiss);
+    const blurred = () => (stays.current ? undefined : dismiss());
+    window.addEventListener("blur", blurred);
     return () => {
-      window.removeEventListener("blur", dismiss);
+      window.removeEventListener("blur", blurred);
       void replaced.then((off) => off());
       void stop.then((off) => off());
     };
@@ -126,7 +130,8 @@ export function Overlay({ id }: { id: string }) {
       return undefined;
     }
     const toasts = loaded.surface.kind === "toasts";
-    const focus = loaded.surface.kind !== "chip" && !toasts;
+    stays.current = loaded.surface.kind === "prompt" && loaded.surface.prompt.edit === null;
+    const focus = loaded.surface.kind !== "chip" && !toasts && !stays.current;
     const shadow = window.matchMedia("(prefers-color-scheme: dark)").matches ? SHADOW_DARK : SHADOW_LIGHT;
     let live = true;
     let frame = 0;
@@ -232,7 +237,6 @@ export function Overlay({ id }: { id: string }) {
             title: toast.title,
             body: toast.body,
             actions: toast.actions.map((action, index) => ({ label: action.label, fill: action.fill, onRun: () => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "press", index }) })),
-            edit: toast.edit === null ? undefined : { ...toast.edit, onSubmit: (value: string) => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "submit", value }) },
             visibleMs: toast.remainingMs,
             restartKey: toast.at,
             onActivate: () => void sendOverlayEvent({ id, type: "toast", toast: toast.id, op: "activate" }),
@@ -242,6 +246,17 @@ export function Overlay({ id }: { id: string }) {
         />
       );
       break;
+    case "prompt": {
+      const { prompt } = surface;
+      body = (
+        <PromptCard
+          prompt={prompt}
+          onPress={(index) => void sendOverlayEvent({ id, type: "toast", toast: prompt.id, op: "press", index })}
+          onSubmit={(value) => void sendOverlayEvent({ id, type: "toast", toast: prompt.id, op: "submit", value })}
+        />
+      );
+      break;
+    }
     case "permissions":
       body = <PermissionsPanel workspace={surface.workspace} />;
       break;

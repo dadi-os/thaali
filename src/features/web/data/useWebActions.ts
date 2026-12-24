@@ -1,8 +1,9 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
-import { dismissToastKey, pushToast } from "../../../contexts/toasts";
+import { clearWarning } from "../../../contexts/health";
+import { recordUndo } from "../../../contexts/undo";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
-import { afterOf, tabName, tabsOf, workspacesOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { afterOf, tabName, tabsOf, tierOf, workspacesOf, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
@@ -58,16 +59,37 @@ export function useWebActions() {
     }
   };
 
+  const putWorkspace = (id: string, index: number) => queued("move the workspace", (tree) => withWorkspaceAt(tree, id, index), { kind: "workspace", id, body: { order: index } });
+
+  const putTab = (id: string, tier: Tier, index: number) => {
+    const tree = held();
+    const tab = tree?.tabs.find((candidate) => candidate.id === id);
+    const section = tree === undefined || tab === undefined ? [] : tabsOf(tree, tab.workspace_id)[tier].map((other) => other.id);
+    const change = { pinned: tier === "pinned", after: afterOf(section, id, index) ?? "" };
+    return queued(tier === "pinned" ? "pin the tab" : "move the tab", (current) => withTabIn(current, id, tier, index), { kind: "patch", id, body: change });
+  };
+
   return {
-    placeWorkspace: (id: string, index: number) => queued("move the workspace", (tree) => withWorkspaceAt(tree, id, index), { kind: "workspace", id, body: { order: index } }),
+    placeWorkspace: (id: string, index: number) => {
+      const tree = held();
+      const was = tree === undefined ? -1 : workspacesOf(tree).findIndex((workspace) => workspace.id === id);
+      if (was !== -1 && was !== index) {
+        recordUndo({ label: "move the workspace", undo: () => putWorkspace(id, was) });
+      }
+      return putWorkspace(id, index);
+    },
     placeTab: (id: string, tier: Tier, index: number) => {
       const tree = held();
       const tab = tree?.tabs.find((candidate) => candidate.id === id);
-      const section = tree === undefined || tab === undefined ? [] : tabsOf(tree, tab.workspace_id)[tier].map((other) => other.id);
-      const after = afterOf(section, id, index) ?? "";
-      const title = tier === "pinned" ? "Couldn’t pin the tab" : "Couldn’t place the tab";
-      const change = { pinned: tier === "pinned", after };
-      return queued(title === "Couldn’t pin the tab" ? "pin the tab" : "move the tab", (current) => withTabIn(current, id, tier, index), { kind: "patch", id, body: change });
+      if (tree !== undefined && tab !== undefined) {
+        const was = tierOf(tab);
+        const at = tabsOf(tree, tab.workspace_id)[was].findIndex((other) => other.id === id);
+        const label = was === tier ? "move the tab" : tier === "pinned" ? "pin the tab" : "unpin the tab";
+        if (was !== tier || at !== index) {
+          recordUndo({ label, undo: () => putTab(id, was, at) });
+        }
+      }
+      return putTab(id, tier, index);
     },
     /** Changes a pinned tab's bookmark; the page it is on is left alone. */
     setPinnedUrl: (id: string, url: string) => waited(() => nas.web.patchTab(id, { pinned_url: url })),
@@ -98,13 +120,20 @@ export function useWebActions() {
           void settle();
         },
         () => {
-          dismissToastKey("web-reconnecting");
+          clearWarning("web-outbox");
           return true;
         },
       );
       return workspace;
     },
-    renameWorkspace: (id: string, name: string) => waited(() => nas.web.patchWorkspace(id, { name })),
+    renameWorkspace: async (id: string, name: string) => {
+      const was = held()?.workspaces.find((workspace) => workspace.id === id)?.name;
+      const renamed = await waited(() => nas.web.patchWorkspace(id, { name }));
+      if (was !== undefined && was !== name) {
+        recordUndo({ label: "rename the workspace", undo: () => waited(() => nas.web.patchWorkspace(id, { name: was })) });
+      }
+      return renamed;
+    },
     deleteWorkspace: (id: string) => {
       forgetSnapshots((held()?.tabs ?? []).filter((tab) => tab.workspace_id === id).map((tab) => tab.id));
       return waited(() => nas.web.deleteWorkspace(id));
@@ -165,6 +194,14 @@ export function useWebActions() {
         dropReport(id);
         await browserEngine().close(id).catch(() => undefined);
         markDim(id);
+        // Undoing puts the pointer back on the page it showed and opens it again.
+        recordUndo({
+          label: "close the tab",
+          undo: async () => {
+            await queued("reopen the tab", (tree) => ({ ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, url: page.url } : tab)) }), { kind: "local", id, body: { url: page.url, title: page.title } });
+            setOpenTab(id);
+          },
+        });
         // Nas has no close route for a local tab, so the device reports where the pointer now stands: its bookmark for a pinned tab, else the page it was on.
         const home = local.pinned && local.pinned_url !== undefined && local.pinned_url !== "" ? local.pinned_url : page.url;
         if (home !== "" && home !== local.url) {
@@ -176,7 +213,7 @@ export function useWebActions() {
       }
       return (await waited(() => nas.web.closeTab(id))) === null;
     }),
-    /** Deletes a tab for good, after unloading its page. A local tab can be had back for a few seconds: the toast's Undo makes it again where it was. */
+    /** Deletes a tab for good, after unloading its page. Cmd+Z makes a local tab again where it was. */
     deleteTab: (tab: NasWebTab): Promise<void> => timed("tab_delete", async () => {
       forgetSnapshot(tab.id);
       const gone = (tree: NasWebTree): NasWebTree => ({ ...tree, tabs: tree.tabs.filter((other) => other.id !== tab.id) });
@@ -192,28 +229,26 @@ export function useWebActions() {
       const siblings = held() === undefined ? [] : tabsOf(held()!, tab.workspace_id)[tab.pinned ? "pinned" : "temporary"];
       const before = siblings[siblings.findIndex((other) => other.id === tab.id) - 1];
       await queued("delete the tab", gone, { kind: "delete", id: tab.id });
-      pushToast({
-        key: `web-deleted-${tab.id}`,
-        tone: "info",
-        title: `Deleted ${tabName(tab)}`,
-        visibleMs: 6_000,
-        action: {
-          label: "Undo",
-          run: () => {
-            // Still waiting in the queue: taking it out is the whole undo.
-            if (webOutbox.cancelDelete(tab.id)) {
-              void settle();
-              return;
-            }
-            void waited(() => nas.web.createTab(tab.workspace_id, { url: tab.url === "" ? "about:blank" : tab.url, where: "local", pinned: tab.pinned, after: before?.id })).catch((error) =>
-              pushToast({ key: `web-deleted-${tab.id}`, tone: "error", title: "Couldn’t bring the tab back", body: failureWords(error) }),
-            );
-          },
+      recordUndo({
+        label: `delete ${tabName(tab)}`,
+        undo: () => {
+          // Still waiting in the queue: taking it out is the whole undo.
+          if (webOutbox.cancelDelete(tab.id)) {
+            return settle();
+          }
+          return waited(() => nas.web.createTab(tab.workspace_id, { url: tab.url === "" ? "about:blank" : tab.url, where: "local", pinned: tab.pinned, after: before?.id }));
         },
       });
     }),
     /** Reopens a tab in another workspace; resolves with the tab's new id. */
-    moveTab: (id: string, workspace: string) => waited(() => nas.web.moveTab(id, { workspace_id: workspace })),
+    moveTab: async (id: string, workspace: string) => {
+      const from = held()?.tabs.find((tab) => tab.id === id)?.workspace_id;
+      const moved = await waited(() => nas.web.moveTab(id, { workspace_id: workspace }));
+      if (from !== undefined && from !== workspace) {
+        recordUndo({ label: "move the tab", undo: () => waited(() => nas.web.moveTab(moved.tab.id, { workspace_id: from })) });
+      }
+      return moved;
+    },
   };
 }
 

@@ -9,14 +9,11 @@ import { isTauriRuntime } from "./runtime";
  */
 export async function saveFile(filename: string, blob: Blob): Promise<void> {
   if (isTauriRuntime()) {
-    const [{ invoke }, { revealItemsInDir }] = await Promise.all([
-      import("@tauri-apps/api/core"),
-      import("@tauri-apps/plugin-opener"),
-    ]);
+    const { invoke } = await import("@tauri-apps/api/core");
     const name = btoa(String.fromCharCode(...new TextEncoder().encode(filename)));
     const bytes = new Uint8Array(await blob.arrayBuffer());
     const path = await invoke<string>("save_download", bytes, { headers: { filename: name } });
-    await revealItemsInDir(path);
+    await revealFile(path);
     return;
   }
   const url = URL.createObjectURL(blob);
@@ -25,6 +22,12 @@ export async function saveFile(filename: string, blob: Blob): Promise<void> {
   link.download = filename;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+/** Show a file of this computer in its file manager. Desktop only. */
+export async function revealFile(path: string): Promise<void> {
+  const { revealItemsInDir } = await import("@tauri-apps/plugin-opener");
+  await revealItemsInDir(path);
 }
 
 /**
