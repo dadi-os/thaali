@@ -17,7 +17,8 @@ export type FieldChipInput = { tab: string; region: RefObject<HTMLElement | null
  * or a login is filled. Its keys come from the page (the field keeps focus); the page is told to hand them over only while the suggestion is up.
  */
 export function useFieldChip({ tab, region, host, field, busy }: FieldChipInput): void {
-  const overlay = useOverlay(`${tab}-chip`);
+  // One view serves every tab's suggestion: views are kept once made.
+  const overlay = useOverlay("chip");
   const engine = browserEngine();
   /** The field the person put away with Escape or filled, so that it does not come back until focus leaves and returns. */
   const put = useRef<string | null>(null);

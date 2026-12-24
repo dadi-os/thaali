@@ -15,8 +15,10 @@ export type OverlaySurface =
   | { kind: "display"; origin: string }
   /** The inline suggestion beside a sign-in field: this site's Chaavi logins. It never takes focus from the page. */
   | { kind: "chip"; items: NasWebFillItem[]; host: string }
-  /** The stack of toasts, drawn above a running page. It never takes focus. */
-  | { kind: "toasts"; toasts: OverlayToast[] };
+  /** The stack of toasts, drawn above a running page. It never takes focus. An empty stack lets the last toast leave before the view is put away. */
+  | { kind: "toasts"; toasts: OverlayToast[] }
+  /** Nothing: a view made ahead of its first surface, so that surface opens in a running view. */
+  | { kind: "idle" };
 
 /** A toast as the overlay draws it; the buttons and what they do stay in the window that owns the toast. */
 export type OverlayToast = {
@@ -41,6 +43,10 @@ export type OverlayEvent =
   | { id: string; type: "answer"; share: boolean }
   | { id: string; type: "dismiss" }
   | { id: string; type: "key"; key: string }
+  /** The surface is on screen: its view has drawn it and been placed. */
+  | { id: string; type: "placed" }
+  /** The last toast has left the stack. */
+  | { id: string; type: "idle" }
   | { id: string; type: "toast"; toast: number; op: "press" | "close" | "activate" | "submit"; index?: number; value?: string };
 
 /** The window's answer to a `fill` report. */
@@ -69,24 +75,40 @@ export function overlaysAvailable(): boolean {
   return isTauriRuntime() && !layeredActive();
 }
 
-/** Opens (or replaces) surface `id` above the page at `rect`, in window coordinates. */
-export function openOverlay(id: string, surface: OverlaySurface, frame: OverlayFrame, rect: OverlayRect): Promise<void> {
-  return invoke("overlay_open", { id, surface: JSON.stringify({ ...surface, frame }), rect });
+/**
+ * Opens (or replaces) surface `id` above the page; `rect` is the window's own rectangle, the room the surface measures itself in. Resolves true when a view
+ * had to be made for it (once per id, the slow path); after that the view is kept and a surface opens in it within a few frames.
+ */
+export function openOverlay(id: string, surface: OverlaySurface, frame: OverlayFrame, rect: OverlayRect): Promise<boolean> {
+  return invoke<boolean>("overlay_open", { id, surface: JSON.stringify({ ...surface, frame }), rect });
 }
 
-/** Closes surface `id`; closing one that is not open is not an error. */
+/** Closes surface `id`: its view is put away outside the window and kept. Closing one that is not open is not an error. */
 export function closeOverlay(id: string): Promise<void> {
   return invoke("overlay_close", { id });
 }
 
-/** From inside an overlay: what it was asked to draw. */
-export async function readOverlaySurface(id: string): Promise<OverlaySurface & { frame: OverlayFrame }> {
-  return JSON.parse(await invoke<string>("overlay_surface", { id })) as OverlaySurface & { frame: OverlayFrame };
+/** From inside an overlay: what it was asked to draw, or null when its surface was closed. */
+export async function readOverlaySurface(id: string): Promise<(OverlaySurface & { frame: OverlayFrame }) | null> {
+  try {
+    return JSON.parse(await invoke<string>("overlay_surface", { id })) as OverlaySurface & { frame: OverlayFrame };
+  } catch (error) {
+    if (String(error).startsWith("not_found")) {
+      return null;
+    }
+    throw error;
+  }
 }
 
-/** From inside an overlay: resizes and moves its own view once its content is measured. */
-export function placeOverlay(id: string, rect: OverlayRect, focus = true): Promise<void> {
-  return invoke("overlay_place", { id, rect, focus });
+/** One card an overlay draws, in its view's own coordinates: x, y, width, height, corner radius, opacity. Where the platform can, the view is cut to its cards. */
+export type OverlayCard = [number, number, number, number, number, number];
+
+/** The shadow cast under an overlay's cards: opacity, blur radius, drop. */
+export type OverlayShadow = [number, number, number];
+
+/** From inside an overlay: moves and sizes its own view once its content is drawn, cut to `cards` with `shadow` under them where the platform can. */
+export function placeOverlay(id: string, rect: OverlayRect, focus = true, cards: OverlayCard[] = [], shadow: OverlayShadow | null = null): Promise<void> {
+  return invoke("overlay_place", { id, rect, focus, cards, shadow });
 }
 
 /** From inside an overlay: tells the window that opened it what happened. */

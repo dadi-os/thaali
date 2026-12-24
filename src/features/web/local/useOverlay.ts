@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { logLine } from "../../../shared/lib/log";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { tidyActions } from "../../../shared/interaction/actions";
 import { closeOverlay, onOverlayEvent, openOverlay, overlaysAvailable, sendOverlayReply, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
@@ -15,6 +16,8 @@ export type OverlayHandlers = {
   fill?: (item: NasWebFillItem, confirmOrigin?: string) => Promise<void>;
   /** A toast in the stack reported a press, a close or a click. */
   toast?: (toast: number, op: "press" | "close" | "activate" | "submit", index?: number, value?: string) => void;
+  /** The last toast has left the stack. */
+  idle?: () => void;
   /** The surface asked to go: Escape, a press outside, or a finished choice. */
   dismiss: () => void;
 };
@@ -34,19 +37,36 @@ export function describeActions(list: ActionList): { rows: OverlayAction[]; run:
   return { rows, run: (id) => void Promise.resolve(table.get(id)?.run()) };
 }
 
+/** How long after it is first wanted a surface's view is made ahead of time, in ms: after the page it will sit over has had its turn. */
+const WARM_AFTER_MS = 1_500;
+
 /**
- * One surface above the running page of tab `tab`: a menu, the Chaavi popover or the site permissions, each in a view of its own so
- * the page keeps playing under it. `open` shows (or replaces) the surface, `close` removes it, and the surface's reports reach `handlers`.
+ * One surface above the running page: a menu, the Chaavi popover, the site permissions or the toasts, in a view of its own (named by `name`) so the page keeps
+ * playing under it. `open` shows (or replaces) the surface, `close` puts it away, and the surface's reports reach `handlers`. The view is made once and kept
+ * (`overlay.rs`); with `warm` it is made ahead of the first surface, so that one opens as fast as the rest. Each opening logs `overlay_open <ms> <kind>
+ * warm|cold` (`tab_timing`): the time from the request to the surface being on screen.
  */
-export function useOverlay(tab: string) {
-  const id = `tab-${tab.replace(/[^a-zA-Z0-9-]/g, "-")}`;
+export function useOverlay(name: string, warm = false) {
+  const id = `tab-${name.replace(/[^a-zA-Z0-9-]/g, "-")}`;
   const handlers = useRef<OverlayHandlers | null>(null);
+  const timing = useRef<{ at: number; kind: string; made: boolean } | null>(null);
   useEffect(() => {
     if (!overlaysAvailable()) {
       return undefined;
     }
     const stop = onOverlayEvent((event) => {
-      if (event.id !== id || handlers.current === null) {
+      if (event.id !== id) {
+        return;
+      }
+      if (event.type === "placed") {
+        const asked = timing.current;
+        timing.current = null;
+        if (asked !== null) {
+          logLine("info", `overlay_open ${Math.round(performance.now() - asked.at)} ms ${asked.kind} ${asked.made ? "cold" : "warm"}`, "tab_timing");
+        }
+        return;
+      }
+      if (handlers.current === null) {
         return;
       }
       const current = handlers.current;
@@ -56,6 +76,8 @@ export function useOverlay(tab: string) {
         current.answer?.(event.share);
       } else if (event.type === "dismiss") {
         current.dismiss();
+      } else if (event.type === "idle") {
+        current.idle?.();
       } else if (event.type === "key") {
         replayPageKey(event.key);
       } else if (event.type === "toast") {
@@ -73,14 +95,32 @@ export function useOverlay(tab: string) {
       void closeOverlay(id).catch(() => undefined);
     };
   }, [id]);
+  useEffect(() => {
+    if (!warm || !overlaysAvailable()) {
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      if (handlers.current === null) {
+        const win = { width: window.innerWidth, height: window.innerHeight };
+        void openOverlay(id, { kind: "idle" }, { anchor: null, win }, { x: 0, y: 0, ...win }).catch(() => undefined);
+      }
+    }, WARM_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [id, warm]);
   return {
     open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { right: number; top?: number; bottom?: number }) => {
       handlers.current = next;
+      const asked = { at: performance.now(), kind: surface.kind, made: false };
+      // A surface replaced while it shows (the toasts, the popover's states) is not an opening.
+      timing.current = timing.current ?? asked;
       const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, win: { width: window.innerWidth, height: window.innerHeight } };
-      return openOverlay(id, surface, frame, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight });
+      return openOverlay(id, surface, frame, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }).then((made) => {
+        asked.made = made === true;
+      });
     },
     close: () => {
       handlers.current = null;
+      timing.current = null;
       return closeOverlay(id);
     },
   };

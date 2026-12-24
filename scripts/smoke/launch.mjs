@@ -9,7 +9,7 @@ import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { pageOpenProbe } from "./pageopen.mjs";
+import { nativeOpLines, pageOpenProbe } from "./pageopen.mjs";
 
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
@@ -141,6 +141,37 @@ await sleep(1000);
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) after the overlay rounds`);
 console.log("ok: 50 rounds of overlay open x3 / close survived");
 
+// How long a surface takes to be on screen: the first one of an id has its view made (cold), every later one is drawn in the kept view (warm). From the app's
+// own log: the open (`overlay_create`, `overlay_reuse`) to the placement its page asks for once it has drawn. Printed, not failed on.
+try {
+  const openToPlace = async (id, first) => {
+    const since = new Date().toISOString();
+    await call("overlay_open", { id, surface, rect });
+    const end = Date.now() + 8000;
+    while (Date.now() < end) {
+      const lines = nativeOpLines(home, since).filter((line) => line.msg.includes(id));
+      const opened = lines.find((line) => line.msg.startsWith(first));
+      const placed = lines.find((line) => line.msg.startsWith("overlay_place"));
+      if (opened !== undefined && placed !== undefined) return placed.at - opened.at;
+      await sleep(50);
+    }
+    return null;
+  };
+  const cold = await openToPlace("tab-probe", "overlay_create");
+  const warmOpens = [];
+  for (let round = 0; round < 5; round++) {
+    await call("overlay_close", { id: "tab-probe" });
+    await sleep(300);
+    warmOpens.push(await openToPlace("tab-probe", "overlay_reuse"));
+  }
+  await call("overlay_close", { id: "tab-probe" });
+  const timed = warmOpens.filter((ms) => ms !== null).sort((a, b) => a - b);
+  console.log(`overlay: open to on screen, cold (view made) ${cold} ms; warm (kept view) median ${timed.length === 0 ? null : timed[Math.floor(timed.length / 2)]} ms of ${JSON.stringify(warmOpens)}`);
+} catch (error) {
+  console.log(`note: overlay timing not measured: ${error}`);
+}
+if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the overlay timing`);
+
 // A scripted popup keeps window.opener: an opener page on one origin opens a sized window on another, which posts back and closes itself. Reported, not failed on, until it has run on every runner.
 const soft = async (label, seconds, probe) => {
   const end = Date.now() + seconds * 1000;
@@ -179,7 +210,7 @@ try {
 // What opening and switching tabs looks like and costs (timing, screenshots, native operations): measured and printed, and the operation counts asserted; see pageopen.mjs.
 try {
   await pageOpenProbe({ call, targets, connect, evaluate, siteOrigins, home, sleep });
-  console.log("ok: a page is put on screen by one reveal, a switch hides nothing first, and UI log lines reach the log");
+  console.log("ok: a page is put on screen by one reveal, a switch takes the page left off once and never hides everything, and UI log lines reach the log");
 } catch (error) {
   fail(`page-open probe: ${error}`);
 }

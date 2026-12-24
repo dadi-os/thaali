@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { usePresence } from "motion/react";
+import { AnimatePresence, motion, usePresence } from "motion/react";
+import { BREATH_S, EASE, FAST_S, SLOW_S } from "../../../shared/motion";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { dismissToastKey, pushToast } from "../../../contexts/toasts";
-import { browserEngine, defaultBrowserStatus, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
+import { browserEngine, defaultBrowserStatus, focusApp, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
 import { confirmOwner } from "../../../shared/desktop/owner";
 import { webOutbox } from "../data/webOutbox";
-import { endSwitch, flash } from "../../../shared/diagnostics/flash";
+import { endSwitch, flash, markContent } from "../../../shared/diagnostics/flash";
 import { coveredSince, isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
 import { copyAddress, copyTabAddress } from "../actions";
 import { pinUpdateCase } from "../pin";
@@ -40,9 +41,10 @@ function measure(element: HTMLElement): PageRect {
  * A tab whose page runs on this device. The toolbar is the same one a box tab has; below it is the slot the native page is laid over. Opening the tab lights it
  * (the page starts here, in the tab's workspace profile); leaving hides the page but keeps it running. The region reports its rect whenever it moves or resizes.
  *
- * One instance serves every local tab in turn. Going from one lit tab to another is a single `show`: the engine keeps the page that was there on screen until the
- * arriving one has drawn, then swaps them, so the slot is never seen between two pages. A tab with no page yet is opened; the engine hides the page that was there
- * at once and the slot shows the tab's kept picture (or its mark) until the new page has painted.
+ * One instance serves every local tab in turn. Choosing a tab shows that tab at once: the slot draws its kept picture (or, for a tab never pictured, its mark
+ * over a quiet progress line) on the frame of the click, and the one command sent (`show` for a running page, `open` for one that must load) has the engine
+ * take the page that was there off at once. The page left is never on screen after the click. The arriving page is put over its picture once it has drawn,
+ * fading in where the platform can. The slot's own drawing cross-fades from one tab to the next and waits on nothing.
  */
 export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const tab = withLocalState(pointer);
@@ -57,7 +59,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
-  const overlay = useOverlay(pointer.id);
+  // One view serves every tab's menu, popover and dialogs; it is made ahead of the first, so that one opens as fast as the rest.
+  const overlay = useOverlay("page", true);
+  /** Whether a surface that takes the keyboard is up, so the keyboard is handed back when it goes. */
+  const surfaced = useRef(false);
   const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
   const [standIn, setStandIn] = useState<string | null>(null);
   // The page view is a native layer above the app's own drawing. On the way out a picture of it stands in while the view is hidden at once: it never pops off beside the fade.
@@ -135,6 +140,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     setPageLayer(rect);
     setReady(false);
+    // Two frames on, the slot's drawing of this tab has been painted: that is the click to the new tab being seen.
+    const pictured = snapshotOf(pointer.id) !== undefined;
+    let seen = requestAnimationFrame(() => {
+      seen = requestAnimationFrame(() => markContent(pointer.id, pictured ? "picture" : "waiting"));
+    });
     light
       .then(() => {
         endSwitch(pointer.id, warm ? "warm" : "cold");
@@ -172,11 +182,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     return () => {
       cancelled = true;
       cancelAnimationFrame(frame);
+      cancelAnimationFrame(seen);
       observer.disconnect();
       window.removeEventListener("resize", report);
       setPageLayer(null);
     };
-    // The page is lit once per opening of this tab; later address changes arrive as engine events. Nothing is hidden here: the next tab's show replaces this page.
+    // The page is lit once per opening of this tab; later address changes arrive as engine events. Nothing is hidden here: the next tab's show takes this page off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointer.id, blank]);
 
@@ -457,6 +468,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (asked !== null) {
       return;
     }
+    if (menu !== null || fill !== null || sitePermissions) {
+      surfaced.current = true;
+    }
     if (menu !== null) {
       const { rows, run } = describeActions(menuList);
       void overlay.open({ kind: "menu", actions: rows, width: 220 }, menu, { action: run, dismiss: () => setMenu(null) }).catch(failed);
@@ -481,6 +495,16 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       void overlay.open({ kind: "permissions", workspace: pointer.workspace_id }, null, { dismiss: () => setSitePermissions(false) }).catch(failed);
     } else {
       void overlay.close().catch(() => undefined);
+      if (surfaced.current) {
+        // The surface's view is kept, and had the keyboard: it goes back to the page, or to the app when a field of the app is being typed in.
+        surfaced.current = false;
+        const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
+        if (typing) {
+          void focusApp().catch(() => undefined);
+        } else if (!blank && !isPageCovered() && litPage(pointer.id) !== undefined) {
+          void engine.show(pointer.id, true).catch(() => undefined);
+        }
+      }
     }
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -519,15 +543,30 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   );
 }
 
-/** What fills the page's slot before and under the native view: the last picture of the page when there is one, else the tab's mark and name, so the slot is never empty. */
+/** The slot's drawing of one tab arriving over the one before: a short cross-fade. The one before stays whole underneath until it is covered, so the slot never dips to its ground. */
+const SLOT_IN = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 1, transition: { duration: FAST_S } }, transition: { duration: FAST_S, ease: EASE } } as const;
+
+/**
+ * What fills the page's slot before and under the native view, one layer per tab: the last picture of the page when there is one, else (until the page is on
+ * screen) the tab's mark and name over a quiet progress line, on the ground the rest of the app has, so the slot is never empty and never flashes. A tab
+ * chosen cross-fades in over the one before; the picture does not move, because the page arrives exactly over it.
+ */
 function PageSlot({ picture, ready, tab }: { picture: string | undefined; ready: boolean; tab: NasWebTab }) {
-  if (picture !== undefined) {
-    return <img src={picture} alt="" draggable={false} data-page-picture="" className="pointer-events-none absolute inset-0 size-full" style={{ objectFit: "fill" }} />;
-  }
-  return ready ? null : (
-    <div data-page-picture="" className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden>
-      <TabMark tab={tab} size={28} />
-      <span className="max-w-[60%] truncate text-[13px]">{tabName(tab)}</span>
-    </div>
+  return (
+    <AnimatePresence>
+      <motion.div key={tab.id} data-page-slot="" className="pointer-events-none absolute inset-0" style={{ background: "var(--bone)" }} {...SLOT_IN}>
+        {picture !== undefined ? (
+          <img src={picture} alt="" draggable={false} data-page-picture="" className="absolute inset-0 size-full" style={{ objectFit: "fill" }} />
+        ) : ready ? null : (
+          <motion.div data-page-picture="" data-waiting="" className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
+            <TabMark tab={tab} size={28} />
+            <span className="max-w-[60%] truncate text-[13px]">{tabName(tab)}</span>
+            <span className="relative h-[2px] w-24 overflow-hidden rounded-full" style={{ background: "var(--rule)" }}>
+              <motion.span className="absolute inset-y-0 left-0 w-1/3 rounded-full" style={{ background: "var(--sage-text)" }} animate={{ x: ["-100%", "300%"], opacity: [0.35, 1, 0.35] }} transition={{ duration: BREATH_S / 2, ease: "easeInOut", repeat: Infinity }} />
+            </span>
+          </motion.div>
+        )}
+      </motion.div>
+    </AnimatePresence>
   );
 }

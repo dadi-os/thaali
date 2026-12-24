@@ -103,8 +103,8 @@ const COLOURS = { A: [255, 0, 0], B: [0, 0, 255], C: [0, 160, 0] };
 /** What fills the slot at pixel `p`: one of the pages, the app's own drawing (`ui`, the colour the slot has with no page), or `blank` for anything else. */
 const classify = (p, ui) => (near(p, COLOURS.A, 40) ? "A" : near(p, COLOURS.B, 40) ? "B" : near(p, COLOURS.C, 40) ? "C" : ui !== null && near(p, ui) ? "ui" : "blank");
 
-/** Counts of `native_op` kinds the app logged at or after `since` (an ISO time); `marker: true` is added when a line with the message `marker` is in the log. */
-function nativeOps(home, since, marker) {
+/** The app's log files under `home` (and, on Windows, the runner's own profile). */
+function logFiles(home) {
   const found = [];
   const walk = (dir, depth) => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -121,6 +121,28 @@ function nativeOps(home, since, marker) {
       /* not there */
     }
   }
+  return found;
+}
+
+/** The `native_op` lines the app logged at or after `since` (an ISO time), oldest first: `{ at (ms), msg }`. */
+export function nativeOpLines(home, since) {
+  const lines = [];
+  for (const file of logFiles(home)) {
+    for (const line of fs.readFileSync(file, "utf8").split("\n")) {
+      try {
+        const entry = JSON.parse(line);
+        if (entry.code === "native_op" && entry.time >= since) lines.push({ at: Date.parse(entry.time), msg: String(entry.msg) });
+      } catch {
+        /* not a log line */
+      }
+    }
+  }
+  return lines.sort((a, b) => a.at - b.at);
+}
+
+/** Counts of `native_op` kinds the app logged at or after `since` (an ISO time); `marker: true` is added when a line with the message `marker` is in the log. */
+function nativeOps(home, since, marker) {
+  const found = logFiles(home);
   const counts = { files: found.length };
   for (const file of found) {
     for (const line of fs.readFileSync(file, "utf8").split("\n")) {
@@ -207,6 +229,10 @@ export async function pageOpenProbe(ctx) {
   const marker = `pageopen-${Date.now()}`;
   await call("ui_log", { level: "info", msg: marker, code: "smoke_probe" });
 
+  // The app's theme reaches pages as prefers-color-scheme, and a page fades in over its picture where the platform can: both are switched on here, so every
+  // open and switch below runs with them. Reported, not failed on, until it has run on every runner.
+  await call("browser_set_appearance", { dark: true, fadeMs: 120 }).catch((error) => note(`appearance: the engine refused it (${error})`));
+
   // Timing and operations, on every platform.
   const startedAt = new Date().toISOString();
   const a = await openCold("po-a", `${origin}/a`);
@@ -214,6 +240,18 @@ export async function pageOpenProbe(ctx) {
   const coldOps = nativeOps(home, startedAt);
   note(`cold open A: on screen ${a.shown} ms after the open, first contentful paint ${a.fcp} ms`);
   note(`native ops for one cold open: ${show(coldOps)}`);
+  try {
+    const DARK = "matchMedia('(prefers-color-scheme: dark)').matches";
+    const sawDark = await a.run(DARK);
+    await call("browser_set_appearance", { dark: false, fadeMs: 120 });
+    await sleep(300);
+    const sawLight = !(await a.run(DARK));
+    await call("browser_set_appearance", { dark: true, fadeMs: 120 });
+    result.scheme = { dark: sawDark, light: sawLight };
+    note(`colour scheme: a page opened under a dark app sees dark=${sawDark}; told light while open it sees light=${sawLight}${sawDark && sawLight ? "" : " (NOT FOLLOWING THE APP)"}`);
+  } catch (error) {
+    note(`colour scheme: not measured (${error instanceof Error ? error.message : String(error)})`);
+  }
   const b = await openCold("po-b", `${origin}/b`);
   note(`cold open B: on screen ${b.shown} ms after the open, first contentful paint ${b.fcp} ms`);
   result.coldShown = [a.shown, b.shown];
@@ -241,7 +279,7 @@ export async function pageOpenProbe(ctx) {
   } else {
   if ((coldOps.reveal ?? 0) !== 1) problems.push(`a cold open made ${coldOps.reveal ?? 0} reveals, expected 1`);
   if ((warmOps.reveal ?? 0) !== 10) problems.push(`10 warm switches made ${warmOps.reveal ?? 0} reveals, expected 10`);
-  if ((warmOps.hide ?? 0) !== 10) problems.push(`10 warm switches hid ${warmOps.hide ?? 0} pages, expected 10 (each after its reveal)`);
+  if ((warmOps.hide ?? 0) !== 10) problems.push(`10 warm switches hid ${warmOps.hide ?? 0} pages, expected 10 (the page left, at once, before the arriving one is readied)`);
   if ((warmOps.hide_all ?? 0) + (warmOps.hide_all_noop ?? 0) + (warmOps.abandon ?? 0) !== 0) problems.push(`warm switches hid everything or abandoned a page: ${show(warmOps)}`);
   }
   result.problems = problems;
@@ -312,9 +350,10 @@ export async function pageOpenProbe(ctx) {
         await sleep(250);
       }
     });
-    const w = tally(warmSamples, ["A", "B"]);
+    // Between two pages the slot is the app's own drawing (here the bare slot; in the app the arriving tab's picture). A page fading in reads as neither.
+    const w = tally(warmSamples, ["A", "B", "ui"]);
     result.warmPixels = w;
-    note(`pixels: 12 warm switches A<->B, ${w.total} screenshots: ${show(w.counts)}; slot showing neither page ${w.bad}; app beside the slot covered ${w.covered}`);
+    note(`pixels: 12 warm switches A<->B, ${w.total} screenshots: ${show(w.counts)}; slot showing neither a page nor the app's drawing (a page mid-fade, or a blank view) ${w.bad}; app beside the slot covered ${w.covered}`);
     // A slow site opened from page A: until its first paint the slot may show the app's own drawing (or the page left), never a blank view.
     const coldSamples = await sampling(async () => {
       const c = await openCold("po-c", `${origin}/c?${Date.now()}`);

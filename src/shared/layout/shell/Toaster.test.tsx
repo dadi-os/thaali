@@ -9,7 +9,7 @@ const close = vi.fn(async () => undefined);
 vi.mock("../../../features/web/local/useOverlay", () => ({ useOverlay: () => ({ open, close }) }));
 vi.mock("../../desktop/overlay", () => ({ overlaysAvailable: () => true }));
 
-import { pushToast, resetToasts } from "../../../contexts/toasts";
+import { dismissToastKey, pushToast, resetToasts } from "../../../contexts/toasts";
 import { setPageLayer } from "../../desktop/layers";
 import { Toaster } from "./Toaster";
 
@@ -35,8 +35,43 @@ describe("toast layer", () => {
     close.mockClear();
   });
 
-  it("mounts no container while there is no toast", () => {
-    expect(mount().innerHTML).toBe("");
+  it("keeps the stack's box mounted while it is empty, so the first toast has an entrance and the last an exit", () => {
+    const host = mount();
+    const region = host.querySelector('[aria-label="Notifications"]');
+    expect(region).not.toBeNull();
+    expect(region?.children.length).toBe(0);
+    act(() => pushToast({ key: "a", tone: "info", title: "Hello" }));
+    expect(host.querySelector('[aria-label="Notifications"]')).toBe(region);
+    const entering = host.querySelector<HTMLElement>("[data-toast]");
+    // It starts see-through and low: the rise and fade of the shared toast preset, not a pop.
+    expect(entering?.style.opacity).toBe("0");
+    expect(entering?.style.transform).toContain("translateY(12px)");
+  });
+
+  it("lets the last toast leave in the overlay before the view is put away", () => {
+    vi.useFakeTimers();
+    try {
+      mount();
+      act(() => setPageLayer({ x: 240, y: 90, width: 800, height: 600 }));
+      act(() => pushToast({ key: "a", tone: "info", title: "Hello" }));
+      expect(open).toHaveBeenCalledTimes(1);
+      act(() => dismissToastKey("a"));
+      // The view is not closed with the toast: it is told the stack is empty, and closed when the toast has gone.
+      expect(close).not.toHaveBeenCalled();
+      expect(open).toHaveBeenCalledTimes(2);
+      const [surface, , handlers] = open.mock.calls[1] as unknown as [{ kind: string; toasts: unknown[] }, null, { idle: () => void }];
+      expect(surface).toEqual({ kind: "toasts", toasts: [] });
+      act(() => handlers.idle());
+      expect(close).toHaveBeenCalledTimes(1);
+      // A view that never says the toast has gone is put away all the same.
+      act(() => pushToast({ key: "b", tone: "info", title: "Again" }));
+      act(() => dismissToastKey("b"));
+      expect(close).toHaveBeenCalledTimes(1);
+      act(() => vi.advanceTimersByTime(800));
+      expect(close).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("draws in the DOM while no page is shown, and in one overlay while one is", () => {

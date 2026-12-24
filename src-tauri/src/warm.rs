@@ -62,6 +62,11 @@ pub(crate) fn take_spare(app: &AppHandle, workspace: &str) -> Option<(Webview, T
     app.state::<BrowserState>().warm.spares.lock().unwrap().remove(workspace)
 }
 
+/// Every spare page, whichever workspace it waits for.
+pub(crate) fn spare_views(app: &AppHandle) -> Vec<Webview> {
+    app.state::<BrowserState>().warm.spares.lock().unwrap().values().map(|(wv, _)| wv.clone()).collect()
+}
+
 /// Any page of `workspace` that is running: a lit tab's, or its spare.
 pub(crate) fn any_view(app: &AppHandle, workspace: &str) -> Option<Webview> {
     crate::browser::lit_tabs_of(app, workspace).first().and_then(|t| crate::browser::webview(app, t)).or_else(|| app.state::<BrowserState>().warm.spares.lock().unwrap().get(workspace).map(|(w, _)| w.clone()))

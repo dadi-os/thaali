@@ -74,8 +74,9 @@ export type BrowserEngine = {
    */
   open(tab: string, workspace: string, url: string, rect: PageRect): Promise<void>;
   /**
-   * Puts a lit tab's page on screen, in `rect` when given, and resolves once it is there. The page that was on screen stays until the arriving one has drawn a frame,
-   * so there is nothing blank between them. It takes the keyboard unless `focus` is false (something of the app has it, such as the address bar).
+   * Puts a lit tab's page on screen, in `rect` when given, and resolves once it is there. The page that was on screen is taken off at once, so the app's own drawing
+   * of the slot (the arriving tab's kept picture, or its waiting state) shows until the arriving page has drawn a frame. It takes the keyboard unless `focus` is
+   * false (something of the app has it, such as the address bar).
    */
   show(tab: string, focus?: boolean, rect?: PageRect): Promise<void>;
   hideAll(): Promise<void>;
@@ -133,9 +134,22 @@ export const snapshotCache = {
   clear: (tabs: string[]): Promise<void> => invoke("snapshot_cache_clear", { tabs }),
 };
 
-/** How many lit pages the engine keeps hidden behind the one on screen. */
+/** Sets how many lit pages the engine keeps, for a device that says so itself; without it the engine goes by the machine's memory (16 on an 8 GB Mac). */
 export function setWarmLimit(limit: number): Promise<void> {
   return invoke("browser_set_warm_limit", { limit });
+}
+
+/** Names the pinned tabs, which the engine discards only when no other tab can be. */
+export function setPinnedTabs(tabs: string[]): Promise<void> {
+  return invoke("browser_set_pinned", { tabs });
+}
+
+/**
+ * Tells the engine how pages should look: `dark` is the app's own theme, which every page then sees as `prefers-color-scheme`, and `fadeMs` is how long a page
+ * fades in over the picture that stood in for it (0 for none).
+ */
+export function setPageAppearance(dark: boolean, fadeMs: number): Promise<void> {
+  return invoke("browser_set_appearance", { dark, fadeMs });
 }
 
 /** A rectangle in window coordinates with a corner radius: the page's slot, or a layer drawn over it. */

@@ -1,0 +1,115 @@
+#import <Cocoa/Cocoa.h>
+#import <QuartzCore/QuartzCore.h>
+#import <objc/runtime.h>
+#include <stddef.h>
+
+/** Fades a page view in, from see-through to solid, with the interface's own easing. The view ends solid whatever interrupts the fade. */
+void thaali_view_fade_in(void *webview, double seconds) {
+  NSView *view = (__bridge NSView *)webview;
+  if (view == nil || seconds <= 0) {
+    return;
+  }
+  view.alphaValue = 0;
+  [NSAnimationContext
+      runAnimationGroup:^(NSAnimationContext *context) {
+        context.duration = seconds;
+        context.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.22:0.61:0.36:1.0];
+        view.animator.alphaValue = 1;
+      }
+      completionHandler:^{
+        view.alphaValue = 1;
+      }];
+}
+
+/** The shadow of an overlay's cards: a view just under the overlay's, the same size, that takes no clicks. */
+@interface DadiShadowView : NSView
+@end
+
+@implementation DadiShadowView
+- (NSView *)hitTest:(NSPoint)point {
+  return nil;
+}
+@end
+
+static const char shadowKey = 0;
+
+static CGColorRef solid(void) {
+  static CGColorRef color = NULL;
+  if (color == NULL) {
+    color = CGColorCreateGenericGray(0, 1);
+  }
+  return color;
+}
+
+/**
+ * Cuts an overlay's view to the cards it draws and casts their shadow. shapes: `count` groups of 6 (x, y, width, height, corner radius, opacity) in the view's
+ * own coordinates, origin top left. A count of 0 makes the view a plain rectangle again and removes the shadow.
+ */
+void thaali_overlay_shape(void *webview, const double *shapes, size_t count, double shadowOpacity, double shadowBlur, double shadowDrop) {
+  NSView *view = (__bridge NSView *)webview;
+  if (view == nil) {
+    return;
+  }
+  DadiShadowView *shadow = objc_getAssociatedObject(view, &shadowKey);
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  if (count == 0 || shapes == NULL) {
+    view.layer.mask = nil;
+    [shadow removeFromSuperview];
+    objc_setAssociatedObject(view, &shadowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [CATransaction commit];
+    return;
+  }
+  view.wantsLayer = YES;
+  NSView *parent = view.superview;
+  if (shadow == nil && parent != nil && shadowOpacity > 0) {
+    shadow = [[DadiShadowView alloc] initWithFrame:view.frame];
+    shadow.wantsLayer = YES;
+    shadow.layer.masksToBounds = NO;
+    objc_setAssociatedObject(view, &shadowKey, shadow, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  }
+  CGRect bounds = view.bounds;
+  CGFloat height = bounds.size.height;
+  CALayer *mask = [CALayer layer];
+  mask.frame = bounds;
+  NSMutableArray<CALayer *> *casts = [NSMutableArray array];
+  for (size_t i = 0; i < count; i++) {
+    const double *s = shapes + i * 6;
+    if (s[2] < 1 || s[3] < 1) {
+      continue;
+    }
+    CGFloat radius = MAX(0, MIN(s[4], MIN(s[2], s[3]) / 2));
+    float opacity = (float)MAX(0, MIN(1, s[5]));
+    // A layer's own coordinates start at the bottom left unless its view is flipped.
+    CGRect inView = CGRectMake(s[0], view.isFlipped ? s[1] : height - s[1] - s[3], s[2], s[3]);
+    CGPathRef path = CGPathCreateWithRoundedRect(inView, radius, radius, NULL);
+    CAShapeLayer *piece = [CAShapeLayer layer];
+    piece.frame = bounds;
+    piece.path = path;
+    piece.fillColor = solid();
+    piece.opacity = opacity;
+    [mask addSublayer:piece];
+    CGPathRelease(path);
+    if (shadow != nil) {
+      CGRect below = CGRectMake(s[0], height - s[1] - s[3], s[2], s[3]);
+      CGPathRef outline = CGPathCreateWithRoundedRect(below, radius, radius, NULL);
+      CALayer *cast = [CALayer layer];
+      cast.frame = bounds;
+      cast.shadowPath = outline;
+      cast.shadowColor = solid();
+      cast.shadowOpacity = (float)(shadowOpacity * opacity);
+      cast.shadowRadius = shadowBlur;
+      cast.shadowOffset = CGSizeMake(0, -shadowDrop);
+      [casts addObject:cast];
+      CGPathRelease(outline);
+    }
+  }
+  view.layer.mask = mask;
+  if (shadow != nil && parent != nil) {
+    shadow.frame = view.frame;
+    shadow.hidden = view.hidden;
+    shadow.layer.sublayers = casts;
+    [parent addSubview:shadow positioned:NSWindowBelow relativeTo:view];
+  }
+  [CATransaction commit];
+}

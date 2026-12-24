@@ -79,6 +79,21 @@ const switching = new Map<string, number>();
 /** A tab is about to be shown; {@link endSwitch} logs how long until its page was up. */
 export function startSwitch(tab: string): void {
   switching.set(tab, performance.now());
+  drawn.delete(tab);
+}
+
+const drawn = new Set<string>();
+
+/**
+ * The slot has drawn something of the tab chosen (`picture`: its kept picture, `waiting`: its mark and progress): logs `tab_content <ms> <kind>` once per
+ * {@link startSwitch}, the time from the click to the first of the new tab on screen. The page itself follows as `tab_switch`.
+ */
+export function markContent(tab: string, kind: "picture" | "waiting"): void {
+  const start = switching.get(tab);
+  if (start !== undefined && !drawn.has(tab)) {
+    drawn.add(tab);
+    logLine("info", `tab_content ${Math.round(performance.now() - start)} ms ${kind}`, "tab_timing");
+  }
 }
 
 /** The tab's page is on screen: logs `tab_switch <ms> <kind>` once per {@link startSwitch}; `kind` says whether the page was running (`warm`) or had to load (`cold`). */

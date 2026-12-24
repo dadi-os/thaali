@@ -93,6 +93,13 @@ fn main() {
             .flag("-fobjc-arc")
             .flag("-mmacosx-version-min=11.0")
             .compile("thaali_layering");
+        let views = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/views.m");
+        println!("cargo:rerun-if-changed={}", views.display());
+        cc::Build::new()
+            .file(&views)
+            .flag("-fobjc-arc")
+            .flag("-mmacosx-version-min=11.0")
+            .compile("thaali_views");
         println!("cargo:rustc-link-lib=framework=Cocoa");
         println!("cargo:rustc-link-lib=framework=QuartzCore");
     }

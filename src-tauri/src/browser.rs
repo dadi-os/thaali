@@ -15,10 +15,14 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, Sta
 
 use crate::logutil;
 
-/// Most lit tabs at once; past it the least recently shown tab that is not on screen is discarded.
-/// Most lit tabs at once unless the app says otherwise ({@link browser_set_warm_limit}); views are kept hidden after a tab is left, and this bounds the memory they hold.
-const DEFAULT_WARM: usize = 6;
-static WARM_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(DEFAULT_WARM);
+/// Most lit tabs at once when the machine's memory cannot be read and the app has not set a number; see [`lit_budget`].
+const DEFAULT_WARM: usize = 12;
+/// The number of lit tabs the app asked to keep ([`browser_set_warm_limit`]); 0 leaves it to the machine's memory.
+static WARM_LIMIT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+/// While the system is critically short of memory, lit tabs are discarded down to this many and no further.
+const PRESSURE_FLOOR: usize = 4;
+/// Pinned tabs, as the app last said ([`browser_set_pinned`]): discarded only when no other tab can be.
+static PINNED: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Tabs whose page is making sound: never discarded to make room.
 static PLAYING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 
@@ -29,8 +33,8 @@ static POPUP_OPENERS: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
 static RECENT_REQUESTS: Mutex<Vec<(String, String, Instant)>> = Mutex::new(Vec::new());
 const REQUEST_REPEAT: std::time::Duration = std::time::Duration::from_millis(2_000);
 const POPUP_GRACE: std::time::Duration = std::time::Duration::from_secs(600);
-/// A tab shown this recently is never the one discarded to make room.
-const RECENT_USE: std::time::Duration = std::time::Duration::from_secs(180);
+/// A tab on screen this recently is never discarded.
+const RECENT_USE: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// Whether a window-open request is new, and remembers it. The same opener asking for the same address again within {@link REQUEST_REPEAT} is the first request repeated.
 fn fresh_request(seen: &mut Vec<(String, String, Instant)>, opener: &str, url: &str, now: Instant) -> bool {
@@ -65,7 +69,7 @@ fn note_navigation(navigating: &mut Vec<(String, String)>, tab: &str, url: &str)
 }
 
 /// The longest a page that is being opened is waited on for its first paint before it is put on screen anyway (a site that is slow to answer).
-const PAINT_WAIT: std::time::Duration = std::time::Duration::from_millis(4_000);
+const PAINT_WAIT: std::time::Duration = std::time::Duration::from_millis(10_000);
 /// The longest a page is waited on for a fresh frame before it is put on screen (a page too busy to draw is shown as it is).
 const FRAME_WAIT: std::time::Duration = std::time::Duration::from_millis(150);
 /// Resolves in the page once it has drawn a frame at its present size: the second animation frame after the call.
@@ -100,10 +104,157 @@ fn parked(rect: PageRect) -> PageRect {
     PageRect { x: -(rect.width + 64.0), ..rect }
 }
 
-/// Sets how many lit tabs are kept (at least 2), for the app's own setting.
+/// Sets how many lit tabs are kept (2 to 48), for a device that says so itself; 0 goes back to the number the machine's memory gives.
 #[tauri::command]
 pub fn browser_set_warm_limit(limit: usize) {
-    WARM_LIMIT.store(limit.clamp(2, 24), Ordering::SeqCst);
+    WARM_LIMIT.store(if limit == 0 { 0 } else { limit.clamp(2, 48) }, Ordering::SeqCst);
+}
+
+/// Names the pinned tabs, which are the last to be discarded.
+#[tauri::command]
+pub fn browser_set_pinned(tabs: Vec<String>) {
+    *PINNED.lock().unwrap_or_else(|e| e.into_inner()) = tabs;
+}
+
+/// How pages are told to look, from the app's own theme: the colour scheme they see, and how long a page takes to fade in over the picture that stood in for it.
+#[derive(Clone, Copy)]
+struct Appearance {
+    dark: bool,
+    fade_ms: u32,
+}
+static APPEARANCE: Mutex<Option<Appearance>> = Mutex::new(None);
+
+fn appearance() -> Option<Appearance> {
+    *APPEARANCE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// The DevTools call that makes a page see `prefers-color-scheme` as the app's theme. It stays with the page through every navigation.
+fn scheme_params(dark: bool) -> serde_json::Value {
+    serde_json::json!({ "features": [{ "name": "prefers-color-scheme", "value": if dark { "dark" } else { "light" } }] })
+}
+
+async fn tell_scheme(wv: &Webview, dark: bool) {
+    if let Err(e) = crate::sync::cdp(wv, "Emulation.setEmulatedMedia", scheme_params(dark)).await {
+        logutil::emit("warn", format!("colour scheme for {}: {e}", wv.label()));
+    }
+}
+
+/// The app's theme changed (or the UI started): every running page, and every spare, sees `prefers-color-scheme` dark or light to match, and pages made later
+/// are told as they are made. `fade_ms` is how long a page fades in when it is put on screen (0 for none: reduced motion).
+#[tauri::command]
+pub async fn browser_set_appearance(app: AppHandle, state: State<'_, BrowserState>, dark: bool, fade_ms: u32) -> Result<(), String> {
+    let changed = {
+        let mut held = APPEARANCE.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = (*held).map(|look| look.dark) != Some(dark);
+        *held = Some(Appearance { dark, fade_ms: fade_ms.min(1_000) });
+        changed
+    };
+    if !changed {
+        return Ok(());
+    }
+    let tabs: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
+    let mut views: Vec<Webview> = tabs.iter().filter_map(|tab| webview(&app, tab)).collect();
+    views.extend(crate::warm::spare_views(&app));
+    for wv in &views {
+        tell_scheme(wv, dark).await;
+    }
+    logutil::emit_with("info", &format!("page_appearance dark={dark} pages={}", views.len()), Some("page_appearance"));
+    Ok(())
+}
+
+/// What the system says about its memory now. `level` is the share of memory still free to use, in percent; `critical` is the system's own alarm.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Memory {
+    total: Option<u64>,
+    level: Option<u32>,
+    critical: bool,
+}
+
+#[cfg(target_os = "macos")]
+fn read_memory() -> Memory {
+    use std::ffi::{c_char, c_int, c_void, CStr};
+    unsafe extern "C" {
+        fn sysctlbyname(name: *const c_char, oldp: *mut c_void, oldlenp: *mut usize, newp: *mut c_void, newlen: usize) -> c_int;
+    }
+    fn read<T: Default>(name: &CStr) -> Option<T> {
+        let mut value = T::default();
+        let mut len = std::mem::size_of::<T>();
+        // The value is a plain integer of exactly this size; anything else is treated as unread.
+        let ok = unsafe { sysctlbyname(name.as_ptr(), (&mut value as *mut T).cast(), &mut len, std::ptr::null_mut(), 0) } == 0 && len == std::mem::size_of::<T>();
+        ok.then_some(value)
+    }
+    Memory { total: read::<u64>(c"hw.memsize"), level: read::<u32>(c"kern.memorystatus_level"), critical: read::<u32>(c"kern.memorystatus_vm_pressure_level") == Some(4) }
+}
+
+#[cfg(target_os = "linux")]
+fn read_memory() -> Memory {
+    std::fs::read_to_string("/proc/meminfo").map(|text| parse_meminfo(&text)).unwrap_or_default()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn read_memory() -> Memory {
+    Memory::default()
+}
+
+/// Linux's `/proc/meminfo` as a [`Memory`]: critical when under a twentieth of memory is available.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn parse_meminfo(text: &str) -> Memory {
+    let kb = |key: &str| text.lines().find_map(|line| line.strip_prefix(key)).and_then(|rest| rest.trim().trim_end_matches("kB").trim().parse::<u64>().ok());
+    let (total, available) = (kb("MemTotal:"), kb("MemAvailable:"));
+    let level = match (total, available) {
+        (Some(total), Some(available)) if total > 0 => Some((available * 100 / total) as u32),
+        _ => None,
+    };
+    Memory { total: total.map(|k| k * 1024), level, critical: level.is_some_and(|l| l < 5) }
+}
+
+/// How many lit tabs this machine keeps: the app's own number when it set one, else two for each GiB of memory, between 8 and 32 (16 on an 8 GB Mac).
+fn lit_budget(set: usize, total: Option<u64>) -> usize {
+    if set > 0 {
+        return set;
+    }
+    match total {
+        Some(bytes) => ((bytes >> 30) as usize * 2).clamp(8, 32),
+        None => DEFAULT_WARM,
+    }
+}
+
+/// Why a tab should be discarded now, if one should: more are lit than the machine keeps, or the system is critically short of memory.
+fn discard_reason(lit: usize, budget: usize, memory: Memory) -> Option<&'static str> {
+    if lit > budget {
+        Some("over_budget")
+    } else if memory.critical && lit > PRESSURE_FLOOR {
+        Some("memory_critical")
+    } else {
+        None
+    }
+}
+
+/// One lit tab as the discard policy sees it. `protected`: on screen or about to be, loading, making sound, or with a popup of its own.
+struct Candidate {
+    tab: String,
+    idle: std::time::Duration,
+    pinned: bool,
+    protected: bool,
+}
+
+/// The tabs that may be discarded, in the order to try them: never a protected one or one on screen within [`RECENT_USE`]; tabs that are not pinned first, and
+/// of those the one left alone longest.
+fn discard_order(mut candidates: Vec<Candidate>) -> Vec<Candidate> {
+    candidates.retain(|c| !c.protected && c.idle > RECENT_USE);
+    candidates.sort_by(|a, b| a.pinned.cmp(&b.pinned).then(b.idle.cmp(&a.idle)));
+    candidates
+}
+
+/// Asked of a page before it is discarded: whether something typed into it has not been sent (a field that no longer holds what it was served with, or
+/// text in an editor that has the caret), and how much its scripts hold.
+const READING_SCRIPT: &str = "(()=>{const skip=['hidden','submit','button','checkbox','radio','search','password'];const dirty=[...document.querySelectorAll('textarea,input')].some((e)=>!skip.includes(e.type)&&e.value!==''&&e.value!==e.defaultValue);const a=document.activeElement;const editing=!!a&&a.isContentEditable&&a.textContent.trim()!=='';return JSON.stringify({typing:dirty||editing,heap:performance.memory?Math.round(performance.memory.usedJSHeapSize/1048576):null})})()";
+
+/// The answer to [`READING_SCRIPT`] from the DevTools reply: (something typed is unsent, script heap in MiB). A reply that cannot be read counts as nothing typed.
+fn parse_reading(raw: &[u8]) -> (bool, Option<u64>) {
+    let reply: serde_json::Value = serde_json::from_slice(raw).unwrap_or_default();
+    let inner: serde_json::Value = reply["result"]["value"].as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+    (inner["typing"].as_bool().unwrap_or(false), inner["heap"].as_u64())
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize, Debug, PartialEq)]
@@ -116,6 +267,7 @@ pub struct PageRect {
 
 struct Lit {
     workspace: String,
+    /// When the tab's page was last on screen: stamped as it is put there and again as it is taken off.
     last_shown: Instant,
 }
 
@@ -221,7 +373,7 @@ pub enum BrowserEvent {
     Warm { workspace: String, engine: crate::warm::Engine, sync: crate::warm::SyncReady },
     /// A tab could not be navigated to its address after its page was claimed.
     OpenFailed { tab: String, message: String },
-    /// The tab's page was closed to save memory; its pointer stays and shows dim.
+    /// The tab's page was closed to give its memory back; its pointer stays. Nobody is told: the tab loads again when it is chosen.
     Discarded { tab: String, reason: String },
 }
 
@@ -480,6 +632,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), tabid.blank_loaded()).await.map_err(|_| format!("engine_failed: the page for workspace {workspace} never finished its first load"))?;
+    if let Some(look) = appearance() {
+        tell_scheme(&created, look.dark).await;
+    }
     created.hide().map_err(|e| e.to_string())?;
     Ok((created, tabid))
 }
@@ -532,7 +687,8 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     state.pages.lock().unwrap().insert(tab.clone(), created.label().to_string());
     state.lit.lock().unwrap().insert(tab.clone(), Lit { workspace: workspace.clone(), last_shown: Instant::now() });
     drop(guard);
-    govern(&app, &state);
+    let governed = app.clone();
+    tauri::async_runtime::spawn(async move { govern(&governed).await });
     let (handle, workspace_id, opened) = (app.clone(), workspace.clone(), tab.clone());
     tauri::async_runtime::spawn(async move {
         let tab = opened;
@@ -632,6 +788,9 @@ fn retire(app: &AppHandle, state: &BrowserState, tab: &str) {
     if let Err(e) = wv.hide() {
         logutil::emit("warn", format!("hide {tab}: {e}"));
     }
+    if let Some(l) = state.lit.lock().unwrap().get_mut(tab) {
+        l.last_shown = Instant::now();
+    }
 }
 
 /// Hides the page that is on screen, if any, and forgets it; `kind` names the operation in the log.
@@ -647,10 +806,11 @@ fn hide_visible(app: &AppHandle, state: &BrowserState, kind: &str) {
     }
 }
 
-/// Puts `tab`'s page in the page region with nothing blank in between. The view is first shown outside the window at the region's size, where the engine draws it;
-/// once the page has painted (its first paint for a page still loading, at most [`PAINT_WAIT`]) and drawn a fresh frame (at most [`FRAME_WAIT`]) it is moved into
-/// the region above the page that was there, and only then is that page hidden. So what is on screen goes from the old page (or the app's own drawing) straight to
-/// the new page, drawn. A newer show or hide that arrived meanwhile wins: the view is hidden again where it is.
+/// Puts `tab`'s page in the page region. The page that was there is taken off at once, so from the request on the region is the app's own drawing of the
+/// arriving tab (its kept picture, or its waiting state), never the page that was left. The arriving view is shown outside the window at the region's size,
+/// where the engine draws it; once the page has painted (its first paint for a page still loading, at most [`PAINT_WAIT`]) and drawn a fresh frame (at most
+/// [`FRAME_WAIT`]) it is moved into the region, fading in over the picture where the platform can ([`crate::views::fade_in`]). A newer show or hide that
+/// arrived meanwhile wins: the view is hidden again where it is.
 async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) -> Result<(), String> {
     let started = Instant::now();
     {
@@ -666,6 +826,11 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
                 wv.set_focus().map_err(|e| e.to_string())?;
             }
             return Ok(());
+        }
+        let left = state.visible.lock().unwrap().take();
+        if let Some(left) = left {
+            flash("hide", &left);
+            retire(app, state, &left);
         }
         flash("prepare", tab);
         wv.show().map_err(|e| e.to_string())?;
@@ -693,10 +858,16 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
         return wv.hide().map_err(|e| e.to_string());
     }
     flash("reveal", &format!("{tab} {} paint_ms={paint_ms} total_ms={} frame={frame}", if cold { "cold" } else { "warm" }, started.elapsed().as_millis()));
+    // The fade starts where the view is, outside the window, so the view arrives see-through and never shows opaque for a frame first.
+    if let Some(ms) = appearance().map(|look| look.fade_ms).filter(|ms| *ms > 0) {
+        crate::views::fade_in(&wv, ms);
+    }
     if let Some(rect) = *state.rect.lock().unwrap() {
         wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
     }
     *state.visible.lock().unwrap() = Some(tab.to_string());
+    // A view that is shown goes above its siblings: the toasts and any open surface are put back over the page.
+    crate::overlay::raise_placed(app);
     if let Some(previous) = previous {
         flash("hide", &previous);
         retire(app, state, &previous);
@@ -853,6 +1024,7 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
     app.state::<crate::sync::SyncState>().favicons.lock().unwrap().remove(tab);
 }
 
+/// Closes `tab`'s page to give its memory back; the tab stays, and React shows it as a pointer again. Every discard is one `tab_discard` line with its reason.
 fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
     let _op = native();
     state.lit.lock().unwrap().remove(tab);
@@ -865,35 +1037,67 @@ fn discard(app: &AppHandle, state: &BrowserState, tab: &str, reason: &str) {
             logutil::emit("error", format!("discard {tab}: {e}"));
         }
     }
-    logutil::emit("info", format!("browser tab {tab} discarded: {reason}"));
+    logutil::emit_with("info", &format!("tab_discard {tab} {reason}"), Some("tab_discard"));
     emit(app, BrowserEvent::Discarded { tab: tab.to_string(), reason: reason.to_string() });
 }
 
-/// Past the warm limit of lit tabs, discards the least recently shown one that is not on screen. Never silent:
-/// React is told and shows the pointer dim.
-fn govern(app: &AppHandle, state: &BrowserState) {
-    let victim = {
+/// Discards at most one lit tab, and only when [`discard_reason`] gives a reason: more tabs are lit than this machine keeps ([`lit_budget`]) or the system is
+/// critically short of memory. The tab is chosen by [`discard_order`] and is skipped when something typed into its page has not been sent. Run after every open
+/// and once a minute. Nobody is told: the tab shows its kept picture and loads again when it is chosen.
+pub(crate) async fn govern(app: &AppHandle) {
+    let state = app.state::<BrowserState>();
+    let memory = read_memory();
+    let (reason, order, count, budget) = {
         let lit = state.lit.lock().unwrap();
-        if lit.len() <= WARM_LIMIT.load(Ordering::SeqCst) {
-            return;
-        }
+        let budget = lit_budget(WARM_LIMIT.load(Ordering::SeqCst), memory.total);
+        let Some(reason) = discard_reason(lit.len(), budget, memory) else { return };
         let visible = state.visible.lock().unwrap().clone();
-        let playing = PLAYING.lock().unwrap_or_else(|e| e.into_inner());
-        let openers = POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner());
+        let wanted = state.want.lock().unwrap().1.clone();
+        let opening = state.opening.lock().unwrap().clone();
+        let playing = PLAYING.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let openers = POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let navigating = NAVIGATING.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let pinned = PINNED.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let now = Instant::now();
-        lit.iter()
-            .filter(|(t, l)| visible.as_deref() != Some(t.as_str()) && !playing.iter().any(|p| p == t.as_str()) && !has_live_popup(&openers, t, now) && now.duration_since(l.last_shown) > RECENT_USE)
-            .min_by_key(|(_, l)| l.last_shown).map(|(t, _)| t.clone())
+        let candidates = lit
+            .iter()
+            .map(|(tab, l)| Candidate {
+                tab: tab.clone(),
+                idle: now.duration_since(l.last_shown),
+                pinned: pinned.contains(tab),
+                protected: visible.as_ref() == Some(tab)
+                    || wanted.as_ref() == Some(tab)
+                    || opening.contains(tab)
+                    || playing.contains(tab)
+                    || has_live_popup(&openers, tab, now)
+                    || navigating.iter().any(|(loading, _)| loading == tab),
+            })
+            .collect();
+        (reason, discard_order(candidates), lit.len(), budget)
     };
-    if let Some(tab) = victim {
-        discard(app, state, &tab, "too many lit tabs");
+    let reading = format!("lit={count} budget={budget} mem_level={} mem_critical={} mem_total_mb={}", memory.level.map_or("?".to_string(), |l| l.to_string()), memory.critical, memory.total.map_or("?".to_string(), |b| (b >> 20).to_string()));
+    for candidate in order {
+        let Some(wv) = webview(app, &candidate.tab) else { continue };
+        let answer = tokio::time::timeout(std::time::Duration::from_millis(500), crate::sync::cdp(&wv, "Runtime.evaluate", serde_json::json!({"expression": READING_SCRIPT, "returnByValue": true}))).await;
+        let (typing, heap) = match answer {
+            Ok(Ok(raw)) => parse_reading(&raw),
+            _ => (false, None),
+        };
+        // The tab may have been chosen while its page was asked.
+        if typing || state.wanted(&candidate.tab) {
+            continue;
+        }
+        let detail = format!("{reason} idle_s={} pinned={} heap_mb={} {reading}", candidate.idle.as_secs(), candidate.pinned, heap.map_or("?".to_string(), |h| h.to_string()));
+        discard(app, &state, &candidate.tab, &detail);
+        return;
     }
+    logutil::emit_with("info", &format!("tab_discard_none {reason} {reading}: every lit tab is in use"), Some("tab_discard"));
 }
 
 #[tauri::command]
 pub async fn browser_discard(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
     page(&app, &tab)?;
-    discard(&app, &state, &tab, "memory");
+    discard(&app, &state, &tab, "asked");
     Ok(())
 }
 
@@ -1134,6 +1338,67 @@ mod tests {
         painted.mark();
         tokio::time::timeout(std::time::Duration::from_secs(2), waiting).await.expect("woken").expect("joined");
         tokio::time::timeout(std::time::Duration::from_millis(20), painted.wait()).await.expect("already painted");
+    }
+
+    fn candidate(tab: &str, idle_s: u64, pinned: bool, protected: bool) -> Candidate {
+        Candidate { tab: tab.to_string(), idle: std::time::Duration::from_secs(idle_s), pinned, protected }
+    }
+
+    #[test]
+    fn an_8_gb_machine_keeps_sixteen_lit_tabs_and_the_apps_own_number_wins() {
+        assert_eq!(lit_budget(0, Some(8 << 30)), 16);
+        assert_eq!(lit_budget(0, Some(2 << 30)), 8);
+        assert_eq!(lit_budget(0, Some(64 << 30)), 32);
+        assert_eq!(lit_budget(0, None), DEFAULT_WARM);
+        assert_eq!(lit_budget(6, Some(8 << 30)), 6);
+    }
+
+    #[test]
+    fn nothing_is_discarded_under_the_budget_unless_memory_is_critical() {
+        let calm = Memory { total: Some(8 << 30), level: Some(37), critical: false };
+        let critical = Memory { critical: true, ..calm };
+        assert_eq!(discard_reason(7, 16, calm), None);
+        assert_eq!(discard_reason(16, 16, calm), None);
+        assert_eq!(discard_reason(17, 16, calm), Some("over_budget"));
+        assert_eq!(discard_reason(7, 16, critical), Some("memory_critical"));
+        assert_eq!(discard_reason(PRESSURE_FLOOR, 16, critical), None);
+    }
+
+    #[test]
+    fn the_tab_discarded_is_the_longest_unused_one_that_is_not_pinned_protected_or_recent() {
+        let order = discard_order(vec![
+            candidate("recent", 60, false, false),
+            candidate("pinned-old", 9_000, true, false),
+            candidate("playing", 9_000, false, true),
+            candidate("old", 3_000, false, false),
+            candidate("older", 5_000, false, false),
+        ]);
+        assert_eq!(order.iter().map(|c| c.tab.as_str()).collect::<Vec<_>>(), ["older", "old", "pinned-old"]);
+        assert!(discard_order(vec![candidate("recent", RECENT_USE.as_secs(), false, false), candidate("loading", 9_000, false, true)]).is_empty());
+    }
+
+    #[test]
+    fn a_page_with_something_typed_says_so_and_an_unreadable_answer_does_not() {
+        let typed = br#"{"result":{"type":"string","value":"{\"typing\":true,\"heap\":41}"}}"#;
+        assert_eq!(parse_reading(typed), (true, Some(41)));
+        let idle = br#"{"result":{"type":"string","value":"{\"typing\":false,\"heap\":null}"}}"#;
+        assert_eq!(parse_reading(idle), (false, None));
+        assert_eq!(parse_reading(b"not json"), (false, None));
+    }
+
+    #[test]
+    fn meminfo_gives_the_total_and_the_share_available() {
+        let memory = parse_meminfo("MemTotal:       16000000 kB\nMemFree:          100000 kB\nMemAvailable:    4000000 kB\n");
+        assert_eq!(memory, Memory { total: Some(16_000_000 * 1024), level: Some(25), critical: false });
+        assert!(parse_meminfo("MemTotal: 1000 kB\nMemAvailable: 20 kB\n").critical);
+        assert_eq!(parse_meminfo(""), Memory::default());
+    }
+
+    #[test]
+    fn pages_are_told_the_apps_colour_scheme() {
+        assert_eq!(scheme_params(true)["features"][0]["value"], "dark");
+        assert_eq!(scheme_params(false)["features"][0]["name"], "prefers-color-scheme");
+        assert_eq!(scheme_params(false)["features"][0]["value"], "light");
     }
 
     #[test]

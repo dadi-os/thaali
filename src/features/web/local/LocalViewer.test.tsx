@@ -24,6 +24,21 @@ vi.mock("../../../shared/desktop/overlay", () => ({
 }));
 vi.mock("../../../shared/motion", async (original) => ({ ...(await original<typeof import("../../../shared/motion")>()), PAGE_IN_MS: 0 }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey: vi.fn() }));
+// The slot's cross-fade is not under test, and happy-dom cancels it noisily on unmount.
+vi.mock("motion/react", async (original) => {
+  const real = await original<typeof import("motion/react")>();
+  const { createElement } = await import("react");
+  const made = new Map<string, unknown>();
+  const plain = new Proxy({}, {
+    get: (_, tag: string) => {
+      if (!made.has(tag)) {
+        made.set(tag, ({ children, ...props }: Record<string, unknown>) => createElement(tag, Object.fromEntries(Object.entries(props).filter(([key]) => /^(role|aria-|data-|className)/.test(key))), children as never));
+      }
+      return made.get(tag);
+    },
+  });
+  return { ...real, motion: plain, AnimatePresence: ({ children }: { children: React.ReactNode }) => children };
+});
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";

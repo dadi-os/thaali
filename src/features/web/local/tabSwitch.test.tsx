@@ -50,7 +50,7 @@ import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/br
 import { flashCounts, resetFlashCounts } from "../../../shared/diagnostics/flash";
 import { PageRegion } from "../viewer";
 import { TabRow, type RowDrag } from "../sidebar/rows";
-import { rememberSnapshot } from "./snapshots";
+import { forgetSnapshots, rememberSnapshot } from "./snapshots";
 import { applyBrowserEvent, markLit, resetLocal } from "./store";
 
 const calls: string[] = [];
@@ -131,6 +131,29 @@ describe("opening and switching local tabs", () => {
     calls.length = 0;
     await open("t-a");
     expect(calls).toEqual(["show t-a focus=true rect=given"]);
+  });
+
+  it("draws the tab chosen in the slot on the click, before the engine has answered: its kept picture, or its mark over a progress line", async () => {
+    markLit("t-a", a.url);
+    markLit("t-b", b.url);
+    rememberSnapshot("t-a", "data:image/jpeg;base64,PICA");
+    rememberSnapshot("t-b", "data:image/jpeg;base64,PICB");
+    const show = engine.show;
+    // The engine never answers: whatever the slot shows, it shows without it.
+    engine.show = (tab) => (calls.push(`show ${tab}`), new Promise<void>(() => undefined));
+    try {
+      await open("t-a");
+      expect(slot()?.querySelector("img[data-page-picture]")?.getAttribute("src")).toBe("data:image/jpeg;base64,PICA");
+      await open("t-b");
+      const pictures = [...(slot()?.querySelectorAll("img[data-page-picture]") ?? [])].map((img) => img.getAttribute("src"));
+      expect(pictures).toEqual(["data:image/jpeg;base64,PICB"]);
+      await open("t-c");
+      expect(slot()?.querySelector("img[data-page-picture]")).toBeNull();
+      expect(slot()?.querySelector("[data-waiting]")?.textContent).toContain("t-c");
+    } finally {
+      engine.show = show;
+      forgetSnapshots(["t-a", "t-b"]);
+    }
   });
 
   it("keeps the page region, its slot and every sidebar row mounted through switches", async () => {

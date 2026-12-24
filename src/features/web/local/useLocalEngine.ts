@@ -6,7 +6,8 @@ import { createPopupGate } from "./popupGate";
 import { webOutbox } from "../data/webOutbox";
 import { logLine } from "../../../shared/lib/log";
 import type { NasWebLocalPatch } from "../../../types/nas";
-import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, setWarmLimit, takeOpenedLinks } from "../../../shared/desktop/browser";
+import { browserEngine, type BrowserEvent, localEngineAvailable, onOpenedLinks, setPageAppearance, setPinnedTabs, setWarmLimit, takeOpenedLinks } from "../../../shared/desktop/browser";
+import { FAST_S } from "../../../shared/motion";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import type { NasWebTree } from "../../../types/nas";
 import { workspacesOf } from "../tree";
@@ -75,8 +76,9 @@ export function workspacesToWarm(tree: NasWebTree | undefined): string[] {
 }
 
 /**
- * Listens to the local engine for as long as the page region is mounted: folds page state into the lit tabs, tells Ankur when a page was discarded, and adopts a popup
- * (window.open, target=_blank) as a new tab beside the one that opened it.
+ * Listens to the local engine for as long as the page region is mounted: folds page state into the lit tabs (a page the engine put to sleep becomes a pointer
+ * again, without a word), adopts a popup (window.open, target=_blank) as a new tab beside the one that opened it, and keeps the engine told of the app's theme
+ * (pages see it as `prefers-color-scheme`), of reduced motion, and of which tabs are pinned.
  */
 export function useLocalEngine(): void {
   const popupGate = useRef(createPopupGate());
@@ -91,8 +93,11 @@ export function useLocalEngine(): void {
     }
     let off: (() => void) | undefined;
     let stopped = false;
-    // How many hidden pages the engine keeps behind the one on screen: 6 unless this device says otherwise (`thaali.warmViews`), for the memory of a small Mac.
-    void setWarmLimit(Number(localStorage.getItem("thaali.warmViews")) || 6).catch(() => undefined);
+    // How many pages the engine keeps lit is its own to decide from the machine's memory, unless this device says a number (`thaali.warmViews`).
+    const kept = Number(localStorage.getItem("thaali.warmViews"));
+    if (kept > 0) {
+      void setWarmLimit(kept).catch(() => undefined);
+    }
     // After the window reloaded, pages that were lit are still running in the engine; take them back into the store.
     void browserEngine()
       .lit()
@@ -110,9 +115,7 @@ export function useLocalEngine(): void {
         if (event.kind === "state" && litPage(event.tab) !== undefined) {
           report(event);
         }
-        if (event.kind === "discarded") {
-          pushToast({ key: `web-discard-${event.tab}`, tone: "info", title: "A tab was paused to save memory", body: "Click it to bring it back" });
-        } else if (event.kind === "popup") {
+        if (event.kind === "popup") {
           const opener = held.current?.tabs.find((tab) => tab.id === event.opener);
           if (opener !== undefined && popupGate.current(event.opener, event.url, Date.now())) {
             actions
@@ -132,6 +135,32 @@ export function useLocalEngine(): void {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tree === undefined]);
+
+  // Pages follow the app's theme, live: dark here is dark there. A page fades in over its picture unless motion is reduced.
+  useEffect(() => {
+    if (!localEngineAvailable()) {
+      return undefined;
+    }
+    const dark = window.matchMedia("(prefers-color-scheme: dark)");
+    const calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const tell = () => void setPageAppearance(dark.matches, calm.matches ? 0 : Math.round(FAST_S * 1000)).catch((error) => logLine("warn", `page appearance: ${failureWords(error)}`));
+    tell();
+    dark.addEventListener("change", tell);
+    calm.addEventListener("change", tell);
+    return () => {
+      dark.removeEventListener("change", tell);
+      calm.removeEventListener("change", tell);
+    };
+  }, []);
+
+  // Pinned tabs are the last the engine puts to sleep.
+  const pinnedKey = (tree?.tabs ?? []).filter((tab) => tab.where === "local" && tab.pinned).map((tab) => tab.id).join(",");
+  useEffect(() => {
+    if (localEngineAvailable() && tree !== undefined) {
+      void setPinnedTabs(pinnedKey === "" ? [] : pinnedKey.split(",")).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinnedKey, tree === undefined]);
 
   // Every workspace on screen is warmed by the engine in the background, so its first tab opens at once.
   const workspaceKey = workspacesToWarm(tree).join(",");

@@ -13,6 +13,7 @@ mod device;
 mod download;
 mod radio;
 mod layering;
+mod views;
 mod owner_auth;
 mod power;
 mod menu;
@@ -171,6 +172,8 @@ pub fn run() {
             browser::browser_eval,
             browser::browser_snapshot,
             browser::browser_set_warm_limit,
+            browser::browser_set_pinned,
+            browser::browser_set_appearance,
             browser::browser_focus_app,
             logutil::ui_log,
             layering::layering_install,
@@ -209,6 +212,15 @@ pub fn run() {
                     tick.tick().await;
                     sync::flush_dirty(&handle).await;
                     sync::retry_unsynced(&handle).await;
+                }
+            });
+            // Lit tabs are looked over once a minute, so memory running out between opens is still answered.
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let mut tick = tokio::time::interval(Duration::from_secs(60));
+                loop {
+                    tick.tick().await;
+                    browser::govern(&handle).await;
                 }
             });
             menu::install(app.handle())?;
