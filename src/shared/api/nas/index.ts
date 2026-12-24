@@ -1,4 +1,4 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGlob, NasUploaded } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
@@ -335,6 +335,16 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         method: "GET",
         responseType: "text",
       });
+    },
+
+    /** POST /fs/write — replace a text file; with `ifMatch` the write is refused (409 `file_conflict`) when the file is no longer the one that etag names. Sent as the user. */
+    writeFile(path: string, content: string, ifMatch?: string): Promise<NasFileWritten> {
+      return transport.request({ baseUrl, path: "/fs/write", method: "POST", body: { path, content, ...(ifMatch === undefined ? {} : { if_match: ifMatch }) }, headers: { "X-Dadi-By": "user" } });
+    },
+
+    /** POST /fs/glob — paths under `cwd` matching `pattern`, newest first. */
+    globFiles(pattern: string, cwd: string, limit: number): Promise<NasGlob> {
+      return transport.request({ baseUrl, path: "/fs/glob", method: "POST", body: { pattern, cwd, limit } });
     },
 
     /** POST /fs/upload — put `file` in `folder`; a taken name gets " (2)", so the answer's path is where it landed. */

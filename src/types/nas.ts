@@ -14,7 +14,18 @@ export type NasFileEntry = {
   modified: string;
   /** Empty for a folder. */
   media_type: string;
+  /** A file's validator (`/fs/stat`, `/fs/list`): sent back as `if_match` on a write. Absent on a folder. */
+  etag?: string;
 };
+
+/** Nas event `fs_changed`: a path in the home was written, moved or trashed. `mtime` is 0 when the path is gone; `by` is `user`, `helper:<task id>` or `unknown`. Not replayed. */
+export type NasFsChanged = { type: "fs_changed"; path: string; mtime: number; by: string; at: string };
+
+/** Nas POST /fs/write: what was written and the file's new etag. */
+export type NasFileWritten = { bytes: number; etag: string };
+
+/** Nas POST /fs/glob: paths by modification time, newest first. */
+export type NasGlob = { paths: string[]; truncated: boolean };
 
 /** Nas GET /fs/list: a folder's entries, folders first and then by name. */
 export type NasFileList = {

@@ -6,6 +6,7 @@ import type { NasWebTree } from "../../../types/nas";
 import { WEB_TREE_KEY } from "./keys";
 import { applyWebEvent, isWebEvent } from "./reducer";
 import { reduceTabEvent } from "./tabEvents";
+import { reduceFileEvent } from "../file/events";
 
 /**
  * Take a Nas event if it is a browsing one: patch the cached tree in place, or read it again when the event says the tree moved on without
@@ -20,7 +21,7 @@ export function reduceWebEvent(queryClient: QueryClient, event: unknown): boolea
     }
     return true;
   }
-  if (reduceTabEvent(queryClient, event)) {
+  if (reduceTabEvent(queryClient, event) || reduceFileEvent(queryClient, event)) {
     return true;
   }
   if (!isWebEvent(event)) {
