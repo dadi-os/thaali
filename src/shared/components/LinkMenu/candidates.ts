@@ -1,9 +1,8 @@
 import { classifyAddress } from "../../../features/web/address";
 import { markOf } from "../../../features/web/newtab/rows";
 import { tabHost, tabName } from "../../../features/web/tree";
-import { agentHref } from "../../lib/content/agentLink";
 import { BOX_HOME, baseName, fileMarkdownLink, parentPath } from "../../lib/content/fileLink";
-import { tabHref } from "../../lib/content/tabLink";
+import { agentMarkdown, markdownLink, tabMarkdown } from "../../lib/content/linkMarkdown";
 import { closeMatch } from "../../lib/ux/fuzzy";
 import type { AgentRecord } from "../../../types/hath";
 import type { NasWebTab } from "../../../types/nas";
@@ -37,15 +36,6 @@ const EMPTY_TABS = 4;
 const EMPTY_FILES = 4;
 const SHOWN = 9;
 
-/** A link's text with the brackets and backslashes that would end it early escaped. */
-function escapeLabel(label: string): string {
-  return label.replace(/[\\[\]]/g, "\\$&");
-}
-
-function link(label: string, target: string): string {
-  return `[${escapeLabel(label)}](${target})`;
-}
-
 /** The website row for a typed or pasted web address; null when the text is not one. */
 function websiteFor(query: string): LinkCandidate | null {
   const destination = classifyAddress(query);
@@ -54,18 +44,18 @@ function websiteFor(query: string): LinkCandidate | null {
   }
   const address = destination.url.replace(/\(/g, "%28").replace(/\)/g, "%29");
   const label = new URL(destination.url).host.replace(/^www\./, "");
-  return { key: `website:${destination.url}`, kind: "website", label, detail: destination.url.replace(/^https?:\/\//, ""), at: [], markdown: link(label, address) };
+  return { key: `website:${destination.url}`, kind: "website", label, detail: destination.url.replace(/^https?:\/\//, ""), at: [], markdown: markdownLink(label, address) };
 }
 
 function tabCandidate(tab: NasWebTab): LinkCandidate {
   const label = tabName(tab);
   const kind = markOf(tab);
   const detail = kind === "web" ? tabHost(tab) : kind === "terminal" ? "Terminal" : (tab.path ?? "").replace(/^file:\/\//, "").replace(`${BOX_HOME}/`, "");
-  return { key: `tab:${tab.id}`, kind: "tab", label, detail, at: [], markdown: link(label, tabHref(tab.id)) };
+  return { key: `tab:${tab.id}`, kind: "tab", label, detail, at: [], markdown: tabMarkdown(tab.id, label) };
 }
 
 function agentCandidate(agent: AgentRecord): LinkCandidate {
-  return { key: `agent:${agent.id}`, kind: "agent", label: agent.name, detail: agent.description ?? "", at: [], markdown: link(agent.name, agentHref(agent.id)) };
+  return { key: `agent:${agent.id}`, kind: "agent", label: agent.name, detail: agent.description ?? "", at: [], markdown: agentMarkdown(agent.id, agent.name) };
 }
 
 function pathCandidate(entry: { path: string; is_dir: boolean }): LinkCandidate {

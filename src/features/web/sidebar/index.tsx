@@ -14,6 +14,7 @@ import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { formatAge } from "../../../shared/lib/ux/time";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
+import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
 import { FADE, listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
 import { Button, IconButton } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
@@ -30,7 +31,7 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "../tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, folderTabs, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, folderTabs, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
@@ -203,6 +204,11 @@ export function WebSidebar() {
     parseTarget: parseDrop,
     canDrop: (id, target, edge) => isDroppable(planFor(id, target, edge)),
     onDrop: (id, target, edge) => perform(planFor(id, target, edge)),
+    link: (id) => {
+      const held = parseDrop(id);
+      const tab = held?.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === held.id) : undefined;
+      return tab === undefined ? null : { label: tabName(tab), markdown: tabMarkdown(tab.id, tabName(tab)) };
+    },
   });
   const ghost = dragging.ghost;
   const plan = ghost === null || ghost.target === null ? null : planFor(ghost.id, ghost.target, ghost.edge ?? "after");

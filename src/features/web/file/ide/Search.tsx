@@ -3,7 +3,9 @@ import { useQuery } from "@tanstack/react-query";
 import { isMeshOnline, nas } from "../../../../shared/api";
 import { useConnection } from "../../../../shared/hooks/useConnection";
 import { useSize } from "../../../../shared/hooks/useSize";
+import { pressLink } from "../../../../shared/interaction/linkDrag";
 import { useListNav } from "../../../../shared/interaction/useListNav";
+import { baseName, fileMarkdownLink } from "../../../../shared/lib/content/fileLink";
 import { failureFacts } from "../../../../shared/states/failure";
 import type { Session } from "./session";
 import { patternOf, resultRows, windowOf } from "./model";
@@ -115,6 +117,7 @@ export function Search({ session, onClose }: SearchProps) {
                 aria-selected={row.index === nav.active}
                 style={style}
                 onPointerMove={() => nav.setActive(row.index)}
+                onPointerDown={(event) => pressLink(event, { label: `${baseName(row.path)}:${row.line}`, markdown: fileMarkdownLink(row.path, false, { from: row.line, to: row.line }) })}
                 onClick={() => open(row.index)}
                 className={`flex cursor-default items-center gap-2 pr-3 pl-5 text-[12.5px] ${row.index === nav.active ? "bg-[var(--hl-on)] text-ink" : "text-ink-muted"}`}
               >

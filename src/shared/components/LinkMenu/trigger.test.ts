@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findTrigger, insertLink } from "./trigger";
+import { findTrigger, insertAtCaret, insertLink } from "./trigger";
 
 describe("findTrigger", () => {
   it("finds an @ that starts the draft or follows whitespace, with what was typed after it", () => {
@@ -33,5 +33,19 @@ describe("insertLink", () => {
     const done = insertLink(text, trigger, 12, "[A](agent://a)");
     expect(done.text).toBe("look at [A](agent://a) please");
     expect(done.text.slice(done.caret)).toBe("please");
+  });
+});
+
+describe("insertAtCaret", () => {
+  it("puts a dropped link at the caret with a space either side where one is needed", () => {
+    expect(insertAtCaret("look at", 7, "[a](agent://a)")).toEqual({ text: "look at [a](agent://a) ", caret: 23 });
+    expect(insertAtCaret("look at ", 8, "[a](agent://a)")).toEqual({ text: "look at [a](agent://a) ", caret: 23 });
+    expect(insertAtCaret("", 0, "[a](agent://a)").text).toBe("[a](agent://a) ");
+  });
+
+  it("splits the text at a caret in the middle without doubling the space after", () => {
+    const done = insertAtCaret("see  now", 4, "[a](agent://a)");
+    expect(done.text).toBe("see [a](agent://a) now");
+    expect(done.text.slice(done.caret)).toBe("now");
   });
 });

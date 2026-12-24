@@ -5,6 +5,8 @@ import { useConnection } from "../../../../shared/hooks/useConnection";
 import { useSize } from "../../../../shared/hooks/useSize";
 import type { ActionList } from "../../../../shared/interaction/actions";
 import { useContextActions } from "../../../../shared/interaction/contextMenu";
+import { pressLink } from "../../../../shared/interaction/linkDrag";
+import { fileMarkdownLink } from "../../../../shared/lib/content/fileLink";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
@@ -168,6 +170,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
               aria-selected={shown}
               data-path={row.path}
               style={style}
+              onPointerDown={(event) => pressLink(event, { label: row.entry.name, markdown: fileMarkdownLink(row.path, folder) })}
               onClick={(event) => press(row, event)}
               onAuxClick={(event) => event.button === 1 && onOpenInTab(row.entry)}
               className={`ui-trans group flex cursor-default items-center gap-1.5 pr-3 text-[13px] ${shown ? "bg-[var(--hl-on)] text-ink" : "text-ink-muted hover:bg-[var(--hl-hover)] hover:text-ink"} ${place === row.path ? "shadow-[inset_2px_0_0_var(--sage-line)]" : ""}`}

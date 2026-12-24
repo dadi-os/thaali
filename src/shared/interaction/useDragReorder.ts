@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { endLinkDrag, trackLinkDrag, type LinkPayload } from "./linkDrag";
 
 /** How far the pointer moves, in px, before a press becomes a drag. */
 export const DRAG_PX = 5;
@@ -33,6 +34,8 @@ export type DragReorderOptions<Target> = {
   onDrop: (id: string, target: Target, edge: DropEdge) => void;
   /** The line the items are laid out along: the edge is `before` in the upper half of a target for `y` and in the left half for `x`. Defaults to `y`. */
   axis?: "x" | "y";
+  /** What a dragged item is as a link, or null for one that is not linkable. A linkable item can also be released on the composer, which inserts that link (see `linkDrag`). */
+  link?: (id: string) => LinkPayload | null;
 };
 
 type Press = { id: string; label: string; x: number; y: number; dragging: boolean };
@@ -44,13 +47,13 @@ type Press = { id: string; label: string; x: number; y: number; dragging: boolea
  * region (`.scroll`) under the pointer scrolls when the pointer nears its edge. Escape or a cancelled pointer ends the drag with no drop.
  * The click that ends a drag is swallowed through `wasDragged`. Every drag needs a keyboard path beside it, declared as an action.
  */
-export function useDragReorder<Target>({ parseTarget, canDrop, onDrop, axis = "y" }: DragReorderOptions<Target>) {
+export function useDragReorder<Target>({ parseTarget, canDrop, onDrop, axis = "y", link }: DragReorderOptions<Target>) {
   const press = useRef<Press | null>(null);
   const swallow = useRef(false);
   const stop = useRef<(() => void) | null>(null);
   const [ghost, setGhost] = useState<DragGhost<Target> | null>(null);
-  const latest = useRef({ parseTarget, canDrop, onDrop, axis });
-  latest.current = { parseTarget, canDrop, onDrop, axis };
+  const latest = useRef({ parseTarget, canDrop, onDrop, axis, link });
+  latest.current = { parseTarget, canDrop, onDrop, axis, link };
 
   useEffect(() => () => stop.current?.(), []);
 
@@ -101,6 +104,7 @@ export function useDragReorder<Target>({ parseTarget, canDrop, onDrop, axis = "y
       const hit = targetAt(e.clientX, e.clientY);
       const takes = hit !== null && latest.current.canDrop(current.id, hit.target, hit.edge);
       setGhost({ id: current.id, label: current.label, x: e.clientX, y: e.clientY, target: hit?.target ?? null, edge: hit?.edge ?? null, over: takes ? hit.target : null });
+      if (latest.current.link?.(current.id) != null) trackLinkDrag(current.label, e.clientX, e.clientY);
       if (frame === 0) frame = requestAnimationFrame(scrollEdge);
     };
     const keys = (e: KeyboardEvent) => {
@@ -118,6 +122,9 @@ export function useDragReorder<Target>({ parseTarget, canDrop, onDrop, axis = "y
       swallow.current = true;
       window.setTimeout(() => (swallow.current = false), 0);
       setGhost(null);
+      const linked = latest.current.link?.(current.id) ?? null;
+      const released = !cancelled && e.type === "pointerup" ? (e as PointerEvent) : null;
+      if (linked !== null) endLinkDrag(released === null ? undefined : { x: released.clientX, y: released.clientY, markdown: linked.markdown });
       if (cancelled || e.type !== "pointerup") return;
       const up = e as PointerEvent;
       const hit = targetAt(up.clientX, up.clientY);

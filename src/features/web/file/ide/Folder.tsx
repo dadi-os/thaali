@@ -5,8 +5,9 @@ import { useConnection } from "../../../../shared/hooks/useConnection";
 import { useModuleState } from "../../../../shared/hooks/useModuleState";
 import { useSize } from "../../../../shared/hooks/useSize";
 import { useContextActions } from "../../../../shared/interaction/contextMenu";
+import { pressLink } from "../../../../shared/interaction/linkDrag";
 import { failureProps } from "../../../../shared/lib/ux/moduleState";
-import { parentPath } from "../../../../shared/lib/content/fileLink";
+import { fileMarkdownLink, parentPath } from "../../../../shared/lib/content/fileLink";
 import { Button } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import { listKey } from "../explorer/useFolder";
@@ -115,6 +116,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
                         aria-selected={index === place}
                         data-path={row.path}
                         style={{ position: "absolute", top: index * ROW, height: ROW, left: 0, right: 0 }}
+                        onPointerDown={(event) => pressLink(event, { label: row.name, markdown: fileMarkdownLink(row.path, folder) })}
                         onClick={() => setPlace(index)}
                         onDoubleClick={() => open(row)}
                         className={`${COLUMNS} ui-trans cursor-default text-[13.5px] ${index === place ? "bg-[var(--hl-on)]" : "hover:bg-[var(--hl-hover)]"}`}

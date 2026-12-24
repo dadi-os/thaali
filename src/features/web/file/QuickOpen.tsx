@@ -4,8 +4,9 @@ import { isMeshOnline } from "../../../shared/api";
 import { BOX_SEARCH_LIMIT, useBoxEntries } from "../../../shared/components/Files/useBoxEntries";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useMenuAction } from "../../../shared/desktop/menu";
+import { pressLink } from "../../../shared/interaction/linkDrag";
 import { useListNav } from "../../../shared/interaction/useListNav";
-import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/fileLink";
+import { BOX_HOME, baseName, fileMarkdownLink, parentPath } from "../../../shared/lib/content/fileLink";
 import { fuzzyMatch, rank } from "../../../shared/lib/ux/fuzzy";
 import { Modal } from "../../../shared/overlay/Modal";
 import { FADE, SPRING_GLIDE, stagger } from "../../../shared/motion";
@@ -151,6 +152,7 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
                     {...FADE}
                     transition={{ ...FADE.transition, delay: stagger(index, 0.012, 0.12) }}
                     onPointerMove={() => nav.setActive(index)}
+                    onPointerDown={(event) => pressLink(event, { label: name, markdown: fileMarkdownLink(path, folders.has(path)) })}
                     onClick={(event) => choose(index, event.metaKey || event.ctrlKey)}
                     className="relative mx-1.5 flex cursor-default items-baseline gap-3 rounded-[10px] px-3.5 py-2 text-[13.5px] text-ink-muted"
                   >

@@ -32,3 +32,12 @@ export function insertLink(text: string, trigger: Trigger, caret: number, link: 
   const head = `${text.slice(0, trigger.start)}${link}${gap}`;
   return { text: `${head}${after}`, caret: head.length + (gap === "" ? 1 : 0) };
 }
+
+/**
+ * The draft with `link` put in at `caret` (a dropped link, no `@` word to replace): a space before it unless the caret is at the start or after whitespace, and a space after unless one follows already.
+ */
+export function insertAtCaret(text: string, caret: number, link: string): { text: string; caret: number } {
+  const lead = caret === 0 || /\s/.test(text[caret - 1]!) ? "" : " ";
+  const done = insertLink(text, { start: caret, query: "" }, caret, `${lead}${link}`);
+  return done;
+}

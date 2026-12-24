@@ -6,12 +6,13 @@ import { isMeshOnline, nas } from "../../api";
 import { useConnection } from "../../hooks/useConnection";
 import { agentsQueryOptions } from "../../hooks/useEvents";
 import { useDismiss } from "../../interaction/dismiss";
+import { onLinkDrop } from "../../interaction/linkDrag";
 import { useListNav, type ListNav } from "../../interaction/useListNav";
 import { FADE, MENU, SPRING_GLIDE, stagger } from "../../motion";
 import { MarkedText } from "../../ui/MarkedText";
 import { useBoxEntries } from "../Files/useBoxEntries";
 import { linkCandidates, type LinkCandidate } from "./candidates";
-import { findTrigger, insertLink, type Trigger } from "./trigger";
+import { findTrigger, insertAtCaret, insertLink, type Trigger } from "./trigger";
 
 /** What {@link useLinkMenu} hands the composer: wire `field` onto its textarea, call `onKeyDown` first from its key handler, and draw `<LinkMenu menu={...} />` above it. */
 export type LinkMenuState = {
@@ -31,6 +32,8 @@ export type LinkMenuState = {
     "aria-controls": string;
     "aria-activedescendant": string | undefined;
   };
+  /** Puts `markdown` (a dropped link) in the draft at the caret and leaves the caret after it. */
+  insert: (markdown: string) => void;
   /** Takes the arrows, Enter and Tab while the menu is open; true when it did, so the composer does not also act on the key. Escape is the dismiss stack's. */
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
 };
@@ -72,6 +75,20 @@ export function useLinkMenu(draft: string, setDraft: (text: string) => void, tex
       field.setSelectionRange(next.caret, next.caret);
     });
   };
+  const insert = (markdown: string) => {
+    const field = textareaRef.current;
+    const at = field === null ? draft.length : field.selectionStart;
+    const next = insertAtCaret(draft, at, markdown);
+    setDraft(next.text);
+    setCaret(next.caret);
+    requestAnimationFrame(() => {
+      field?.focus();
+      field?.setSelectionRange(next.caret, next.caret);
+    });
+  };
+  const latestInsert = useRef(insert);
+  latestInsert.current = insert;
+  useEffect(() => onLinkDrop((markdown) => latestInsert.current(markdown)), []);
   const nav = useListNav(items.length, query, (index) => pick(index));
   useDismiss({ open, onDismiss: () => setClosed(trigger?.start ?? null) });
   const loading = box.status === "loading" || agents.isFetching || tree.isFetching;
@@ -89,6 +106,7 @@ export function useLinkMenu(draft: string, setDraft: (text: string) => void, tex
     nav,
     note,
     pick,
+    insert,
     field: {
       onSelect: (event) => setCaret(event.currentTarget.selectionStart),
       role: "combobox",
