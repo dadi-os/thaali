@@ -11,7 +11,6 @@ import { formatAge } from "../../../shared/lib/ux/time";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { FADE, listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
-import { useShortcut } from "../../../shared/interaction/shortcuts";
 import { Button, IconButton } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { DragGhost } from "../../../shared/ui/DragGhost";
@@ -35,7 +34,6 @@ import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarge
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
 import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
-import { useSwipe } from "./useSwipe";
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
@@ -75,32 +73,11 @@ function dragHint(ghostId: string, plan: DropPlan | null): string {
   return kind === "tab" ? "Drop between tabs, or on a workspace to move it" : "Drop between workspaces";
 }
 
-/** Where a swipe through workspaces is: one small dot each (the current one stronger, the one a held swipe would choose next to it), or a count when there are too many to draw. */
-function WorkspaceDots({ count, at, toward }: { count: number; at: number; toward: number | null }) {
-  if (count > 9) {
-    return <span className="flex-none text-[11.5px] text-ink-faint tabular-nums">{at + 1} / {count}</span>;
-  }
+/** The sidebar's one line of heading: the name of the workspace on show. */
+function Header({ title }: { title: string }) {
   return (
-    <span className="flex flex-none items-center gap-1" aria-hidden>
-      {Array.from({ length: count }, (_, index) => (
-        <span key={index} className="size-1.5 rounded-full bg-ink transition-opacity" style={{ opacity: index === (toward ?? at) ? 0.7 : 0.18 }} />
-      ))}
-    </span>
-  );
-}
-
-/** The sidebar's one line of heading: the workspace on show; while a swipe is held past its threshold, the one it would go to; and, while swiping, where among the workspaces it is. */
-function Header({ title, dots }: { title: string; dots: { count: number; at: number; toward: number | null } | null }) {
-  return (
-    <div className="web-section flex h-10 flex-none items-center gap-2 pr-3 pl-4">
+    <div className="web-section flex h-10 flex-none items-center pr-3 pl-4">
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
-      <AnimatePresence initial={false}>
-        {dots === null ? null : (
-          <motion.span key="dots" {...FADE} className="flex-none">
-            <WorkspaceDots {...dots} />
-          </motion.span>
-        )}
-      </AnimatePresence>
     </div>
   );
 }
@@ -177,27 +154,12 @@ export function WebSidebar() {
   const agentMode = workspace !== null && groups.some((group) => group.workspace.id === workspace.id);
   const agentTabs = agentMode ? [...tabs.pinned, ...tabs.temporary] : [];
   const flat = [...mine, ...groups.map((group) => group.workspace)].map((candidate) => candidate.id);
-  const names = new Map(tree.workspaces.map((candidate) => [candidate.id, candidate.name]));
-  const here = workspaceId === null ? -1 : flat.indexOf(workspaceId);
-  const steady = state.kind === "ready" && naming === null;
-  const hasPrev = steady && here > 0;
-  const hasNext = steady && here >= 0 && here < flat.length - 1;
-  const goTo = (id: string) => (groups.some((group) => group.workspace.id === id) ? choices.chooseAgent(id) : choices.choose(id));
-  const step = (direction: "next" | "prev") => {
-    const id = flat[here + (direction === "next" ? 1 : -1)];
-    if (id !== undefined) goTo(id);
-  };
-  const tabList = useRef<HTMLDivElement>(null);
-  const swipe = useSwipe({ target: tabList, active: steady, hasPrev, hasNext, onStep: step });
-  useShortcut("mod+alt+arrowright", () => hasNext && step("next"));
-  useShortcut("mod+alt+arrowleft", () => hasPrev && step("prev"));
   const previous = useRef(workspaceId);
   const direction: 1 | -1 = previous.current !== null && workspaceId !== null && flat.indexOf(workspaceId) < flat.indexOf(previous.current) ? -1 : 1;
   useEffect(() => {
     previous.current = workspaceId;
-    swipe.swiped.current = false;
   }, [workspaceId]);
-  const switching: ListSwitch = { direction, carried: swipe.swiped.current };
+  const switching: ListSwitch = { direction };
 
   const planFor = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge);
   const perform = (plan: DropPlan | null) => {
@@ -368,15 +330,14 @@ export function WebSidebar() {
   return (
     <aside className="web-side" data-region="sidebar" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={(swipe.peek === null ? workspace?.name : names.get(flat[here + (swipe.peek === "next" ? 1 : -1)] ?? "")) ?? "Browser"} dots={swipe.swiping && flat.length > 1 ? { count: flat.length, at: here, toward: swipe.peek === null ? null : here + (swipe.peek === "next" ? 1 : -1) } : null} />
+      <Header title={workspace?.name ?? "Browser"} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">{content}</div>
         ) : (
           <>
-            <div ref={tabList} className="relative min-h-0 flex-1 overflow-hidden">
-              <motion.div style={{ x: swipe.x }} className="absolute inset-0">
+            <div className="relative min-h-0 flex-1 overflow-hidden">
               <AnimatePresence initial={false} mode="popLayout" custom={switching}>
                 <motion.div key={workspaceId ?? "none"} custom={switching} variants={listSwitchVariants} initial="enter" animate="show" exit="leave" className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>
                   {agentMode ? (
@@ -406,7 +367,6 @@ export function WebSidebar() {
                   )}
                 </motion.div>
               </AnimatePresence>
-              </motion.div>
             </div>
             <div className="web-section relative flex flex-none flex-col border-t border-rule" style={{ maxHeight: workspacesMaxHeight(body.height) }}>
               <div className="flex h-8 flex-none items-center gap-1 pr-2 pl-4">
@@ -417,7 +377,7 @@ export function WebSidebar() {
                 </AnimatePresence>
                 {ghost === null ? <IconButton icon="plus" label="New workspace" size={24} iconSize={14} className="flex-none text-ink-muted" disabled={naming !== null} onClick={newWorkspace} /> : null}
               </div>
-              <div className="scroll flex min-h-0 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
+              <div className="scroll flex min-h-0 flex-col gap-1 px-2 pt-0.5 pb-2.5" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 <AnimatePresence initial={false}>{mine.map(workspaceRow)}</AnimatePresence>
                 <AnimatePresence initial={false}>
                   {groups.length === 0 ? null : (

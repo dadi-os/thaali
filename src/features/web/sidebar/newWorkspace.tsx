@@ -52,7 +52,7 @@ export function NewWorkspaceCard({ workspace, naming, failed, selected, onChoose
   return (
     <motion.div ref={card} {...ROW} className="relative" data-pending="" data-failed={failed ? "" : undefined}>
       {naming === null ? (
-        <button type="button" data-nav="" aria-current={selected ? "true" : undefined} aria-busy={!failed} aria-label={failed ? `${workspace.name}, reconnecting` : `${workspace.name}, creating`} onClick={onChoose} className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`} style={{ paddingRight: failed ? 92 : undefined }}>
+        <button type="button" data-nav="" aria-current={selected ? "true" : undefined} aria-busy={!failed} aria-label={failed ? `${workspace.name}, reconnecting` : `${workspace.name}, creating`} onClick={onChoose} className={`web-row web-ws ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`} style={{ paddingRight: failed ? 92 : undefined }}>
           <span className={failed ? "" : "dot-pulse"} style={{ display: "flex" }}>
             <WorkspaceMark workspace={workspace} />
           </span>
@@ -65,7 +65,7 @@ export function NewWorkspaceCard({ workspace, naming, failed, selected, onChoose
             naming.onSubmit();
           }}
         >
-          <div className="web-row hl-on" data-typing="">
+          <div className="web-row web-ws hl-on" data-typing="">
             <WorkspaceMark workspace={workspace} />
             <input
               ref={input}

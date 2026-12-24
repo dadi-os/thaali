@@ -177,7 +177,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
 }
 
 /** A workspace's mark: its icon (an emoji, or a glyph of Thaali's set) or the first letter of its name on a soft square in its own tint. */
-export function WorkspaceMark({ workspace, size = 22 }: { workspace: NasWebWorkspace; size?: number }) {
+export function WorkspaceMark({ workspace, size = 24 }: { workspace: NasWebWorkspace; size?: number }) {
   const glyph = glyphOf(workspace.icon ?? (workspace.owner === undefined ? undefined : "bot"), workspace.name);
   const tint = tintOf(workspace.color);
   return (
@@ -200,7 +200,7 @@ export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag
           aria-label={workspace.name}
           onClick={() => !drag.wasDragged() && onChoose()}
           onKeyDown={nudgeOnKey(onNudge)}
-          className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}
+          className={`web-row web-ws ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}
           {...dragAttrs(drag, "workspace", workspace.id, workspace.name)}
           {...context}
         >
@@ -217,7 +217,7 @@ export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag
 export function AgentWorkspaceRow({ workspace, tip, selected, onChoose }: { workspace: NasWebWorkspace; tip: TipLines; selected: boolean; onChoose: () => void }) {
   return (
     <Tooltip content={<TipBody lines={tip} />} className="block w-full">
-      <button type="button" data-nav="" data-agent="" aria-current={selected ? "true" : undefined} aria-label={workspace.name} onClick={onChoose} className={`web-row ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}>
+      <button type="button" data-nav="" data-agent="" aria-current={selected ? "true" : undefined} aria-label={workspace.name} onClick={onChoose} className={`web-row web-ws ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}>
         <WorkspaceMark workspace={workspace} />
         <span className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
       </button>

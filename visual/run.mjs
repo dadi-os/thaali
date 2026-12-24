@@ -1049,7 +1049,6 @@ function webJobs() {
     { name: "flow-web-resize", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("[aria-label=\'Resize browser sidebar\']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true })); 0' }, { wait: 300 }, { shot: "flow-web-resize.png" }, { eval: 'JSON.stringify({ side: document.querySelector(".web-side").getBoundingClientRect().width, rail: document.querySelector(".rail").getBoundingClientRect().width, saved: localStorage.getItem("thaali.webSidebarWidth") })' }] },
     ...webAgentsJobs(home, row),
     ...webNewWorkspaceJobs(home),
-    ...webSwipeJobs(),
   ];
 }
 
@@ -1074,18 +1073,6 @@ function webNewWorkspaceJobs(home) {
     job("failed", "web-refused", [open, { wait: 500 }, type("Taxes 2026"), submit, { wait: 900 }]),
     job("created", "normal", [open, { wait: 500 }, type("Taxes 2026"), submit, { wait: 900 }]),
     job("empty", "web-empty", [open, { wait: 500 }]),
-  ];
-}
-
-/** Swiping through workspaces with two fingers (`--flow web-swipe`): a held swipe past the threshold (the header names the workspace it would go to, dots show where), then the settled result. */
-function webSwipeJobs() {
-  const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
-  const wheel = (dx, dy, times) => ({ eval: `(() => { const el = document.querySelector('.web-side [role=list]').parentElement.parentElement; for (let i = 0; i < ${times}; i++) el.dispatchEvent(new WheelEvent("wheel", { deltaX: ${dx}, deltaY: ${dy}, bubbles: true, cancelable: true })); return document.querySelector(".web-side .web-section")?.textContent; })()` });
-  const job = (name, steps) => ({ name: `flow-web-swipe-${name}`, url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-swipe-${name}.png` }] });
-  return [
-    job("held", [wheel(-30, 2, 4)]),
-    job("done", [wheel(-30, 2, 4), { wait: 1200 }, { eval: 'document.querySelector(".web-side .web-section")?.textContent' }]),
-    job("vertical", [wheel(1, 40, 4), { wait: 800 }, { eval: 'document.querySelector(".web-side .web-section")?.textContent' }]),
   ];
 }
 

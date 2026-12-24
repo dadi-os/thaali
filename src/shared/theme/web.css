@@ -168,6 +168,24 @@
     line-height: 1;
   }
 
+  /* A workspace's row: taller than a tab's, its tile larger and spaced from the name, so the workspaces read as a few tiles to choose among, not as more tabs. The chosen one is raised on the ground as the open tab is. */
+  .web-row.web-ws {
+    height: 38px;
+    gap: 10px;
+    padding: 0 10px 0 7px;
+    border-radius: 10px;
+  }
+
+  .web-row.web-ws[aria-current] {
+    background-color: color-mix(in srgb, var(--paper) 72%, transparent) !important;
+    box-shadow: var(--shadow);
+  }
+
+  .web-row.web-ws .web-ws-mark {
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--web-ws, var(--sage)) 30%, transparent);
+  }
+
   /* The sidebar's section controls are there when the pointer or the keyboard is. */
   .web-quiet {
     opacity: 0;
