@@ -16,6 +16,7 @@ class FakeObserver {
 
 const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], folders: [], tabs: [] } };
 vi.mock("../data/useWebTree", () => ({ useWebTree: () => ({ query: { data: held.tree }, state: { kind: "ready" } }) }));
+vi.mock("../../../shared/components/Files", () => ({ useBoxEntries: () => ({ entries: [], truncated: false, status: "ready", error: null }) }));
 vi.mock("./useLocalEngine", () => ({ useLocalEngine: () => undefined }));
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } }, isMeshOnline: () => true }));
 const overlays = vi.hoisted(() => ({ open: vi.fn(async () => true) }));
@@ -244,11 +245,11 @@ describe("a tab in full screen", () => {
     await pass(HINT_MS + 50);
     await open("t-blank");
     await pass(50);
-    expect(host.textContent).not.toContain("A blank page");
+    expect(host.querySelector("[data-new-tab]")).toBeNull();
     expect(bar().hasAttribute("data-shown")).toBe(true);
     await toggle();
     await pass(50);
-    expect(host.textContent).toContain("A blank page");
+    expect(host.querySelector("[data-new-tab]")).not.toBeNull();
   });
 
   it("holds the app's toasts back while a page's permission request is still asked; what asked something shows on the way out", async () => {
