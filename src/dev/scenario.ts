@@ -37,7 +37,6 @@ export const SCENARIOS = [
   "web-empty",
   "web-fresh",
   "web-states",
-  "web-looks",
   "web-many",
   "web-agents",
   "web-no-agents",

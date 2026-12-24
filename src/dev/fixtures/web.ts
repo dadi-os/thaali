@@ -37,8 +37,8 @@ export function fixtureTab(id: string, workspace: string, order: number, pinned:
   };
 }
 
-/** A fixture workspace of the user's, as Nas sends it: an id, a name, an order and when it was made. Only the `web-looks` scenario gives one an icon or colour (`look`), which live Nas does not send. */
-export const fixtureWorkspace = (id: string, name: string, order: number, look: { icon?: string; color?: string } = {}): NasWebWorkspace => ({ id, name, order, created_at: ago(5 * DAY), ...look });
+/** A fixture workspace of the user's, as Nas sends it: an id, a name, an order and when it was made. */
+export const fixtureWorkspace = (id: string, name: string, order: number): NasWebWorkspace => ({ id, name, order, created_at: ago(5 * DAY) });
 /** The fields of an agent's tab: it was last used `usedMin` minutes ago and so closes an hour after that, never while a helper works in it (`driving` carries the run). */
 export function agentTab(usedMin: number, agent: string, driving?: { task: string; instruction: string; sinceMin?: number }): Partial<NasWebTab> {
   return {
@@ -140,11 +140,6 @@ export function webTree(scenario: Scenario): NasWebTree {
     }
     case "web-states":
       return states();
-    case "web-looks": {
-      const looks: Array<{ icon: string; color: string }> = [{ icon: "🧬", color: "green" }, { icon: "book", color: "orange" }, { icon: "home", color: "blue" }, { icon: "briefcase", color: "purple" }];
-      const base = standard();
-      return { ...base, workspaces: base.workspaces.map((w, at) => (w.owner === undefined && looks[at] !== undefined ? { ...w, ...looks[at] } : w)) };
-    }
     case "many":
     case "web-many":
       return many();

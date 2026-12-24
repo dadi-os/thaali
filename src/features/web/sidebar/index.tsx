@@ -28,7 +28,6 @@ import { TabCard } from "./tabCard";
 import { agentTabGroups, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Expandable } from "../../../shared/ui/Expandable";
-import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
@@ -246,8 +245,6 @@ export function WebSidebar() {
     choices.choose(id);
   };
   const cardOf = (tab: NasWebTab) => <TabCard tab={tab} card={tabCard(tab, { now })} />;
-  const tint = tintOf(workspace?.color);
-  const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind === "empty" && naming !== null ? "ready" : state.kind;
   let content: React.ReactNode;
   switch (kindOfFailure) {
@@ -327,7 +324,7 @@ export function WebSidebar() {
   );
 
   return (
-    <aside className="web-side" data-region="sidebar" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
+    <aside className="web-side" data-region="sidebar" style={{ width: split.width }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
       <Header title={workspace?.name ?? "Browser"} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}

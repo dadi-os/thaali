@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
@@ -15,7 +15,6 @@ import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { isAway } from "../pin";
 import { tabHost, tabName } from "../tree";
 import type { TipLines } from "../tips";
-import { glyphOf, tintOf } from "../workspaceLook";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
 import { useDarkGlyph } from "./iconTone";
 
@@ -176,13 +175,11 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
   );
 }
 
-/** A workspace's mark: its icon (an emoji, or a glyph of Thaali's set) or the first letter of its name on a soft square in its own tint. */
+/** A workspace's mark: the sparkles for an agent's workspace, else the first letter of its name, on a soft square. */
 export function WorkspaceMark({ workspace, size = 24 }: { workspace: NasWebWorkspace; size?: number }) {
-  const glyph = glyphOf(workspace.icon ?? (workspace.owner === undefined ? undefined : "bot"), workspace.name);
-  const tint = tintOf(workspace.color);
   return (
-    <span className="web-ws-mark" style={{ width: size, height: size, fontSize: Math.round(size * 0.52), ...(tint === null ? {} : ({ "--web-ws": tint } as CSSProperties)) }} aria-hidden>
-      {glyph.kind === "icon" ? <Icon name={glyph.name} size={Math.round(size * 0.68)} /> : glyph.text}
+    <span className="web-ws-mark" style={{ width: size, height: size, fontSize: Math.round(size * 0.52) }} aria-hidden>
+      {workspace.owner === undefined ? ([...workspace.name.trim()][0]?.toUpperCase() ?? "?") : <Icon name="sparkles" size={Math.round(size * 0.68)} />}
     </span>
   );
 }

@@ -51,10 +51,6 @@ export type NasWebWorkspace = {
   /** Present only on an agent's workspace: it holds at least one tab. The rest stay in the tree, unshown. */
   live?: boolean;
   created_at: string;
-  /** What marks the workspace: an emoji, or the name of a Thaali icon. Absent until one is chosen. */
-  icon?: string;
-  /** The tint of the workspace, a palette name such as `blue` or `gray`. Absent until one is chosen. */
-  color?: string;
   /** What pages in this workspace may use, by CDP permission name; names not listed are denied. Omitted when empty. */
   permissions?: Record<string, "granted" | "denied">;
 };

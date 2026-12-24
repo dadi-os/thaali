@@ -10,7 +10,6 @@ import { useRetained } from "../../../shared/hooks/useRetained";
 import { PAGE } from "../../../shared/motion";
 import { useWebTree } from "../data/useWebTree";
 import { isSystemOwned, tabName } from "../tree";
-import { tintOf } from "../workspaceLook";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
 import { takesWindow } from "../local/fullscreen";
@@ -41,16 +40,14 @@ export function PageRegion() {
   }, [pathname]);
   const shown = useRetained(tab);
   const held = useRetained(tree);
-  const workspace = (shown === null ? undefined : held?.workspaces.find((candidate) => candidate.id === shown.workspace_id)) ?? null;
   const agent = shown !== null && held !== null && isSystemOwned(held, shown.workspace_id);
-  const tint = tintOf(workspace?.color);
   // A local page can have the whole window (tab full screen, or a video's own): the region then covers the app, which stays mounted under it.
   const fullscreen = useFullscreen(id, tab !== null && tab.where === "local" && tab.state !== "unsupported");
   const taken = shown !== null && shown.where === "local" && takesWindow(fullscreen, shown.id);
   return (
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? "" : undefined} data-agent={agent ? "" : undefined} style={tint === null || agent ? undefined : ({ "--web-tint": tint } as React.CSSProperties)} role="region" aria-label={`Browser: ${tabName(shown)}`}>
+        <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? "" : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={`Browser: ${tabName(shown)}`}>
           {shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}
