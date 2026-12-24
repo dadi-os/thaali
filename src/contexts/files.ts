@@ -3,12 +3,16 @@
  * a link asks, the host mounted in the app frame (`features/web/file`) answers by finding or making the file tab.
  */
 
+import type { LineRange } from "../shared/lib/content/fileLink";
+
 /** A request to show a path of the box. */
 export type OpenFileRequest = {
   /** The absolute box path. */
   path: string;
   /** Whether the path is a folder, as a link with a trailing slash says. */
   folder: boolean;
+  /** The lines of a file to show, from a link with a `#L40-L52` anchor. */
+  line?: LineRange;
   /** Make the tab but stay where the person is: Cmd/Ctrl-click. */
   background?: boolean;
 };

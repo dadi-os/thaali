@@ -1,10 +1,12 @@
-import { FILE_SCHEME, parseFileHref, fileHref } from "../../../shared/lib/content/fileLink";
+import { FILE_SCHEME, parseFileHref, fileHref, type LineRange } from "../../../shared/lib/content/fileLink";
 import type { NasWebTab } from "../../../types/nas";
 
 /** What a file tab points at: an absolute box path, a folder when it was linked with a trailing slash. */
 export type FileTarget = {
   path: string;
   folder: boolean;
+  /** The lines to show, from a `#L40-L52` anchor. */
+  line?: LineRange;
 };
 
 /**
@@ -22,5 +24,5 @@ export function targetOf(tab: Pick<NasWebTab, "path">): FileTarget {
 
 /** The `path` a file tab is stored with for `target`. */
 export function tabPathOf(target: FileTarget): string {
-  return fileHref(target.path, target.folder);
+  return fileHref(target.path, target.folder, target.line);
 }

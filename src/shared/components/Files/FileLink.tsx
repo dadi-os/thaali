@@ -6,7 +6,7 @@ import { isMeshOnline, nas } from "../../api";
 import { useConnection } from "../../hooks/useConnection";
 import { useInView } from "../../hooks/useInView";
 import { useContextActions } from "../../interaction/contextMenu";
-import { baseName, parseFileHref } from "../../lib/content/fileLink";
+import { baseName, parseFileHref, type LineRange } from "../../lib/content/fileLink";
 import { Tooltip } from "../../overlay/Tooltip";
 import { Icon } from "../../ui/Icon";
 import type { NasFileEntry } from "../../../types/nas";
@@ -34,16 +34,17 @@ export type FileLinkProps = {
  */
 export function FileLink({ href, children }: FileLinkProps) {
   const link = parseFileHref(href);
-  return link === null ? <span>{children}</span> : <FileLinkView path={link.path} folder={link.folder} label={children} />;
+  return link === null ? <span>{children}</span> : <FileLinkView path={link.path} folder={link.folder} line={link.line} label={children} />;
 }
 
 type FileLinkViewProps = {
   path: string;
   folder: boolean;
+  line: LineRange | undefined;
   label: ReactNode;
 };
 
-function FileLinkView({ path, folder, label }: FileLinkViewProps) {
+function FileLinkView({ path, folder, line, label }: FileLinkViewProps) {
   const { state: connection } = useConnection();
   const [watch, seen] = useInView<HTMLButtonElement>();
   const stat = useQuery({ queryKey: statKey(path), queryFn: () => nas.statFile(path), enabled: seen && isMeshOnline(connection), staleTime: CHECK_FRESH_MS, retry: false });
@@ -52,7 +53,7 @@ function FileLinkView({ path, folder, label }: FileLinkViewProps) {
   const context = useContextActions(() => fileActions([entry], { onOpen: () => requestOpenFile({ path, folder }) }));
   return (
     <Tooltip content={path} className="inline!">
-      <button ref={watch} {...context} type="button" onClick={(event) => requestOpenFile({ path, folder, background: event.metaKey || event.ctrlKey })} className="chat-link inline text-left">
+      <button ref={watch} {...context} type="button" onClick={(event) => requestOpenFile({ path, folder, line, background: event.metaKey || event.ctrlKey })} className="chat-link inline text-left">
         <span className="chat-link__glyph">
           <Icon name={iconFor(entry)} size={13} />
         </span>

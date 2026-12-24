@@ -10,7 +10,28 @@ export type BoxLink = {
   path: string;
   /** Whether the link ended in a slash, which marks a folder. */
   folder: boolean;
+  /** The lines a `#L40` or `#L40-L52` anchor names (1-based, inclusive); absent without one. */
+  line?: LineRange;
 };
+
+/** A range of lines of a file, 1-based and inclusive; a single line has `to` equal to `from`. */
+export type LineRange = { from: number; to: number };
+
+/** The anchor that names `line`: `#L40` for one line, `#L40-L52` for several. */
+export function lineAnchor(line: LineRange): string {
+  return line.to === line.from ? `#L${line.from}` : `#L${line.from}-L${line.to}`;
+}
+
+/** Reads `L40` or `L40-L52` (the text after `#`) as a range, the lines in order; null for anything else or a line below 1. */
+export function parseLineAnchor(anchor: string): LineRange | null {
+  const match = /^L(\d+)(?:-L(\d+))?$/.exec(anchor);
+  if (match === null) {
+    return null;
+  }
+  const from = Number(match[1]);
+  const to = match[2] === undefined ? from : Number(match[2]);
+  return from < 1 || to < 1 ? null : { from: Math.min(from, to), to: Math.max(from, to) };
+}
 
 /** The last segment of an absolute path. */
 export function baseName(path: string): string {
@@ -41,10 +62,10 @@ function encodeSegment(segment: string): string {
   return encodeURIComponent(segment).replace(/\(/g, "%28").replace(/\)/g, "%29");
 }
 
-/** The `file://` link target for `path`: each segment percent-encoded, and a trailing slash for a folder. */
-export function fileHref(path: string, folder: boolean): string {
+/** The `file://` link target for `path`: each segment percent-encoded, a trailing slash for a folder, and the line anchor of `line` when given (a file only). */
+export function fileHref(path: string, folder: boolean, line?: LineRange): string {
   const encoded = path.split("/").map(encodeSegment).join("/");
-  return `${FILE_SCHEME}${encoded}${folder && !encoded.endsWith("/") ? "/" : ""}`;
+  return `${FILE_SCHEME}${encoded}${folder && !encoded.endsWith("/") ? "/" : ""}${line === undefined || folder ? "" : lineAnchor(line)}`;
 }
 
 /**
@@ -55,7 +76,9 @@ export function parseFileHref(href: string): BoxLink | null {
   if (!href.startsWith(`${FILE_SCHEME}/`)) {
     return null;
   }
-  const raw = href.slice(FILE_SCHEME.length);
+  const hash = href.indexOf("#");
+  const raw = href.slice(FILE_SCHEME.length, hash < 0 ? undefined : hash);
+  const line = hash < 0 ? null : parseLineAnchor(href.slice(hash + 1));
   let decoded: string;
   try {
     decoded = decodeURIComponent(raw);
@@ -68,13 +91,14 @@ export function parseFileHref(href: string): BoxLink | null {
   }
   const folder = decoded.endsWith("/");
   const path = segments.join("/");
-  return { path: path === "" ? "/" : path, folder };
+  return { path: path === "" ? "/" : path, folder, ...(line === null || folder ? {} : { line }) };
 }
 
-/** The Markdown link to `path` as a message carries it: its name as the text (brackets escaped) and its {@link fileHref} as the target. */
-export function fileMarkdownLink(path: string, folder: boolean): string {
+/** The Markdown link to `path` as a message carries it: its name as the text (brackets escaped, `:40-52` after it for a line range) and its {@link fileHref} as the target. */
+export function fileMarkdownLink(path: string, folder: boolean, line?: LineRange): string {
   const name = baseName(path).replace(/[\\[\]]/g, "\\$&");
-  return `[${name}](${fileHref(path, folder)})`;
+  const lines = line === undefined || folder ? "" : `:${line.to === line.from ? line.from : `${line.from}-${line.to}`}`;
+  return `[${name}${lines}](${fileHref(path, folder, line)})`;
 }
 
 /** The Inbox folder Ankur's uploads land in for the month `now` falls in (local time), as `<home>/Inbox/<yyyy-mm>`. */

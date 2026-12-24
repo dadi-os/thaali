@@ -8,6 +8,6 @@ export function FileHost() {
   const open = useOpenFile();
   const latest = useRef(open);
   latest.current = open;
-  useEffect(() => subscribeOpenFile(({ path, folder, background }) => void latest.current(path, folder, { background })), []);
+  useEffect(() => subscribeOpenFile(({ path, folder, line, background }) => void latest.current(path, folder, { background, line })), []);
   return <QuickOpen />;
 }

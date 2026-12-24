@@ -81,9 +81,16 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     const link = places.take(tab.id);
     const asked = link === undefined ? null : parseFileHref(link);
     if (asked !== null) {
-      session.show(asked.path);
+      session.show(asked.path, asked.line && { line: asked.line.from });
     }
   }, [tab.id, session, places.snapshot()]);
+  useEffect(() => {
+    if (target.line !== undefined && !target.folder) {
+      session.show(target.path, { line: target.line.from });
+    }
+    // A tab made from a link with a line anchor opens at that line, once.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab.id]);
 
   useEffect(() => places.show(tab.id), [tab.id]);
   const shownLink = places.get(tab.id);
@@ -107,7 +114,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     const arrived = tab.path;
     const asked = arrived === undefined ? null : parseFileHref(arrived);
     if (arrived !== undefined && asked !== null && shownLink !== undefined && follows(sync.current, shownLink, arrived, tab.by, deviceId())) {
-      session.show(asked.path);
+      session.show(asked.path, asked.line && { line: asked.line.from });
       setFollowing(asked.path);
     }
     // Only a new path from the box can be another device's move.
