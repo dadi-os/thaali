@@ -16,7 +16,7 @@ const PPS = nal(0x68, 0xce, 0x3c);
 const IDR = nal(0x65, 0x88, 0x84, 0x00);
 const P = nal(0x41, 0x9a, 0x02);
 
-/** A recorded-shape Annex B sample: parameter sets and a keyframe, then a delta frame, each closed by the next delimiter. The last unit stays pending until a later start code arrives, as on a live stream, so it yields two frames. */
+/** A synthetic Annex B sample: parameter sets and a keyframe, then a delta frame, each closed by the next delimiter. The last unit stays pending until a later start code arrives, as on a live stream, so it yields two frames. */
 const SAMPLE = Uint8Array.from([...AUD, ...SPS, ...PPS, ...IDR, ...AUD, ...P, ...AUD, ...P, ...AUD]);
 
 /** A response body that, like fetch's, errors when its request is aborted. */
@@ -250,14 +250,14 @@ describe("chunked session contract", () => {
   });
 });
 
-describe("chunked session on a recorded box tab stream", () => {
+describe("chunked session on a synthetic box tab stream", () => {
   it("decodes whole frames when the proxy holds back part of the keyframe", async () => {
     const bytes = new Uint8Array(readFileSync(new URL("./fixtures/box-tab.h264", import.meta.url)));
     const reference = new H264Splitter();
     const expected = [...reference.push(bytes), ...reference.flush()].flatMap((event) => (event.kind === "frame" ? [event.frame.data.length] : []));
     expect(expected).toHaveLength(3);
-    // Arrival seen from Nas: the keyframe's first 11 KB at once, a pause, then the rest.
-    const at = bytes.indexOf(0x65) + 5000;
+    // Arrival seen from Nas: the keyframe's first 5 KB at once, a pause, then the rest.
+    const at = Buffer.from(bytes).indexOf(Buffer.from([0, 0, 0, 1, 0x65])) + 5000;
     const stream = (signal: AbortSignal): ReadableStream<Uint8Array> =>
       new ReadableStream({
         async start(controller) {
