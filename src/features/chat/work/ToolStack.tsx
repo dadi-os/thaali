@@ -44,7 +44,7 @@ export type ToolStackProps = {
   /** The stack is spread into separate icons; its owner holds this so the pill's hidden twin keeps the same width. */
   spread: boolean;
   onSpread: (spread: boolean) => void;
-  /** Opens a tool: its tab in the page region, or its terminal's modal. */
+  /** Opens a tool: its tab in the page region. */
   onOpen: (tool: AgentTool) => void;
   /** The time the tooltips' ages are measured from. */
   now?: number;

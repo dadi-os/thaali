@@ -21,7 +21,7 @@ One object, two places: the live pill above the composer (`working`, `waiting`) 
 ## Links in the open card
 - Under the status, a second section in the same style (ghost 12 pt label "Tabs and terminals", "Tabs" or "Terminals", with the count on the right): one row per tool in the stack's order, icon (faint when idle), name as a link, then state and place in ghost at the row's end. The whole row opens it. Four rows, then "Show N more" in place.
 - Every link is the chat link: a sage word, a line drawn under it on hover or focus, the text turning ink; never a raw address. A tab and a file are the very links a message carries (favicon or file glyph; "Tab closed" and "File removed" struck through when gone).
-- "Waiting on" rows: an agent's name opens its thread; a helper opens its tab or its terminal's modal.
+- "Waiting on" rows: an agent's name opens its thread; a helper opens its tab (a browser run's page or a terminal's shell) in the page region.
 - Tool call rows: a path under the dadi home is a file link (shown from the home down; the explorer opens); `send_message`, `get_agent`, `get_messages` and `get_logs` name their agent as a link to its thread (never Ankur, the agent itself, or an id Hath does not list); `web_fetch` links its page (opens outside the app); `steer_browser` names its tab by title and `steer_terminal` / `stop_task` their terminal, before the words of the steer. An arrival row's sender is a link to that agent's thread.
 - No link (no target exists): reminders, memory calls, web searches, Chaavi, Planner.
 

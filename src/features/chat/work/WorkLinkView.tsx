@@ -32,7 +32,7 @@ export type WorkLinkViewProps = {
 /**
  * One reference in an agent's work as a link, in the one link style of chat text (a sage word, a line drawn under it on hover,
  * never a raw address). A tab and a file are the same links a message carries (favicon or file glyph, "Tab closed" and
- * "File removed" when gone); a helper task opens its live view (a browser run's tab, a terminal's modal); an agent opens its
+ * "File removed" when gone); a helper task opens its live view (a browser run's or a terminal's tab); an agent opens its
  * thread; a public page opens outside the app.
  */
 export function WorkLinkView({ link, label }: WorkLinkViewProps) {

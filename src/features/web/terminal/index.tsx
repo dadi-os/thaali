@@ -56,7 +56,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const controls = useRef<ScreenControls | null>(null);
   const [attachment] = useState(() => new Attachment({ tab: tab.id, open: openPty, size: () => controls.current?.size() ?? { cols: 80, rows: 24 }, onOutput: (bytes, replay) => controls.current?.write(bytes, replay) }));
   const phase = useSyncExternalStore(attachment.subscribe, attachment.getState);
-  useSyncExternalStore(webOutbox.subscribe, webOutbox.snapshot);
+  useSyncExternalStore(webOutbox.subscribe.bind(webOutbox), webOutbox.snapshot.bind(webOutbox));
   const starting = webOutbox.creating().some((held) => held.id === tab.id);
   const { state: connection } = useConnection();
   const web = useWebActions();

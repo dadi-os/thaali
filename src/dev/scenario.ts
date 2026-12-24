@@ -46,6 +46,7 @@ export const SCENARIOS = [
   "web-agents",
   "web-folders",
   "web-files",
+  "web-terminals",
   "web-no-agents",
   "web-down",
   "web-unsupported",

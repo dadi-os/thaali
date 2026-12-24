@@ -32,7 +32,7 @@ export type PreviewModalProps = {
 
 /**
  * The large {@link Modal} for looking at one thing: a head (a mark, a title over a subtitle, actions, close), a body that
- * fills the panel, and an optional footer. A helper task's browser and terminal (`BrowserModal`, `TerminalModal`), a file
+ * fills the panel, and an optional footer. A Chaavi item, a file
  * (`FileModal`) and Someday are each this frame with their own body, so they open, close, layer and look alike.
  */
 export function PreviewModal({ open, onClose, label, locked = false, panelClassName = MODAL_LARGE, scoped = false, mark, title, subtitle, actions, footer, children }: PreviewModalProps) {

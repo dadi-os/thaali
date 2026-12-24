@@ -3,7 +3,7 @@ import type { PresenceTarget, WorkToolCall } from "../../../types/hath";
 
 /**
  * Something a line of an agent's work points at that the app can open: one of its browser tabs (the page region), a helper
- * task (a browser run's tab or a terminal's modal), a file or folder on the box (the explorer), another agent (its thread),
+ * task (its tab in the page region, browser or terminal), a file or folder on the box (the explorer), another agent (its thread),
  * or a public page (outside the app).
  */
 export type WorkLink =

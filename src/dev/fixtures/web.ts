@@ -89,6 +89,40 @@ function standard(): NasWebTree {
   };
 }
 
+/**
+ * The School workspace with a terminal of each state (live, running a command, long output, reconnecting, gone, ended, refused, on an old box), and three agent workspaces: one holding a browser helper's page and a
+ * terminal helper's shell together, and two more shells with the helper paused (Ankur has it) and asking. Terminal tab ids name what the mock socket does (`dev/mockPty.ts`).
+ */
+function terminals(): NasWebTree {
+  const base = folders();
+  const here = "w-bio";
+  const shell = (id: string, workspace: string, order: number, title: string, extra: Partial<NasWebTab> & { terminal: NonNullable<NasWebTab["terminal"]> }): NasWebTab => ({ ...fixtureTab(id, workspace, order, false, title, "", { where: "box", ...extra }), kind: "terminal", terminal_id: `${id}-tmux`, expires_at: undefined });
+  const cwd = "/var/home/dadi/projects/thaali";
+  const helper = (id: string, workspace: string, agent: string, title: string, state: NonNullable<NonNullable<NasWebTab["terminal"]>["helper"]>, order = 1) =>
+    shell(id, workspace, order, title, { ...agentTab(2, agent), terminal: { alive: true, busy: state === "working", cwd, helper: state } });
+  return {
+    ...base,
+    rev: 50,
+    workspaces: [...base.workspaces.filter((w) => w.id !== "w-appmgr"), fixtureAgentWorkspace("w-appmgr", "application-manager", 3, true), fixtureAgentWorkspace("w-coding", "coding-manager", 4, true), fixtureAgentWorkspace("w-research", "research-specialist", 5, true)],
+    tabs: [
+      ...base.tabs.filter((t) => t.id !== "c3" && t.workspace_id !== "w-appmgr"),
+      shell("pt-live", here, 20, "thaali", { terminal: { alive: true, busy: false, cwd } }),
+      shell("pt-busy", here, 21, "build", { terminal: { alive: true, busy: true, cwd } }),
+      shell("pt-long", here, 22, "logs", { terminal: { alive: true, busy: true, cwd: "/var/home/dadi" } }),
+      shell("pt-reconnect", here, 23, "flaky link", { terminal: { alive: true, busy: false, cwd } }),
+      shell("pt-gone", here, 24, "old shell", { state: "gone", terminal: { alive: false, busy: false } }),
+      shell("pt-ended", here, 25, "short-lived", { terminal: { alive: true, busy: false, cwd } }),
+      shell("pt-failed", here, 26, "refused", { terminal: { alive: true, busy: false } }),
+      shell("pt-unsupported", here, 27, "old box", { terminal: { alive: true, busy: false } }),
+      tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", agentTab(1, "application-manager", { task: "task/browser/4b7c10", instruction: "Fill in the work history and education sections." })),
+      helper("t-c5728f", "w-appmgr", "application-manager", "Run the migration and check the row counts", "working"),
+      helper("t-d1000001", "w-coding", "coding-manager", "Build the thaali release and read the failures", "paused", 0),
+      helper("t-e1000002", "w-research", "research-specialist", "Collect the benchmark logs into one folder", "asking", 0),
+      helper("t-f1000003", "w-research", "research-specialist", "Tidy the Inbox", "idle", 1),
+    ],
+  };
+}
+
 /** The School workspace with a file tab of each kind of surface, a folder tab and one whose file is gone, at the workspace root. */
 function files(): NasWebTree {
   const base = folders();
@@ -222,6 +256,8 @@ export function webTree(scenario: Scenario): NasWebTree {
       return folders();
     case "web-files":
       return files();
+    case "web-terminals":
+      return terminals();
     default:
       return standard();
   }

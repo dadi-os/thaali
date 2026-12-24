@@ -12,7 +12,7 @@
  * `--polish` runs only the refinement captures (thread pill, thread scroll edges (blur does not render in WKWebView), System tile, Home timeline tile, Hath hover, Day view and its rail
  * at three sizes, session popovers with long content at the window's edges, Month, Segmented states); set `SNAP_DARK=1` for the dark scheme.
  *
- * `--flows` adds the scripted flows (agent sheet and takeover modal, toasts, System task rows and logs, chat thread) at
+ * `--flows` adds the scripted flows (agent sheet, toasts, System task rows and logs, chat thread) at
  * 1440 wide in the `normal`, `asking` and `long` scenarios; `--flows-only` runs just those, and `--flow <name>` just the flows
  * whose name starts with it (`--flow chaavi`).
  */
@@ -401,24 +401,6 @@ function disclosureJobs() {
     job("planner", "/planner?view=day&fixtures=planner-done", [{ eval: '[...document.querySelectorAll("[data-disclosure=folder] button")].find((b) => b.closest("[data-disclosure]").textContent.includes("Done"))?.click(); 0' }, { wait: 700 }, ...shot("planner-done")]),
     job("sheet-narrow", "/hath?agent=finance-specialist&fixtures=normal", [...shot("sheet-narrow")], 900, 700),
   ];
-}
-
-/**
- * The helper modal (`--flow helper-modal`): a terminal task opened from System in a 1440 by 900 window
- * and a small 1024 by 680 one, with the panel's size read back.
- */
-function helperModalJobs() {
-  const size = `(() => { const p = document.querySelector("[role=dialog]"); if (!p) return "none"; const r = p.getBoundingClientRect(); return Math.round(r.width) + "x" + Math.round(r.height) + " at " + Math.round(r.left) + "," + Math.round(r.top) + " of " + innerWidth + "x" + innerHeight; })()`;
-  const open = (id) => [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("${id}"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 300 }, { eval: clickText("button", id) }, { wait: 1300 }];
-  const job = (tag, width, height) => ({
-    name: `flow-helper-modal-${tag}`,
-    url: `${ORIGIN}/system?fixtures=normal`,
-    width,
-    height,
-    settleMs: 2500,
-    steps: [...open("b7710c"), { shot: `flow-helper-modal-${tag}~terminal.png` }, { eval: size }],
-  });
-  return [job("normal", 1440, 900), job("small", 1024, 680)];
 }
 
 /**
@@ -1070,6 +1052,39 @@ function fileTabJobs() {
 }
 
 /**
+ * The terminal tab (`--flow terminal`) on the `web-terminals` scenario at 1440: a live shell (running and at a prompt), long output, search in the scrollback, the actions menu, a dropped socket
+ * reattaching, a socket that cannot be reached (reconnecting), the shell ended, the session gone, a refusal and an old box, and a helper's shell in each state (working beside its agent's browser tab, paused with
+ * Ankur holding it, idle, asking), with the agents' workspace opened to show browser and terminal tabs together.
+ */
+function terminalTabJobs() {
+  const job = (name, steps, extra = {}) => ({ name: `flow-terminal-${name}`, url: `${ORIGIN}/?fixtures=web-terminals`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-terminal-${name}.png` }], ...extra });
+  const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]:not([data-agent])")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
+  const agent = (workspace, text) => [{ eval: '[...document.querySelectorAll(".web-side button[aria-expanded]")].find((b) => document.getElementById(b.getAttribute("aria-labelledby"))?.textContent.trim().startsWith("Agents"))?.click(); 0' }, { wait: 500 }, { eval: `[...document.querySelectorAll("button[data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(workspace)}))?.click(); 0` }, { wait: 600 }, ...(text === undefined ? [] : [{ eval: `[...document.querySelectorAll("[role=listitem][data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 3200 }])];
+  const wait = { wait: 3200 };
+  const press = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
+  return [
+    job("live", [open("thaali"), wait]),
+    job("busy", [open("build"), wait]),
+    job("long", [open("logs"), wait]),
+    job("find", [open("thaali"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); 0` }, { wait: 500 }, { eval: `(() => { const el = document.querySelector("input[aria-label='Find in the terminal']"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "error"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),
+    job("menu", [open("thaali"), wait, press("Actions"), { wait: 500 }]),
+    job("dropped", [open("thaali"), wait, { eval: `window.__pty.refuse("pt-live", "pty_dial_failed"); window.__pty.drop("pt-live"); 0` }, { wait: 700 }]),
+    job("reconnecting", [open("flaky link"), { wait: 4200 }]),
+    job("ended", [open("short-lived"), { wait: 1800 }]),
+    job("gone", [open("old shell"), wait]),
+    job("refused", [open("refused"), wait]),
+    job("old-box", [open("old box"), wait]),
+    job("agents-both", [...agent("application-manager")]),
+    job("helper-working", [...agent("application-manager", "Run the migration")]),
+    job("helper-paused", [...agent("coding-manager", "Build the thaali release")]),
+    job("helper-asking", [...agent("research-specialist", "Collect the benchmark")]),
+    job("helper-idle", [...agent("research-specialist", "Tidy the Inbox")]),
+    job("end-shell", [open("thaali"), wait, { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); 0` }, { wait: 700 }]),
+    job("new-terminal", [{ eval: `(() => { const row = [...document.querySelectorAll(".web-side button")].find((b) => b.getAttribute("aria-label") === "School"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 1000 })); })(); 0` }, { wait: 600 }]),
+  ];
+}
+
+/**
  * The system sidebar's folders and typed tabs (`--flow web-folders`) on the `web-folders` scenario at 1440: folders closed and open, a folder holding one tab of each kind (page, file, terminal,
  * helper session at work), long names, a kind this version does not know and its page-region state, the folder and tab menus, the plus menu, renaming in place, keyboard focus, and drags (a tab over a folder, between
  * tabs of a folder, a folder reordered, a session refused the root). The changed neighbours (agent workspace, local pointers, empty, loading, offline) are captured once each.
@@ -1391,22 +1406,6 @@ function flowJobs(scenario) {
       { click: '[aria-label^="Open browser task"]' },
       ...frames("takeover-open", [80, 300, 900]),
       { checks: "takeover-open" },
-    ]),
-    job("takeover", "/system", [
-      { eval: '[...document.querySelectorAll("button")].find((b) => b.textContent.includes("b7710c"))?.scrollIntoView({ block: "center" }); 0' },
-      { wait: 300 },
-      { eval: clickText("button", "b7710c") },
-      ...frames("takeover-terminal-watching", [1200]),
-      { eval: clickText("button", "Takeover") },
-      { wait: 700 },
-      { eval: `(() => { const pane = document.querySelector("pre[tabindex='0']"); for (const key of ["l", "s", " ", "-", "l", "a"]) pane.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); })(); 0` },
-      ...frames("takeover-terminal-typing", [900]),
-      { eval: expectText("$ ls -la") },
-      { eval: `document.querySelector("pre[tabindex='0']").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); 0` },
-      { wait: 500 },
-      { eval: clickText("button", "Return") },
-      { wait: 700 },
-      { eval: `(() => { const note = window.__fixtures.resumeNotes().at(-1)?.note ?? ""; if (!note.includes("ran: " + String.fromCharCode(96) + "ls -la")) console.error("flow expected a terminal summary note, got " + note); })(); 0` },
     ]),
     job("toasts", "/system", [
       { eval: "window.__mountSince = performance.now(); 0" },
@@ -1830,7 +1829,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

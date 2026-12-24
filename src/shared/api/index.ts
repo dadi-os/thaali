@@ -65,6 +65,7 @@ export async function initApi(): Promise<void> {
     transport = new FixtureTransport(fixtures);
     if (fixtures !== "nas-live") {
       (await import("../../dev/mockSession")).installMockSessions();
+      (await import("../../dev/mockPty")).installMockPty();
     }
     if (fixtures === "web-local") {
       (await import("../../dev/mockEngine")).installMockEngine((await import("../desktop/browser")).setBrowserEngine);

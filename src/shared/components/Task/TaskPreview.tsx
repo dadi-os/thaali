@@ -22,7 +22,7 @@ export type TaskPreviewProps = {
 
 /**
  * A helper's live screen, drawn as a browser window or a terminal. The whole frame is the button: hover shows an
- * expand mark, and a click opens the takeover. The chrome is the shell; the page or output is the child, scaled to the frame's width.
+ * expand mark, and a click opens the task's tab. The chrome is the shell; the page or output is the child, scaled to the frame's width.
  */
 export function TaskPreview({ kind, caption, label, children, onOpen }: TaskPreviewProps) {
   const browser = kind === "browser";

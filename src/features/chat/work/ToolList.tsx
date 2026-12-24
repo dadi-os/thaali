@@ -17,7 +17,7 @@ export function toolListTitle(tools: AgentTool[]): string {
 export type ToolListProps = {
   /** The agent's browser tabs and terminals, most recently steered first. Nothing is drawn for none. */
   tools: AgentTool[];
-  /** Opens a tool: its tab in the page region, or its terminal's modal. */
+  /** Opens a tool: its tab in the page region. */
   onOpen: (tool: AgentTool) => void;
   /** The time the rows' ages are measured from. */
   now?: number;
