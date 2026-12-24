@@ -193,7 +193,7 @@ export function WebSidebar() {
       void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
       if (plan.folder !== null) openFolders.set(plan.folder, true);
     } else if (plan.kind === "tab-move") setMoving({ tab: tree.tabs.find((tab) => tab.id === plan.tab)!, to: plan.workspace });
-    else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.index);
+    else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.tier, plan.index);
     else void web.placeWorkspace(plan.workspace, plan.index);
   };
   const dragging = useDragReorder<DropTarget>({
@@ -255,6 +255,8 @@ export function WebSidebar() {
       setOpenTab(null);
     }
   };
+  const reopenable = places.lastClosed(new Set(tree.tabs.filter((candidate) => candidate.workspace_id === workspaceId && candidate.kind !== "web").map((candidate) => candidate.id)));
+  useMenuAction("tab.reopen", () => (places.show(reopenable!), setOpenTab(reopenable!)), reopenable !== undefined);
   const handlers: WebActionHandlers = {
     newTab,
     rename: (target) => setField({ title: "Rename workspace", label: "Name", initial: target.name, confirm: "Rename", submit: (value) => web.renameWorkspace(target.id, value) }),
@@ -282,7 +284,7 @@ export function WebSidebar() {
     newFolder,
     renameFolder: (folder) => setNamingFolder(folder.id),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
-    placeFolder: (id, index) => void web.placeFolder(id, index),
+    placeFolder: (id, tier, index) => void web.placeFolder(id, tier, index),
     openTab: (tab) => setOpenTab(tab.id),
     updatePinned: (tab) => void web.updatePinned(tab),
   };

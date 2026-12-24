@@ -1,7 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import type { Scenario } from "../scenario";
-import { folderIdOf, foldersOf, isSystemOwned, withFolderAt, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
+import { folderIdOf, foldersOf, isSystemOwned, withFolderIn, sectionOf, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
 
 const REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 
@@ -94,7 +94,12 @@ export class FixtureWeb {
         bump({ ...t, folders: t.folders.filter((other) => other.id !== folder.id) });
         return undefined;
       }
-      if (typeof input.order === "number") bump(withFolderAt(t, folder.id, input.order));
+      if (typeof input.order === "number") bump(withFolderIn(t, folder.id, folder.pinned === true ? "pinned" : "temporary", input.order));
+      if (typeof input.pinned === "boolean" || typeof input.after === "string") {
+        const tier: Tier = (input.pinned ?? folder.pinned === true) ? "pinned" : "temporary";
+        const ids = sectionOf(t, folder.workspace_id, null, tier).filter((other) => other !== folder.id);
+        bump(withFolderIn(t, folder.id, tier, input.after === "" ? 0 : typeof input.after === "string" ? ids.indexOf(input.after) + 1 : ids.length));
+      }
       if (typeof input.name === "string") bump({ ...this.tree, folders: this.tree.folders.map((other) => (other.id === folder.id ? { ...other, name: input.name as string } : other)) });
       return this.tree.folders.find((other) => other.id === folder.id);
     }

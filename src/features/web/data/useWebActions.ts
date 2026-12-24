@@ -3,7 +3,7 @@ import { nas } from "../../../shared/api";
 import { clearWarning } from "../../../contexts/health";
 import { recordUndo } from "../../../contexts/undo";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebViewState, NasWebWorkspace } from "../../../types/nas";
-import { afterOf, foldersOf, folderIdOf, siblingsOf, tabName, tabsOf, tierOf, workspacesOf, withFolderAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { afterOf, folderIdOf, sectionOf, siblingsOf, tabName, tierOf, workspacesOf, withFolderIn, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedHome, updatePinnedTab } from "../pin";
 import { places } from "../file/places";
 import { deviceId } from "../file/sync";
@@ -65,13 +65,18 @@ export function useWebActions() {
 
   const putWorkspace = (id: string, index: number) => queued("move the workspace", (tree) => withWorkspaceAt(tree, id, index), { kind: "workspace", id, body: { order: index } });
 
-  const putFolder = (id: string, index: number) => queued("move the folder", (tree) => withFolderAt(tree, id, index), { kind: "folder", id, body: { order: index } });
+  const putFolder = (id: string, tier: Tier, index: number) => {
+    const tree = held();
+    const folder = tree?.folders.find((candidate) => candidate.id === id);
+    const section = tree === undefined || folder === undefined ? [] : sectionOf(tree, folder.workspace_id, null, tier);
+    return queued("move the folder", (current) => withFolderIn(current, id, tier, index), { kind: "folder", id, body: { pinned: tier === "pinned", after: afterOf(section, id, index) ?? "" } });
+  };
 
   /** Puts a tab at `index` of `tier` in `folder` (null is the root); the folder is named to the box only when the tab changes folder, as an older box takes no such field. */
   const putTab = (id: string, tier: Tier, index: number, folder: string | null) => {
     const tree = held();
     const tab = tree?.tabs.find((candidate) => candidate.id === id);
-    const section = tree === undefined || tab === undefined ? [] : tabsOf(tree, tab.workspace_id, folder)[tier].map((other) => other.id);
+    const section = tree === undefined || tab === undefined ? [] : sectionOf(tree, tab.workspace_id, folder, tier);
     const change = { pinned: tier === "pinned", after: afterOf(section, id, index) ?? "", ...(tab === undefined || folderIdOf(tab) === folder ? {} : { folder_id: folder ?? "" }) };
     return queued(tier === "pinned" ? "pin the tab" : "move the tab", (current) => withTabIn(current, id, tier, index, folder), { kind: "patch", id, body: change });
   };
@@ -85,14 +90,15 @@ export function useWebActions() {
       }
       return putWorkspace(id, index);
     },
-    placeFolder: (id: string, index: number) => {
+    placeFolder: (id: string, tier: Tier, index: number) => {
       const tree = held();
       const folder = tree?.folders.find((candidate) => candidate.id === id);
-      const was = tree === undefined || folder === undefined ? -1 : foldersOf(tree, folder.workspace_id).findIndex((other) => other.id === id);
-      if (was !== -1 && was !== index) {
-        recordUndo({ label: "move the folder", undo: () => putFolder(id, was) });
+      const wasTier: Tier = folder?.pinned === true ? "pinned" : "temporary";
+      const was = tree === undefined || folder === undefined ? -1 : sectionOf(tree, folder.workspace_id, null, wasTier).indexOf(id);
+      if (was !== -1 && (was !== index || wasTier !== tier)) {
+        recordUndo({ label: "move the folder", undo: () => putFolder(id, wasTier, was) });
       }
-      return putFolder(id, index);
+      return putFolder(id, tier, index);
     },
     /** Puts a tab at `index` of `tier` in `folder` (null is the root); left out, the tab stays in the folder it is in. */
     placeTab: (id: string, tier: Tier, index: number, folder?: string | null) => {
@@ -102,7 +108,7 @@ export function useWebActions() {
       if (tree !== undefined && tab !== undefined) {
         const was = tierOf(tab);
         const wasIn = folderIdOf(tab);
-        const at = tabsOf(tree, tab.workspace_id, wasIn)[was].findIndex((other) => other.id === id);
+        const at = sectionOf(tree, tab.workspace_id, wasIn, was).indexOf(id);
         const label = wasIn !== to ? "move the tab" : was === tier ? "move the tab" : tier === "pinned" ? "pin the tab" : "unpin the tab";
         if (was !== tier || at !== index || wasIn !== to) {
           recordUndo({ label, undo: () => putTab(id, was, at, wasIn) });
@@ -116,7 +122,7 @@ export function useWebActions() {
     createFolder: async (workspace: string, name: string): Promise<NasWebFolder> => {
       const before = held();
       const id = mintFolderId();
-      const folder: NasWebFolder = { id, workspace_id: workspace, name, order: before === undefined ? 0 : foldersOf(before, workspace).length };
+      const folder: NasWebFolder = { id, workspace_id: workspace, name, order: before === undefined ? 0 : sectionOf(before, workspace, null, "temporary").length, pinned: false };
       await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, folders: [...tree.folders, folder] }));
       webOutbox.enqueue({ kind: "newFolder", id, workspace, body: { id, name }, folder }, "create the folder", () => void settle(), () => void settle());
@@ -134,7 +140,7 @@ export function useWebActions() {
       const folder = held()?.folders.find((candidate) => candidate.id === id);
       await waited(() => nas.web.deleteFolder(id));
       if (folder !== undefined) {
-        recordUndo({ label: `delete ${folder.name}`, undo: () => waited(() => nas.web.createFolder(folder.workspace_id, { id: folder.id, name: folder.name })).then(() => queued("restore the folder position", (tree) => withFolderAt(tree, folder.id, folder.order), { kind: "folder", id: folder.id, body: { order: folder.order } })) });
+        recordUndo({ label: `delete ${folder.name}`, undo: () => waited(() => nas.web.createFolder(folder.workspace_id, { id: folder.id, name: folder.name })).then(() => queued("restore the folder position", (tree) => withFolderIn(tree, folder.id, folder.pinned === true ? "pinned" : "temporary", folder.order), { kind: "folder", id: folder.id, body: { order: folder.order } })) });
       }
     },
     /** Changes a pinned tab's bookmark; the page it is on is left alone. */
@@ -307,7 +313,21 @@ export function useWebActions() {
       forgetSnapshot(tab.id);
       const gone = (tree: NasWebTree): NasWebTree => ({ ...tree, tabs: tree.tabs.filter((other) => other.id !== tab.id) });
       if (tab.kind !== "web") {
-        await queued("close the tab", gone, { kind: "delete", id: tab.id });
+        await queued("delete the tab", gone, { kind: "delete", id: tab.id });
+        if (tab.kind === "file" || tab.kind === "terminal") {
+          // A file tab comes back where it was left; a terminal comes back as a new shell in the directory it was in.
+          recordUndo({
+            label: `delete ${tabName(tab)}`,
+            undo: async () => {
+              if (webOutbox.cancelDelete(tab.id)) {
+                return settle();
+              }
+              const folder = folderIdOf(tab);
+              const place = tab.kind === "file" ? { path: tab.path } : { cwd: tab.terminal?.cwd ?? tab.pinned_cwd };
+              await waited(() => nas.web.createTab(tab.workspace_id, { id: mintTabId(), kind: tab.kind as "file" | "terminal", ...place, title: tab.title, pinned: tab.pinned, ...(folder === null ? {} : { folder_id: folder }) }));
+            },
+          });
+        }
         return;
       }
       if (tab.where !== "local") {

@@ -92,6 +92,21 @@ describe("closing and deleting local tabs", () => {
     void undoLast();
     await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ url: "https://a.example/x", where: "local" })));
   });
+
+  it("deleting a file tab can be undone with its path, and a terminal comes back as a shell in its directory", async () => {
+    const file = { ...local({ pinned: false, pinned_url: undefined, url: "" }), where: "box", kind: "file", path: "file:///var/home/dadi/a.md", title: "a.md" } as NasWebTab;
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [file] });
+    createTab.mockResolvedValue(file);
+    await actions.deleteTab(file);
+    void undoLast();
+    await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ kind: "file", path: "file:///var/home/dadi/a.md" })));
+    createTab.mockClear();
+    const shell = { ...file, kind: "terminal", path: undefined, title: "build", terminal: { alive: true, busy: false, cwd: "/var/home/dadi/projects" } } as NasWebTab;
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [shell] });
+    await actions.deleteTab(shell);
+    void undoLast();
+    await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ kind: "terminal", cwd: "/var/home/dadi/projects" })));
+  });
 });
 
 describe("useWebActions", () => {

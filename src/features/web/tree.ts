@@ -113,26 +113,53 @@ export function withWorkspaceAt(tree: NasWebTree, id: string, index: number): Na
   return { ...tree, workspaces: renumbered(tree.workspaces, placed(workspacesOf(tree).map((workspace) => workspace.id), id, index)) };
 }
 
-/** The tree with a folder at position `index` among its workspace's folders. */
-export function withFolderAt(tree: NasWebTree, id: string, index: number): NasWebTree {
-  const moving = tree.folders.find((folder) => folder.id === id);
-  return moving === undefined ? tree : { ...tree, folders: renumbered(tree.folders, placed(foldersOf(tree, moving.workspace_id).map((folder) => folder.id), id, index)) };
+/** The ids of one section of a workspace in order: a folder's tabs (whatever their flag), or a tier of the root, whose root tabs and folders are one list. */
+export function sectionOf(tree: NasWebTree, workspaceId: string, folder: string | null, tier: Tier): string[] {
+  if (folder !== null) {
+    return folderTabs(tree, workspaceId, folder).map((tab) => tab.id);
+  }
+  return rootEntries(tree, workspaceId)[tier].map((entry) => (entry.kind === "tab" ? entry.tab.id : entry.folder.id));
 }
 
-/** The tree with a tab in `tier` of `folder` (null is the root) at position `index` among that place's tabs of the tier; the places it left are numbered again. */
+/** The tree with the tabs and folders named by `ids` numbered 0, 1, 2... in that order. */
+function numbered(tree: NasWebTree, ids: readonly string[]): NasWebTree {
+  const at = (id: string) => ids.indexOf(id);
+  return { ...tree, tabs: tree.tabs.map((tab) => (at(tab.id) < 0 ? tab : { ...tab, order: at(tab.id) })), folders: tree.folders.map((folder) => (at(folder.id) < 0 ? folder : { ...folder, order: at(folder.id) })) };
+}
+
+/** The tree with `id` (a root tab or a folder) put in `section` of its new place at `index`, and the section it left numbered again. */
+function withEntryIn(tree: NasWebTree, workspaceId: string, id: string, from: { folder: string | null; tier: Tier }, to: { folder: string | null; tier: Tier }, index: number): NasWebTree {
+  const placedIds = placed(sectionOf(tree, workspaceId, to.folder, to.tier), id, index);
+  const there = numbered(tree, placedIds);
+  const same = from.folder === to.folder && (to.folder !== null || from.tier === to.tier);
+  return same ? there : numbered(there, sectionOf(there, workspaceId, from.folder, from.tier).filter((other) => other !== id));
+}
+
+/** The tree with a folder in `tier` of the workspace's root at `index` among its root tabs and folders; the tier it left is numbered again. */
+export function withFolderIn(tree: NasWebTree, id: string, tier: Tier, index: number): NasWebTree {
+  const moving = tree.folders.find((folder) => folder.id === id);
+  if (moving === undefined) {
+    return tree;
+  }
+  const from = { folder: null, tier: moving.pinned === true ? "pinned" : "temporary" } as const;
+  const flagged = { ...tree, folders: tree.folders.map((folder) => (folder.id === id ? { ...folder, pinned: tier === "pinned" } : folder)) };
+  return withEntryIn(flagged, moving.workspace_id, id, from, { folder: null, tier }, index);
+}
+
+/**
+ * The tree with a tab at `index` of its new section: a tier of the root (where tabs and folders are one list) or a folder (whose tabs are one list whatever their flag, the tab keeping its own);
+ * the section it left is numbered again.
+ */
 export function withTabIn(tree: NasWebTree, id: string, tier: Tier, index: number, folder: string | null): NasWebTree {
   const moving = tree.tabs.find((tab) => tab.id === id);
   if (moving === undefined) {
     return tree;
   }
   const { folder_id: _left, ...rest } = moving;
-  const home = tree.tabs.map((tab) => (tab.id === id ? { ...rest, pinned: tier === "pinned", ...(folder === null ? {} : { folder_id: folder }) } : tab));
-  const held = { ...tree, tabs: home };
-  const section = (of: Tier, at: string | null) => tabsOf(held, moving.workspace_id, at)[of].map((tab) => tab.id);
-  const originFolder = folderIdOf(moving);
-  const origin = tierOf(moving);
-  const left = originFolder === folder && origin === tier ? [] : section(origin, originFolder).filter((other) => other !== id);
-  return { ...held, tabs: renumbered(renumbered(home, placed(section(tier, folder), id, index)), left) };
+  const moved = { ...rest, pinned: folder === null ? tier === "pinned" : moving.pinned, ...(folder === null ? {} : { folder_id: folder }) };
+  const held = { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? moved : tab)) };
+  const from = { folder: folderIdOf(moving), tier: tierOf(moving) };
+  return withEntryIn(held, moving.workspace_id, id, from, { folder, tier: folder === null ? tier : tierOf(moved) }, index);
 }
 
 /** The tab the one at `index` of a section sits after, for Nas's `after`; null when it is first. */

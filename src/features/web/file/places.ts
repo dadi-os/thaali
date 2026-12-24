@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 const here = new Map<string, string>();
 const asked = new Map<string, string>();
 const hidden = new Set<string>();
+const closedOrder: string[] = [];
 const listeners = new Set<() => void>();
 let version = 0;
 
@@ -42,6 +43,7 @@ export const places = {
   hide: (tab: string): void => {
     if (!hidden.has(tab)) {
       hidden.add(tab);
+      closedOrder.push(tab);
       changed();
     }
   },
@@ -52,11 +54,14 @@ export const places = {
     }
   },
   isHidden: (tab: string): boolean => hidden.has(tab),
+  /** The tab closed here most recently among `candidates` and still closed, for Reopen Closed Tab. */
+  lastClosed: (candidates: ReadonlySet<string>): string | undefined => [...closedOrder].reverse().find((id) => hidden.has(id) && candidates.has(id)),
   /** The IDE of `tab` is gone with the tab. */
   forget: (tab: string): void => {
     here.delete(tab);
     asked.delete(tab);
     hidden.delete(tab);
+    closedOrder.splice(0, closedOrder.length, ...closedOrder.filter((id) => id !== tab));
   },
 };
 

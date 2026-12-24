@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import { fixtureAgentWorkspace, fixtureTab, fixtureWorkspace } from "../../dev/fixtures/web";
-import { afterOf, foldersOf, insertIndex, isSystemOwned, leftWords, liveAgentWorkspaces, placed, tabsOf, visualTabs, withFolderAt, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
+import { afterOf, foldersOf, insertIndex, isSystemOwned, leftWords, liveAgentWorkspaces, placed, tabsOf, visualTabs, withFolderIn, sectionOf, withTabIn, withWorkspaceAt, workspacesOf } from "./tree";
 
 const tab = (id: string, workspace: string, pinned: boolean, order: number, expires?: string): NasWebTab => ({ ...fixtureTab(id, workspace, order, pinned, id, "https://a.example"), ...(expires === undefined ? {} : { expires_at: expires }) });
 const tree: NasWebTree = {
@@ -86,9 +86,21 @@ describe("folders", () => {
     expect(tabsOf(out, "a", "f1").temporary.map((t) => t.order)).toEqual([0]);
   });
 
-  it("puts a folder at a position among its workspace's folders", () => {
-    expect(ids(foldersOf(withFolderAt(held, "f2", 0), "a"))).toEqual(["f2", "f1"]);
-    expect(withFolderAt(held, "missing", 0)).toBe(held);
+  it("puts a folder at a position among the root's tabs and folders of a tier, and can pin it", () => {
+    const first = withFolderIn(held, "f2", "temporary", 0);
+    expect(sectionOf(first, "a", null, "temporary")).toEqual(["f2", "t1", "t2", "t3", "f1"]);
+    expect(sectionOf(first, "a", null, "temporary").map((id) => [...first.tabs, ...first.folders].find((e) => e.id === id)!.order)).toEqual([0, 1, 2, 3, 4]);
+    const pinned = withFolderIn(held, "f1", "pinned", 1);
+    expect(sectionOf(pinned, "a", null, "pinned")).toEqual(["p1", "f1", "p2"]);
+    expect(pinned.folders.find((f) => f.id === "f1")?.pinned).toBe(true);
+    expect(sectionOf(pinned, "a", null, "temporary")).toEqual(["t1", "t2", "t3", "f2"]);
+    expect(withFolderIn(held, "missing", "temporary", 0)).toBe(held);
+  });
+
+  it("keeps a tab's own flag inside a folder and renumbers the folder as one list", () => {
+    const into = withTabIn(held, "p1", "pinned", 1, "f1");
+    expect(into.tabs.find((t) => t.id === "p1")).toMatchObject({ pinned: true, folder_id: "f1" });
+    expect(sectionOf(into, "a", "f1", "temporary")).toEqual(["c1", "p1", "c2"]);
   });
 });
 

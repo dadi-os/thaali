@@ -81,7 +81,7 @@ describe("action lists", () => {
     });
     it("lists a folder's own actions, with delete destructive", () => {
       const list = folderActions(withKinds, withKinds.workspaces[0]!, folders[0]!, handlers);
-      expect(ids(list)).toEqual(["new-tab", "new-terminal", "rename", "move-down", "delete"]);
+      expect(ids(list)).toEqual(["new-tab", "new-terminal", "rename", "pin", "move-up", "move-down", "delete"]);
       expect(find(list, "delete").destructive).toBe(true);
       expect(has(workspaceActions(withKinds, withKinds.workspaces[0]!, handlers), "new-folder")).toBe(true);
     });
