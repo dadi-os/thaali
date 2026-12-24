@@ -90,9 +90,9 @@ CASES["files.link.message"] = () => (
     >
       <MarkdownBody
         content={[
-          "I filed the answers in [hw3.zip](box:///var/home/dadi/msu/semester-5/cse-431/submissions/hw3.zip) and the notes are in the",
-          "[materials folder](box:///var/home/dadi/msu/semester-5/cse-431/materials/). The earlier draft,",
-          "[hw2.pdf](box:///var/home/dadi/msu/semester-5/cse-431/submissions/hw2.pdf), was removed.",
+          "I filed the answers in [hw3.zip](file:///var/home/dadi/msu/semester-5/cse-431/submissions/hw3.zip) and the notes are in the",
+          "[materials folder](file:///var/home/dadi/msu/semester-5/cse-431/materials/). The earlier draft,",
+          "[hw2.pdf](file:///var/home/dadi/msu/semester-5/cse-431/submissions/hw2.pdf), was removed.",
         ].join(" ")}
       />
     </div>

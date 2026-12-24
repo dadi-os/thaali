@@ -209,7 +209,7 @@ export function messages(scenario: Scenario, agentId: string): DurableMessage[] 
     row(1175, true, "Check whether the two pending Chase charges are expected before Friday.", 52),
     row(1176, false, "Picked up. I'll read the October statement and compare against the budget.", 51),
     row(1178, true, "Retry the statement read; the first one timed out.", 30),
-    row(1179, false, "Both pending charges are expected:\n- **$12.40** Spotify, renews on the 3rd\n- **$38.00** gym, monthly\n\nReceipt: [receipt.png](box:///var/home/dadi/Inbox/2026-11/receipt.png)", 8, {}),
+    row(1179, false, "Both pending charges are expected:\n- **$12.40** Spotify, renews on the 3rd\n- **$38.00** gym, monthly\n\nReceipt: [receipt.png](file:///var/home/dadi/Inbox/2026-11/receipt.png)", 8, {}),
     row(1180, true, "Thanks", 6),
   ];
   if (agentId === "health-specialist") {
@@ -272,7 +272,7 @@ function richThread(row: (seq: number, fromUser: boolean, content: string, minut
     row(1136, true, withQuote(`Nothing else. ${"The remaining items are in order and I have noted each in the tracker. ".repeat(6)}`, "Can you move those notes into the budget sheet?\n\n> keep this as a quote\nand then continue"), 1.2),
     row(1137, false, withQuote("Last check: all three subscriptions renewed at their usual prices and the pending charges cleared this morning.", "Noted. I will check again on the 3rd when Spotify renews."), 1, {}),
     row(1138, true, withQuote("An older message that is no longer loaded in this thread", "Following up on that one"), 0.8),
-    row(1140, true, `[statement.pdf](box:///var/home/dadi/Inbox/2026-11/statement.pdf)\n${withQuote("Noted. I will check again on the 3rd when Spotify renews.", "Here is the October statement").trim()}`, 0.6),
+    row(1140, true, `[statement.pdf](file:///var/home/dadi/Inbox/2026-11/statement.pdf)\n${withQuote("Noted. I will check again on the 3rd when Spotify renews.", "Here is the October statement").trim()}`, 0.6),
     row(1139, true, encodeQuote("Noted. I will check again on the 3rd when Spotify renews.").trimEnd(), 0.5),
     row(1141, false, "Statement saved to Documents.", 0.4, {}),
     row(1142, false, "Budget sheet updated with October.", 0.3, {}),

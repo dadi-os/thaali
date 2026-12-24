@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../shared/api/errors";
-import { BOX_HOME, boxMarkdownLink, inboxFolder } from "../../shared/lib/content/boxLink";
+import { BOX_HOME, fileMarkdownLink, inboxFolder } from "../../shared/lib/content/fileLink";
 import type { DraftAttachment } from "../../shared/lib/content/attachments";
 import type { NasFileEntry } from "../../types/nas";
 import { insertLinks, messageWithLinks, pickerStart, uploadDrafts, UploadFailed } from "./inbox";
@@ -40,7 +40,7 @@ describe("uploadDrafts", () => {
   it("builds the link from the path Nas returned when the name was taken", async () => {
     const upload = vi.fn(async (folder: string) => ({ path: `${folder}/hw3 (2).pdf`, name: "hw3 (2).pdf", size: 1 }));
     const paths = await uploadDrafts([draft("hw3.pdf")], NOW, upload, vi.fn());
-    expect(messageWithLinks(paths, "")).toBe("[hw3 (2).pdf](box:///var/home/dadi/Inbox/2026-11/hw3%20%282%29.pdf)");
+    expect(messageWithLinks(paths, "")).toBe("[hw3 (2).pdf](file:///var/home/dadi/Inbox/2026-11/hw3%20%282%29.pdf)");
   });
 
   it("reports uploading then uploaded for each file", async () => {
@@ -85,7 +85,7 @@ describe("uploadDrafts", () => {
 
 describe("messageWithLinks", () => {
   const paths = [`${INBOX}/a.txt`, `${INBOX}/b (2).txt`];
-  const links = `${boxMarkdownLink(paths[0]!, false)}\n${boxMarkdownLink(paths[1]!, false)}`;
+  const links = `${fileMarkdownLink(paths[0]!, false)}\n${fileMarkdownLink(paths[1]!, false)}`;
 
   it("puts one link per line above what was typed", () => {
     expect(messageWithLinks(paths, "  please file these  ")).toBe(`${links}\nplease file these`);
@@ -99,7 +99,7 @@ describe("messageWithLinks", () => {
 describe("insertLinks", () => {
   const file = entry(`${BOX_HOME}/msu/hw3.pdf`, "file");
   const folder = entry(`${BOX_HOME}/msu/cse-431`, "folder");
-  const block = `${boxMarkdownLink(file.path, false)}\n${boxMarkdownLink(folder.path, true)}`;
+  const block = `${fileMarkdownLink(file.path, false)}\n${fileMarkdownLink(folder.path, true)}`;
 
   it("inserts each file and folder on its own line at the caret, keeping the text around it on its own lines", () => {
     const result = insertLinks("look at this please", 12, [file, folder]);
@@ -108,8 +108,8 @@ describe("insertLinks", () => {
   });
 
   it("appends at the end when there is no caret, and adds no break to an empty draft or after a line break", () => {
-    expect(insertLinks("", null, [file]).text).toBe(boxMarkdownLink(file.path, false));
-    expect(insertLinks("see:\n", null, [file]).text).toBe(`see:\n${boxMarkdownLink(file.path, false)}`);
+    expect(insertLinks("", null, [file]).text).toBe(fileMarkdownLink(file.path, false));
+    expect(insertLinks("see:\n", null, [file]).text).toBe(`see:\n${fileMarkdownLink(file.path, false)}`);
   });
 
   it("marks a folder with a trailing slash", () => {

@@ -17,7 +17,7 @@ import { FAILURE_TINT, REPORT_WORDS } from "./wake";
 import { Rich } from "./Rich";
 import { callLink } from "./links";
 import { useAgentIds, WorkLinkView } from "./WorkLinkView";
-import { BOX_HOME } from "../../../shared/lib/content/boxLink";
+import { BOX_HOME } from "../../../shared/lib/content/fileLink";
 import { callTarget, inputFields, middleCut, prettyJson, rawContent } from "./words";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";

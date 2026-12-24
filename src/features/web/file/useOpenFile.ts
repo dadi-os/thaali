@@ -7,14 +7,14 @@ import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import type { NasWebTree } from "../../../types/nas";
 import { placeFileTab } from "./open";
 
-/** How a `box://` link is opened: a plain click goes to the tab, a modified click (Cmd or Ctrl) makes the tab and stays where the person is, so several links can be queued from a message. */
-export type OpenBoxOptions = { background?: boolean };
+/** How a `file://` link is opened: a plain click goes to the tab, a modified click (Cmd or Ctrl) makes the tab and stays where the person is, so several links can be queued from a message. */
+export type OpenFileOptions = { background?: boolean };
 
 /**
  * Opens a path of the box as a tab of the workspace on show: the tab already pointing at it is focused, else one is made in the folder bound to the path's place (see {@link placeFileTab}).
  * A failure reaches the person as a toast, since a click has no field to show it in.
  */
-export function useOpenBox(): (path: string, folder: boolean, options?: OpenBoxOptions) => Promise<void> {
+export function useOpenFile(): (path: string, folder: boolean, options?: OpenFileOptions) => Promise<void> {
   const queryClient = useQueryClient();
   const web = useWebActions();
   return async (path, folder, options = {}) => {

@@ -94,7 +94,7 @@ function files(): NasWebTree {
   const base = folders();
   const here = "w-bio";
   const file = (id: string, order: number, path: string, title: string): NasWebTab => ({ ...fixtureTab(id, here, order, false, title, "", { state: "frozen", where: "box" }), kind: "file", path });
-  const home = "box:///var/home/dadi";
+  const home = "file:///var/home/dadi";
   return {
     ...base,
     folders: base.folders.map((folder) => (folder.id === "f-b0000001" ? { ...folder, path: `${home}/projects` } : folder)),
@@ -128,18 +128,18 @@ function folders(): NasWebTree {
     ...base,
     rev: 30,
     folders: [
-      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 0, path: "box://School/Biology 201" },
+      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 0, path: "file:///var/home/dadi/School/Biology 201" },
       { id: "f-b0000002", workspace_id: here, name: "Scratch", order: 1 },
       { id: "f-b0000003", workspace_id: here, name: "Reading list with a name too long to fit the sidebar", order: 2 },
     ],
     tabs: [
       ...base.tabs.filter((t) => t.id !== "t4" && t.id !== "t5"),
       { ...web, folder_id: "f-b0000001", order: 0, expires_at: ago(-(40 * MIN)) },
-      inFolder("c2", "f-b0000001", 1, "file", "notes.md", { path: "box://School/Biology 201/notes.md" }),
+      inFolder("c2", "f-b0000001", 1, "file", "notes.md", { path: "file:///var/home/dadi/School/Biology 201/notes.md" }),
       inFolder("c3", "f-b0000001", 2, "terminal", "build", { state: "live", terminal_id: "term-1" }),
       inFolder("c4", "f-b0000001", 3, "session", "Research helper", { state: "live", task_kind: "browser", task_id: "task-42", driving: { task: "task/browser/c4", since: ago(MIN), instruction: "Find the lab schedule" } }),
       inFolder("c5", "f-b0000003", 0, "unsupported", "From the future"),
-      inFolder("c6", "f-b0000003", 1, "file", "A file whose name is far longer than the room this sidebar gives it.md", { path: "box://School/long.md" }),
+      inFolder("c6", "f-b0000003", 1, "file", "A file whose name is far longer than the room this sidebar gives it.md", { path: "file:///var/home/dadi/School/long.md" }),
       tab("c7", here, 3, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen", snapshot_version: 3 }),
     ],
   };

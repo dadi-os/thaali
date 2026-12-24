@@ -1,7 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { nas } from "../../../../shared/api";
-import { BOX_HOME, ancestorsOf, parentPath } from "../../../../shared/lib/content/boxLink";
+import { BOX_HOME, ancestorsOf, parentPath } from "../../../../shared/lib/content/fileLink";
 import { Expandable } from "../../../../shared/ui/Expandable";
 import { Skeleton } from "../../../../shared/ui/Skeleton";
 import { listKey } from "./useFolder";

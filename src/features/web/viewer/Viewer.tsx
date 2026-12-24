@@ -4,7 +4,7 @@ import { neighbourAfterClose, placeAfterOpener } from "../paging";
 import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
 import { setOpenTab } from "../../../contexts/webTab";
-import { requestOpenBox } from "../../../contexts/files";
+import { requestOpenFile } from "../../../contexts/files";
 import { pushToast } from "../../../contexts/toasts";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { webErrorType } from "../../../shared/api/nas/web";
@@ -185,7 +185,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     disabledReason: finished(download) ? undefined : download.state === "failed" ? "The download failed" : "Still downloading",
     run: () => {
       if (download.path !== undefined) {
-        requestOpenBox({ path: download.path, folder: false });
+        requestOpenFile({ path: download.path, folder: false });
       }
     },
   }));

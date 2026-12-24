@@ -89,7 +89,7 @@ export type NasWebFolder = {
   name: string;
   /** Position among the workspace's folders, ascending. */
   order: number;
-  /** The box location the folder is bound to (`box://…` or an absolute path); absent for a plain group. */
+  /** The box location the folder is bound to (`file://…` or an absolute path); absent for a plain group. */
   path?: string;
 };
 
@@ -108,7 +108,7 @@ export type NasWebTab = {
   folder_id?: string;
   /** Absent only from a box that predates kinds, which reads as `web`; the decoder always sets it. */
   kind: NasWebTabKind;
-  /** `file`: the box path the tab points at (`box://…` or absolute). */
+  /** `file`: the box path the tab points at (`file://…` or absolute). */
   path?: string;
   /** `file`: where the viewer left off. */
   view_state?: NasWebViewState;

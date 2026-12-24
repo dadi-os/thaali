@@ -156,7 +156,7 @@ const LINKED_BLOCK: WorkBlock = {
     ]),
     turn(3, "Both charges are real. The summary goes in the box and career-manager gets the total.", [
       { name: "write_file", input: { path: `${HOME}/Documents/Finance/october-summary.md`, content: "# October\n\nTotal 2,184.20" }, result: "written" },
-      { name: "send_message", input: { to: "career-manager", content: "October total: 2,184.20. Summary: [october-summary.md](box:///var/home/dadi/Documents/Finance/october-summary.md)" }, result: "sent" },
+      { name: "send_message", input: { to: "career-manager", content: "October total: 2,184.20. Summary: [october-summary.md](file:///var/home/dadi/Documents/Finance/october-summary.md)" }, result: "sent" },
       { name: "recall_memory", input: { query: "gym membership monthly charge" }, result: "Gym 38.00 monthly" },
     ]),
   ],

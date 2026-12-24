@@ -11,12 +11,12 @@ import { MovePicker } from "./explorer";
 import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { fileActions, moveEntries, putBack, renameEntry, trashEntries, type Moved } from "./fileActions";
 import { useRefreshFiles } from "./explorer/useFolder";
-import { parentPath } from "../../../shared/lib/content/boxLink";
+import { parentPath } from "../../../shared/lib/content/fileLink";
 import type { NasFileEntry, NasWebTab } from "../../../types/nas";
 import { useWebActions } from "../data/useWebActions";
 import { FieldDialog, type FieldAsk } from "../sidebar/dialogs";
 import { Header } from "./Header";
-import { useOpenBox } from "./useOpenBox";
+import { useOpenFile } from "./useOpenFile";
 
 /** Props of {@link FileFrame}. */
 export type FileFrameProps = {
@@ -36,7 +36,7 @@ export type FileFrameProps = {
  * and the dialogs they need. A renamed or moved file keeps its tab: the tab for the new path is opened and this one closes. A trashed file stays on screen as gone, and Cmd-Z puts it back.
  */
 export function FileFrame({ tab, entry, status, controls, banner, children }: FileFrameProps) {
-  const openBox = useOpenBox();
+  const openBox = useOpenFile();
   const web = useWebActions();
   const refresh = useRefreshFiles();
   const [menu, setMenu] = useState<DOMRect | null>(null);

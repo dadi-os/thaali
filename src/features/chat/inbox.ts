@@ -1,6 +1,6 @@
 import type { NasFileEntry, NasUploaded } from "../../types/nas";
 import { ApiError } from "../../shared/api/errors";
-import { BOX_HOME, boxMarkdownLink, inboxFolder } from "../../shared/lib/content/boxLink";
+import { BOX_HOME, fileMarkdownLink, inboxFolder } from "../../shared/lib/content/fileLink";
 import type { DraftAttachment, DraftUpload } from "../../shared/lib/content/attachments";
 
 /** Puts `file` in `folder` on the box and answers where it landed: `nas.uploadFile`. */
@@ -52,7 +52,7 @@ export async function uploadDrafts(
 
 /** A message's text: one link per uploaded file on its own line, then what was typed (just the links when nothing was). */
 export function messageWithLinks(paths: string[], typed: string): string {
-  const links = paths.map((path) => boxMarkdownLink(path, false));
+  const links = paths.map((path) => fileMarkdownLink(path, false));
   return [...links, typed.trim()].filter((line) => line !== "").join("\n");
 }
 
@@ -65,7 +65,7 @@ export function insertLinks(draft: string, caret: number | null, entries: NasFil
   const at = caret ?? draft.length;
   const before = draft.slice(0, at);
   const after = draft.slice(at);
-  const block = entries.map((entry) => boxMarkdownLink(entry.path, entry.kind === "folder")).join("\n");
+  const block = entries.map((entry) => fileMarkdownLink(entry.path, entry.kind === "folder")).join("\n");
   const lead = before === "" || before.endsWith("\n") ? "" : "\n";
   const tail = after === "" || after.startsWith("\n") ? "" : "\n";
   const inserted = `${lead}${block}${tail}`;

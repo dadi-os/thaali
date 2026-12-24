@@ -6,7 +6,7 @@ import { ConfirmDialog } from "../../../../shared/overlay/ConfirmDialog";
 import { failureProps } from "../../../../shared/lib/ux/moduleState";
 import { failureFacts } from "../../../../shared/states/failure";
 import { StaleBanner, StateView } from "../../../../shared/states/ModuleState";
-import { BOX_HOME, baseName, parentPath } from "../../../../shared/lib/content/boxLink";
+import { BOX_HOME, baseName, parentPath } from "../../../../shared/lib/content/fileLink";
 import { useSize } from "../../../../shared/hooks/useSize";
 import { IconButton } from "../../../../shared/ui/Button";
 import { Breadcrumb, type BreadcrumbItem } from "../../../../shared/ui/Breadcrumb";

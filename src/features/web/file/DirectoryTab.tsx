@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { FilePane } from "./FilePreview";
 import { Explorer } from "./explorer";
-import { useOpenBox } from "./useOpenBox";
+import { useOpenFile } from "./useOpenFile";
 import type { NasFileEntry } from "../../../types/nas";
 
 /** Props of {@link DirectoryTab}. */
@@ -15,7 +15,7 @@ export type DirectoryTabProps = {
  * A single press selects and previews; Enter or a double-click on a file opens it as its own tab, so a folder is a launcher.
  */
 export function DirectoryTab({ path }: DirectoryTabProps) {
-  const openBox = useOpenBox();
+  const openBox = useOpenFile();
   const [folder, setFolder] = useState(path);
   const [selection, setSelection] = useState<NasFileEntry[]>([]);
   const [filter, setFilter] = useState("");

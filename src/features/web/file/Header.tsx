@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { baseName, parentPath } from "../../../shared/lib/content/boxLink";
+import { baseName, parentPath } from "../../../shared/lib/content/fileLink";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 
 /** Props of {@link Header}. */

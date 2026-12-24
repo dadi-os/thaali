@@ -1,5 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { parentPath } from "../../../shared/lib/content/boxLink";
+import { parentPath } from "../../../shared/lib/content/fileLink";
 import type { NasFsChanged } from "../../../types/nas";
 
 /** The last `fs_changed` event of a path, for who changed it; set by {@link reduceFileEvent}. */

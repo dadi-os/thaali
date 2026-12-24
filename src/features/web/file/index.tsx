@@ -1,6 +1,6 @@
 import { setOpenTab } from "../../../contexts/webTab";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
-import { parentPath } from "../../../shared/lib/content/boxLink";
+import { parentPath } from "../../../shared/lib/content/fileLink";
 import { Button } from "../../../shared/ui/Button";
 import type { NasWebTab } from "../../../types/nas";
 import { useWebActions } from "../data/useWebActions";
@@ -11,7 +11,7 @@ import { OtherFile } from "./OtherFile";
 import { TextFile } from "./TextFile";
 import { targetOf, type FileTarget } from "./target";
 import { useEntry } from "./useEntry";
-import { useOpenBox } from "./useOpenBox";
+import { useOpenFile } from "./useOpenFile";
 
 export { FileHost } from "./FileHost";
 
@@ -36,7 +36,7 @@ export function FileTab({ tab }: FileTabProps) {
 
 function Resolved({ tab, target }: { tab: NasWebTab; target: FileTarget }) {
   const { query, state, gone, forbidden } = useEntry(target.path);
-  const openBox = useOpenBox();
+  const openBox = useOpenFile();
   const web = useWebActions();
   if (gone) {
     return (

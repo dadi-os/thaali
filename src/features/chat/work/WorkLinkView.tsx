@@ -7,7 +7,7 @@ import { ChatLink } from "../../../shared/components/Markdown/ChatLink";
 import { TabLink } from "../../../shared/components/Markdown/TabLink";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { agentsQueryOptions } from "../../../shared/hooks/useEvents";
-import { baseName, boxHref } from "../../../shared/lib/content/boxLink";
+import { baseName, fileHref } from "../../../shared/lib/content/fileLink";
 import { TAB_SCHEME } from "../../../shared/lib/content/tabLink";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { Icon } from "../../../shared/ui/Icon";
@@ -40,7 +40,7 @@ export function WorkLinkView({ link, label }: WorkLinkViewProps) {
     return <TabName id={link.id} label={label} />;
   }
   if (link.kind === "file") {
-    return <FileLink href={boxHref(link.path, false)}>{label ?? baseName(link.path)}</FileLink>;
+    return <FileLink href={fileHref(link.path, false)}>{label ?? baseName(link.path)}</FileLink>;
   }
   if (link.kind === "web") {
     return <ChatLink href={link.url}>{label ?? link.url}</ChatLink>;

@@ -39,9 +39,9 @@ beforeEach(() => {
 });
 
 describe("the file actions", () => {
-  it("copies the link as a markdown-free box:// URL, with a slash for a folder, and the path as it is", async () => {
+  it("copies the link as a markdown-free file:// URL, with a slash for a folder, and the path as it is", async () => {
     await find("file.copy-link", [file, folder], {}).run();
-    expect(copyText).toHaveBeenLastCalledWith("box:///var/home/dadi/msu/hw%203%20%28final%29.pdf\nbox:///var/home/dadi/msu/work/");
+    expect(copyText).toHaveBeenLastCalledWith("file:///var/home/dadi/msu/hw%203%20%28final%29.pdf\nfile:///var/home/dadi/msu/work/");
     await find("file.copy-path", [file], {}).run();
     expect(copyText).toHaveBeenLastCalledWith(file.path);
   });
@@ -141,6 +141,6 @@ describe("the writes the actions lead to", () => {
 
   it("copies links through the same function the shortcut uses", async () => {
     await copyLinks([folder]);
-    expect(copyText).toHaveBeenCalledWith("box:///var/home/dadi/msu/work/");
+    expect(copyText).toHaveBeenCalledWith("file:///var/home/dadi/msu/work/");
   });
 });

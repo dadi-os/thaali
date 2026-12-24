@@ -20,7 +20,7 @@ import { createMathPlugin } from "@streamdown/math";
 import type { MermaidConfig, createMermaidPlugin } from "@streamdown/mermaid";
 import { normalizeMathDelimiters } from "../../lib/content/math";
 import { logLine } from "../../lib/log";
-import { parseBoxHref } from "../../lib/content/boxLink";
+import { parseFileHref } from "../../lib/content/fileLink";
 import { FileLink } from "../Files/FileLink";
 import { parseTabHref } from "../../lib/content/tabLink";
 import { ChatLink, PreviewLink } from "./ChatLink";
@@ -179,16 +179,18 @@ const code: CodeHighlighterPlugin = {
 };
 
 /**
- * Streamdown's rehype chain with `box` and `tab` added to the link protocols its sanitizer keeps: without it a `box://` link is
- * stripped to blocked text before it reaches the `a` component and its FileLink.
+ * Streamdown's rehype chain with `file` and `tab` added to the link protocols its sanitizer keeps, and its `harden` step left out:
+ * harden blocks `file:` links outright, so a `file://` link would reach the `a` component as blocked text. The sanitizer's protocol
+ * list still strips every scheme but http(s), mailto, `file` and `tab`, and the `a` component turns a `file://` target into
+ * a FileLink button (never an anchor), or plain text when it is not an absolute path.
  */
-function withBoxLinks(): PluggableList {
+function withFileLinks(): PluggableList {
   const [sanitize, schema] = defaultRehypePlugins.sanitize as [Plugin, { protocols?: { href?: string[] } }];
-  const protocols = { ...schema.protocols, href: [...(schema.protocols?.href ?? []), "box", "tab"] };
-  return [defaultRehypePlugins.raw!, [sanitize, { ...schema, protocols }], defaultRehypePlugins.harden!];
+  const protocols = { ...schema.protocols, href: [...(schema.protocols?.href ?? []), "file", "tab"] };
+  return [defaultRehypePlugins.raw!, [sanitize, { ...schema, protocols }]];
 }
 
-const rehypePlugins = withBoxLinks();
+const rehypePlugins = withFileLinks();
 
 const plugins: PluginConfig = {
   code,
@@ -238,7 +240,7 @@ const components: Components = {
     if (parseTabHref(href) !== null) {
       return <TabLink href={href}>{children}</TabLink>;
     }
-    return parseBoxHref(href) === null ? <ChatLink href={href}>{children}</ChatLink> : <FileLink href={href}>{children}</FileLink>;
+    return parseFileHref(href) === null ? <ChatLink href={href}>{children}</ChatLink> : <FileLink href={href}>{children}</FileLink>;
   },
   table({ node: _node, ...props }) {
     return (

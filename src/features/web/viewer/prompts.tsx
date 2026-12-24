@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
-import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/boxLink";
+import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/fileLink";
 import { Dialog } from "../../../shared/overlay/Dialog";
 import { Button, ButtonGroup } from "../../../shared/ui/Button";
 import { TextField } from "../../../shared/ui/Field";

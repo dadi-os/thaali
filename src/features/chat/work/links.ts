@@ -1,4 +1,4 @@
-import { BOX_HOME } from "../../../shared/lib/content/boxLink";
+import { BOX_HOME } from "../../../shared/lib/content/fileLink";
 import type { PresenceTarget, WorkToolCall } from "../../../types/hath";
 
 /**

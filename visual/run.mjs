@@ -800,7 +800,7 @@ function fileDividerJobs() {
 
 /**
  * Links in chat text (`--flow links`), on the `chat-rich` thread: plain blue text at rest, the solid chip on hover and on keyboard
- * focus, a link wrapped over two lines hovered (a chip per line), a link in a table and a box:// file link hovered; each reads
+ * focus, a link wrapped over two lines hovered (a chip per line), a link in a table and a file:// file link hovered; each reads
  * back the link's colours and whether the line moved.
  */
 function linksJobs() {

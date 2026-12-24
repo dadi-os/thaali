@@ -58,8 +58,8 @@ describe("quote encoding", () => {
 });
 
 describe("replies sent with files", () => {
-  const a = "[a.png](box:///var/home/dadi/Inbox/2026-11/a.png)";
-  const b = "[b\\[1\\].pdf](box:///var/home/dadi/Inbox/2026-11/b%5B1%5D.pdf)";
+  const a = "[a.png](file:///var/home/dadi/Inbox/2026-11/a.png)";
+  const b = "[b\\[1\\].pdf](file:///var/home/dadi/Inbox/2026-11/b%5B1%5D.pdf)";
 
   it("returns the links, the quote and the reply", () => {
     expect(parseReply(`${a}\n${b}\n> quoted\n\nreply`)).toEqual({ files: `${a}\n${b}`, quote: "quoted", body: "reply" });

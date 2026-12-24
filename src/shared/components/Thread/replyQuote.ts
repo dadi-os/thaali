@@ -2,7 +2,7 @@
  * How a reply carries the message it answers, shared with Khisso: the quoted message's text as a
  * Markdown blockquote ahead of the reply, one `> ` line per line, then a blank line, then the reply.
  * The text is the message as it reads (no Markdown marks), cut to {@link QUOTED_CHARACTERS} with a
- * trailing `…`. The quote names no author. A message sent with files carries one box:// Markdown link
+ * trailing `…`. The quote names no author. A message sent with files carries one file:// Markdown link
  * per file on lines of their own ahead of all of this.
  */
 
@@ -32,7 +32,7 @@ export function withQuote(quoted: string | null, words: string): string {
 
 /** A message split into the file links it opens with, the quote after them, and the reply. */
 export type ParsedReply = {
-  /** The leading box:// link lines, one per line; "" when none (or when there is no quote, the links then stay in `body`). */
+  /** The leading file:// link lines, one per line; "" when none (or when there is no quote, the links then stay in `body`). */
   files: string;
   /** The quoted text with its marks removed, or null when the message does not carry a quote. */
   quote: string | null;
@@ -40,10 +40,10 @@ export type ParsedReply = {
   body: string;
 };
 
-const FILE_LINK = /^!?\[(?:\\.|[^\]\\])*\]\(box:\/\/[^)\s]*\)$/;
+const FILE_LINK = /^!?\[(?:\\.|[^\]\\])*\]\(file:\/\/[^)\s]*\)$/;
 
 /**
- * Splits `text` into the file links, the quote and the reply. After lines made only of box:// links (and any
+ * Splits `text` into the file links, the quote and the reply. After lines made only of file:// links (and any
  * blank lines), a quote is a run of lines starting with `>`, followed by a blank line or the end of the text;
  * a blockquote or links in the reply itself are left as they are. Without a quote the whole text is the body.
  */

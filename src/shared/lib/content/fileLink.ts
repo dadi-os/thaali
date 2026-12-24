@@ -1,10 +1,10 @@
-/** The dadi home on the box: the root of the explorer and of every `box://` link. */
+/** The dadi home on the box: the root of the explorer and of every `file://` link. */
 export const BOX_HOME = "/var/home/dadi";
 
 /** The scheme a link to a file or folder on the box carries. */
-export const BOX_SCHEME = "box://";
+export const FILE_SCHEME = "file://";
 
-/** A parsed `box://` link. */
+/** A parsed `file://` link. */
 export type BoxLink = {
   /** The absolute path, with no trailing slash (except the root). */
   path: string;
@@ -41,21 +41,21 @@ function encodeSegment(segment: string): string {
   return encodeURIComponent(segment).replace(/\(/g, "%28").replace(/\)/g, "%29");
 }
 
-/** The `box://` link target for `path`: each segment percent-encoded, and a trailing slash for a folder. */
-export function boxHref(path: string, folder: boolean): string {
+/** The `file://` link target for `path`: each segment percent-encoded, and a trailing slash for a folder. */
+export function fileHref(path: string, folder: boolean): string {
   const encoded = path.split("/").map(encodeSegment).join("/");
-  return `${BOX_SCHEME}${encoded}${folder && !encoded.endsWith("/") ? "/" : ""}`;
+  return `${FILE_SCHEME}${encoded}${folder && !encoded.endsWith("/") ? "/" : ""}`;
 }
 
 /**
- * Parse a link target as {@link boxHref} writes it.
- * @returns null for anything that is not an absolute `box://` path, or that climbs with `..`
+ * Parse a link target as {@link fileHref} writes it.
+ * @returns null for anything that is not an absolute `file://` path, or that climbs with `..`
  */
-export function parseBoxHref(href: string): BoxLink | null {
-  if (!href.startsWith(`${BOX_SCHEME}/`)) {
+export function parseFileHref(href: string): BoxLink | null {
+  if (!href.startsWith(`${FILE_SCHEME}/`)) {
     return null;
   }
-  const raw = href.slice(BOX_SCHEME.length);
+  const raw = href.slice(FILE_SCHEME.length);
   let decoded: string;
   try {
     decoded = decodeURIComponent(raw);
@@ -71,10 +71,10 @@ export function parseBoxHref(href: string): BoxLink | null {
   return { path: path === "" ? "/" : path, folder };
 }
 
-/** The Markdown link to `path` as a message carries it: its name as the text (brackets escaped) and its {@link boxHref} as the target. */
-export function boxMarkdownLink(path: string, folder: boolean): string {
+/** The Markdown link to `path` as a message carries it: its name as the text (brackets escaped) and its {@link fileHref} as the target. */
+export function fileMarkdownLink(path: string, folder: boolean): string {
   const name = baseName(path).replace(/[\\[\]]/g, "\\$&");
-  return `[${name}](${boxHref(path, folder)})`;
+  return `[${name}](${fileHref(path, folder)})`;
 }
 
 /** The Inbox folder Ankur's uploads land in for the month `now` falls in (local time), as `<home>/Inbox/<yyyy-mm>`. */

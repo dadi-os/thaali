@@ -3,7 +3,7 @@ import { nas } from "../../../shared/api";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { saveFile } from "../../../shared/desktop/download";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { boxHref, childPath, parentPath } from "../../../shared/lib/content/boxLink";
+import { fileHref, childPath, parentPath } from "../../../shared/lib/content/fileLink";
 import type { NasFileEntry } from "../../../types/nas";
 
 /** What the actions on files need from the surface that shows them; an action whose handler is absent is not offered. */
@@ -20,9 +20,9 @@ export type FileActionDeps = {
   onTrash?: (entries: NasFileEntry[]) => void;
 };
 
-/** The `box://` link to an entry: a folder's ends in a slash. */
+/** The `file://` link to an entry: a folder's ends in a slash. */
 export function linkOf(entry: NasFileEntry): string {
-  return boxHref(entry.path, entry.kind === "folder");
+  return fileHref(entry.path, entry.kind === "folder");
 }
 
 /** Put the entries' links on the clipboard as plain text, one a line. */

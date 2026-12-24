@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { IconButton } from "../../ui/Button";
 import { RISE } from "../../motion";
 import { useContextActions } from "../../interaction/contextMenu";
-import { BOX_SCHEME } from "../../lib/content/boxLink";
+import { FILE_SCHEME } from "../../lib/content/fileLink";
 import { messageKey, type ChatMessage } from "../../../contexts/chat";
 import { MarkdownBody } from "../Markdown";
 import { messageActions } from "./actions";
@@ -117,7 +117,7 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
                 {files === "" ? null : <MarkdownBody content={files} compact />}
                 {quote === null ? null : <QuoteBlock text={quote} onJump={onJumpToQuote} />}
                 {/* The words in their own span: a bare text node after the block quote sits in an anonymous block, where WebKit paints no search highlight. */}
-                {body.includes(`](${BOX_SCHEME}`) ? <MarkdownBody content={body} compact /> : <span>{body}</span>}
+                {body.includes(`](${FILE_SCHEME}`) ? <MarkdownBody content={body} compact /> : <span>{body}</span>}
               </div>
             ) : null}
           </div>

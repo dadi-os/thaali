@@ -1,4 +1,4 @@
-import { BOX_SCHEME, parseBoxHref, boxHref } from "../../../shared/lib/content/boxLink";
+import { FILE_SCHEME, parseFileHref, fileHref } from "../../../shared/lib/content/fileLink";
 import type { NasWebTab } from "../../../types/nas";
 
 /** What a file tab points at: an absolute box path, a folder when it was linked with a trailing slash. */
@@ -8,12 +8,12 @@ export type FileTarget = {
 };
 
 /**
- * The target of a file tab. The box stores `box://…` or an absolute path; a trailing slash marks a folder.
+ * The target of a file tab. The box stores `file://…` or an absolute path; a trailing slash marks a folder.
  * @throws When the tab names no readable box path.
  */
 export function targetOf(tab: Pick<NasWebTab, "path">): FileTarget {
   const raw = tab.path ?? "";
-  const parsed = parseBoxHref(raw.startsWith(BOX_SCHEME) ? raw : `${BOX_SCHEME}${raw}`);
+  const parsed = parseFileHref(raw.startsWith(FILE_SCHEME) ? raw : `${FILE_SCHEME}${raw}`);
   if (parsed === null) {
     throw new Error(`file tab names no box path: "${raw}"`);
   }
@@ -22,5 +22,5 @@ export function targetOf(tab: Pick<NasWebTab, "path">): FileTarget {
 
 /** The `path` a file tab is stored with for `target`. */
 export function tabPathOf(target: FileTarget): string {
-  return boxHref(target.path, target.folder);
+  return fileHref(target.path, target.folder);
 }

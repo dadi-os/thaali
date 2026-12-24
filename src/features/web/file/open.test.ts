@@ -7,10 +7,10 @@ const tree = {
   rev: 1,
   workspaces: [{ id: "w-1", name: "A", order: 0 }],
   folders: [
-    { id: "f-00000001", workspace_id: "w-1", name: "dadi", order: 0, path: "box:///var/home/dadi/projects" },
+    { id: "f-00000001", workspace_id: "w-1", name: "dadi", order: 0, path: "file:///var/home/dadi/projects" },
     { id: "f-00000002", workspace_id: "w-1", name: "thaali", order: 1, path: "/var/home/dadi/projects/thaali" },
   ],
-  tabs: [tab("t-1", "w-1", "box:///var/home/dadi/a.md"), tab("t-2", "w-2", "box:///var/home/dadi/b.md")],
+  tabs: [tab("t-1", "w-1", "file:///var/home/dadi/a.md"), tab("t-2", "w-2", "file:///var/home/dadi/b.md")],
 } as unknown as NasWebTree;
 
 describe("placeFileTab", () => {

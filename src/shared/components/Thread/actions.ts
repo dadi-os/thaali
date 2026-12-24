@@ -105,7 +105,7 @@ export type AttachActionDeps = {
 
 /**
  * The + menu of a composer (a thread's and Talk to Dadi's), in Khisso's order: a photo from the device's camera and files from
- * the device upload to this month's Inbox and are sent as box:// links; Link from box links what is already there.
+ * the device upload to this month's Inbox and are sent as file:// links; Link from box links what is already there.
  */
 export function attachActions(deps: AttachActionDeps): ActionList {
   return [

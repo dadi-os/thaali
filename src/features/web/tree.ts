@@ -149,7 +149,7 @@ export function tabDomain(tab: NasWebTab): string {
 /** What each kind of tab is called when it has no name of its own. */
 const KIND_NAME: Record<NasWebTabKind, string> = { web: "New tab", file: "File", terminal: "Terminal", session: "Helper session", unsupported: "Unsupported tab" };
 
-/** The last part of a box path, `box://Projects/course/notes.md` being `notes.md`. */
+/** The last part of a box path, `file://Projects/course/notes.md` being `notes.md`. */
 function basename(path: string): string {
   return path.replace(/\/+$/, "").split("/").pop() ?? path;
 }

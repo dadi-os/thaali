@@ -42,7 +42,7 @@ function tabSubject(tab: NasWebTab): string {
     case "web":
       return tab.url === "" || tab.url === "about:blank" ? "" : shortAddress(tab.url);
     case "file":
-      return (tab.path ?? "").replace(/^box:\/\//, "");
+      return (tab.path ?? "").replace(/^file:\/\//, "");
     case "terminal":
       return "Terminal";
     case "session":

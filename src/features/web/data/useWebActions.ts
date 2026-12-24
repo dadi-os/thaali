@@ -7,7 +7,7 @@ import { afterOf, foldersOf, folderIdOf, siblingsOf, tabName, tabsOf, tierOf, wo
 import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
 import { tabPathOf, type FileTarget } from "../file/target";
-import { baseName } from "../../../shared/lib/content/boxLink";
+import { baseName } from "../../../shared/lib/content/fileLink";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
 import { dropReport, litPage, markDim, rememberClosed } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";

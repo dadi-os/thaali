@@ -5,12 +5,12 @@ import { isMeshOnline, nas } from "../../../shared/api";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { useListNav } from "../../../shared/interaction/useListNav";
-import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/boxLink";
+import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/fileLink";
 import { fuzzyMatch, rank } from "../../../shared/lib/ux/fuzzy";
 import { Modal } from "../../../shared/overlay/Modal";
 import { FADE, SPRING_GLIDE, stagger } from "../../../shared/motion";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
-import { useOpenBox } from "./useOpenBox";
+import { useOpenFile } from "./useOpenFile";
 
 /** How many of the newest paths the palette searches; Nas answers newest first. */
 const SEARCH_LIMIT = 5000;
@@ -51,7 +51,7 @@ export function QuickOpen() {
 
 function Palette({ onClose }: { onClose: () => void }) {
   const { state: connection } = useConnection();
-  const openBox = useOpenBox();
+  const openBox = useOpenFile();
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);

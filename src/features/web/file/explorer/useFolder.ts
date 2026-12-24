@@ -3,7 +3,7 @@ import { ApiError } from "../../../../shared/api/errors";
 import { isMeshOnline, nas } from "../../../../shared/api";
 import { useConnection } from "../../../../shared/hooks/useConnection";
 import { useModuleState } from "../../../../shared/hooks/useModuleState";
-import { BOX_HOME, baseName, parentPath } from "../../../../shared/lib/content/boxLink";
+import { BOX_HOME, baseName, parentPath } from "../../../../shared/lib/content/fileLink";
 import type { NasFileEntry, NasFileList } from "../../../../types/nas";
 
 /** The React Query key of a folder's listing; every file query sits under `["nas", "files"]`. */
