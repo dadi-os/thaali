@@ -33,6 +33,8 @@ const SETTLE_MS = { loading: 900, blip: 6500, many: 4500, live: 9000 };
 
 function args() {
   const out = {};
+  // The scheme is forced by the flag, never taken from the OS: anything but SNAP_DARK=1 is light.
+  process.env.SNAP_DARK = process.env.SNAP_DARK === "1" ? "1" : "0";
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
     if (!argv[i].startsWith("--")) throw new Error(`unexpected argument ${argv[i]}`);

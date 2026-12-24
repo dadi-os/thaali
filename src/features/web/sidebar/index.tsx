@@ -93,11 +93,7 @@ function WorkspaceDots({ count, at, toward }: { count: number; at: number; towar
 function Header({ title, dots }: { title: string; dots: { count: number; at: number; toward: number | null } | null }) {
   return (
     <div className="web-section flex h-10 flex-none items-center gap-2 pr-3 pl-4">
-      <AnimatePresence initial={false} mode="wait">
-        <motion.span key={title} {...FADE} className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">
-          {title}
-        </motion.span>
-      </AnimatePresence>
+      <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
       <AnimatePresence initial={false}>
         {dots === null ? null : (
           <motion.span key="dots" {...FADE} className="flex-none">
