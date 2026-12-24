@@ -67,6 +67,8 @@ export function completionJobs() {
   const content = ".cm-content";
   const type = (text) => ({ eval: `document.execCommand("insertText", false, ${JSON.stringify(text)}); 0` });
   const ctrlSpace = { eval: `document.querySelector(${JSON.stringify(content)}).dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", ctrlKey: true, bubbles: true, cancelable: true })); 0` };
+  const key = (name) => ({ eval: `document.querySelector(${JSON.stringify(content)}).dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true })); 0` });
+  const lineText = (index) => `document.querySelectorAll(".cm-line")[${index}].textContent`;
   const options = `[...document.querySelectorAll(".cm-tooltip-autocomplete li")].map((li) => li.textContent.trim()).slice(0, 12).join(" | ") + (() => { const t = document.querySelector(".cm-tooltip-autocomplete"); if (!t) return ""; const r = t.getBoundingClientRect(); return " @ " + [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), getComputedStyle(t).opacity].join(" "); })()`;
   const job = (name, query, steps) => ({
     name: `flow-completion-${name}`,
@@ -82,5 +84,64 @@ export function completionJobs() {
     job("path", "completion.path", [type("onents/"), { wait: 600 }]),
     job("markdown-path", "completion.markdown", [ctrlSpace, { wait: 600 }]),
     job("explicit", "completion.code", [type("\nrend"), ctrlSpace]),
+    job("latex", "completion.latex", [type("c")]),
+    job("tab-accepts", "completion.path", [type("onents/"), { wait: 600 }, key("Tab"), { wait: 400 }, { eval: lineText(1) }]),
+    job("enter-accepts", "completion.code", [type("\nrend"), { wait: 600 }, key("Enter"), { wait: 400 }, { eval: lineText(9) }]),
+    job("escape-closes", "completion.code", [type("\nrend"), { wait: 600 }, key("Escape"), { wait: 400 }]),
+  ];
+}
+
+/** Dragging to link (`--flow drag`): synthetic pointer drags from each kind of source onto the thread composer of `schedule-specialist`, shot over the composer and after the drop, with the draft read back. */
+export function dragJobs() {
+  const composer = "[data-link-drop]";
+  const centre = (find) => `(() => { const el = ${find}; if (!el) throw new Error("no source"); const r = el.getBoundingClientRect(); return { el, x: r.left + Math.min(r.width / 2, 60), y: r.top + r.height / 2 }; })()`;
+  const target = `(() => { const r = document.querySelector("${composer}").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
+  const pointer = (type, x, y) => `new PointerEvent("${type}", { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, pointerType: "mouse", clientX: ${x}, clientY: ${y} })`;
+  const row = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
+  const listItem = (text) => `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))`;
+  const grab = (find, to = "composer") => ({ eval: `(() => { const s = ${centre(find)}; const t = ${to === "composer" ? target : to}; window.__drag = { s, t }; s.el.dispatchEvent(${pointer("pointerdown", "s.x", "s.y")}); window.dispatchEvent(${pointer("pointermove", "s.x + 12", "s.y + 12")}); window.dispatchEvent(${pointer("pointermove", "(s.x + t.x) / 2", "(s.y + t.y) / 2")}); window.dispatchEvent(${pointer("pointermove", "t.x", "t.y")}); return "held"; })()` });
+  const release = { eval: `(() => { const { t } = window.__drag; window.dispatchEvent(${pointer("pointerup", "t.x", "t.y")}); return "released"; })()` };
+  const escape = { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` };
+  const draft = { eval: `document.querySelector("${composer} textarea").value` };
+  const state = { eval: `[document.querySelector("${composer}")?.innerText.includes("Drop to link") ? "overlay" : "no overlay", document.body.textContent.includes("Drop to link") ? "ghost-or-overlay" : "none", [...document.querySelectorAll("[role=listitem]")].map((el) => el.textContent.trim().slice(0, 14)).join(",")].join(" ; ")` };
+  const job = (name, steps, url = "web-files") => ({
+    name: `flow-drag-${name}`,
+    url: `${ORIGIN}/?fixtures=${url}`,
+    width: 1440,
+    height: 900,
+    settleMs: 2500,
+    steps: [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("schedule-specialist"))?.click(); 0` }, { wait: 2000 }, { eval: `${listItem("schedule.ts")}?.click(); 0` }, { wait: 1500 }, ...steps],
+  });
+  const dropped = (name, find, extra = []) => job(name, [...extra, grab(find), { wait: 400 }, { shot: `flow-drag-${name}-over.png` }, state, release, { wait: 500 }, { shot: `flow-drag-${name}-dropped.png` }, draft]);
+  const tree = row('[role=treeitem][data-path$="/src/App.tsx"]');
+  return [
+    dropped("tree", tree),
+    dropped("tab-web", listItem("Mitochondria")),
+    dropped("tab-file", listItem("dadi-notes.md")),
+    job("tab-terminal", [grab(listItem("flaky link")), { wait: 400 }, { shot: "flow-drag-tab-terminal-over.png" }, release, { wait: 500 }, { shot: "flow-drag-tab-terminal-dropped.png" }, draft], "web-terminals"),
+    job("cancel", [grab(tree), { wait: 300 }, state, escape, { wait: 400 }, state, { eval: `window.dispatchEvent(${pointer("pointerup", "window.__drag.t.x", "window.__drag.t.y")}); 0` }, { wait: 300 }, { shot: "flow-drag-cancel.png" }, draft]),
+    job("search", [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Search")?.click(); 0` }, { wait: 500 }, { eval: typeInto("input[placeholder*=earch]", "rooms") }, { wait: 1200 }, grab(row("[role=option] .font-mono")?.toString() ? 'document.querySelector("[role=option]")' : 'document.querySelector("[role=option]")'), { wait: 400 }, { shot: "flow-drag-search-over.png" }, release, { wait: 500 }, { shot: "flow-drag-search-dropped.png" }, draft]),
+    job("editor-selection", [
+      { eval: `(() => { const lines = document.querySelectorAll(".cm-line"); const a = lines[7].getBoundingClientRect(); const b = lines[8].getBoundingClientRect(); const at = (type, x, y, target) => target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x, clientY: y, detail: 1 })); const content = document.querySelector(".cm-content"); content.focus(); at("mousedown", a.left + 4, a.top + a.height / 2, lines[7]); at("mousemove", b.left + 300, b.top + b.height / 2, document); at("mouseup", b.left + 300, b.top + b.height / 2, document); return "selected"; })()` },
+      { wait: 500 },
+      { eval: `(() => { const dt = new DataTransfer(); window.__dt = dt; document.querySelector(".cm-content").dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true, dataTransfer: dt })); const form = document.querySelector("[data-link-drop]"); form.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: dt })); return dt.types.join(","); })()` },
+      { wait: 500 },
+      { shot: "flow-drag-editor-selection-over.png" },
+      { eval: `document.querySelector("[data-link-drop]").dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: window.__dt })); 0` },
+      { wait: 500 },
+      { shot: "flow-drag-editor-selection-dropped.png" },
+      draft,
+    ]),
+    job("landing", [
+      { eval: typeInto("[data-link-drop] textarea", "[Card.tsx:2-4](file:///var/home/dadi/projects/thaali/src/components/Card.tsx#L2-L4)") },
+      { wait: 300 },
+      { eval: press("[data-link-drop] textarea", "Enter") },
+      { wait: 1500 },
+      { eval: `[...document.querySelectorAll(".chat-link")].filter((b) => b.textContent.includes("Card.tsx")).pop()?.click(); 0` },
+      { wait: 2500 },
+      { shot: "flow-drag-landing.png" },
+      { eval: `[document.body.innerText.match(/Ln \\d+, Col \\d+/)?.[0], document.querySelector(".cm-activeLine")?.textContent].join(" | ")` },
+    ]),
+    job("reorder", [grab(listItem("grades.csv"), `(() => { const r = ${listItem("notes.json")}.getBoundingClientRect(); return { x: r.left + 60, y: r.top + 4 }; })()`), { wait: 400 }, { shot: "flow-drag-reorder-over.png" }, release, { wait: 800 }, { shot: "flow-drag-reorder-dropped.png" }, state, draft]),
   ];
 }

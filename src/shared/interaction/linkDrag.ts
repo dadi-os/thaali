@@ -61,7 +61,7 @@ export function endLinkDrag(release?: { x: number; y: number; markdown: string }
 
 /**
  * Starts a link drag from a press on a row, a tab or a result: put it on `onPointerDown`. A press that never moves stays the row's own click; one that moves shows the ghost, the composer
- * lights as the pointer reaches it, and releasing there inserts `payload.markdown`; releasing anywhere else drops nothing. Nothing starts while no composer is on screen. The click that ends a
+ * lights as the pointer reaches it, and releasing there inserts `payload.markdown`; releasing anywhere else, or pressing Escape, drops nothing. Nothing starts while no composer is on screen. The click that ends a
  * drag is swallowed. The keyboard path to the same link is the `@` menu.
  */
 export function pressLink(event: ReactPointerEvent<HTMLElement>, payload: LinkPayload): void {
@@ -79,10 +79,18 @@ export function pressLink(event: ReactPointerEvent<HTMLElement>, payload: LinkPa
     document.body.style.userSelect = "none";
     trackLinkDrag(payload.label, e.clientX, e.clientY, true);
   };
-  const finish = (e: PointerEvent) => {
+  const keys = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && dragging) {
+      e.preventDefault();
+      e.stopPropagation();
+      finish(e);
+    }
+  };
+  const finish = (e: Event) => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", finish);
     window.removeEventListener("pointercancel", finish);
+    window.removeEventListener("keydown", keys, true);
     if (!dragging) {
       return;
     }
@@ -90,11 +98,13 @@ export function pressLink(event: ReactPointerEvent<HTMLElement>, payload: LinkPa
     const swallow = (click: Event) => click.stopPropagation();
     window.addEventListener("click", swallow, { capture: true, once: true });
     window.setTimeout(() => window.removeEventListener("click", swallow, true), 0);
-    endLinkDrag(e.type === "pointerup" ? { x: e.clientX, y: e.clientY, markdown: payload.markdown } : undefined);
+    const up = e.type === "pointerup" ? (e as PointerEvent) : null;
+    endLinkDrag(up === null ? undefined : { x: up.clientX, y: up.clientY, markdown: payload.markdown });
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", finish);
   window.addEventListener("pointercancel", finish);
+  window.addEventListener("keydown", keys, true);
 }
 
 /** The type a link carries in a native drag (an editor selection), beside its plain text. */
