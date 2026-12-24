@@ -87,6 +87,23 @@ describe("the web outbox", () => {
     expect(again.pending).toBe(0);
   });
 
+  it("sends a view state alone: it never merges with a pin, and a newer one replaces the older", async () => {
+    const storage = memory();
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
+    stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
+    stuck.enqueue({ kind: "patch", id: "t", body: { pinned: true } }, "pin the tab");
+    stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "edit" } } }, "remember the view");
+    const sent: OutboxOp[] = [];
+    new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    await flush();
+    expect(sent).toEqual([
+      { kind: "delete", id: "first" },
+      { kind: "patch", id: "t", body: { view_state: { mode: "edit" } } },
+      { kind: "patch", id: "t", body: { pinned: true } },
+    ]);
+  });
+
   it("makes a folder before the tabs put in it, merges its renames and moves, and shows it while it is unsent", async () => {
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage: memory(), reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
     const folder = { id: "f-0000000a", workspace_id: "w", name: "New folder", order: 0 } satisfies NasWebFolder;

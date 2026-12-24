@@ -29,6 +29,8 @@ export interface Transport {
     headers?: Record<string, string>;
     /** Default json. Use text for .env / config.toml payloads; blob for screenshots. */
     responseType?: "json" | "text" | "blob";
+    /** Aborting it ends the request; the caller sees the abort, and the connection is not judged by it. */
+    signal?: AbortSignal;
   }): Promise<T>;
 
   /**

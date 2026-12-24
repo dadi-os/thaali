@@ -141,6 +141,10 @@ function files(): NasWebTree {
       file("f6", 15, `${home}/projects/data/capture.bin`, "capture.bin"),
       file("f7", 16, `${home}/msu/semester-5/cse-431/`, "cse-431"),
       file("f9", 18, `${home}/projects/dadi-notes.md`, "A file whose name is far longer than the room this sidebar gives it.md"),
+      file("f10", 19, `${home}/projects/thaali/`, "thaali"),
+      file("f11", 20, `${home}/projects/big/`, "big"),
+      file("f12", 21, `${home}/projects/huge.log`, "huge.log"),
+      file("f13", 22, `${home}/scratch/`, "scratch"),
       file("f8", 17, `${home}/msu/semester-5/cse-431/submissions/hw2.pdf`, "hw2.pdf"),
     ],
   };

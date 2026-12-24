@@ -1,4 +1,4 @@
-import type { NasWebFolder, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasWebFolder, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebViewState, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { decodeWebTree } from "../decode";
 
@@ -31,6 +31,8 @@ export type NasWebTabChange = {
   workspace_id?: string;
   /** The folder to move the tab into; `""` moves it to the workspace root. Applies with `pinned` and `after` to the partition it lands in. */
   folder_id?: string;
+  /** A file tab's scroll, cursor and mode, replaced as a whole; it must be the only field. It changes no revision. */
+  view_state?: NasWebViewState;
 };
 
 /** What a tab is created with besides its page; the box-owned kinds (`file`, `terminal`, `session`) carry their own fields and no `url`. */

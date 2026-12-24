@@ -186,6 +186,7 @@ export class MeshTransport implements Transport {
     form?: FormData;
     headers?: Record<string, string>;
     responseType?: "json" | "text" | "blob";
+    signal?: AbortSignal;
   }): Promise<T> {
     if (this.port === null || !this.active) {
       throw new Error("Not connected");
@@ -212,9 +213,12 @@ export class MeshTransport implements Transport {
         method: opts.method,
         headers,
         body,
+        signal: opts.signal,
       });
     } catch (err) {
-      void this.probeHealth();
+      if (opts.signal?.aborted !== true) {
+        void this.probeHealth();
+      }
       throw err instanceof Error ? err : new Error(String(err));
     }
 

@@ -1,4 +1,4 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGlob, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGlob, NasGrep, NasUploaded } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
@@ -268,11 +268,12 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     },
 
     /** GET /fs/list — a folder's entries (folders first, then by name); dotfiles only with `hidden`. */
-    listFiles(path: string, hidden = false): Promise<NasFileList> {
+    listFiles(path: string, hidden = false, signal?: AbortSignal): Promise<NasFileList> {
       return transport.request({
         baseUrl,
         path: `/fs/list?path=${encodeURIComponent(path)}${hidden ? "&hidden=1" : ""}`,
         method: "GET",
+        signal,
       });
     },
 
@@ -301,12 +302,13 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     },
 
     /** GET /fs/raw — a text file's contents. */
-    getFileText(path: string): Promise<string> {
+    getFileText(path: string, signal?: AbortSignal): Promise<string> {
       return transport.request({
         baseUrl,
         path: `/fs/raw?path=${encodeURIComponent(path)}`,
         method: "GET",
         responseType: "text",
+        signal,
       });
     },
 
@@ -316,8 +318,13 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     },
 
     /** POST /fs/glob — paths under `cwd` matching `pattern`, newest first. */
-    globFiles(pattern: string, cwd: string, limit: number): Promise<NasGlob> {
-      return transport.request({ baseUrl, path: "/fs/glob", method: "POST", body: { pattern, cwd, limit } });
+    globFiles(pattern: string, cwd: string, limit: number, signal?: AbortSignal): Promise<NasGlob> {
+      return transport.request({ baseUrl, path: "/fs/glob", method: "POST", body: { pattern, cwd, limit }, signal });
+    },
+
+    /** POST /fs/grep — lines under `cwd` that match the ripgrep `pattern`, at most `limit`; `glob` narrows the files searched. */
+    grepFiles(pattern: string, cwd: string, limit: number, signal?: AbortSignal): Promise<NasGrep> {
+      return transport.request({ baseUrl, path: "/fs/grep", method: "POST", body: { pattern, cwd, limit }, signal });
     },
 
     /** POST /fs/upload — put `file` in `folder`; a taken name gets " (2)", so the answer's path is where it landed. */

@@ -207,6 +207,10 @@ export class Fixtures {
       const glob = body as { cwd: string; limit: number };
       return this.files.glob(glob.cwd, glob.limit);
     }
+    if (route === "POST /fs/grep") {
+      const grep = body as { pattern: string; cwd: string; limit: number };
+      return this.files.grep(grep.cwd, grep.pattern, grep.limit);
+    }
     if (route === "POST /fs/upload") return this.files.upload(form!);
     if (route === "POST /fs/mkdir") return this.files.mkdir((body as { path: string }).path);
     if (route === "POST /fs/move") return this.files.move((body as { from: string; to: string }).from, (body as { from: string; to: string }).to);

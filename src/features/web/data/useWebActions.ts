@@ -2,7 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
 import { clearWarning } from "../../../contexts/health";
 import { recordUndo } from "../../../contexts/undo";
-import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebFolder, NasWebTab, NasWebTree, NasWebViewState, NasWebWorkspace } from "../../../types/nas";
 import { afterOf, foldersOf, folderIdOf, siblingsOf, tabName, tabsOf, tierOf, workspacesOf, withFolderAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
@@ -242,6 +242,11 @@ export function useWebActions() {
       return made.tab;
     },
     /** Gives a file, terminal or session tab of Ankur's a new name; waits for Nas, so a refusal reaches the dialog that asked. */
+    /** Remembers where a file tab was left: on screen at once, and sent through the retry queue as a view state, which Nas takes alone and without a new revision. */
+    setViewState: (id: string, viewState: NasWebViewState): void => {
+      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, view_state: viewState } : tab)) });
+      webOutbox.enqueue({ kind: "patch", id, body: { view_state: viewState } }, "remember where the file was left", undefined, () => void settle());
+    },
     renameTab: (id: string, title: string) => waited(() => nas.web.patchTab(id, { title })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {

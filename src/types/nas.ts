@@ -25,7 +25,13 @@ export type NasFsChanged = { type: "fs_changed"; path: string; mtime: number; by
 export type NasFileWritten = { bytes: number; etag: string };
 
 /** Nas POST /fs/glob: paths by modification time, newest first. */
-export type NasGlob = { paths: string[]; truncated: boolean };
+export type NasGlob = { paths: string[]; entries: Array<{ path: string; is_dir: boolean }>; truncated: boolean };
+
+/** One line of Nas POST /fs/grep that matched. */
+export type NasGrepMatch = { path: string; line: number; text: string };
+
+/** Nas POST /fs/grep: matches in the order ripgrep found them, cut at the limit. */
+export type NasGrep = { matches: NasGrepMatch[]; truncated: boolean };
 
 /** Nas GET /fs/list: a folder's entries, folders first and then by name. */
 export type NasFileList = {
