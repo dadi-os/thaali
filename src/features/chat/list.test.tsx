@@ -48,6 +48,7 @@ function render(presences: PresenceMap, unread: Record<string, number> = {}) {
             historyError={null}
             onRetry={() => {}}
             presences={presences}
+            tools={{}}
             unread={unread}
             offline={false}
             wide={false}

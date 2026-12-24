@@ -15,10 +15,8 @@ import { hath, nas } from "../../shared/api";
 import type { AgentRecord, WorkBlock } from "../../types/hath";
 import { AgentPopover } from "../agents/AgentPopover";
 import { useThread } from "./work/useThread";
-import { HostPin } from "./HostPin";
-import { pickLiveTasks, tasksRefetchInterval } from "../agents/sessions";
+import { toolsInUse } from "../agents/sessions";
 import { useConnection } from "../../shared/hooks/useConnection";
-import { useLingering } from "../../shared/hooks/useLingering";
 import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { isMeshOnline } from "../../shared/api";
 import {
@@ -73,7 +71,6 @@ import {
   TEXTAREA_MAX_PX,
   LIST_REFRESH_MS,
   THREAD_REFRESH_MS,
-  PIN_LINGER_MS,
 } from "./constants";
 import { Dock } from "./Dock";
 import { distanceFromBottom, FOLLOW_PX, followsAfterScroll, READER_SCROLL_MS } from "./thread/follow";
@@ -174,19 +171,11 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const [searchQuery, setSearchQuery] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const refreshThreadRef = useRef<(() => void) | null>(null);
-  const pinnedTasksRef = useRef<ReadonlySet<string>>(new Set());
 
   const routing = isRouting();
   const rail = useRailWidth();
 
   const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: connected });
-
-  const tasksQuery = useQuery({
-    queryKey: ["nas", "tasks"],
-    queryFn: () => nas.listTasks(),
-    enabled: connected,
-    refetchInterval: (query) => tasksRefetchInterval(query.state.data),
-  });
 
   useEffect(() => {
     if (connection === "disconnected") {
@@ -680,13 +669,8 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const liveAfterUser = above?.type === "message" && above.message.from_agent_id === null;
   const openAgentView = resolveOpenAgent(openAgentId, agentsQuery);
   const openAgentRecord = openAgentView?.kind === "ready" ? openAgentView.agent : undefined;
-  const picked =
-    openAgentRecord && tasksQuery.data !== undefined
-      ? pickLiveTasks(openAgentRecord.sessions, tasksQuery.data, pinnedTasksRef.current)
-      : { browser: null, terminal: null };
-  pinnedTasksRef.current = new Set([picked.browser?.task, picked.terminal?.task].filter((task) => task !== undefined));
-  const liveBrowser = useLingering(picked.browser, PIN_LINGER_MS, openAgentId);
-  const liveTerminal = useLingering(picked.terminal, PIN_LINGER_MS, openAgentId);
+  const openTools = toolsInUse(openAgentRecord?.sessions);
+  const agentTools = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, toolsInUse(agent.sessions)]));
 
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
 
@@ -751,7 +735,6 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             }
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <HostPin agentId={openAgentId} browser={liveBrowser} terminal={liveTerminal} top={THREAD_HEADER_PX} />
             <div className="relative min-h-0 flex-1">
               <AnimatePresence initial={false}>
                 {openAgentView?.kind === "error" ? (
@@ -804,7 +787,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 working={busy}
                 quote={quoted === null ? null : { author: quoted.from_user ? "You" : openAgentRecord?.name ?? "", text: quoteText(quoted.content) }}
                 onDropQuote={() => dropQuote(openAgentId ?? "")}
-                above={<ThreadFloat state={openPresence?.state} presence={openPresence} agentId={openAgentId ?? ""} block={runningBlock} afterUser={liveAfterUser} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
+                above={<ThreadFloat state={openPresence?.state} presence={openPresence} agentId={openAgentId ?? ""} block={runningBlock} afterUser={liveAfterUser} tools={openTools} showsNewest={showsNewest && !searching} onNewest={toNewest} />}
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}
@@ -829,6 +812,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             historyError={chat.historyError}
             onRetry={() => void hydrateHistory()}
             presences={presences}
+            tools={agentTools}
             unread={chat.unread}
             offline={!connected}
             wide={rail.width >= WIDE_ROW_PX}

@@ -16,6 +16,7 @@ import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
 import type { PresenceMap } from "../../contexts/presence";
+import type { ToolsInUse } from "../agents/sessions";
 import { byRecency } from "./now";
 
 /** The rail width from which a row shows two lines of its last message. */
@@ -39,6 +40,8 @@ export type ConversationListProps = {
   onRetry: () => void;
   /** What each agent is doing: the ones that work or wait are in Now, with Hath's activity. */
   presences: PresenceMap;
+  /** The tools each agent is using now, by agent id. */
+  tools: Record<string, ToolsInUse>;
   /** Messages to you held while you were busy, per agent. */
   unread: Record<string, number>;
   /** The mesh is out of reach: the last answers stay, dimmed. */
@@ -72,6 +75,7 @@ export function ConversationList({
   historyError,
   onRetry,
   presences,
+  tools,
   unread,
   offline,
   wide,
@@ -210,6 +214,7 @@ export function ConversationList({
                       <ConversationRow
                         conversation={conv}
                         presence={presences[conv.agent_id]}
+                        tools={tools[conv.agent_id]}
                         halting={halting.has(conv.agent_id)}
                         unread={unread[conv.agent_id] ?? 0}
                         selected={conv.agent_id === selectedAgentId}

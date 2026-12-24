@@ -566,26 +566,6 @@
   backdrop-filter: blur(20px);
 }
 
-.host-pin {
-  overflow: hidden;
-  border-radius: 17px;
-  border: 1px solid color-mix(in srgb, var(--sage-line) 42%, transparent);
-  background: color-mix(in srgb, var(--bone) 46%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-  box-shadow:
-    0 1px 2px rgb(92 107 82 / 0.06),
-    0 10px 24px -12px rgb(44 48 42 / 0.22);
-}
-
-.host-pin__live {
-  width: 5px;
-  height: 5px;
-  flex-shrink: 0;
-  border-radius: 999px;
-  background: var(--sage);
-}
-
 /* Live terminal: dark in both themes, as terminals read. */
 .terminal-screen {
   background: #1b1e19;

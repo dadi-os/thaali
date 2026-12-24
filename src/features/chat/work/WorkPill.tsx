@@ -23,6 +23,8 @@ export type WorkPillProps = {
   label: string;
   /** Quieter words after them: " · 6 tool calls · 264k tokens". */
   quiet?: string;
+  /** Quiet glyphs after the words: the tools the agent is using now. */
+  glyphs?: ReactNode;
   /** Hover content; the pill is not a tooltip anchor without it. */
   tooltip?: ReactNode;
   /** What the pill opens onto; without it (and without a `summary`) the pill only shows. */
@@ -50,7 +52,7 @@ export type WorkPillProps = {
  * has never been opened draws no body at all. A pill that `lands` for a block whose live pill `leaves` fades and rises into
  * place. All of it is in WorkPill.md; Khisso's port copies it.
  */
-export function WorkPill({ kind, label, quiet, tooltip, body, summary, bodyLabel, grow, follow = false, flight, onOpenChange }: WorkPillProps) {
+export function WorkPill({ kind, label, quiet, glyphs, tooltip, body, summary, bodyLabel, grow, follow = false, flight, onOpenChange }: WorkPillProps) {
   const up = grow === "up";
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -173,6 +175,7 @@ export function WorkPill({ kind, label, quiet, tooltip, body, summary, bodyLabel
         <span key={live ? label : undefined} className={`work-pill__word ${live ? "work-pill__swap" : ""}`}>{shownLabel}</span>
         {shownQuiet === "" ? null : <span className="work-pill__quiet">{shownQuiet}</span>}
       </span>
+      {glyphs}
       {!opens ? null : <Caret points={shown ? "down" : up ? "up" : "right"} line="row" />}
     </span>
   );

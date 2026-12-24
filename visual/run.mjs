@@ -24,7 +24,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", ...Object.fromEntries(["plain", "onelight", "manylights"].map((c) => [`gallery-titlebar-${c}`, `/?gallery=shell.titlebar.${c}`])), ...Object.fromEntries(["login", "permission", "pin"].map((c) => [`gallery-prompt-${c}`, `/?gallery=prompt.${c}`])), "gallery-agent-rows": "/?gallery=agent.rows", "gallery-rail-status": "/?fixtures=normal&gallery=rail.status", "gallery-rail-status-narrow": "/?fixtures=normal&gallery=rail.status.narrow", "gallery-rail-status-reduced": "/?fixtures=normal&gallery=rail.status.reduced", ...Object.fromEntries(["working", "waiting", "idle", "stopped", "tasks-mixed", "tasks-idle", "tasks-asleep", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "mdsource", "xml", "json", "swift", "noext", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["docx", "xlsx", "csv", "pptx", "zip", "targz", "pdf", "mp3", "webm", "mp4", "svg", "heic", "ipynb", "unknown"].map((c) => [`gallery-view-${c}`, `/?gallery=files.view.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
+const PAGES = { home: "/", hath: "/hath", yaad: "/yaad", planner: "/planner", "planner-week": "/planner?view=week", "planner-month": "/planner?view=month", "planner-someday": "/planner?someday=1", "home@11": "/?clock=11:00", "home@1320": "/?clock=13:20", "home@1500": "/?clock=15:00", "home@2230": "/?clock=22:30", "home@0020": "/?clock=00:20", "home@0600": "/?clock=06:00", "home@0950": "/?clock=09:50", "home@1030": "/?clock=10:30", "home@1210": "/?clock=12:10", "home@1510": "/?clock=15:10", "home@2345": "/?clock=23:45", "week@11": "/planner?view=week&clock=11:00", "week-past": "/planner?view=week&clock=11:00&date=2026-11-11", "week-future": "/planner?view=week&clock=11:00&date=2026-11-30", "week@8": "/planner?view=week&clock=08:00", "week-mid": "/planner?view=week&clock=14:20&clockdays=-3", "planner@11": "/planner?clock=11:00", "planner@1320": "/planner?clock=13:20", "week@1320": "/planner?view=week&clock=13:20", system: "/system", chaavi: "/chaavi", ghar: "/ghar", "gallery-buttons": "/?gallery=button.family", ...Object.fromEntries(["plain", "onelight", "manylights"].map((c) => [`gallery-titlebar-${c}`, `/?gallery=shell.titlebar.${c}`])), ...Object.fromEntries(["login", "permission", "pin"].map((c) => [`gallery-prompt-${c}`, `/?gallery=prompt.${c}`])), "gallery-agent-rows": "/?gallery=agent.rows", "gallery-rail-status": "/?fixtures=normal&gallery=rail.status", "gallery-rail-status-narrow": "/?fixtures=normal&gallery=rail.status.narrow", "gallery-rail-status-reduced": "/?fixtures=normal&gallery=rail.status.reduced", ...Object.fromEntries(["working", "waiting", "idle", "stopped", "tasks-mixed", "tasks-idle", "tasks-asleep", "tasks-none"].map((c) => [`gallery-sheet-${c}`, `/?gallery=agent.sheet.${c}`])), ...Object.fromEntries(["working", "idle", "narrow"].map((c) => [`gallery-thread-header-${c}`, `/?gallery=thread.header.${c}`])), ...Object.fromEntries(["none", "browser", "terminal", "both"].map((c) => [`gallery-pill-tools-${c}`, `/?gallery=thread.pill.tools.${c}`])), ...Object.fromEntries(["py", "txt", "md", "tex", "makefile", "mdsource", "xml", "json", "swift", "noext", "constructor"].map((c) => [`gallery-code-${c}`, `/?gallery=files.code.${c}`])), ...Object.fromEntries(["docx", "xlsx", "csv", "pptx", "zip", "targz", "pdf", "mp3", "webm", "mp4", "svg", "heic", "ipynb", "unknown"].map((c) => [`gallery-view-${c}`, `/?gallery=files.view.${c}`])), ...Object.fromEntries(["browser.narrow", "browser", "browser.wide", "terminal.narrow", "terminal", "terminal.tall"].map((c) => [`gallery-preview-${c}`, `/?gallery=task.preview.${c}`])) };
 const SCENARIOS = ["normal", "loading", "offline", "blip", "module-offline", "errors", "empty", "long", "many", "asking"];
 /** Width by height; the portrait monitor is 1080x1920. */
 const SIZES = { "1440": [1440, 900], "900": [900, 700], "1920": [1920, 1080], "1080x1920": [1080, 1920] };
@@ -689,11 +689,6 @@ function agentMenuJobs() {
  * code block (Copy code first), inside a table (Copy table first), on a time (no tooltip, never copied), and on his bubble;
  * each menu's rows are read back.
  */
-/**
- * The helper preview over a thread (`--flow host-pin`): finance-specialist's thread with its live browser floating over the top,
- * then with the preview taken out of the page and put back; the first message's place and the scroll offset are read each
- * time and must not change, since the preview is an overlay and not part of the thread.
- */
 const DIV_JSON_SRC = `(() => { const sep = (l) => document.querySelector("[role=separator][aria-label='" + l + "']"); const t = sep("Resize folder tree"), f = sep("Resize open file"); const w = (s) => s ? s.parentElement.getBoundingClientRect().width : -1; return JSON.stringify({ tree: Math.round(w(t)), treeNow: t?.getAttribute("aria-valuenow"), treeRange: t && t.getAttribute("aria-valuemin") + "-" + t.getAttribute("aria-valuemax"), file: Math.round(w(f)), fileNow: f?.getAttribute("aria-valuenow"), fileRange: f && f.getAttribute("aria-valuemin") + "-" + f.getAttribute("aria-valuemax"), saved: [localStorage.getItem("thaali.fileTreeWidth"), localStorage.getItem("thaali.fileViewWidth")], selecting: document.documentElement.classList.contains("resizing") }); })()`;
 const DIV_READ = DIV_JSON_SRC;
 const DIV_RAIL = `(() => { const s = document.querySelector("[role=separator][aria-label='Resize conversation list']"); return JSON.stringify({ width: Math.round(s.parentElement.getBoundingClientRect().width), now: s.getAttribute("aria-valuenow"), range: s.getAttribute("aria-valuemin") + "-" + s.getAttribute("aria-valuemax"), saved: localStorage.getItem("thaali.railWidth") }); })()`;
@@ -705,43 +700,8 @@ const dragSteps = (label, dx) => [{ eval: sepEvent(label, "pointerdown", 0) }, {
 const keySep = (label, key, shift) => `(() => { const el = document.querySelector("[role=separator][aria-label='${label}']"); el.focus(); el.dispatchEvent(new KeyboardEvent("keydown", { key: "${key}", shiftKey: ${shift}, bubbles: true })); return "key ${key}"; })()`;
 const dblSep = (label) => `(() => { document.querySelector("[role=separator][aria-label='${label}']").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return "dblclick ${label}"; })()`;
 
-function hostPinJobs() {
-  const measure = `(() => { const m = document.querySelector(".thread-list > :not([data-work])"); const pane = document.querySelector(".thread-list").parentElement; return "first message y " + Math.round(m.getBoundingClientRect().top) + " scrollTop " + Math.round(pane.scrollTop) + " pins " + document.querySelectorAll(".host-pin").length; })()`;
-  const pin = (shown) => `document.querySelectorAll(".host-pin").forEach((p) => { p.parentElement.style.display = ${shown ? '""' : '"none"'}; }); 0`;
-  const pinJob = (tag, rail) => (
-    {
-      name: `flow-host-pin${tag}`,
-      url: `${ORIGIN}/?fixtures=normal`,
-      width: 1440,
-      height: 900,
-      settleMs: 2500,
-      steps: [{ eval: `localStorage.setItem("thaali.railWidth", "${rail}"); 0` }, { eval: "location.reload(); 0" }, { wait: 2500 }, ...openThread("finance-specialist"), { wait: 1500 }, { eval: `document.querySelector(".thread-list").parentElement.scrollTop = 0; 0` }, { wait: 300 }, { shot: `flow-host-pin${tag}-shown.png` }, { eval: `(() => { const pin = document.querySelector(".host-pin")?.getBoundingClientRect(); const bubble = document.querySelector(".pane-bubble")?.getBoundingClientRect(); return pin && bubble ? "gap from name pill to preview " + Math.round(pin.top - bubble.bottom) + "px, side inset " + Math.round(pin.left - document.querySelector(".host-pin").closest("[class*=absolute]").getBoundingClientRect().left) : "no pin"; })()` }, { eval: measure }, { eval: pin(false) }, { wait: 300 }, { shot: `flow-host-pin${tag}-none.png` }, { eval: measure }, { eval: pin(true) }, { wait: 300 }, { eval: measure }],
-    }
-  );
+function fileDividerJobs() {
   return [
-    pinJob("", 560),
-    pinJob("-narrow", 300),
-    {
-      name: "flow-host-pin-switch",
-      url: `${ORIGIN}/?fixtures=normal`,
-      width: 1440,
-      height: 900,
-      settleMs: 2500,
-      steps: [
-        { eval: `localStorage.setItem("thaali.railWidth", "560"); 0` },
-        { eval: "location.reload(); 0" },
-        { wait: 2500 },
-        { eval: sidebarRow("finance-specialist") },
-        { wait: 2500 },
-        { eval: `"pins before: " + document.querySelectorAll(".host-pin").length` },
-        { eval: `(() => { window.__pins = []; const t0 = performance.now(); const tick = () => { window.__pins.push(Math.round(performance.now() - t0) + "ms:" + document.querySelectorAll(".host-pin").length); if (performance.now() - t0 < 1500) requestAnimationFrame(tick); }; tick(); return "sampling"; })()` },
-        { eval: `document.querySelector("[aria-label='Back to conversations']").click(); 0` },
-        { wait: 400 },
-        { eval: sidebarRow("coding-manager") },
-        { wait: 1500 },
-        { eval: `window.__pins.filter((_, i) => i % 6 === 0).join(" ")` },
-      ],
-    },
     {
       name: "flow-file-dividers",
       url: `${ORIGIN}/?fixtures=normal&gallery=files.explorer.image`,
@@ -1750,7 +1710,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

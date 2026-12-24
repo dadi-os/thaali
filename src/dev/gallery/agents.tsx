@@ -1,3 +1,4 @@
+import { ThreadFloat } from "../../features/chat/ThreadFloat";
 import { ConversationRow } from "../../shared/components/Thread/ConversationRow";
 import { ThreadHeader } from "../../shared/components/Thread/ThreadHeader";
 import { CASES } from "./cases";
@@ -30,3 +31,14 @@ const header = (title: string, width: number) => () => (
 CASES["thread.header.working"] = header("finance-specialist", 360);
 CASES["thread.header.idle"] = header("health-specialist", 360);
 CASES["thread.header.narrow"] = header("finance-specialist", 260);
+
+const PILL_PRESENCE = { state: "working" as const, activity: "Reading gradescope.com", waiting_on: [], since: new Date().toISOString() };
+const pill = (browser: boolean, terminal: boolean) => () => (
+  <div style={{ width: 360, padding: "24px 0 8px" }}>
+    <ThreadFloat state="working" presence={PILL_PRESENCE} agentId="finance-specialist" block={null} tools={{ browser, terminal }} showsNewest={false} onNewest={() => undefined} />
+  </div>
+);
+CASES["thread.pill.tools.none"] = pill(false, false);
+CASES["thread.pill.tools.browser"] = pill(true, false);
+CASES["thread.pill.tools.terminal"] = pill(false, true);
+CASES["thread.pill.tools.both"] = pill(true, true);

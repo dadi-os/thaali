@@ -3,6 +3,7 @@ import { EASE, LEAVE_S } from "../../shared/motion";
 import { Tooltip } from "../../shared/overlay/Tooltip";
 import { Icon } from "../../shared/ui/Icon";
 import type { AgentPresence, PresenceState, WorkBlock } from "../../types/hath";
+import type { ToolsInUse } from "../agents/sessions";
 import { ActivityChip } from "./ActivityChip";
 
 /** Props of {@link ThreadFloat}. */
@@ -17,6 +18,8 @@ export type ThreadFloatProps = {
   block: WorkBlock | null;
   /** Ankur's own message sits directly above the block: it is its cause. */
   afterUser?: boolean;
+  /** The tools the open agent is using now; the chip shows an icon for each. */
+  tools?: ToolsInUse;
   /** The newest message is more than a screen below and the reader scrolled there: the Newest button shows. */
   showsNewest: boolean;
   /** Scrolls to the newest message. */
@@ -40,11 +43,11 @@ export function newestShows(shown: boolean, distance: number, viewport: number, 
  * in one centred row, so they never overlap; neither changes the composer's height. The button is a plain round glass
  * circle with a down chevron that fades and scales in and out; only the button takes the pointer.
  */
-export function ThreadFloat({ state, presence, agentId, block, afterUser, showsNewest, onNewest }: ThreadFloatProps) {
+export function ThreadFloat({ state, presence, agentId, block, afterUser, tools, showsNewest, onNewest }: ThreadFloatProps) {
   const reduced = useReducedMotion() ?? false;
   return (
     <div data-pill-column="" className="pointer-events-none mb-2 flex items-center justify-center gap-2 [container-type:inline-size]">
-      <ActivityChip state={state} presence={presence} agentId={agentId} block={block} afterUser={afterUser} />
+      <ActivityChip state={state} presence={presence} agentId={agentId} block={block} afterUser={afterUser} tools={tools} />
       <AnimatePresence initial={false}>
         {showsNewest ? (
           <motion.div

@@ -50,8 +50,7 @@ import {
 } from "./features/memory/graph";
 import { syncForceSimulation } from "./shared/components/Graph/ForceGraph";
 import { revealSchedule } from "./shared/components/Graph/ForceGraph/reveal";
-import { pickLiveTasks, taskLiveView } from "./features/agents/sessions";
-import type { NasTask } from "./shared/api/nas";
+import { toolsInUse } from "./features/agents/sessions";
 import {
   addDays,
   isSameDay,
@@ -63,7 +62,7 @@ import { createChaaviClient } from "./shared/api/chaavi";
 import { createNasClient } from "./shared/api/nas";
 import { YAAD, HATH, NAS, CHAAVI, CHAAVI_VAULT, GHAR } from "./shared/api/constants";
 import type { Transport } from "./shared/api/transport";
-import type { AgentRecord } from "./types/hath";
+import type { AgentTask } from "./types/hath";
 
 describe("formatRelative", () => {
   it("formats minutes ago", () => {
@@ -744,56 +743,21 @@ describe("memory network simulation", () => {
 });
 
 describe("agent tasks", () => {
-  const nasTask = (task: string, status: NasTask["status"], resource?: string, activeUrl?: string): NasTask => ({
-    task,
-    kind: task.includes("/browser/") ? "browser" : "terminal",
-    id: task.split("/")[2] ?? "",
-    owner: "planner",
-    steered_by: "planner",
-    purpose: "p",
+  const row = (kind: "browser" | "terminal", status: AgentTask["status"]): AgentTask => ({
+    id: `task/${kind}/1`,
+    kind,
     status,
-    ...(resource === undefined ? {} : task.includes("/browser/") ? { tab: resource } : { resource }),
-    ...(activeUrl === undefined ? {} : { active_url: activeUrl }),
-    state: "s",
-    created_at: "2026-10-29T10:00:00Z",
-    last_activity: "2026-10-29T10:05:00Z",
-  });
-  const row = (id: string): AgentRecord["sessions"]["tasks"][number] => ({
-    id,
-    kind: id.includes("/browser/") ? "browser" : "terminal",
-    status: "working",
     purpose: "p",
     current: "c",
     last_activity: "2026-10-29T10:05:00Z",
   });
 
-  it("maps a task to its live view: a working run's tab, a terminal's id, and none for a finished run or a sleeping terminal", () => {
-    expect(taskLiveView(nasTask("task/browser/3", "working", "t9"))).toEqual({ kind: "browser", tabId: "t9" });
-    expect(taskLiveView(nasTask("task/terminal/1", "idle", "t9"))).toEqual({ kind: "terminal", terminalId: "t9" });
-    expect(taskLiveView(nasTask("task/browser/3", "finished", "t9"))).toBeNull();
-    expect(taskLiveView(nasTask("task/terminal/1", "asleep"))).toBeNull();
-    expect(taskLiveView(undefined)).toBeNull();
-  });
-
-  it("pins the newest active browser run and terminal among an agent's tasks, never a finished, idle or sleeping one", () => {
-    const nas = [
-      nasTask("task/browser/1", "working", "1"),
-      nasTask("task/browser/2", "finished", "2", "https://chase.com/accounts/"),
-      nasTask("task/browser/3", "finished"),
-      nasTask("task/browser/5", "working", "5", "https://chase.com/accounts/"),
-      nasTask("task/terminal/4", "paused", "tm"),
-      nasTask("task/terminal/6", "idle", "t6"),
-    ];
-    const sessions = { tasks: [row("task/browser/3"), row("task/browser/2"), row("task/browser/5"), row("task/browser/1"), row("task/terminal/6"), row("task/terminal/4")] };
-    expect(pickLiveTasks(sessions, nas)).toEqual({
-      browser: { task: "task/browser/5", resource: "5", caption: "chase.com/accounts" },
-      terminal: { task: "task/terminal/4", resource: "tm", caption: "terminal/4 · tm" },
-    });
-    expect(pickLiveTasks(sessions, nas, new Set(["task/browser/1"])).browser?.task).toBe("task/browser/1");
-    expect(pickLiveTasks({ tasks: [row("task/browser/2")] }, nas)).toEqual({ browser: null, terminal: null });
-    expect(pickLiveTasks({ tasks: [row("task/browser/1")] }, nas).browser?.caption).toBe("");
-    expect(pickLiveTasks({ tasks: [row("task/browser/3")] }, nas)).toEqual({ browser: null, terminal: null });
-    expect(pickLiveTasks({ tasks: [] }, nas)).toEqual({ browser: null, terminal: null });
+  it("an agent uses a tool while one of its tasks of that kind is working, asking or paused, never when finished, idle, asleep or stopped", () => {
+    expect(toolsInUse({ tasks: [row("browser", "working"), row("terminal", "paused")] })).toEqual({ browser: true, terminal: true });
+    expect(toolsInUse({ tasks: [row("terminal", "asking")] })).toEqual({ browser: false, terminal: true });
+    expect(toolsInUse({ tasks: [row("browser", "finished"), row("terminal", "idle")] })).toEqual({ browser: false, terminal: false });
+    expect(toolsInUse({ tasks: [row("terminal", "asleep"), row("browser", "stopped")] })).toEqual({ browser: false, terminal: false });
+    expect(toolsInUse(undefined)).toEqual({ browser: false, terminal: false });
   });
 });
 

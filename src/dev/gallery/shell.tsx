@@ -13,6 +13,7 @@ import { StatusLights } from "../../shared/layout/shell/StatusLights";
 import { resetWarnings, setWarning } from "../../contexts/health";
 import type { DraftAttachment } from "../../shared/lib/content/attachments";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
+import type { ToolsInUse } from "../../features/agents/sessions";
 import type { PresenceMap } from "../../contexts/presence";
 import type { Scenario } from "../scenario";
 import * as hath from "../fixtures/hath";
@@ -80,6 +81,7 @@ function Rail({ scenario, width, history, selected = false, offline = false, rou
           historyError={error ?? null}
           onRetry={noop}
           presences={presenceOf(scenario)}
+          tools={{}}
           unread={unreadOf(scenario)}
           offline={offline}
           wide={width >= 440}
@@ -149,14 +151,15 @@ for (const width of [260, 300, 420, 560]) {
 const LONG_NAME = "application-wells-fargo-technology-summer-internship-software-engineering";
 
 /** Every agent state the rail draws, in one list: unread 1, 9 and 99+ (one of them also working, one waiting, one with a very long name), then working, waiting and idle rows. */
-const STATUS_ROWS: Array<{ id: string; unread: number; state: "working" | "waiting" | "idle" }> = [
-  { id: "finance-specialist", unread: 1, state: "working" },
+const NO_TOOLS = { browser: false, terminal: false };
+const STATUS_ROWS: Array<{ id: string; unread: number; state: "working" | "waiting" | "idle"; tools?: ToolsInUse }> = [
+  { id: "finance-specialist", unread: 1, state: "working", tools: { browser: true, terminal: false } },
   { id: "networking-specialist", unread: 9, state: "idle" },
-  { id: "career-manager", unread: 150, state: "waiting" },
-  { id: "coding-manager", unread: 0, state: "working" },
+  { id: "career-manager", unread: 150, state: "waiting", tools: { browser: true, terminal: true } },
+  { id: "coding-manager", unread: 0, state: "working", tools: { browser: false, terminal: true } },
   { id: "schedule-specialist", unread: 0, state: "waiting" },
-  { id: "health-specialist", unread: 0, state: "idle" },
-  { id: LONG_NAME, unread: 3, state: "working" },
+  { id: "health-specialist", unread: 0, state: "idle", tools: { browser: true, terminal: false } },
+  { id: LONG_NAME, unread: 3, state: "working", tools: { browser: true, terminal: true } },
 ];
 
 function StatusRail({ reduced, width = 300 }: { reduced: boolean; width?: number }) {
@@ -182,6 +185,7 @@ function StatusRail({ reduced, width = 300 }: { reduced: boolean; width?: number
             historyError={null}
             onRetry={noop}
             presences={presences}
+            tools={Object.fromEntries(STATUS_ROWS.map((row) => [row.id, row.tools ?? NO_TOOLS]))}
             unread={Object.fromEntries(STATUS_ROWS.map((row) => [row.id, row.unread]))}
             offline={false}
             wide={false}

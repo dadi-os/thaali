@@ -6,6 +6,8 @@ import { nowWords, statusLine, unreadLabel } from "../../../features/chat/now";
 import { FAST_S, SPRING } from "../../motion";
 import { NameStatus } from "../../../features/chat/work/NameStatus";
 import { useContextActions } from "../../interaction/contextMenu";
+import type { ToolsInUse } from "../../../features/agents/sessions";
+import { ToolGlyphs } from "./ToolGlyphs";
 import { AgentName } from "../../ui/AgentName";
 import { Clamp, Truncate } from "../../ui/Truncate";
 import { conversationActions, type SurfaceActionDeps } from "./actions";
@@ -16,6 +18,8 @@ export type ConversationRowProps = {
   conversation: Conversation;
   /** What Hath says the agent is doing: while it works or waits the row shows the status beside its name and the activity in place of the last message. */
   presence?: AgentPresence;
+  /** The tools the agent is using now: a muted icon for each after its name. */
+  tools?: ToolsInUse;
   /** A stop is being carried out: the row says so in place of its message. */
   halting?: boolean;
   /** Messages from the agent Ankur has not read; above zero the row reads heavier, its preview in full ink, and a bubble stands where the time would. */
@@ -39,7 +43,7 @@ export type ConversationRowProps = {
  * element, never a layout-tracked one, so a long list scrolls and paints without waiting on the animation engine; right-click
  * offers the conversation's actions.
  */
-export function ConversationRow({ conversation, presence, halting = false, unread = 0, selected, wide, now, onOpen, onShowDetails, actions }: ConversationRowProps) {
+export function ConversationRow({ conversation, presence, tools, halting = false, unread = 0, selected, wide, now, onOpen, onShowDetails, actions }: ConversationRowProps) {
   const preview = halting ? "Stopping…" : (statusLine(presence) ?? (conversation.from_user ? "You: " : "") + plainPreview(conversation.last_message));
   const ref = useRef<HTMLDivElement>(null);
   const context = useContextActions(() => conversationActions(conversation, { ...actions, onOpenThread: onOpen, onShowDetails: () => onShowDetails(ref.current!.getBoundingClientRect()) }));
@@ -61,7 +65,8 @@ export function ConversationRow({ conversation, presence, halting = false, unrea
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <div className="flex items-start gap-2">
             <NameStatus presence={presence} className="flex-1">
-              <AgentName name={conversation.agent_name} selectable={false} className={`flex-1 truncate text-[14px] leading-[19px] tracking-[-0.005em] ${isUnread ? "font-semibold" : "font-medium"}`} />
+              <AgentName name={conversation.agent_name} selectable={false} className={`truncate text-[14px] leading-[19px] tracking-[-0.005em] ${isUnread ? "font-semibold" : "font-medium"}`} />
+              {tools === undefined ? null : <ToolGlyphs tools={tools} size={12} className="ml-1.5 h-[19px] text-ink-faint" />}
             </NameStatus>
             <span className="relative flex h-[19px] flex-none items-center justify-end">
               <AnimatePresence initial={false} mode="popLayout">

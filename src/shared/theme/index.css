@@ -212,12 +212,6 @@ body {
 }
 
 /* The agent's work between two messages: one button, its entries under it when opened, capped so a long block scrolls on its own. */
-/* A live helper preview floating over the thread: lifted off the messages that pass under it. */
-.host-pin {
-  border-radius: var(--radius-card);
-  box-shadow: 0 2px 6px rgba(44, 48, 42, 0.1), 0 14px 36px rgba(44, 48, 42, 0.18);
-}
-
 .work-row {
   font-size: 13px;
   color: var(--ink-muted);

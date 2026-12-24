@@ -7,6 +7,8 @@ import { useLanded } from "./work/flight";
 import { WorkPill } from "./work/WorkPill";
 import { useThought } from "./work/useThread";
 import { StatusDetail } from "./work/StatusDetail";
+import { ToolGlyphs } from "../../shared/components/Thread/ToolGlyphs";
+import type { ToolsInUse } from "../agents/sessions";
 import { FAILURE_TINT, isFailureWake, wakeHeader, wakeOf } from "./work/wake";
 
 export type ActivityChipProps = {
@@ -20,6 +22,8 @@ export type ActivityChipProps = {
   block: WorkBlock | null;
   /** Ankur's own message sits directly above the block in the thread: it is the cause, so no wake line is drawn. */
   afterUser?: boolean;
+  /** The tools the agent is using now, as icons after the pill's word. */
+  tools?: ToolsInUse;
 };
 
 /** The thread's one activity word: `working` while the agent's loop runs, `waiting` once it ended with a watch, null otherwise. Never names a tool or a target. */
@@ -33,7 +37,7 @@ export function activityLabel(state: PresenceState | undefined): string | null {
  * the agent is thinking and doing now, live. When the agent stops, the pill leaves for the thread and lands there as its block;
  * the landed block is forgotten once the agent is no longer active, so the next send shows the pill at once, before its block exists.
  */
-export function ActivityChip({ state, presence, agentId, block, afterUser = false }: ActivityChipProps) {
+export function ActivityChip({ state, presence, agentId, block, afterUser = false, tools }: ActivityChipProps) {
   const carried = useRef<string | undefined>(undefined);
   const active = activityLabel(state);
   carried.current = active === null ? undefined : (block?.id ?? carried.current);
@@ -56,6 +60,7 @@ export function ActivityChip({ state, presence, agentId, block, afterUser = fals
           <WorkPill
             kind={working ? "working" : "waiting"}
             label={label}
+            glyphs={tools === undefined ? undefined : <ToolGlyphs tools={tools} className="opacity-70" />}
             grow="up"
             follow
             tooltip={block !== null ? <UsageBreakdown usage={block.usage} toolCalls={block.tool_calls} /> : undefined}
