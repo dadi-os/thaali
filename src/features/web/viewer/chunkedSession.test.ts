@@ -1,9 +1,11 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ApiError } from "../../../shared/api/errors";
 import type { H264Config, H264Frame } from "../../agents/h264";
 import type { NasWebTabMeta } from "../../../types/nas";
 import type { InputMessage, PointerMessage } from "./protocol";
-import { createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
+import { H264Splitter } from "../../agents/h264";
+import { FRAME_IDLE_MS, createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
 import type { SessionState } from "./session";
 
 const START = [0, 0, 0, 1];
@@ -244,6 +246,31 @@ describe("chunked session contract", () => {
     session.connect();
     await until(() => log.decoded.length === 1);
     expect(log.decoded[0]!.key).toBe(true);
+    session.close();
+  });
+});
+
+describe("chunked session on a recorded box tab stream", () => {
+  it("decodes whole frames when the proxy holds back part of the keyframe", async () => {
+    const bytes = new Uint8Array(readFileSync(new URL("./fixtures/box-tab.h264", import.meta.url)));
+    const reference = new H264Splitter();
+    const expected = [...reference.push(bytes), ...reference.flush()].flatMap((event) => (event.kind === "frame" ? [event.frame.data.length] : []));
+    expect(expected).toHaveLength(3);
+    // Arrival seen from Nas: the keyframe's first 11 KB at once, a pause, then the rest.
+    const at = bytes.indexOf(0x65) + 5000;
+    const stream = (signal: AbortSignal): ReadableStream<Uint8Array> =>
+      new ReadableStream({
+        async start(controller) {
+          controller.enqueue(bytes.slice(0, at));
+          await new Promise((resolve) => setTimeout(resolve, 90));
+          controller.enqueue(bytes.slice(at));
+          signal.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+        },
+      });
+    const { session, log } = harness(async () => stream, { frameIdleMs: FRAME_IDLE_MS });
+    session.connect();
+    await until(() => log.decoded.length === 3, 2000);
+    expect(log.decoded.map((frame) => frame.data.length)).toEqual(expected);
     session.close();
   });
 });

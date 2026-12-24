@@ -8,8 +8,8 @@ import { RETRY_MS, runAttempts } from "./sessionRun";
 /** Longest wait for the next frame before the stream counts as stalled. */
 export const STALL_MS = 6_000;
 
-/** How long a picture may sit unfinished before the quiet stream is taken to have ended it: Nas writes a whole access unit at once, so a longer silence is the end of the frame and not a slow network. */
-export const FRAME_IDLE_MS = 25;
+/** How long a picture may sit unfinished before the quiet stream is taken to have ended it: Nas writes a whole access unit at once, but a proxy can hold part of a large keyframe back for ~100 ms (seen live: 9 KB, a 90 ms gap, then the rest), and closing a keyframe cut short is a decoder error, so the wait must outlast such gaps. */
+export const FRAME_IDLE_MS = 200;
 
 /** One decoded picture and its release. */
 export type DecodedFrame = { image: CanvasImageSource; width: number; height: number; close: () => void };
@@ -41,10 +41,14 @@ export function createWebCodecsDecoder(output: (frame: DecodedFrame) => void, er
   }
   let decoder: VideoDecoder | null = null;
   let awaitingKey = true;
+  let codec = "";
+  let decoded = 0;
+  let nalTypes = "";
   const make = () =>
     new VideoDecoder({
       output: (frame) => output({ image: frame, width: frame.displayWidth, height: frame.displayHeight, close: () => frame.close() }),
-      error: (cause) => error(new Error(`decoder failed: ${cause.message}`)),
+      error: (cause) =>
+        error(new Error(`decoder failed: ${cause.message} (codec=${codec} state=${decoder?.state ?? "none"} firstNals=${nalTypes} decoded=${decoded} queued=${decoder?.decodeQueueSize ?? 0})`)),
     });
   return {
     configure(config) {
@@ -52,10 +56,17 @@ export function createWebCodecsDecoder(output: (frame: DecodedFrame) => void, er
       decoder = make();
       decoder.configure({ ...config, optimizeForLatency: true });
       awaitingKey = true;
+      codec = config.codec;
+      decoded = 0;
+      nalTypes = "";
     },
     decode(frame, timestampUs) {
       if (decoder !== null && (!awaitingKey || frame.key)) {
         awaitingKey = false;
+        if (nalTypes.split(",").length < 4) {
+          nalTypes += `${nalTypes ? "," : ""}${frame.data[4] & 0x1f}`;
+        }
+        decoded++;
         decoder.decode(new EncodedVideoChunk({ type: frame.key ? "key" : "delta", timestamp: timestampUs, data: frame.data }));
       }
     },
