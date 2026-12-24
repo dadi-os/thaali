@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #import <Foundation/Foundation.h>
+#import <objc/message.h>
 
 // Whether this app is the default handler for https links: 1 yes, 0 no.
 int thaali_is_default_browser(void) {
@@ -52,10 +53,12 @@ void thaali_bring_forward(void *window) {
             [target deminiaturize:nil];
         }
         [target makeKeyAndOrderFront:nil];
-        // macOS 14 replaced activateIgnoringOtherApps: with activate. The call that brought this here (a link opened from another app, a click
-        // on the Dock or tray) is the user's, so the system grants it.
-        if (@available(macOS 14.0, *)) {
-            [app activate];
+        // macOS 14 replaced activateIgnoringOtherApps: with activate. `@available` would pull in a compiler-rt symbol this build does not link,
+        // so the newer call is found at run time. The call that brought this here (a link opened from another app, a click on the Dock or
+        // tray) is the user's, so the system grants it.
+        SEL activate = NSSelectorFromString(@"activate");
+        if ([app respondsToSelector:activate]) {
+            ((void (*)(id, SEL))objc_msgSend)(app, activate);
         } else {
             [app activateIgnoringOtherApps:YES];
         }
