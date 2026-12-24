@@ -2,6 +2,7 @@ import {
   useEffect,
   useEffectEvent,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -15,7 +16,8 @@ import { hath, nas } from "../../shared/api";
 import type { AgentRecord, WorkBlock } from "../../types/hath";
 import { AgentPopover } from "../agents/AgentPopover";
 import { useThread } from "./work/useThread";
-import { toolsInUse } from "../agents/sessions";
+import { agentTools, toolsInUse } from "../agents/sessions";
+import { WEB_TREE_KEY } from "../web/data/keys";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { AGENTS_QUERY_KEY, agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { isMeshOnline } from "../../shared/api";
@@ -669,8 +671,10 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const liveAfterUser = above?.type === "message" && above.message.from_agent_id === null;
   const openAgentView = resolveOpenAgent(openAgentId, agentsQuery);
   const openAgentRecord = openAgentView?.kind === "ready" ? openAgentView.agent : undefined;
-  const openTools = toolsInUse(openAgentRecord?.sessions);
-  const agentTools = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, toolsInUse(agent.sessions)]));
+  // Nas's browsing tree, which the sidebar keeps current: it says which tabs the open agent holds.
+  const webTree = useQuery({ queryKey: WEB_TREE_KEY, queryFn: () => nas.web.tree(), enabled: connected && openAgentId !== null });
+  const openTools = useMemo(() => (openAgentId === null ? [] : agentTools(openAgentId, openAgentRecord?.sessions, webTree.data)), [openAgentId, openAgentRecord?.sessions, webTree.data]);
+  const listTools = Object.fromEntries((agentsQuery.data ?? []).map((agent) => [agent.id, toolsInUse(agent.sessions)]));
 
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
 
@@ -812,7 +816,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             historyError={chat.historyError}
             onRetry={() => void hydrateHistory()}
             presences={presences}
-            tools={agentTools}
+            tools={listTools}
             unread={chat.unread}
             offline={!connected}
             wide={rail.width >= WIDE_ROW_PX}

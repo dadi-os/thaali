@@ -9,6 +9,22 @@ One object, two places: the live pill above the composer (`working`, `waiting`) 
 - Words: `working` / `waiting` lowercase (both seven letters, so the pill keeps its width), 0.03 em tracking, sage text in both: waiting is the same pill with the same rim and wash, never a muted or separate one; the word fades in over 220 ms when it changes; blocks read "Worked for 3 min · 6 tool calls · 264k tokens" in sentence case.
 - Hover: tooltip with model calls, tool calls and tokens (both places). Header hover wash sage 10%. Focus ring 2 px inset.
 
+## Tabs and terminals (live pill)
+- After the word, before the caret: a stack of bare 13 pt icons, one per browser tab or terminal the agent holds that is working or idle (a closed or expired tab, and an asleep, stopped or finished task, is simply gone). No chip, fill or badge.
+- Order: most recently steered first. The newest is in front (left) and whole; each one after it sits 5 pt further right behind the last, so only its right edge shows past a 1.5 pt clear line, like windows in a pile. 1, 3 and 5 icons take 13, 23 and 33 pt. At most 4 icons, then a quiet "+N" (11 pt, 70%); exactly one over the cap is drawn instead of "+1".
+- Working: full ink (the pill's sage text). Idle: 45% opacity. Nothing else tells them apart.
+- Pointing at the stack or tabbing into it spreads it to a 22 pt pitch (the pill widens from its centre, on the reorder spring); it shuts 180 ms after the pointer leaves. Spread, each icon is a button the height of the pill: hover turns it ink, its tooltip gives the name (tab title, or what the terminal is for; two lines at most) and under it the state and place ("working · chase.com", "idle · 23m · ~/projects/nas"). A press opens the tab (as a `tab://` link does) or the terminal's modal. A touch spreads the stack first; the next touch opens; a touch elsewhere shuts it. The "+N" is not a button: a press there opens the pill, whose card lists them all.
+- When the order changes the icons glide to their new places on the reorder spring, and the one that came forward lifts 5 pt over the others as it passes (320 ms), like a carousel turning. A new one fades and scales in at its place; a closed one fades out. Reduced motion places everything at once.
+- The pill's button is a layer under its face (the face lets the pointer through), so the icons are buttons beside it, never inside it. Screen readers get a group ("5 tabs and terminals") of buttons named "Open tab: Statements, working".
+- The conversation list keeps its two single glyphs (a browser, a terminal, while one is working): a row is one button that opens the thread, so a stack of smaller targets inside it would fight the row, and six agents' stacks down the rail would be noise.
+
+## Links in the open card
+- Under the status, a second section in the same style (ghost 12 pt label "Tabs and terminals", "Tabs" or "Terminals", with the count on the right): one row per tool in the stack's order, icon (faint when idle), name as a link, then state and place in ghost at the row's end. The whole row opens it. Four rows, then "Show N more" in place.
+- Every link is the chat link: a sage word, a line drawn under it on hover or focus, the text turning ink; never a raw address. A tab and a file are the very links a message carries (favicon or file glyph; "Tab closed" and "File removed" struck through when gone).
+- "Waiting on" rows: an agent's name opens its thread; a helper opens its tab or its terminal's modal.
+- Tool call rows: a path under the dadi home is a file link (shown from the home down; the explorer opens); `send_message`, `get_agent`, `get_messages` and `get_logs` name their agent as a link to its thread (never Ankur, the agent itself, or an id Hath does not list); `web_fetch` links its page (opens outside the app); `steer_browser` names its tab by title and `steer_terminal` / `stop_task` their terminal, before the words of the steer. An arrival row's sender is a link to that agent's thread.
+- No link (no target exists): reminders, memory calls, web searches, Chaavi, Planner.
+
 ## Opening
 - Press, Enter or Space opens; Escape, pressing the pill again or (live pill) pressing anywhere outside closes. Header is a button with `aria-expanded`, body a `region`.
 - One radius, shut or open: 16 pt (a 32 pt capsule is 16 all round); the shape never changes between the two (a radius that switched with a card still folding drew a giant ellipse).
@@ -38,5 +54,7 @@ One object, two places: the live pill above the composer (`working`, `waiting`) 
 - The wake-cause line above the live pill is the same line that sits above its block in the thread; it never sits under either.
 
 ## Data Khisso needs from Hath (not sent today)
+- When each helper task was last steered. Hath records every steer (`helper_steers`) but `sessions.tasks` carries only `last_activity`, which also moves when the helper acts on its own. The stack orders terminals by `last_activity` and tabs by Nas's `last_used_at` (the start or end of a steer, or Ankur's own input). A `last_steered_at` on each task would make the order exact.
+- Which tab a browser run works in, and the tab's title: `sessions.tasks` has neither, so Thaali reads the agent's tabs from Nas's browsing tree (the tabs of the workspace the agent owns). Khisso needs the same tree, or `tab` and `title` on the task.
 - The wake cause (reminder, agent, one of Hath's reports) before the block has an entry: the line can only be drawn once the block's first entry arrives.
 - When the agent was dispatched (the original task's time) and its open asks after check-ins; today "how long" is the presence `since`, which restarts on each state change.

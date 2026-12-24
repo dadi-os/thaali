@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AgentPresence, PresenceTarget } from "../../../types/hath";
+import { targetLink } from "./links";
+import { WorkLinkView } from "./WorkLinkView";
 import { spanWords } from "./words";
 
 /** One thing a waiting agent waits on, in words: another agent, or a helper with its page and what Nas says of it. */
@@ -28,7 +30,7 @@ export function targetParts(target: PresenceTarget): { name: string; detail: str
 /**
  * The live pill's pinned top section: what Hath says the agent is doing now, for how long, and what it waits on. It stays in view
  * while the body under it scrolls. Working reads "Now" with the activity sentence; waiting reads "Waiting on" with each agent or
- * helper on its own row (name, then its page and status); the time spent in the state sits on the right of the first line. All of
+ * helper on its own row (its name a link to that agent's thread or the helper's tab or terminal, then its page and status); the time spent in the state sits on the right of the first line. All of
  * it is Hath's presence for the agent; nothing is read from the conversation.
  */
 export function StatusDetail({ presence }: { presence: AgentPresence }) {
@@ -39,7 +41,7 @@ export function StatusDetail({ presence }: { presence: AgentPresence }) {
   }, []);
   const elapsed = sinceWords(presence.since, now);
   const waiting = presence.state === "waiting";
-  const targets = presence.waiting_on.map(targetParts);
+  const targets = presence.waiting_on.map((target) => ({ ...targetParts(target), link: targetLink(target) }));
   const lines = waiting ? (targets.length > 0 ? null : presence.activity) : presence.activity;
   if (!waiting && presence.activity === null && elapsed === null) {
     return null;
@@ -55,7 +57,9 @@ export function StatusDetail({ presence }: { presence: AgentPresence }) {
         <ul className="work-status__targets">
           {targets.map((target, index) => (
             <li key={index}>
-              <span className="work-status__name">{target.name}</span>
+              <span className="work-status__name">
+                <WorkLinkView link={target.link} label={target.name} />
+              </span>
               {target.detail === "" ? null : <span className="work-status__detail">{target.detail}</span>}
             </li>
           ))}

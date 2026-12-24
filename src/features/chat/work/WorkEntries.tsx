@@ -15,7 +15,10 @@ import { Arrive } from "./Arrive";
 import { ThoughtRow, tidy } from "./Thinking";
 import { FAILURE_TINT, REPORT_WORDS } from "./wake";
 import { Rich } from "./Rich";
-import { callTarget, inputFields, prettyJson, rawContent } from "./words";
+import { callLink } from "./links";
+import { useAgentIds, WorkLinkView } from "./WorkLinkView";
+import { BOX_HOME } from "../../../shared/lib/content/boxLink";
+import { callTarget, inputFields, middleCut, prettyJson, rawContent } from "./words";
 
 const MONO_TEXT = "block font-numeric text-[12px] leading-4 whitespace-pre-wrap [overflow-wrap:anywhere]";
 
@@ -59,14 +62,21 @@ export function arrivalLabel(message: Extract<WorkEntry, { type: "message" }>["m
 
 /**
  * Something that reached the agent while it worked: another agent's message, a reminder, one of Hath's reports. A quiet row, in order with
- * the thoughts and calls around it, that names the sender and shows a gray excerpt cut short with "Read more" (opened in place), so
+ * the thoughts and calls around it, that names the sender (a link to that agent's thread) and shows a gray excerpt cut short with "Read more" (opened in place), so
  * a long draft never reads as the agent's own words or its reply to Ankur.
  */
 function ArrivalRow({ message }: { message: Extract<WorkEntry, { type: "message" }>["message"] }) {
+  const agents = useAgentIds();
+  // Another agent's own message names its sender as a link to that agent's thread; a reminder or one of Hath's reports has no one to open.
+  const sender = message.kind === "message" && message.from_agent_id !== null && agents.has(message.from_agent_id) ? message.from_agent_id : null;
   return (
     <div className="flex flex-col gap-0.5 px-1.5 py-0.5">
       <span className="text-[12px] text-ink-ghost" style={message.kind === "failure" ? FAILURE_TINT : undefined}>
-        {arrivalLabel(message)}
+        {sender === null ? arrivalLabel(message) : (
+          <>
+            <WorkLinkView link={{ kind: "agent", agentId: sender }} /> sent a message
+          </>
+        )}
       </span>
       <ThoughtRow text={message.content} quiet />
     </div>
@@ -136,6 +146,11 @@ function TurnBlock({ entry, agentId }: { entry: Extract<WorkEntry, { type: "turn
       ))}
     </div>
   );
+}
+
+/** A box path as a row names it: from the dadi home down, cut in its middle when long; the link's tooltip has all of it. */
+export function homePath(path: string): string {
+  return middleCut(path === BOX_HOME ? "Home" : path.slice(BOX_HOME.length + 1), 64);
 }
 
 /** How a call ended, quietly, at its row's end: working dots, an error, cut short, or a check. */
@@ -213,7 +228,11 @@ function CallInput({ input }: { input: unknown }) {
   );
 }
 
-/** One tool call as a flat row, its name then what it acts on and how it ended, that opens to its input and result. */
+/**
+ * One tool call as a flat row, its name then what it acts on and how it ended, that opens to its input and result. What it acts
+ * on is a link when the app can open it (see `callLink`): a file opens the explorer, an agent its thread, a public page its site,
+ * and a steer names its tab or terminal as a link before the words it was given.
+ */
 function CallRow({ call, agentId }: { call: WorkToolCall; agentId: string }) {
   const [open, setOpen] = useState(false);
   const [wantFull, setWantFull] = useState(false);
@@ -224,6 +243,9 @@ function CallRow({ call, agentId }: { call: WorkToolCall; agentId: string }) {
     enabled: wantFull && call.log_id !== null,
   });
   const target = callTarget(call.input);
+  const link = callLink(call, useAgentIds(), agentId);
+  // A steer's target text is its message, so its tab or terminal is named before it; any other link is the target itself.
+  const beside = link !== null && (link.kind === "tab" || link.kind === "task");
   return (
     <Expandable
       look="row"
@@ -234,9 +256,16 @@ function CallRow({ call, agentId }: { call: WorkToolCall; agentId: string }) {
       title={
         <span className="flex min-w-0 items-baseline gap-2.5">
           <span className={`flex-none font-numeric text-[12px] leading-[16px] ${result?.is_error ? "text-error" : "text-ink"}`}>{call.name}</span>
-          <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted" title={target}>
-            {target}
-          </span>
+          {link === null ? null : (
+            <span data-work-link={link.kind} className={`min-w-0 truncate text-[12.5px] ${beside ? "max-w-[45%] flex-none" : "flex-1"}`}>
+              <WorkLinkView link={link} label={beside ? undefined : link.kind === "file" ? homePath(link.path) : target} />
+            </span>
+          )}
+          {link !== null && !beside ? null : (
+            <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-muted" title={target}>
+              {target}
+            </span>
+          )}
         </span>
       }
       trailing={<CallState result={result} />}

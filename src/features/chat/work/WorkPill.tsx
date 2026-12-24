@@ -23,7 +23,7 @@ export type WorkPillProps = {
   label: string;
   /** Quieter words after them: " · 6 tool calls · 264k tokens". */
   quiet?: string;
-  /** Quiet glyphs after the words: the tools the agent is using now. */
+  /** What follows the words: the agent's browser tabs and terminals, which may be buttons of their own (they are not inside the pill's button). */
   glyphs?: ReactNode;
   /** Hover content; the pill is not a tooltip anchor without it. */
   tooltip?: ReactNode;
@@ -168,8 +168,9 @@ export function WorkPill({ kind, label, quiet, glyphs, tooltip, body, summary, b
         <Icon name="bolt" size={11} style={{ fill: "currentColor", strokeLinejoin: "round" }} />
       </span>
     ) : null;
+  // The face lies over the pill's own button and lets the pointer through to it, so the tools after the words can be buttons of their own.
   const face = (
-    <span className="flex min-w-0 items-center gap-[7px]">
+    <span className="work-pill__face">
       {glyph}
       <span className="min-w-0 truncate">
         <span key={live ? label : undefined} className={`work-pill__word ${live ? "work-pill__swap" : ""}`}>{shownLabel}</span>
@@ -179,16 +180,16 @@ export function WorkPill({ kind, label, quiet, glyphs, tooltip, body, summary, b
       {!opens ? null : <Caret points={shown ? "down" : up ? "up" : "right"} line="row" />}
     </span>
   );
-  const head =
-    !opens ? (
-      <span role="status" aria-label={label} className="work-pill__head">
-        {face}
-      </span>
-    ) : (
-      <button type="button" className="work-pill__head work-pill__head--button ui-trans" aria-expanded={shown} aria-controls={shown ? bodyId : undefined} onClick={() => change(!open)}>
-        {face}
-      </button>
-    );
+  const head = !opens ? (
+    <span role="status" aria-label={label} className="work-pill__head">
+      {face}
+    </span>
+  ) : (
+    <span className="work-pill__head">
+      <button type="button" className="work-pill__head--button ui-trans" aria-label={`${label}${quiet ?? ""}`} aria-expanded={shown} aria-controls={shown ? bodyId : undefined} onClick={() => change(!open)} />
+      {face}
+    </span>
+  );
   const wide = shown || closing;
   const bodyEl =
     mounted && opens ? (

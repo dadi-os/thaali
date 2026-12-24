@@ -310,8 +310,9 @@ body {
   color: var(--error);
 }
 
-/* Its header: the face centred, 32 px tall with the status pill's 14 px sides (10 px before the flowing dots); a button once there is something to open. */
+/* Its header: the face centred, 32 px tall with the status pill's 14 px sides (10 px before the flowing dots). Once there is something to open, a button fills it under the face, which lets the pointer through, so the tools after the words can be buttons of their own. */
 .work-pill__head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -322,6 +323,15 @@ body {
   color: inherit;
   line-height: 1.2;
   white-space: nowrap;
+}
+
+.work-pill__face {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+  pointer-events: none;
 }
 
 .work-pill--working .work-pill__head,
@@ -337,6 +347,8 @@ body {
 }
 
 .work-pill__head--button {
+  position: absolute;
+  inset: 0;
   cursor: pointer;
 }
 
@@ -351,6 +363,70 @@ body {
 .work-pill__head--button:focus-visible {
   outline: 2px solid var(--focus-ring, var(--sage));
   outline-offset: -2px;
+  border-radius: 16px;
+}
+
+/*
+ * The agent's browser tabs and terminals after the pill's word (see ToolStack): bare icons in a pile, the newest in front and each
+ * one after it showing only its right edge; no chip, fill or badge. Only the deck takes the pointer, so a press on the "+N" beside
+ * it is a press on the pill.
+ */
+.tool-stack {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  margin-left: 1px;
+}
+.tool-stack__deck {
+  position: relative;
+  display: block;
+  flex: none;
+  height: 32px;
+  pointer-events: auto;
+}
+.tool-stack__slot {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  height: 32px;
+  align-items: center;
+}
+.tool-stack__item {
+  position: relative;
+  display: flex;
+  height: 32px;
+  align-items: center;
+  color: inherit;
+  cursor: pointer;
+  transition: color var(--fast) var(--ease);
+}
+/* Spread, each icon's target is its whole share of the row; stacked, the front icon's covers the ones behind it. */
+.tool-stack__item::before {
+  content: "";
+  position: absolute;
+  inset: 0 -4.5px;
+}
+.tool-stack__item:hover {
+  color: var(--ink);
+}
+.tool-stack__item:focus-visible {
+  outline: none;
+  color: var(--ink);
+}
+.tool-stack__item:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 6px -4px;
+  border-radius: 6px;
+  outline: 2px solid var(--focus-ring, var(--sage));
+}
+.tool-stack__more {
+  font-size: 11px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
 }
 
 /* What it opens onto: flat rows under (or, above the composer, over) a hairline. */
@@ -446,6 +522,73 @@ body {
   white-space: nowrap;
   color: var(--ink-ghost);
   font-size: 12px;
+}
+
+/* The open card's sections (the status, then the agent's tabs and terminals) sit one under the other with room between. */
+.work-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tool-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0 -6px;
+  padding: 0;
+  list-style: none;
+}
+/* One tab or terminal: its icon, its name as a link, then its state and place, quieter, at the row's end. The whole row opens it. */
+.tool-row {
+  display: flex;
+  width: 100%;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: 8px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease);
+}
+.tool-row:hover,
+.tool-row:focus-visible {
+  outline: none;
+  background: var(--hl-hover);
+}
+.tool-row:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus-ring, var(--sage));
+}
+.tool-row:hover .chat-link,
+.tool-row:focus-visible .chat-link {
+  background-size: 100% 1.5px;
+  color: var(--ink);
+}
+.tool-row__icon {
+  display: flex;
+  flex: none;
+  align-self: center;
+  color: var(--ink-muted);
+}
+.tool-row__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tool-row .work-status__detail {
+  flex: 1;
+  text-align: right;
+}
+.tool-rows__more {
+  align-self: flex-start;
+  color: var(--ink-ghost);
+  font-size: 12px;
+}
+.tool-rows__more:hover,
+.tool-rows__more:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
 }
 
 .work-pill__quiet {

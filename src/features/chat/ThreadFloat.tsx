@@ -3,7 +3,7 @@ import { EASE, LEAVE_S } from "../../shared/motion";
 import { Tooltip } from "../../shared/overlay/Tooltip";
 import { Icon } from "../../shared/ui/Icon";
 import type { AgentPresence, PresenceState, WorkBlock } from "../../types/hath";
-import type { ToolsInUse } from "../agents/sessions";
+import type { AgentTool } from "../agents/sessions";
 import { ActivityChip } from "./ActivityChip";
 
 /** Props of {@link ThreadFloat}. */
@@ -18,8 +18,8 @@ export type ThreadFloatProps = {
   block: WorkBlock | null;
   /** Ankur's own message sits directly above the block: it is its cause. */
   afterUser?: boolean;
-  /** The tools the open agent is using now; the chip shows an icon for each. */
-  tools?: ToolsInUse;
+  /** The open agent's browser tabs and terminals, most recently steered first; the chip stacks an icon for each. */
+  tools?: AgentTool[];
   /** The newest message is more than a screen below and the reader scrolled there: the Newest button shows. */
   showsNewest: boolean;
   /** Scrolls to the newest message. */

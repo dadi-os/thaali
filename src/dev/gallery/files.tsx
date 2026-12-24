@@ -19,7 +19,7 @@ const HOME = "/var/home/dadi";
 const COURSE = `${HOME}/msu/semester-5/cse-431`;
 
 /** Connects the fixture transport once and shows its children when it is online, as the app does at boot, so a case reads the fixture tree instead of the offline state. */
-function Connected({ children }: { children: ReactNode }) {
+export function Connected({ children }: { children: ReactNode }) {
   const { state, connect } = useConnection();
   useEffect(() => {
     void connect();
