@@ -12,8 +12,8 @@ function annexB(...nalus: number[][]): Uint8Array {
   return Uint8Array.from(nalus.flatMap((n, i) => [...(i === 0 ? [0, 0, 0, 1] : [0, 0, 1]), ...n]));
 }
 
-/** Three frames; the last delimiter is unfinished, so the final frame is not closed yet. */
-const stream = annexB(AUD, SPS, PPS, IDR, AUD, P_FRAME, AUD, P_FRAME, AUD);
+/** Three frames as Nas sends them, each ended by its delimiter. */
+const stream = annexB(SPS, PPS, IDR, AUD, P_FRAME, AUD, P_FRAME, AUD);
 
 describe("takeNalus", () => {
   it("returns units once the next start code arrives and keeps the unfinished one", () => {
@@ -31,7 +31,7 @@ describe("takeNalus", () => {
 describe("H264Splitter", () => {
   it("configures once from the SPS and PPS, then yields each frame length-prefixed", () => {
     const events = new H264Splitter().push(stream);
-    expect(events.map((e) => e.kind)).toEqual(["config", "frame", "frame"]);
+    expect(events.map((e) => e.kind)).toEqual(["config", "frame", "frame", "frame"]);
     const [config, key, delta] = events;
     expect(config).toMatchObject({ kind: "config", config: { codec: "avc1.42c01f" } });
     if (config.kind !== "config" || key.kind !== "frame" || delta.kind !== "frame") {
@@ -60,38 +60,39 @@ describe("H264Splitter", () => {
     expect(again.filter((e) => e.kind === "config")).toEqual([]);
   });
 
-  it("closes the frame at the end of its last slice when flushed, without the next delimiter", () => {
+  it("closes a frame the moment its delimiter arrives, before any later byte", () => {
     const splitter = new H264Splitter();
-    const first = splitter.push(annexB(AUD, SPS, PPS, IDR));
+    const body = annexB(SPS, PPS, IDR);
+    expect(splitter.push(body).map((e) => e.kind)).toEqual(["config"]);
+    expect(splitter.push(Uint8Array.of(0, 0, 1, 0x09))).toEqual([]);
+    const closed = splitter.push(Uint8Array.of(0xf0));
+    expect(closed).toHaveLength(1);
+    expect([...(closed[0] as { frame: H264Frame }).frame.data]).toEqual([0, 0, 0, IDR.length, ...IDR]);
+  });
+
+  it("never closes a frame whose delimiter has not arrived, however long the wait", () => {
+    const splitter = new H264Splitter();
+    splitter.push(annexB(SPS, PPS, IDR, AUD));
+    expect(splitter.push(annexB(P_FRAME).slice(0, 6))).toEqual([]);
+    expect(splitter.push(annexB(P_FRAME).slice(6))).toEqual([]);
+    expect(splitter.push(Uint8Array.of(0, 0, 0, 1, ...AUD)).map((e) => e.kind)).toEqual(["frame"]);
+  });
+
+  it("closes a whole picture when flushed (a WebRTC picture), without a delimiter", () => {
+    const splitter = new H264Splitter();
+    const first = splitter.push(annexB(SPS, PPS, IDR));
     expect(first.map((e) => e.kind)).toEqual(["config"]);
-    expect(splitter.open).toBe(true);
     const flushed = splitter.flush();
     expect(flushed).toHaveLength(1);
     expect(flushed[0]).toMatchObject({ kind: "frame", frame: { key: true } });
     expect([...(flushed[0] as { frame: H264Frame }).frame.data]).toEqual([0, 0, 0, IDR.length, ...IDR]);
-    expect(splitter.open).toBe(false);
-  });
-
-  it("does not repeat a flushed frame when the next delimiter comes", () => {
-    const splitter = new H264Splitter();
-    splitter.push(annexB(AUD, SPS, PPS, IDR));
-    splitter.flush();
-    const next = splitter.push(annexB(AUD, P_FRAME));
-    expect(next).toEqual([]);
-    expect(splitter.flush().map((e) => e.kind)).toEqual(["frame"]);
-  });
-
-  it("flushes nothing when no slice is waiting, and ignores a half-arrived start code", () => {
-    const splitter = new H264Splitter();
-    expect(splitter.flush()).toEqual([]);
-    splitter.push(Uint8Array.from([0, 0, 0, 1, ...AUD, 0, 0]));
-    expect(splitter.open).toBe(false);
     expect(splitter.flush()).toEqual([]);
   });
 
-  it("keeps a parameter set that is still arriving out of the flushed frame", () => {
+  it("flushes nothing when no slice is waiting", () => {
     const splitter = new H264Splitter();
-    splitter.push(annexB(AUD, SPS));
-    expect(splitter.open).toBe(false);
+    expect(splitter.flush()).toEqual([]);
+    splitter.push(annexB(SPS));
+    expect(splitter.flush()).toEqual([]);
   });
 });

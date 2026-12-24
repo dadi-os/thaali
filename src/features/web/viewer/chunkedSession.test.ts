@@ -5,7 +5,7 @@ import type { H264Config, H264Frame } from "../../agents/h264";
 import type { NasWebTabMeta } from "../../../types/nas";
 import type { InputMessage, PointerMessage } from "./protocol";
 import { H264Splitter } from "../../agents/h264";
-import { FRAME_IDLE_MS, createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
+import { createChunkedSession, type ChunkedDeps, type DecodedFrame, type FrameDecoder } from "./chunkedSession";
 import type { SessionState } from "./session";
 
 const START = [0, 0, 0, 1];
@@ -16,8 +16,8 @@ const PPS = nal(0x68, 0xce, 0x3c);
 const IDR = nal(0x65, 0x88, 0x84, 0x00);
 const P = nal(0x41, 0x9a, 0x02);
 
-/** A synthetic Annex B sample: parameter sets and a keyframe, then a delta frame, each closed by the next delimiter. The last unit stays pending until a later start code arrives, as on a live stream, so it yields two frames. */
-const SAMPLE = Uint8Array.from([...AUD, ...SPS, ...PPS, ...IDR, ...AUD, ...P, ...AUD, ...P, ...AUD]);
+/** A synthetic Annex B sample as Nas sends it: parameter sets and a keyframe, then a delta frame, each ended by its delimiter. */
+const SAMPLE = Uint8Array.from([...SPS, ...PPS, ...IDR, ...AUD, ...P, ...AUD]);
 
 /** A response body that, like fetch's, errors when its request is aborted. */
 const streamOf =
@@ -67,7 +67,6 @@ function harness(opened: (n: number) => Promise<(signal: AbortSignal) => Readabl
     now: () => 0,
     retryMs: [5, 5],
     stallMs: 60,
-    frameIdleMs: 10,
     ...extra,
   });
   session.onState((state) => states.push(state));
@@ -240,37 +239,73 @@ describe("chunked session contract", () => {
     session.close();
   });
 
-  it("shows a frame when the stream goes quiet after it, without waiting for the next delimiter", async () => {
-    const lone = Uint8Array.from([...AUD, ...SPS, ...PPS, ...IDR]);
-    const { session, log } = harness(async () => streamOf([lone], { end: false }));
+  it("never decodes a frame whose delimiter has not arrived, however long the network pauses", async () => {
+    const whole = Uint8Array.from([...SPS, ...PPS, ...IDR, ...AUD]);
+    const cut = Uint8Array.from(P);
+    const { session, log } = harness(async () => streamOf([whole, cut], { end: false }), { stallMs: 1000 });
     session.connect();
     await until(() => log.decoded.length === 1);
-    expect(log.decoded[0]!.key).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(log.decoded).toHaveLength(1);
+    session.close();
+  });
+
+  it("aborts the response when the decoder fails, before it reconnects", async () => {
+    const signals: AbortSignal[] = [];
+    const previousAbortedAtOpen: boolean[] = [];
+    const { session, log } = harness(
+      async () => (signal) => {
+        previousAbortedAtOpen.push(signals.every((earlier) => earlier.aborted));
+        signals.push(signal);
+        return streamOf([SAMPLE], { end: false })(signal);
+      },
+      {
+        createDecoder: (_output, error) => ({
+          configure: () => undefined,
+          decode: () => error(new Error("decoder failed: Decoding error.")),
+          close: () => undefined,
+        }),
+      },
+    );
+    session.connect();
+    await until(() => log.opens >= 2);
+    expect(previousAbortedAtOpen).toEqual([true, true]);
     session.close();
   });
 });
 
 describe("chunked session on a synthetic box tab stream", () => {
-  it("decodes whole frames when the proxy holds back part of the keyframe", async () => {
-    const bytes = new Uint8Array(readFileSync(new URL("./fixtures/box-tab.h264", import.meta.url)));
+  it("decodes whole frames however long the network holds back part of a frame", async () => {
+    // The synthetic fixture has a delimiter in front of each frame; Nas sends it after.
+    const leading = new Uint8Array(readFileSync(new URL("./fixtures/box-tab.h264", import.meta.url)));
+    const marks = [...Buffer.from(leading).entries()].filter(([i]) => leading[i] === 0 && leading[i + 1] === 0 && leading[i + 2] === 1 && (leading[i + 3]! & 0x1f) === 9).map(([i]) => i);
+    const parts = marks.map((at, n) => leading.slice(at + 3 + 2, marks[n + 1] ?? leading.length));
+    const bytes = Uint8Array.from(parts.flatMap((part) => [...part, ...AUD]));
     const reference = new H264Splitter();
-    const expected = [...reference.push(bytes), ...reference.flush()].flatMap((event) => (event.kind === "frame" ? [event.frame.data.length] : []));
+    const expected = reference.push(bytes).flatMap((event) => (event.kind === "frame" ? [event.frame.data.length] : []));
     expect(expected).toHaveLength(3);
-    // Arrival seen from Nas: the keyframe's first 5 KB at once, a pause, then the rest.
-    const at = Buffer.from(bytes).indexOf(Buffer.from([0, 0, 0, 1, 0x65])) + 5000;
+    // Seen live: a 97 KB keyframe arriving over 440 ms with a 156 ms hole in it. Hold back more than the old 200 ms guess, in the keyframe and in a delta.
+    const idr = Buffer.from(bytes).indexOf(Buffer.from([0, 0, 1, 0x65]));
+    const delta = Buffer.from(bytes).lastIndexOf(Buffer.from([0, 0, 1, 0x41]));
+    const cuts = [idr + 2000, delta + 1000, bytes.length];
+    expect(idr > 0 && delta > idr + 2000).toBe(true);
     const stream = (signal: AbortSignal): ReadableStream<Uint8Array> =>
       new ReadableStream({
         async start(controller) {
-          controller.enqueue(bytes.slice(0, at));
-          await new Promise((resolve) => setTimeout(resolve, 90));
-          controller.enqueue(bytes.slice(at));
           signal.addEventListener("abort", () => controller.error(new DOMException("aborted", "AbortError")));
+          let from = 0;
+          for (const to of cuts) {
+            controller.enqueue(bytes.slice(from, to));
+            from = to;
+            await new Promise((resolve) => setTimeout(resolve, 300));
+          }
         },
       });
-    const { session, log } = harness(async () => stream, { frameIdleMs: FRAME_IDLE_MS });
+    const { session, log, states } = harness(async () => stream, { stallMs: 2000 });
     session.connect();
-    await until(() => log.decoded.length === 3, 2000);
+    await until(() => log.decoded.length === 3, 3000);
     expect(log.decoded.map((frame) => frame.data.length)).toEqual(expected);
+    expect(states.some((state) => state.phase === "reconnecting")).toBe(false);
     session.close();
   });
 });

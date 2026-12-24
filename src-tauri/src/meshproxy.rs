@@ -96,19 +96,42 @@ fn handle_client(mut client: TcpStream) -> Result<(), String> {
         }
     };
 
+    let hangup = watch_hangup(&client, &upstream);
     let mut buf = [0u8; 8192];
-    loop {
+    let result = loop {
         let n = match upstream.read(&mut buf) {
-            Ok(0) => break,
+            Ok(0) => break Ok(()),
             Ok(n) => n,
-            Err(e) => return Err(format!("mesh proxy upstream read: {e}")),
+            Err(_) if hangup.load(Ordering::SeqCst) => break Ok(()),
+            Err(e) => break Err(format!("mesh proxy upstream read: {e}")),
         };
         if client.write_all(&buf[..n]).is_err() {
-            break;
+            break Ok(());
         }
-    }
+    };
     let _ = client.shutdown(Shutdown::Both);
-    Ok(())
+    let _ = upstream.shutdown(Shutdown::Both);
+    result
+}
+
+/// Closes `upstream` as soon as the client hangs up, and returns whether it did. Without it a long
+/// response (a tab's video stream, an event stream) would keep its service connection open until
+/// the service next wrote, so Nas would go on counting a stream the webview had aborted. The
+/// watcher ends when the proxy shuts the client down after the response.
+fn watch_hangup(client: &TcpStream, upstream: &TcpStream) -> std::sync::Arc<AtomicBool> {
+    let hung = std::sync::Arc::new(AtomicBool::new(false));
+    let (Ok(mut client), Ok(upstream)) = (client.try_clone(), upstream.try_clone()) else {
+        logutil::emit("warn", "mesh proxy: cannot watch the client for hangup".to_string());
+        return hung;
+    };
+    let flag = hung.clone();
+    thread::spawn(move || {
+        let mut sink = [0u8; 1024];
+        while matches!(client.read(&mut sink), Ok(n) if n > 0) {}
+        flag.store(true, Ordering::SeqCst);
+        let _ = upstream.shutdown(Shutdown::Both);
+    });
+    hung
 }
 
 fn open_upstream(client: &mut TcpStream) -> Result<TcpStream, String> {
@@ -379,7 +402,31 @@ fn skip_name(msg: &[u8], mut i: usize) -> Result<usize, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::split_mesh_target;
+    use super::{split_mesh_target, watch_hangup};
+    use std::io::Read;
+    use std::net::{TcpListener, TcpStream};
+    use std::sync::atomic::Ordering;
+    use std::time::Duration;
+
+    fn pair() -> (TcpStream, TcpStream) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let near = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (far, _) = listener.accept().unwrap();
+        (near, far)
+    }
+
+    #[test]
+    fn a_client_hangup_closes_the_upstream_at_once() {
+        let (webview, client) = pair();
+        let (upstream, service) = pair();
+        let hung = watch_hangup(&client, &upstream);
+        drop(webview);
+        let mut service = service;
+        service.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let mut buf = [0u8; 8];
+        assert_eq!(service.read(&mut buf).unwrap(), 0, "the service sees the stream closed");
+        assert!(hung.load(Ordering::SeqCst));
+    }
 
     #[test]
     fn split_mesh_target_strips_at_prefix() {

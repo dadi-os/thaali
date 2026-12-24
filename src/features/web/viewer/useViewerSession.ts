@@ -1,4 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { isMeshOnline } from "../../../shared/api";
+import { useConnection } from "../../../shared/hooks/useConnection";
 import { logLine } from "../../../shared/lib/log";
 import { openSession, webTransportChoice } from "./openSession";
 import type { Session, SessionState } from "./session";
@@ -18,7 +20,8 @@ export type ViewerSession = { session: Session | null; state: SessionState | nul
 
 /**
  * The tab's live session while `live` and the window shows: opened and connected when both turn true, closed when either turns false or the tab changes, and retried on
- * demand through the returned session's `retry`. Its state follows the session's own.
+ * demand through the returned session's `retry`. A session that spent its retries while the mesh was down starts over when the mesh is back, so a dropped tunnel
+ * recovers by itself; a refusal from Nas does not. Its state follows the session's own.
  */
 export function useViewerSession(tab: string, live: boolean): ViewerSession {
   const visible = useWindowVisible();
@@ -47,5 +50,16 @@ export function useViewerSession(tab: string, live: boolean): ViewerSession {
       session.close();
     };
   }, [tab, live, visible]);
+  const online = isMeshOnline(useConnection().state);
+  const { session, state } = held;
+  const stranded = state?.phase === "failed" && state.refused === undefined;
+  useEffect(() => {
+    if (online && stranded && session !== null) {
+      logLine("info", `viewer retry tab=${tab} after the mesh came back`, "web_viewer_retry");
+      session.retry();
+    }
+    // Only the mesh coming back starts it over: a failure while online waits for Retry.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [online]);
   return held;
 }

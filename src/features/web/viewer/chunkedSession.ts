@@ -8,9 +8,6 @@ import { RETRY_MS, runAttempts } from "./sessionRun";
 /** Longest wait for the next frame before the stream counts as stalled. */
 export const STALL_MS = 6_000;
 
-/** How long a picture may sit unfinished before the quiet stream is taken to have ended it: Nas writes a whole access unit at once, but a proxy can hold part of a large keyframe back for ~100 ms (seen live: 9 KB, a 90 ms gap, then the rest), and closing a keyframe cut short is a decoder error, so the wait must outlast such gaps. */
-export const FRAME_IDLE_MS = 200;
-
 /** One decoded picture and its release. */
 export type DecodedFrame = { image: CanvasImageSource; width: number; height: number; close: () => void };
 
@@ -31,7 +28,6 @@ export type ChunkedDeps = {
   now: () => number;
   retryMs?: readonly number[];
   stallMs?: number;
-  frameIdleMs?: number;
 };
 
 /** The decoder of this webview, which is WebCodecs; it is absent from webviews that cannot decode H.264. */
@@ -91,14 +87,13 @@ function merge(held: InputMessage, next: InputMessage): InputMessage | null {
 
 /**
  * The tab's live view over the contract's fallback transport: `GET /web/tabs/:id/stream` read as one H.264 response, and input posted to
- * `POST /web/tabs/:id/input` one request at a time, in order. `tab_meta` supplies the cursor shape, scroll and acknowledged input. A 429 or 503 on the stream ends the session as refused rather than retrying. A frame is closed when its last slice has arrived and the stream has been quiet for {@link FRAME_IDLE_MS}, so it shows without waiting for the next frame's delimiter. While a post is in flight, later messages queue; a queued move or wheel
+ * `POST /web/tabs/:id/input` one request at a time, in order. `tab_meta` supplies the cursor shape, scroll and acknowledged input. A 429 or 503 on the stream ends the session as refused rather than retrying. Nas ends each frame with its delimiter, so a frame decodes the moment its last byte arrives, however the network spaces its bytes. A decoder failure aborts the response before the retry, so Nas releases the stream at once. While a post is in flight, later messages queue; a queued move or wheel
  * folds into its neighbour, every other message keeps its place. A failed post drops its batch (it is not retried: a replayed click is a second click) and says input is down until one
  * succeeds. The stream reconnects on {@link RETRY_MS}, a stall counts as a drop, and a drop with no retries left fails the session.
  */
 export function createChunkedSession(deps: ChunkedDeps): Session {
   const retryMs = deps.retryMs ?? RETRY_MS;
   const stallMs = deps.stallMs ?? STALL_MS;
-  const frameIdleMs = deps.frameIdleMs ?? FRAME_IDLE_MS;
   const frames = new Set<(frame: SessionFrame) => void>();
   const metas = new Set<(meta: MetaMessage) => void>();
   const states = new Set<(state: SessionState) => void>();
@@ -150,7 +145,6 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
     const splitter = new H264Splitter();
     let decoder: FrameDecoder | null = null;
     let timestamp = 0;
-    let idle: ReturnType<typeof setTimeout> | undefined;
     const decodeAll = (events: ReturnType<H264Splitter["push"]>): void => {
       for (const event of events) {
         if (event.kind === "config") {
@@ -187,11 +181,7 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
         if (done) {
           throw new Error("Nas ended the stream");
         }
-        clearTimeout(idle);
         decodeAll(splitter.push(value));
-        if (splitter.open) {
-          idle = setTimeout(() => decodeAll(splitter.flush()), frameIdleMs);
-        }
       }
     } catch (error) {
       if (fault !== null) {
@@ -202,7 +192,6 @@ export function createChunkedSession(deps: ChunkedDeps): Session {
       }
       throw error;
     } finally {
-      clearTimeout(idle);
       clearTimeout(watchdog);
       signal.removeEventListener("abort", abort);
       connection.abort();

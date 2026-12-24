@@ -1,5 +1,5 @@
 /**
- * Split Nas's raw H.264 stream (Annex B, an access unit delimiter before every frame) into
+ * Split Nas's raw H.264 stream (Annex B, an access unit delimiter after every frame) into
  * the pieces a WebCodecs `VideoDecoder` takes: one decoder configuration from the stream's
  * SPS and PPS, then one length-prefixed (AVCC) chunk per frame.
  */
@@ -74,9 +74,11 @@ function sameBytes(a: Uint8Array | null, b: Uint8Array): boolean {
 
 /**
  * Stateful splitter for one stream. `push` takes the next network chunk and returns what it
- * completed: a config when the SPS and PPS first arrive or change, and a frame each time the
- * next delimiter closes the one before it, so a frame appears one frame period after it was
- * encoded. A stream that sends nothing after a frame ends it with `flush`.
+ * completed: a config when the SPS and PPS first arrive or change, and a frame each time a
+ * delimiter closes it. A delimiter is always two bytes, so one at the end of what has arrived is
+ * complete: Nas sends it right after each frame, and the frame closes the moment its last byte is
+ * in, with no guess about when the network has finished delivering it. `flush` closes a frame a
+ * source knows is whole (one WebRTC picture).
  */
 export class H264Splitter {
   private rest: Uint8Array<ArrayBuffer> = new Uint8Array(0);
@@ -91,6 +93,10 @@ export class H264Splitter {
     joined.set(chunk, this.rest.length);
     const { nalus, rest } = takeNalus(joined);
     this.rest = rest;
+    if (rest.length >= 5 && startCode(rest, 0) === 0 && (rest[3] & 0x1f) === NAL_AUD) {
+      nalus.push(rest.slice(3, 5));
+      this.rest = rest.slice(5);
+    }
     const events: H264Event[] = [];
     for (const nalu of nalus) {
       const type = nalu[0] & 0x1f;
@@ -112,15 +118,9 @@ export class H264Splitter {
     return events;
   }
 
-  /** Whether a frame is waiting for its closing delimiter: slice units are gathered, or one is still arriving. */
-  get open(): boolean {
-    return this.pending.length > 0 || this.tailSlice() !== null;
-  }
-
   /**
-   * Closes the frame being gathered without waiting for the next delimiter, taking the unit still arriving as complete when it is a slice. The caller
-   * decides the stream has gone quiet (a source that writes a whole access unit at once is quiet after it), so a unit cut short by a stalled
-   * network would be decoded cut short: give the quiet period room for that.
+   * Closes the frame being gathered without waiting for a delimiter, taking the unit at the end as complete when it is a slice. Only for a caller
+   * that knows the bytes it pushed are one whole picture: a guess from a quiet network decodes a frame cut short.
    */
   flush(): H264Event[] {
     const tail = this.tailSlice();
