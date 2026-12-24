@@ -21,7 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
-import { linkMenuJobs, newTabJobs } from "./newtab.mjs";
+import { completionJobs, linkMenuJobs, newTabJobs } from "./newtab.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -1806,7 +1806,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs(), ...completionJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

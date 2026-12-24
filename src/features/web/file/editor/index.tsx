@@ -9,7 +9,10 @@ import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, hig
 import { useMenuAction } from "../../../../shared/desktop/menu";
 import type { NasWebViewState } from "../../../../types/nas";
 import type { Reveal } from "../ide/session";
+import { completion } from "../completion";
+import { listFolder } from "../completion/listing";
 import { languageFor, languageLabel } from "./languages";
+import { selectionLink } from "./selectionLink";
 import { editorTheme, syntaxTheme } from "./theme";
 
 /** What the IDE asks of the editor. */
@@ -163,6 +166,8 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
         indentOnInput(),
         indentGuides,
         history(),
+        completion({ path, ext, others: () => [...held].filter(([other]) => other !== path).map(([, state]) => state), list: listFolder }),
+        selectionLink(path),
         search({ top: true }),
         keymap.of([
           { key: "Ctrl-g", run: gotoLine },

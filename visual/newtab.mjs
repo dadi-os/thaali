@@ -61,3 +61,26 @@ export function linkMenuJobs() {
     job("escaped", [type("see @card"), { wait: 400 }, { eval: press(area, "Escape") }]),
   ];
 }
+
+/** The editor's completion popup (`--flow completion`): typed into the fixture-backed editor the way a person does, Ctrl-Space opening it where typing alone would not. */
+export function completionJobs() {
+  const content = ".cm-content";
+  const type = (text) => ({ eval: `document.execCommand("insertText", false, ${JSON.stringify(text)}); 0` });
+  const ctrlSpace = { eval: `document.querySelector(${JSON.stringify(content)}).dispatchEvent(new KeyboardEvent("keydown", { key: " ", code: "Space", ctrlKey: true, bubbles: true, cancelable: true })); 0` };
+  const options = `[...document.querySelectorAll(".cm-tooltip-autocomplete li")].map((li) => li.textContent.trim()).slice(0, 12).join(" | ") + (() => { const t = document.querySelector(".cm-tooltip-autocomplete"); if (!t) return ""; const r = t.getBoundingClientRect(); return " @ " + [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), getComputedStyle(t).opacity].join(" "); })()`;
+  const job = (name, query, steps) => ({
+    name: `flow-completion-${name}`,
+    url: `${ORIGIN}/?fixtures=normal&gallery=${query}`,
+    width: 900,
+    height: 460,
+    settleMs: 2500,
+    steps: [{ waitFor: `document.querySelector(${JSON.stringify(content)})` }, { eval: `document.querySelector(${JSON.stringify(content)}).focus(); 0` }, { wait: 300 }, ...steps, { wait: 900 }, { shot: `flow-completion-${name}.png` }, { eval: options }],
+  });
+  return [
+    job("words", "completion.code", [type("\nrend")]),
+    job("keywords", "completion.code", [type("\nexpo")]),
+    job("path", "completion.path", [type("onents/"), { wait: 600 }]),
+    job("markdown-path", "completion.markdown", [ctrlSpace, { wait: 600 }]),
+    job("explicit", "completion.code", [type("\nrend"), ctrlSpace]),
+  ];
+}

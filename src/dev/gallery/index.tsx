@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CASES } from "./cases";
 import "./chaavi";
 import "./files";
+import "./newtab";
+import "./completion";
 import "./agents";
 import "./ghar";
 import "./onboarding";
