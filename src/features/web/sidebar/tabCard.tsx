@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
 import type { NasWebTab } from "../../../types/nas";
+import { leftWords } from "../tree";
 import { fillOf, type TabCardModel } from "../tips";
 import { TabMark } from "./rows";
 
@@ -24,14 +25,10 @@ function Line({ icon, label, value, children }: { icon: IconName; label: string;
   );
 }
 
-const keepWords = (left: number): string => {
-  const minutes = Math.max(1, Math.round(left / 60_000));
-  return minutes < 60 ? `${minutes} min` : `${Math.round(minutes / 60)} h`;
-};
 
 /**
  * What a tab's tooltip draws: a header (its mark, title, host), then only what carries information, as small measures and glyphs: loaded or not, memory against the warm budget and the processor
- * when the engine reports them, the countdown as a draining bar (a pinned tab shows a pin instead), when it was last opened, and for a pinned tab that has left its bookmark the bookmark with how to return.
+ * when the engine reports them, the countdown as a draining bar (a pinned tab shows a pin instead), when it was last opened, and, for a pinned tab that has left its bookmark, one quiet line naming it (double-click returns; nothing else says so).
  */
 export function TabCard({ tab, card }: { tab: NasWebTab; card: TabCardModel }) {
   const { usage, expiry } = card;
@@ -45,15 +42,7 @@ export function TabCard({ tab, card }: { tab: NasWebTab; card: TabCardModel }) {
           {card.host === "" ? null : <span className="tab-card-host">{card.host}</span>}
         </span>
       </span>
-      {card.pinnedTo === undefined ? null : (
-        <span className="tab-card-away">
-          <Icon name="reply" size={13} />
-          <span className="tab-card-title">
-            <span className="tab-card-host">Pinned to {card.pinnedTo}</span>
-            <span className="tab-card-hint">Double-click to return</span>
-          </span>
-        </span>
-      )}
+      {card.pinnedTo === undefined ? null : <span className="tab-card-hint">Pinned to {card.pinnedTo}</span>}
       <Line icon={card.state === "crashed" ? "alert" : card.state === "loaded" ? "bolt" : "power"} label={state} value={state} />
       {usage === undefined ? null : (
         <Line icon="database" label="Memory" value={`${Math.round(usage.memoryMb)} MB`}>
@@ -68,11 +57,11 @@ export function TabCard({ tab, card }: { tab: NasWebTab; card: TabCardModel }) {
       {card.tier === "pinned" ? (
         <Line icon="pin" label="Pinned: never closes by itself" value="Pinned" />
       ) : expiry === null ? null : (
-        <Line icon="clock" label={expiry.kind === "agent" ? "Closes an hour after its last use" : "Closes 36 hours after its last use"} value={expiry.left === 0 ? "Closing" : keepWords(expiry.left)}>
+        <Line icon="clock" label={expiry.kind === "agent" ? "Closes an hour after its last use" : "Closes 36 hours after its last use"} value={expiry.left === 0 ? "Closing" : leftWords(expiry.left)}>
           <Meter share={expiry.share} warn={expiry.share < 0.1} label="Time left" />
         </Line>
       )}
-      {card.lastOpened === undefined && card.lastUsed === undefined ? null : <Line icon="eye" label="Last opened" value={card.lastOpened ?? card.lastUsed} />}
+      {card.lastOpened !== undefined ? <Line icon="eye" label="Last opened" value={card.lastOpened} /> : card.lastUsed === undefined ? null : <Line icon="eye" label="Last used" value={card.lastUsed} />}
       {card.sound === undefined ? null : <Line icon={card.sound === "playing" ? "volume" : "volume-off"} label="Sound" value={card.sound === "playing" ? "Playing" : "Muted"} />}
       {card.helper === undefined ? null : <span className="tab-card-hint">Helper working: {card.helper}</span>}
       {card.owner === undefined ? null : <span className="tab-card-hint">{card.owner}’s tab</span>}

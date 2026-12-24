@@ -93,6 +93,13 @@ export class TooltipController<Target = Element> {
     }
   }
 
+  /** Escape: like {@link dismiss}, and the target under the pointer stays quiet until the pointer leaves it, so moving across its children does not bring the tooltip back. */
+  escape(): void {
+    const under = this.shown ?? this.pending?.target ?? this.hovered;
+    this.dismiss();
+    this.suppressed = under;
+  }
+
   /** Scrolling, Escape or the window losing focus: nothing shows and nothing is pending. */
   dismiss(): void {
     this.cancel();
@@ -233,7 +240,8 @@ export function installTooltips(): () => void {
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
 
   const onOver = (event: PointerEvent): void => {
-    if (event.pointerType === "touch") {
+    // A button held down is a press or a drag in progress (a row being carried over its neighbours): nothing opens until it is let go.
+    if (event.pointerType === "touch" || event.buttons !== 0) {
       return;
     }
     const target = targetOf(event.target);
@@ -265,7 +273,7 @@ export function installTooltips(): () => void {
   };
   const onKeyDown = (event: KeyboardEvent): void => {
     if (event.key === "Escape") {
-      controller.dismiss();
+      controller.escape();
     }
   };
   const dismiss = (): void => controller.dismiss();

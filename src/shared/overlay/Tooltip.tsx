@@ -87,7 +87,10 @@ export function TooltipHost() {
     const beside = (right: boolean) => ({ left: Math.max(EDGE, right ? box.right + OFFSET : box.left - OFFSET - tip.width), top: along, width: tip.width, height: tip.height, below: false });
     // Only while a page view is shown is there anything to keep off: the preferred side first, then the other, then beside.
     const page = getPageLayer();
-    const placed = clearOf([vertical(goBelow), vertical(!goBelow), beside(true), beside(false)], page === null ? [] : [page]);
+    // A side placement that would leave the window (beside a sidebar that is already at its edge) is no placement: it would dodge the page by being off screen.
+    const inWindow = (at: { left: number; width: number }) => at.left >= EDGE - 0.5 && at.left + at.width <= window.innerWidth - EDGE + 0.5;
+    const options = [vertical(goBelow), vertical(!goBelow), beside(true), beside(false)];
+    const placed = clearOf(options.filter(inWindow).length === 0 ? options : options.filter(inWindow), page === null ? [] : [page]);
     setPlace({ left: placed.left, top: placed.top, below: placed.below });
   }, [target, content]);
 

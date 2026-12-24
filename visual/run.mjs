@@ -1048,29 +1048,44 @@ function webJobs() {
     { name: "flow-web-switch", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Home")}.click(); 0` }, { wait: 90 }, { shot: "flow-web-switch-90.png" }, { wait: 500 }, { shot: "flow-web-switch-done.png" }] },
     { name: "flow-web-resize", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("[aria-label=\'Resize browser sidebar\']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true })); 0' }, { wait: 300 }, { shot: "flow-web-resize.png" }, { eval: 'JSON.stringify({ side: document.querySelector(".web-side").getBoundingClientRect().width, rail: document.querySelector(".rail").getBoundingClientRect().width, saved: localStorage.getItem("thaali.webSidebarWidth") })' }] },
     ...webAgentsJobs(home, row),
-    ...webNewWorkspaceJobs(home, click),
+    ...webNewWorkspaceJobs(home),
+    ...webSwipeJobs(),
   ];
 }
 
 /**
- * The in-place "New workspace" row (`--flow web-new-workspace`): idle, typing, refused (empty name), creating (the box is not answering, so the card stays pending), failed
- * (the box refuses, so the card carries Retry), and created (the card has risen in and is chosen).
+ * The new workspace card (`--flow web-new-workspace`): the Workspaces header with its plus at rest, the card in naming mode (the default name selected; then a typed name), creating (the box is not
+ * answering, so the card stays pending), failed (the box refuses, so the card carries Retry), created (the card is chosen, a blank tab open), Escape (the card goes), and the empty box (a button, no list).
  */
-function webNewWorkspaceJobs(home, click) {
+function webNewWorkspaceJobs(home) {
   const field = '.web-side input[aria-label="Workspace name"]';
   const type = (text) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(field)}); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(el, ${JSON.stringify(text)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
   const submit = { eval: `document.querySelector(${JSON.stringify(field)}).form.requestSubmit(); 0` };
-  const read = { eval: `JSON.stringify({ focused: document.activeElement?.getAttribute("aria-label"), field: !!document.querySelector(${JSON.stringify(field)}), hint: document.querySelector("#new-workspace-hint")?.textContent, modal: !!document.querySelector("[role=dialog]"), cards: [...document.querySelectorAll(".web-side [role=tree] button[aria-label]")].map((b) => b.getAttribute("aria-label") + (b.hasAttribute("aria-current") ? "*" : "")) })` };
+  const escape = { eval: `document.querySelector(${JSON.stringify(field)}).dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); 0` };
+  const read = { eval: `JSON.stringify({ focused: document.activeElement?.getAttribute("aria-label"), selected: (() => { const el = document.querySelector(${JSON.stringify(field)}); return el ? el.value.slice(el.selectionStart, el.selectionEnd) : null; })(), field: !!document.querySelector(${JSON.stringify(field)}), modal: !!document.querySelector("[role=dialog]"), header: document.querySelector(".web-side .web-section")?.textContent, cards: [...document.querySelectorAll(".web-side [role=tree] button[aria-label], .web-side [role=tree] input")].map((b) => (b.getAttribute("aria-label") ?? "") + (b.value ? "=" + b.value : "") + (b.hasAttribute("aria-current") ? "*" : "")) })` };
   const job = (name, scenario, steps) => ({ name: `flow-web-new-workspace-${name}`, url: home(scenario), width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-new-workspace-${name}.png` }, read] });
-  const open = [click("button", "New workspace"), { wait: 500 }];
+  const open = { eval: `(document.querySelector('.web-side button[aria-label="New workspace"]') ?? [...document.querySelectorAll(".web-side button")].find((b) => b.textContent.includes("New workspace")))?.click(); 0` };
   return [
     job("idle", "normal", [{ wait: 300 }]),
-    job("typing", "normal", [...open, type("Taxes 2026"), { wait: 200 }]),
-    job("refused", "normal", [...open, type("   "), submit, { wait: 300 }]),
-    job("creating", "web-flaky", [...open, type("Taxes 2026"), submit, { wait: 700 }]),
-    job("failed", "web-refused", [...open, type("Taxes 2026"), submit, { wait: 900 }]),
-    job("created", "normal", [...open, type("Taxes 2026"), submit, { wait: 900 }]),
-    job("empty", "web-empty", [...open, type("First"), { wait: 200 }]),
+    job("naming", "normal", [open, { wait: 700 }]),
+    job("typed", "normal", [open, { wait: 500 }, type("Taxes 2026"), { wait: 200 }]),
+    job("escaped", "normal", [open, { wait: 500 }, escape, { wait: 500 }]),
+    job("creating", "web-flaky", [open, { wait: 500 }, type("Taxes 2026"), submit, { wait: 700 }]),
+    job("failed", "web-refused", [open, { wait: 500 }, type("Taxes 2026"), submit, { wait: 900 }]),
+    job("created", "normal", [open, { wait: 500 }, type("Taxes 2026"), submit, { wait: 900 }]),
+    job("empty", "web-empty", [open, { wait: 500 }]),
+  ];
+}
+
+/** Swiping through workspaces with two fingers (`--flow web-swipe`): a held swipe past the threshold (the header names the workspace it would go to, dots show where), then the settled result. */
+function webSwipeJobs() {
+  const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
+  const wheel = (dx, dy, times) => ({ eval: `(() => { const el = document.querySelector('.web-side [role=list]').parentElement.parentElement; for (let i = 0; i < ${times}; i++) el.dispatchEvent(new WheelEvent("wheel", { deltaX: ${dx}, deltaY: ${dy}, bubbles: true, cancelable: true })); return document.querySelector(".web-side .web-section")?.textContent; })()` });
+  const job = (name, steps) => ({ name: `flow-web-swipe-${name}`, url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-swipe-${name}.png` }] });
+  return [
+    job("held", [wheel(-30, 2, 4)]),
+    job("done", [wheel(-30, 2, 4), { wait: 1200 }, { eval: 'document.querySelector(".web-side .web-section")?.textContent' }]),
+    job("vertical", [wheel(1, 40, 4), { wait: 800 }, { eval: 'document.querySelector(".web-side .web-section")?.textContent' }]),
   ];
 }
 
@@ -1138,7 +1153,7 @@ function tabsJobs() {
       width: 1440,
       height: 900,
       settleMs: 3000,
-      steps: [{ shot: `flow-tabs-rest-${dark}.png` }, ...at("loaded-hover", "Live page"), ...at("unloaded-hover", "Frozen page"), ...at("pinned-away", "gone elsewhere"), ...at("pinned-at-pin", "at its pin"), ...at("near-expiry", "Near expiry")],
+      steps: [{ shot: `flow-tabs-rest-${dark}.png` }, ...at("loaded-hover", "Live page"), ...at("unloaded-hover", "Frozen page"), ...at("pinned-away", "gone elsewhere"), ...at("pinned-at-pin", "at its pin"), ...at("near-expiry", "Near expiry"), ...at("github", "dadi/thaali")],
     },
   ];
 }

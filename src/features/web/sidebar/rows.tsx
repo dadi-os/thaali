@@ -1,12 +1,12 @@
 import { useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
-import { motion } from "motion/react";
+import { AnimatePresence, motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { nas } from "../../../shared/api";
 import type { DragGhost } from "../../../shared/interaction/useDragReorder";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { REORDER } from "../../../shared/motion";
+import { DOT, ROW } from "../../../shared/motion";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { toggleMute } from "../local/audio";
 import { Icon } from "../../../shared/ui/Icon";
@@ -17,6 +17,7 @@ import { tabHost, tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { glyphOf, tintOf } from "../workspaceLook";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
+import { useDarkGlyph } from "./iconTone";
 
 /** What a row needs of the drag in progress. */
 export type RowDrag = {
@@ -78,14 +79,16 @@ export function TabMark({ tab, size = 16 }: { tab: NasWebTab; size?: number }) {
   const host = tab.url === "" || tab.url === "about:blank" ? "" : tabHost(tab);
   const icon = frozen || tab.favicon_url === undefined || failed === tab.favicon_url ? null : tab.favicon_url;
   const shown = icon !== null && loaded === icon;
+  const src = icon === null ? null : nas.web.faviconUrl(icon);
+  const dark = useDarkGlyph(src, shown);
   return (
-    <span className="web-mark" data-unloaded={frozen ? "" : undefined} style={{ width: size, height: size }} aria-hidden>
+    <span className="web-mark" data-unloaded={frozen ? "" : undefined} data-glyph={dark ? "dark" : undefined} style={{ width: size, height: size }} aria-hidden>
       {shown ? null : (
         <span className="web-mark-ph" style={{ fontSize: Math.round(size * 0.62) }}>
           {host === "" ? <Icon name="globe" size={size - 2} /> : [...host.replace(/^www\./, "")][0]?.toUpperCase()}
         </span>
       )}
-      {icon === null ? null : <img src={nas.web.faviconUrl(icon)} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
+      {icon === null ? null : <img src={src!} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
     </span>
   );
 }
@@ -106,9 +109,9 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
   const live = tab.state === "live";
   const away = isAway(tab);
   return (
+    <motion.div {...ROW}>
     <Tooltip content={tip} className="block w-full">
-      <motion.div
-        {...REORDER}
+      <div
         role="listitem"
         tabIndex={0}
         aria-label={name}
@@ -131,11 +134,6 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
       >
         <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
-          {away ? (
-            <span className="web-away" role="img" aria-label="Away from its pinned page; double-click to return">
-              <Icon name="reply" size={9} />
-            </span>
-          ) : null}
         </span>
         <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
 
@@ -153,7 +151,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
           />
         )}
         {live ? <span className="web-live-gap" aria-hidden /> : null}
-        {live ? <span className="web-live" role="img" aria-label="Loaded" /> : null}
+        <AnimatePresence initial={false}>{live ? <motion.span key="dot" {...DOT} className="web-live" role="img" aria-label="Loaded" /> : null}</AnimatePresence>
         <button
           type="button"
           className="web-close ui-trans ui-hover-fill"
@@ -172,8 +170,9 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
             <i />
           </span>
         </button>
-      </motion.div>
+      </div>
     </Tooltip>
+    </motion.div>
   );
 }
 
@@ -192,7 +191,7 @@ export function WorkspaceMark({ workspace, size = 22 }: { workspace: NasWebWorks
 export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; live?: number; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   return (
-    <motion.div {...REORDER} className="relative">
+    <motion.div {...ROW} className="relative">
       <Tooltip content={<TipBody lines={tip} />} className="block w-full">
         <button
           type="button"
@@ -236,9 +235,9 @@ export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: ReactN
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
   return (
+    <motion.div {...ROW}>
     <Tooltip content={tip} className="block w-full">
-      <motion.div
-        {...REORDER}
+      <div
         role="listitem"
         tabIndex={0}
         aria-label={domain}
@@ -260,7 +259,8 @@ export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: ReactN
           <TabMark tab={tab} />
         </span>
         <span className={`web-title text-[13.5px] text-ink ${open ? "font-medium" : ""}`}>{domain}</span>
-      </motion.div>
+      </div>
     </Tooltip>
+    </motion.div>
   );
 }

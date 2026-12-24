@@ -104,7 +104,7 @@ function states(): NasWebTree {
   ];
   return {
     ...base,
-    tabs: [...base.tabs.filter((t) => t.workspace_id !== here), ...kinds.map(([title, extra], index) => tab(`s${index}`, here, index, index < 2 && false, title, `https://example.com/${index}`, extra))],
+    tabs: [...base.tabs.filter((t) => t.workspace_id !== here), ...kinds.map(([title, extra], index) => tab(`s${index}`, here, index, index < 2 && false, title, `https://example.com/${index}`, extra)), tab("github-mark", here, kinds.length, false, "dadi/thaali: GitHub", "https://github.com/dadi/thaali")],
   };
 }
 

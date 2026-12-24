@@ -79,17 +79,14 @@ describe("tab row truncation", () => {
     expect(close).toMatch(/flex:\s*none/);
   });
 
-  it("draws the title, the away dot and the close control as separate cells in a long, pinned, right-to-left case", () => {
+  it("draws the title and the close control as separate cells in a long, pinned, right-to-left case", () => {
     const tab = { ...fixtureTab("t", "w", 0, true, "عنوان طويل جدا ".repeat(8), "https://a.example/deep"), pinned_url: "https://a.example/", loading: true };
     const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
     act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={() => undefined} onDelete={() => undefined} onHome={() => undefined} onNudge={() => undefined} />));
     const row = host.querySelector(".web-row")!;
-    const cells = [...row.children].map((el) => el.className);
     expect(row.querySelector(".web-title")?.getAttribute("dir")).toBe("auto");
-    expect(cells.some((c) => String(c).includes("web-away"))).toBe(false);
-    expect(row.querySelector(".web-away")?.closest(".web-row")).toBe(row);
     expect(row.querySelector(".web-close")?.parentElement).toBe(row);
     expect(row.querySelector(".web-title")?.contains(row.querySelector(".web-close"))).toBe(false);
   });
@@ -126,15 +123,18 @@ describe("tab row states", () => {
 
   it("returns a pinned tab to its pin on double-click, wherever the pointer lands, but not from its buttons", () => {
     const { row, onHome } = render({});
-    expect(row.querySelector(".web-away")).not.toBeNull();
+    // Nothing on the row says it is away: no glyph, no badge; the double-click is unadvertised.
+    expect(row.querySelector(".web-away")).toBeNull();
+    expect(row.querySelectorAll("svg").length).toBe(0);
+    expect(row.getAttribute("data-away")).toBe("");
     act(() => void row.querySelector(".web-title")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
     expect(onHome).toHaveBeenCalledOnce();
     act(() => void row.querySelector(".web-close")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
     expect(onHome).toHaveBeenCalledOnce();
   });
 
-  it("shows nothing extra for a pinned tab at its pin", () => {
-    expect(render({ url: "https://a.example/" }).row.querySelector(".web-away")).toBeNull();
+  it("marks a pinned tab at its pin as not away", () => {
+    expect(render({ url: "https://a.example/" }).row.hasAttribute("data-away")).toBe(false);
   });
 });
 
@@ -144,6 +144,6 @@ describe("tooltip surface", () => {
     const body = /\.tooltip-bubble\s*\{([^}]*)\}/.exec(primitives)?.[1] ?? "";
     expect(body).toMatch(/background:\s*var\(--bone-raised\);/);
     expect(body.replace(/border:[^;]*;|box-shadow:[^;]*;/g, "")).not.toMatch(/transparent|rgba|backdrop-filter|opacity/);
-    expect(rule(".tab-card-away")).toMatch(/var\(--bone-raised\)/);
+    expect(css).not.toMatch(/tab-card-away|web-away/);
   });
 });

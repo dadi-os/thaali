@@ -1,25 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_NAME_HINT, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
+import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
 
-const run = (events: NewRowEvent[], from: NewRow = IDLE) => events.reduce((state, event) => ({ ...stepNewRow(state.row, event) }), { row: from } as { row: NewRow; create?: string });
+const run = (events: NewRowEvent[], from: NewRow = IDLE) => events.reduce((state, event) => ({ ...stepNewRow(state.row, event) }), { row: from } as ReturnType<typeof stepNewRow>);
+const open: NewRowEvent = { type: "open", id: "pending-1" };
 
-describe("the new workspace row", () => {
-  it("opens into an empty field and creates the trimmed name on Enter", () => {
-    expect(run([{ type: "open" }]).row).toEqual({ mode: "typing", text: "", hint: null });
-    expect(run([{ type: "open" }, { type: "type", text: "  Taxes " }, { type: "submit" }])).toEqual({ row: IDLE, create: "Taxes" });
+describe("the new workspace card", () => {
+  it("opens with the default name to type over and makes the trimmed name on Enter", () => {
+    expect(run([open]).row).toEqual({ mode: "naming", id: "pending-1", text: DEFAULT_NAME });
+    expect(run([open, { type: "type", text: "  Taxes " }, { type: "submit" }])).toEqual({ row: IDLE, create: { id: "pending-1", name: "Taxes" } });
   });
-  it("refuses an empty or blank name with a hint and stays open, and typing clears the hint", () => {
-    const refused = run([{ type: "open" }, { type: "type", text: "   " }, { type: "submit" }]);
-    expect(refused).toEqual({ row: { mode: "typing", text: "   ", hint: EMPTY_NAME_HINT } });
-    expect(stepNewRow(refused.row, { type: "type", text: "a" }).row).toEqual({ mode: "typing", text: "a", hint: null });
+  it("makes the default name when Enter or leaving finds the field blank or untouched", () => {
+    expect(run([open, { type: "type", text: "   " }, { type: "submit" }]).create).toEqual({ id: "pending-1", name: DEFAULT_NAME });
+    expect(run([open, { type: "submit" }]).create).toEqual({ id: "pending-1", name: DEFAULT_NAME });
   });
-  it("cancels on Escape and on leaving, with or without text, and never creates", () => {
-    for (const leave of ["cancel", "away"] as const) {
-      expect(run([{ type: "open" }, { type: "type", text: "half" }, { type: leave }])).toEqual({ row: IDLE });
-      expect(run([{ type: "open" }, { type: leave }])).toEqual({ row: IDLE });
-    }
+  it("keeps what was typed when focus or a press leaves the card", () => {
+    expect(run([open, { type: "type", text: "Taxes" }, { type: "away" }])).toEqual({ row: IDLE, create: { id: "pending-1", name: "Taxes" } });
   });
-  it("ignores typing and Enter while at rest", () => {
-    expect(run([{ type: "type", text: "x" }, { type: "submit" }])).toEqual({ row: IDLE });
+  it("cancels on Escape alone and makes nothing", () => {
+    expect(run([open, { type: "type", text: "half" }, { type: "cancel" }])).toEqual({ row: IDLE, cancelled: true });
+  });
+  it("ignores everything but opening while at rest, and a second open while naming", () => {
+    expect(run([{ type: "type", text: "x" }, { type: "submit" }, { type: "cancel" }, { type: "away" }])).toEqual({ row: IDLE });
+    expect(run([open, { type: "open", id: "pending-2" }]).row).toMatchObject({ id: "pending-1" });
   });
 });

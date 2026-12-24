@@ -81,10 +81,10 @@ export function useWebActions() {
     updatePinned: (tab: NasWebTab) => updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     /**
      * Makes a workspace: the card is shown at once under a temporary id and the create goes to Nas through the retry queue. When the box answers, its workspace is put in the held
-     * tree and `onMade` hears the temporary and the real id, so the choice can follow. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
+     * tree and `onMade` hears the temporary and the real id, so the choice can follow. `id` is the temporary id a card on screen already carries. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
      */
-    createWorkspace: (name: string, onMade?: (pendingId: string, id: string) => void): NasWebWorkspace => {
-      const workspace = pendingWorkspace(name, held() === undefined ? 0 : workspacesOf(held()!).length);
+    createWorkspace: (name: string, onMade?: (pendingId: string, id: string) => void, id?: string): NasWebWorkspace => {
+      const workspace = pendingWorkspace(name, held() === undefined ? 0 : workspacesOf(held()!).length, id);
       webOutbox.enqueue(
         { kind: "newWorkspace", id: workspace.id, body: { name }, workspace },
         "create the workspace",

@@ -124,4 +124,31 @@ describe("TooltipController", () => {
     clock.advance(TOOLTIP_DELAY_MS);
     expect(tips.shown).toBe("copy");
   });
+
+  it("stays closed after Escape while the pointer is still on the target, and shows again once it has left and come back", () => {
+    const { clock, tips } = setup();
+    tips.enter("a");
+    clock.advance(TOOLTIP_DELAY_MS);
+    tips.escape();
+    expect(tips.shown).toBeNull();
+    // Crossing from one child of the row to another raises pointerover on the same target again.
+    tips.enter("a");
+    clock.advance(TOOLTIP_DELAY_MS);
+    expect(tips.shown).toBeNull();
+    tips.leave("a");
+    tips.enter("a");
+    clock.advance(TOOLTIP_DELAY_MS);
+    expect(tips.shown).toBe("a");
+  });
+
+  it("does not bring a tooltip back after a scroll until the pointer moves onto a target again", () => {
+    const { clock, tips } = setup();
+    tips.enter("a");
+    clock.advance(TOOLTIP_DELAY_MS);
+    tips.dismiss();
+    tips.leave("a");
+    tips.enter("b");
+    clock.advance(TOOLTIP_WARM_MS);
+    expect(tips.shown).toBe("b");
+  });
 });

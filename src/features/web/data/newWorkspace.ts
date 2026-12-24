@@ -13,7 +13,7 @@ export function isPendingWorkspace(id: string): boolean {
   return id.startsWith(PENDING);
 }
 
-/** The workspace the device shows the moment its name is entered: a plain user workspace, last in the list. */
-export function pendingWorkspace(name: string, order: number): NasWebWorkspace {
-  return { id: mintPendingWorkspaceId(), name, order, created_at: new Date().toISOString() };
+/** The workspace the device shows before the box has answered: a plain user workspace, last in the list. `id` is the temporary id its card already has, when the card was on screen before the name was settled. */
+export function pendingWorkspace(name: string, order: number, id: string = mintPendingWorkspaceId()): NasWebWorkspace {
+  return { id, name, order, created_at: new Date().toISOString() };
 }

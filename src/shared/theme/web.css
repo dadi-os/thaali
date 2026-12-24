@@ -49,22 +49,6 @@
     font-variant-numeric: tabular-nums;
   }
 
-  /* A pinned tab that is away from its bookmark: a small return arrow on the corner of its tile, a quiet attachment to the title, so the row's right edge keeps one glyph (the dot, or the control). Double-click follows it. */
-  .web-away {
-    position: absolute;
-    right: -4px;
-    bottom: -4px;
-    display: flex;
-    width: 12px;
-    height: 12px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 50%;
-    background: var(--paper);
-    box-shadow: 0 0 0 1px var(--glass-border);
-    color: var(--sage-text);
-  }
-
   /* A loaded tab's dot rests at the row's far right, over the close control's slot; on hover or focus it slides left to make room for the control, and the gap it needs opens in the row so the title shortens smoothly. */
   .web-live {
     position: absolute;
@@ -147,6 +131,14 @@
 
   .web-mark img[data-ready] {
     opacity: 1;
+  }
+
+  /* A dark mark on a transparent ground (GitHub's) is lost on the dark sidebar: it sits on a light tile in the ink colour, a hair larger than the icon. Light mode and full-colour icons are untouched. */
+  @media (prefers-color-scheme: dark) {
+    .web-mark[data-glyph="dark"]:not([data-unloaded]) {
+      background: color-mix(in srgb, var(--ink) 90%, transparent);
+      box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink) 90%, transparent);
+    }
   }
 
   .web-mark-ph {
@@ -512,7 +504,6 @@
   }
 
   .tab-card-head,
-  .tab-card-away,
   .tab-card-line {
     display: flex;
     min-width: 0;
@@ -546,13 +537,6 @@
 
   .tab-card-hint {
     white-space: normal;
-  }
-
-  .tab-card-away {
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: color-mix(in srgb, var(--sage-text) 9%, var(--bone-raised));
-    color: var(--sage-text);
   }
 
   .tab-card-line {

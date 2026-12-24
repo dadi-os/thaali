@@ -118,18 +118,48 @@ export function floatingSheetMotion(from: "left" | "right") {
   } as const;
 }
 
-/** A list replaced by another beside it (a workspace's tabs when another workspace is chosen): the new one slides in from the side it lies on, the old one slips away the other way. `direction` is 1 for a list further on, -1 for one before. */
-export function listSwitchMotion(direction: 1 | -1) {
-  return {
-    initial: { opacity: 0, x: 14 * direction },
-    animate: { opacity: 1, x: 0 },
-    exit: { opacity: 0, x: -10 * direction, transition: { duration: LEAVE_S, ease: EASE_OUT } },
-    transition: { duration: SLOW_S, ease: EASE },
-  } as const;
-}
+/**
+ * A list replaced by another beside it (a workspace's tabs when another workspace is chosen), as variants: `initial="enter" animate="show" exit="leave"` with `custom` the {@link ListSwitch} (also given to the
+ * enclosing `AnimatePresence`, so the list that is leaving reads it too). The new list slides in from the side it lies on and the old one slips away the other way; when a swipe has already carried the old
+ * list off and is bringing the new one in, neither adds a movement of its own.
+ */
+export type ListSwitch = { direction: 1 | -1; carried: boolean };
+export const listSwitchVariants = {
+  enter: ({ direction, carried }: ListSwitch) => (carried ? { opacity: 1, x: 0 } : { opacity: 0, x: 14 * direction }),
+  show: { opacity: 1, x: 0, transition: { duration: SLOW_S, ease: EASE } },
+  leave: ({ direction, carried }: ListSwitch) => (carried ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, x: -10 * direction, transition: { duration: LEAVE_S, ease: EASE_OUT } }),
+} as const;
 
 /** A row of a list that can be reordered gliding to its new place; spread on a `motion` element with `layout="position"`. */
 export const REORDER = { layout: "position", transition: SPRING } as const;
+
+/**
+ * A row of a live list (tabs, workspaces) arriving or leaving: it fades in with a hair of rise and fades out quickly, while its siblings glide to their new places on the reorder spring.
+ * Spread on a `motion` element that is a direct child of an `AnimatePresence initial={false}` with `mode="popLayout"`, so the first draw of a list is still.
+ */
+export const ROW = {
+  layout: "position",
+  initial: { opacity: 0, y: -4 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { layout: SPRING, opacity: { duration: SLOW_S, ease: EASE }, y: { duration: SLOW_S, ease: EASE } },
+} as const;
+
+/** A small mark appearing or going (the loaded dot): it grows from nothing and shrinks away. */
+export const DOT = {
+  initial: { scale: 0 },
+  animate: { scale: 1 },
+  exit: { scale: 0 },
+  transition: { duration: FAST_S, ease: EASE },
+} as const;
+
+/** A section appearing or going as a whole (the Agents folder): it opens in height and fades, and closes the same way, quicker than a disclosure. */
+export const SECTION = {
+  initial: { opacity: 0, height: 0 },
+  animate: { opacity: 1, height: "auto" },
+  exit: { opacity: 0, height: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: SLOW_S, ease: EASE },
+} as const;
 
 /** A menu or popover surface opening at its anchor: grows from the anchor's corner. */
 export const MENU = {

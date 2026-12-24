@@ -10,14 +10,16 @@ import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { formatAge } from "../../../shared/lib/ux/time";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
-import { FADE, listSwitchMotion } from "../../../shared/motion";
+import { FADE, listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
+import { useShortcut } from "../../../shared/interaction/shortcuts";
+import { Button, IconButton } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { DragGhost } from "../../../shared/ui/DragGhost";
 import { Icon } from "../../../shared/ui/Icon";
 import { Skeleton } from "../../../shared/ui/Skeleton";
 import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
-import { isPendingWorkspace } from "../data/newWorkspace";
+import { isPendingWorkspace, mintPendingWorkspaceId } from "../data/newWorkspace";
 import { webOutbox } from "../data/webOutbox";
 import { tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
@@ -31,8 +33,9 @@ import { tintOf } from "../workspaceLook";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
-import { NewWorkspaceRow, PendingWorkspaceRow } from "./newWorkspace";
-import { IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
+import { NewWorkspaceCard } from "./newWorkspace";
+import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
+import { useSwipe } from "./useSwipe";
 import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useSidebarChoices } from "./state";
 
@@ -72,11 +75,36 @@ function dragHint(ghostId: string, plan: DropPlan | null): string {
   return kind === "tab" ? "Drop between tabs, or on a workspace to move it" : "Drop between workspaces";
 }
 
-/** The sidebar's one line of heading: the workspace on show. */
-function Header({ title }: { title: string }) {
+/** Where a swipe through workspaces is: one small dot each (the current one stronger, the one a held swipe would choose next to it), or a count when there are too many to draw. */
+function WorkspaceDots({ count, at, toward }: { count: number; at: number; toward: number | null }) {
+  if (count > 9) {
+    return <span className="flex-none text-[11.5px] text-ink-faint tabular-nums">{at + 1} / {count}</span>;
+  }
   return (
-    <div className="web-section flex h-10 flex-none items-center pr-2 pl-4">
-      <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
+    <span className="flex flex-none items-center gap-1" aria-hidden>
+      {Array.from({ length: count }, (_, index) => (
+        <span key={index} className="size-1.5 rounded-full bg-ink transition-opacity" style={{ opacity: index === (toward ?? at) ? 0.7 : 0.18 }} />
+      ))}
+    </span>
+  );
+}
+
+/** The sidebar's one line of heading: the workspace on show; while a swipe is held past its threshold, the one it would go to; and, while swiping, where among the workspaces it is. */
+function Header({ title, dots }: { title: string; dots: { count: number; at: number; toward: number | null } | null }) {
+  return (
+    <div className="web-section flex h-10 flex-none items-center gap-2 pr-3 pl-4">
+      <AnimatePresence initial={false} mode="wait">
+        <motion.span key={title} {...FADE} className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">
+          {title}
+        </motion.span>
+      </AnimatePresence>
+      <AnimatePresence initial={false}>
+        {dots === null ? null : (
+          <motion.span key="dots" {...FADE} className="flex-none">
+            <WorkspaceDots {...dots} />
+          </motion.span>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -106,16 +134,30 @@ export function WebSidebar() {
   const [moving, setMoving] = useState<MoveAsk | null>(null);
   const [agentsOpen, setAgentsOpen] = useState(false);
   const [newRow, setNewRow] = useState<NewRow>(IDLE);
-  /** Steps the new-workspace row; a name entered makes the card at once and chooses it, and the choice follows the temporary id to the box's own once the box answers. */
+  /** The workspace that was on show when the plus was pressed, so Escape can put it back. */
+  const beforeNew = useRef<string | null>(null);
+  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a blank tab opens there. Escape takes the card away and returns to the workspace it came from. */
   const sendNewRow = (event: NewRowEvent) => {
     const step = stepNewRow(newRowRef.current, event);
     newRowRef.current = step.row;
     setNewRow(step.row);
     if (step.create !== undefined) {
-      const made = web.createWorkspace(step.create, (pendingId, id) => {
-        if (choicesRef.current.chosen === pendingId) choicesRef.current.choose(id);
-      });
-      choices.choose(made.id);
+      web.createWorkspace(
+        step.create.name,
+        (pendingId, id) => {
+          if (choicesRef.current.chosen === pendingId) {
+            choicesRef.current.choose(id);
+            void web
+              .createTab(id, "about:blank")
+              .then((created) => choicesRef.current.chosen === id && setOpenTab(created.id))
+              .catch(failed("Couldn’t open a tab"));
+          }
+        },
+        step.create.id,
+      );
+    }
+    if (step.cancelled && beforeNew.current !== null) {
+      choices.choose(beforeNew.current);
     }
   };
 
@@ -128,7 +170,9 @@ export function WebSidebar() {
   }, [split.width]);
   useEffect(() => () => setPaneWidth("web", 0), []);
 
-  const tree = state.kind === "ready" ? state.data : NO_TREE;
+  const baseTree = state.kind === "ready" ? state.data : NO_TREE;
+  const naming = newRow.mode === "naming" ? newRow : null;
+  const tree = naming === null ? baseTree : { ...baseTree, workspaces: [...baseTree.workspaces, { id: naming.id, name: naming.text.trim() === "" ? DEFAULT_NAME : naming.text, order: workspacesOf(baseTree).length, created_at: "" }] };
   const mine = workspacesOf(tree);
   const groups = agentTabGroups(tree);
   const workspaceId = selectedWorkspace(tree, choices.chosen, choices.agentChosen);
@@ -137,11 +181,27 @@ export function WebSidebar() {
   const agentMode = workspace !== null && groups.some((group) => group.workspace.id === workspace.id);
   const agentTabs = agentMode ? [...tabs.pinned, ...tabs.temporary] : [];
   const flat = [...mine, ...groups.map((group) => group.workspace)].map((candidate) => candidate.id);
+  const names = new Map(tree.workspaces.map((candidate) => [candidate.id, candidate.name]));
+  const here = workspaceId === null ? -1 : flat.indexOf(workspaceId);
+  const steady = state.kind === "ready" && naming === null;
+  const hasPrev = steady && here > 0;
+  const hasNext = steady && here >= 0 && here < flat.length - 1;
+  const goTo = (id: string) => (groups.some((group) => group.workspace.id === id) ? choices.chooseAgent(id) : choices.choose(id));
+  const step = (direction: "next" | "prev") => {
+    const id = flat[here + (direction === "next" ? 1 : -1)];
+    if (id !== undefined) goTo(id);
+  };
+  const tabList = useRef<HTMLDivElement>(null);
+  const swipe = useSwipe({ target: tabList, active: steady, hasPrev, hasNext, onStep: step });
+  useShortcut("mod+alt+arrowright", () => hasNext && step("next"));
+  useShortcut("mod+alt+arrowleft", () => hasPrev && step("prev"));
   const previous = useRef(workspaceId);
   const direction: 1 | -1 = previous.current !== null && workspaceId !== null && flat.indexOf(workspaceId) < flat.indexOf(previous.current) ? -1 : 1;
   useEffect(() => {
     previous.current = workspaceId;
+    swipe.swiped.current = false;
   }, [workspaceId]);
+  const switching: ListSwitch = { direction, carried: swipe.swiped.current };
 
   const planFor = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge);
   const perform = (plan: DropPlan | null) => {
@@ -218,11 +278,20 @@ export function WebSidebar() {
     </>
   );
 
+  /** The plus: a new card is at the end of the list in naming mode, chosen, with the page region emptied. */
+  const newWorkspace = () => {
+    if (newRowRef.current.mode !== "idle") return;
+    const id = mintPendingWorkspaceId();
+    beforeNew.current = workspaceId;
+    setOpenTab(null);
+    sendNewRow({ type: "open", id });
+    choices.choose(id);
+  };
   const workspaceOf = (tab: NasWebTab) => tree.workspaces.find((candidate) => candidate.id === tab.workspace_id) ?? null;
   const cardOf = (tab: NasWebTab) => <TabCard tab={tab} card={tabCard(tab, { now, workspace: workspaceOf(tab), shownWorkspace: workspaceId })} />;
   const tint = tintOf(workspace?.color);
   const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
-  const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind;
+  const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind === "empty" && naming !== null ? "ready" : state.kind;
   let content: React.ReactNode;
   switch (kindOfFailure) {
     case "loading":
@@ -255,9 +324,9 @@ export function WebSidebar() {
           <div className="w-full min-w-0">
             <StateView dense kind="empty" title="No workspaces yet" detail="Each one is its own browser profile" />
           </div>
-          <div className="w-full px-2">
-            <NewWorkspaceRow row={newRow} send={sendNewRow} />
-          </div>
+          <Button tone="quiet" size="sm" icon="plus" onClick={newWorkspace}>
+            New workspace
+          </Button>
         </div>
       );
       break;
@@ -276,14 +345,14 @@ export function WebSidebar() {
   const workspaceRow = (member: NasWebWorkspace) => {
     if (isPendingWorkspace(member.id)) {
       const failedCreate = webOutbox.creatingWorkspaces().some((entry) => entry.workspace.id === member.id && entry.failed);
-      return <PendingWorkspaceRow key={member.id} workspace={member} failed={failedCreate} selected={member.id === workspaceId} onChoose={() => choices.choose(member.id)} onRetry={() => webOutbox.retry()} onDiscard={() => webOutbox.discard(member.id)} />;
+      const asking = naming !== null && naming.id === member.id ? { text: naming.text, onType: (text: string) => sendNewRow({ type: "type", text }), onSubmit: () => sendNewRow({ type: "submit" }), onCancel: () => sendNewRow({ type: "cancel" }), onAway: () => sendNewRow({ type: "away" }) } : null;
+      return <NewWorkspaceCard key={member.id} workspace={member} naming={asking} failed={failedCreate} selected={member.id === workspaceId} onChoose={() => choices.choose(member.id)} onRetry={() => webOutbox.retry()} onDiscard={() => webOutbox.discard(member.id)} />;
     }
     const memberList = () => workspaceActions(tree, member, handlers);
     return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={cardOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
-  const newWorkspace = () => sendNewRow({ type: "open" });
   const openId = useSyncExternalStore(subscribeOpenTab, getOpenTab);
   const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
   const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id && !isPendingWorkspace(candidate.id));
@@ -303,25 +372,26 @@ export function WebSidebar() {
   return (
     <aside className="web-side" data-region="sidebar" style={{ width: split.width, ...tintStyle }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={workspace?.name ?? "Browser"} />
+      <Header title={(swipe.peek === null ? workspace?.name : names.get(flat[here + (swipe.peek === "next" ? 1 : -1)] ?? "")) ?? "Browser"} dots={swipe.swiping && flat.length > 1 ? { count: flat.length, at: here, toward: swipe.peek === null ? null : here + (swipe.peek === "next" ? 1 : -1) } : null} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
           <div className="flex min-h-0 flex-1 flex-col">{content}</div>
         ) : (
           <>
-            <div className="relative min-h-0 flex-1 overflow-hidden">
-              <AnimatePresence initial={false} mode="popLayout">
-                <motion.div key={workspaceId ?? "none"} {...listSwitchMotion(direction)} className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>
+            <div ref={tabList} className="relative min-h-0 flex-1 overflow-hidden">
+              <motion.div style={{ x: swipe.x }} className="absolute inset-0">
+              <AnimatePresence initial={false} mode="popLayout" custom={switching}>
+                <motion.div key={workspaceId ?? "none"} custom={switching} variants={listSwitchVariants} initial="enter" animate="show" exit="leave" className="scroll absolute inset-0 flex flex-col px-2 pb-2" role="list" aria-label="Tabs" onKeyDown={navigate}>
                   {agentMode ? (
                     <>
-                      <div className="flex flex-none flex-col">{agentTabs.map(agentRow)}</div>
+                      <div className="flex flex-none flex-col"><AnimatePresence initial={false}>{agentTabs.map(agentRow)}</AnimatePresence></div>
                       {agentTabs.length === 0 ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No live tabs</span> : null}
                     </>
                   ) : (
                     <>
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:pinned" data-hot={zoneMark("pinned")} style={{ minHeight: keepRoom }}>
-                        {tabs.pinned.map(tabRow)}
+                        <AnimatePresence initial={false}>{tabs.pinned.map(tabRow)}</AnimatePresence>
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
                       {workspace === null || isPendingWorkspace(workspace.id) ? null : (
@@ -333,32 +403,35 @@ export function WebSidebar() {
                         </button>
                       )}
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:temporary" data-hot={zoneMark("temporary")} style={{ minHeight: keepRoom }}>
-                        {tabs.temporary.map(tabRow)}
+                        <AnimatePresence initial={false}>{tabs.temporary.map(tabRow)}</AnimatePresence>
                       </div>
                       {emptyTabs ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No tabs open in this workspace</span> : null}
                     </>
                   )}
                 </motion.div>
               </AnimatePresence>
+              </motion.div>
             </div>
             <div className="web-section relative flex flex-none flex-col border-t border-rule" style={{ maxHeight: workspacesMaxHeight(body.height) }}>
-              <div className="flex h-8 flex-none items-center gap-1 pr-3 pl-4">
+              <div className="flex h-8 flex-none items-center gap-1 pr-2 pl-4">
                 <AnimatePresence initial={false} mode="wait">
                   <motion.span key={ghost === null ? "label" : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-muted" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
                     {ghost === null ? "Workspaces" : dragHint(ghost.id, plan)}
                   </motion.span>
                 </AnimatePresence>
-              </div>
-              <div className="flex-none px-2">
-                <NewWorkspaceRow row={newRow} send={sendNewRow} />
+                {ghost === null ? <IconButton icon="plus" label="New workspace" size={24} iconSize={14} className="flex-none text-ink-muted" disabled={naming !== null} onClick={newWorkspace} /> : null}
               </div>
               <div className="scroll flex min-h-0 flex-col px-2 pb-2" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
-                {mine.map(workspaceRow)}
-                <div data-agent-folder="" className="flex flex-none flex-col">
-                  <Expandable look="folder" title="Agents" trailing={groups.length === 0 ? undefined : groups.length} open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
-                    {groups.length === 0 ? <span className="px-3 py-2.5 text-[12.5px] text-ink-faint">No agent is browsing</span> : groups.map((group) => agentWorkspaceRow(group.workspace))}
-                  </Expandable>
-                </div>
+                <AnimatePresence initial={false}>{mine.map(workspaceRow)}</AnimatePresence>
+                <AnimatePresence initial={false}>
+                  {groups.length === 0 ? null : (
+                    <motion.div key="agents" {...SECTION} data-agent-folder="" className="flex flex-none flex-col overflow-hidden">
+                      <Expandable look="folder" title="Agents" trailing={groups.length} open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
+                        {groups.map((group) => agentWorkspaceRow(group.workspace))}
+                      </Expandable>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
               </div>
             </div>
           </>
