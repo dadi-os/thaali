@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionGlobalConfig } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AGENTS_QUERY_KEY } from "../../hooks/useEvents";
+import type { AgentRecord } from "../../../types/hath";
 import type { DraftAttachment } from "../../lib/content/attachments";
+vi.mock("../../hooks/useConnection", () => ({ useConnection: () => ({ state: "offline" }) }));
+
 import { Composer, type ComposerProps } from "./Composer";
 
 MotionGlobalConfig.skipAnimations = true;
@@ -27,7 +32,9 @@ afterEach(() => {
 
 const staged = (upload: DraftAttachment["upload"]): DraftAttachment => ({ id: 1, file: new File(["x"], "hw3.pdf"), media_type: "application/pdf", sizeBytes: 1, upload });
 
-function render(over: Partial<ComposerProps>): void {
+const client = new QueryClient();
+
+function render(over: Partial<ComposerProps>): ComposerProps {
   const props: ComposerProps = {
     connected: true,
     draft: "file this",
@@ -48,7 +55,8 @@ function render(over: Partial<ComposerProps>): void {
     fieldMaxPx: 160,
     ...over,
   };
-  act(() => root.render(<Composer {...props} />));
+  act(() => root.render(<QueryClientProvider client={client}><Composer {...props} /></QueryClientProvider>));
+  return props;
 }
 
 describe("Composer staged files", () => {
@@ -98,5 +106,51 @@ describe("Composer + menu", () => {
     act(() => items()[2]!.click());
     await act(async () => {});
     expect(onLinkFromBox).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Composer @ link menu", () => {
+  const agent = (id: string, active: boolean) => ({ id, name: id, active, description: null }) as AgentRecord;
+  const typeAt = (draft: string) => {
+    client.setQueryData(AGENTS_QUERY_KEY, [agent("schedule-specialist", true), agent("old-one", false)]);
+    const props = render({ draft });
+    const field = host.querySelector("textarea")!;
+    act(() => {
+      field.focus();
+      field.setSelectionRange(draft.length, draft.length);
+      field.dispatchEvent(new KeyboardEvent("keyup", { key: "t", bubbles: true }));
+    });
+    return { props, field };
+  };
+  const key = (field: HTMLElement, name: string) => act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true })));
+
+  it("opens on an @ word with the active agents only, and stays closed for an ordinary draft", () => {
+    typeAt("hello there");
+    expect(host.querySelector("[role=listbox]")).toBeNull();
+    act(() => root.unmount());
+    root = createRoot(host);
+    typeAt("ask @");
+    expect([...host.querySelectorAll("[role=option]")].map((row) => row.textContent)).toEqual(["schedule-specialistagent"]);
+    expect(host.querySelector("textarea")!.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("inserts a plain Markdown link at the word on Enter, without sending the message", () => {
+    const { props, field } = typeAt("ask @sch");
+    key(field, "Enter");
+    expect(props.setDraft).toHaveBeenCalledWith("ask [schedule-specialist](agent://schedule-specialist) ");
+    expect(props.onKeyDown).not.toHaveBeenCalled();
+  });
+
+  it("closes on Escape for that word", () => {
+    const { field } = typeAt("ask @sch");
+    key(document.body, "Escape");
+    expect(field.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("leaves Enter to the composer when nothing matches, so the message still sends", () => {
+    const { props, field } = typeAt("ask @zzqx");
+    key(field, "Enter");
+    expect(props.setDraft).not.toHaveBeenCalled();
+    expect(props.onKeyDown).toHaveBeenCalled();
   });
 });

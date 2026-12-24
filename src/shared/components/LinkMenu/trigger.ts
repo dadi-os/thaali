@@ -1,0 +1,34 @@
+/** An `@` the person is typing a link after: where it sits and what has been typed since. */
+export type Trigger = {
+  /** Index of the `@` in the draft. */
+  start: number;
+  /** The text between the `@` and the caret, with no whitespace in it. */
+  query: string;
+};
+
+/**
+ * The link being asked for at `caret`: an `@` that begins the draft or follows whitespace, with only non-space characters between it and the caret (so `a@b.com` never asks).
+ * @returns null when the caret is not at the end of such a word
+ */
+export function findTrigger(text: string, caret: number): Trigger | null {
+  for (let at = caret - 1; at >= 0; at -= 1) {
+    const char = text[at]!;
+    if (/\s/.test(char)) {
+      return null;
+    }
+    if (char === "@") {
+      return at === 0 || /\s/.test(text[at - 1]!) ? { start: at, query: text.slice(at + 1, caret) } : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * The draft with the `@` word replaced by `link` and a space after it (unless one follows already), and the caret after that space.
+ */
+export function insertLink(text: string, trigger: Trigger, caret: number, link: string): { text: string; caret: number } {
+  const after = text.slice(caret);
+  const gap = after === "" || !/^\s/.test(after) ? " " : "";
+  const head = `${text.slice(0, trigger.start)}${link}${gap}`;
+  return { text: `${head}${after}`, caret: head.length + (gap === "" ? 1 : 0) };
+}

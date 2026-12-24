@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import { AnimatePresence, motion } from "motion/react";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../lib/content/attachments";
 import { attachActions } from "./actions";
+import { LinkMenu, useLinkMenu } from "../LinkMenu";
 import { AnchoredMenu } from "../../overlay/AnchoredMenu";
 import { FADE, RISE } from "../../motion";
 import { IconButton } from "../../ui/Button";
@@ -94,6 +95,7 @@ export function Composer({
     textareaRef.current?.focus();
   }, [autoFocus, textareaRef]);
 
+  const link = useLinkMenu(draft, setDraft, textareaRef);
   const plusActions = attachActions({ onCamera, onUpload: () => fileInputRef.current?.click(), onLinkFromBox });
 
   return (
@@ -108,111 +110,122 @@ export function Composer({
             </motion.p>
           ) : null}
         </AnimatePresence>
-        <form
-          onSubmit={onSubmit}
-          onDragOver={(e) => {
-            if (connected && e.dataTransfer.types.includes("Files")) {
-              e.preventDefault();
-            }
-          }}
-          onDrop={(e) => {
-            if (connected && e.dataTransfer.files.length > 0) {
-              e.preventDefault();
-              onPickFiles(e.dataTransfer.files);
-            }
-          }}
-          className={`composer-glass pointer-events-auto flex flex-col gap-2 px-2 py-2 transition-[opacity,box-shadow] duration-slow ease-dadi ${working ? "composer-glass--live" : ""} ${connected ? "" : "opacity-70"}`}
-        >
-          <AnimatePresence initial={false}>
-            {attachments.length > 0 ? (
-              <motion.div key="staged" {...RISE} className="flex gap-2 overflow-x-auto px-3 pt-3">
-                <AnimatePresence initial={false}>
-                  {attachments.map((att, index) => {
-                    const status = draftStatusLine(att);
-                    return (
-                    <motion.div key={att.id} {...RISE} className="relative shrink-0">
-                      {att.previewUrl && att.upload.state === "staged" ? (
-                        <img src={att.previewUrl} alt={att.file.name} className="size-14 rounded-[12px] object-cover" />
-                      ) : (
-                        <div className="flex h-14 max-w-[9rem] flex-col justify-center rounded-[12px] bg-sage-fill px-2.5 text-[11px] leading-tight text-ink-muted">
-                          <span data-selectable className="truncate">
-                            {att.file.name}
-                          </span>
-                          <span title={status.text} className={`truncate ${status.failed ? "text-error" : "text-ink-ghost"}`}>
-                            {status.text}
-                          </span>
-                        </div>
-                      )}
-                      <span className="absolute -top-2 -right-2">
-                        <IconButton icon="close" label="Remove attachment" size={32} iconSize={12} disabled={att.upload.state === "uploading"} onClick={() => onRemoveAttachment(index)} />
-                      </span>
-                    </motion.div>
-                    );
-                  })}
-                </AnimatePresence>
-              </motion.div>
-            ) : null}
-          </AnimatePresence>
-          <div data-bare-field className="flex items-end gap-1">
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="hidden"
-              multiple
-              onChange={(e) => {
-                onPickFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-            <span className="mb-0.5">
-              <IconButton
-                icon="plus"
-                label="Attach"
-                title={undefined}
-                className="rounded-full"
-                size={36}
-                disabled={!connected}
-                aria-expanded={attachAnchor !== null}
-                onClick={(e) => setAttachAnchor(attachAnchor === null ? e.currentTarget.getBoundingClientRect() : null)}
+        <div className="relative">
+        <LinkMenu menu={link} />
+          <form
+            onSubmit={onSubmit}
+            onDragOver={(e) => {
+              if (connected && e.dataTransfer.types.includes("Files")) {
+                e.preventDefault();
+              }
+            }}
+            onDrop={(e) => {
+              if (connected && e.dataTransfer.files.length > 0) {
+                e.preventDefault();
+                onPickFiles(e.dataTransfer.files);
+              }
+            }}
+            className={`composer-glass pointer-events-auto flex flex-col gap-2 px-2 py-2 transition-[opacity,box-shadow] duration-slow ease-dadi ${working ? "composer-glass--live" : ""} ${connected ? "" : "opacity-70"}`}
+          >
+            <AnimatePresence initial={false}>
+              {attachments.length > 0 ? (
+                <motion.div key="staged" {...RISE} className="flex gap-2 overflow-x-auto px-3 pt-3">
+                  <AnimatePresence initial={false}>
+                    {attachments.map((att, index) => {
+                      const status = draftStatusLine(att);
+                      return (
+                      <motion.div key={att.id} {...RISE} className="relative shrink-0">
+                        {att.previewUrl && att.upload.state === "staged" ? (
+                          <img src={att.previewUrl} alt={att.file.name} className="size-14 rounded-[12px] object-cover" />
+                        ) : (
+                          <div className="flex h-14 max-w-[9rem] flex-col justify-center rounded-[12px] bg-sage-fill px-2.5 text-[11px] leading-tight text-ink-muted">
+                            <span data-selectable className="truncate">
+                              {att.file.name}
+                            </span>
+                            <span title={status.text} className={`truncate ${status.failed ? "text-error" : "text-ink-ghost"}`}>
+                              {status.text}
+                            </span>
+                          </div>
+                        )}
+                        <span className="absolute -top-2 -right-2">
+                          <IconButton icon="close" label="Remove attachment" size={32} iconSize={12} disabled={att.upload.state === "uploading"} onClick={() => onRemoveAttachment(index)} />
+                        </span>
+                      </motion.div>
+                      );
+                    })}
+                  </AnimatePresence>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+            <div data-bare-field className="flex items-end gap-1">
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                multiple
+                onChange={(e) => {
+                  onPickFiles(e.target.files);
+                  e.target.value = "";
+                }}
               />
-            </span>
-            <AnchoredMenu actions={plusActions} anchor={attachAnchor} onClose={() => setAttachAnchor(null)} width={210} />
-            <textarea
-              ref={textareaRef}
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={onKeyDown}
-              onPaste={(e) => {
-                const files = Array.from(e.clipboardData.files);
-                if (files.length > 0) {
-                  e.preventDefault();
-                  onPickFiles(files);
-                  return;
-                }
-                const pasted = pasteAsFile(e.clipboardData.getData("text"));
-                if (pasted) {
-                  e.preventDefault();
-                  onPickFiles([pasted]);
-                }
-              }}
-              rows={1}
-              disabled={!connected}
-              placeholder={connected ? placeholder : "Connect to message agent"}
-              className={`scroll block min-h-[40px] w-full flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] leading-snug outline-none placeholder:text-ink-ghost disabled:cursor-default text-ink`}
-              style={{ maxHeight: fieldMaxPx }}
-            />
-            <button
-              type="submit"
-              aria-label="Send"
-              disabled={!canSubmit}
-              className={`mb-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-slow ease-dadi ${
-                canSubmit ? "bg-ink text-bone hover:opacity-90" : "bg-transparent text-ink-muted"
-              } disabled:cursor-default`}
-            >
-              <Icon name="send" size={17} />
-            </button>
-          </div>
-        </form>
+              <span className="mb-0.5">
+                <IconButton
+                  icon="plus"
+                  label="Attach"
+                  title={undefined}
+                  className="rounded-full"
+                  size={36}
+                  disabled={!connected}
+                  aria-expanded={attachAnchor !== null}
+                  onClick={(e) => setAttachAnchor(attachAnchor === null ? e.currentTarget.getBoundingClientRect() : null)}
+                />
+              </span>
+              <AnchoredMenu actions={plusActions} anchor={attachAnchor} onClose={() => setAttachAnchor(null)} width={210} />
+              <textarea
+                ref={textareaRef}
+                value={draft}
+                {...link.field}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  link.field.onSelect(e);
+                }}
+                onKeyDown={(e) => {
+                  if (!link.onKeyDown(e)) {
+                    onKeyDown(e);
+                  }
+                }}
+                onPaste={(e) => {
+                  const files = Array.from(e.clipboardData.files);
+                  if (files.length > 0) {
+                    e.preventDefault();
+                    onPickFiles(files);
+                    return;
+                  }
+                  const pasted = pasteAsFile(e.clipboardData.getData("text"));
+                  if (pasted) {
+                    e.preventDefault();
+                    onPickFiles([pasted]);
+                  }
+                }}
+                rows={1}
+                disabled={!connected}
+                placeholder={connected ? placeholder : "Connect to message agent"}
+                className={`scroll block min-h-[40px] w-full flex-1 resize-none bg-transparent px-1 py-2.5 text-[15px] leading-snug outline-none placeholder:text-ink-ghost disabled:cursor-default text-ink`}
+                style={{ maxHeight: fieldMaxPx }}
+              />
+              <button
+                type="submit"
+                aria-label="Send"
+                disabled={!canSubmit}
+                className={`mb-0.5 inline-flex size-9 shrink-0 items-center justify-center rounded-full transition-colors duration-slow ease-dadi ${
+                  canSubmit ? "bg-ink text-bone hover:opacity-90" : "bg-transparent text-ink-muted"
+                } disabled:cursor-default`}
+              >
+                <Icon name="send" size={17} />
+              </button>
+            </div>
+          </form>
+        </div>
       </div>
     </motion.div>
   );
