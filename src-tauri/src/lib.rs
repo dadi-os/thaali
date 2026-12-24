@@ -18,6 +18,7 @@ mod owner_auth;
 mod power;
 mod menu;
 mod shell;
+mod pty;
 
 #[cfg(windows)]
 mod device_location_windows;
@@ -127,6 +128,7 @@ pub fn run() {
         .manage(radio::RadioState::default())
         .manage(HideCycle::default())
         .manage(shell::ShellState::default())
+        .manage(pty::PtyState::default())
         .manage(browser::BrowserState::default())
         .manage(sync::SyncState::default())
         .manage(overlay::OverlayState::default())
@@ -141,6 +143,10 @@ pub fn run() {
             net::mesh_save_credentials,
             net::mesh_clear_credentials,
             net::mesh_forget,
+            pty::pty_open,
+            pty::pty_input,
+            pty::pty_resize,
+            pty::pty_close,
             device::device_get_battery,
             device::device_get_location,
             download::save_download,

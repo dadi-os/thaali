@@ -31,6 +31,7 @@
     "updater:default",
     "allow-net",
     "allow-shell",
+    "allow-pty",
     "allow-device-get-battery",
     "allow-device-get-location",
     "allow-save-download",

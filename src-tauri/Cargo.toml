@@ -34,7 +34,8 @@ battery = "0.7"
 btleplug = "0.11"
 uuid = "1"
 futures-util = "0.3"
-tokio = { version = "1", features = ["macros", "rt", "sync", "time"] }
+tokio = { version = "1", features = ["macros", "rt", "sync", "time", "net"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 tauri-plugin-notification = "=3.0.0-alpha.3"
 tauri-runtime-cef = { version = "=3.0.0-alpha.8", features = ["devtools", "unstable"] }
 dirs = "6"
