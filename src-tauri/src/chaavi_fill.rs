@@ -225,6 +225,8 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                     Some("pagedown") => return crate::browser::emit_page_down(&handle, &tab_id),
                     Some("field_blur") => return crate::browser::emit_field_blur(&handle, &tab_id),
                     Some("chipkey") => return crate::browser::emit_chip_key(&handle, &tab_id, c["key"].as_str().unwrap_or_default()),
+                    // Carries the nonce, as a chord does: a page that found the binding cannot claim the window by saying it is full screen.
+                    Some("fullscreen") if c["n"] == nonce.as_str() => return crate::browser::emit_page_fullscreen(&handle, &tab_id, c["on"].as_bool().unwrap_or(false)),
                     _ => {}
                 }
                 if c["t"] == "passkey" {

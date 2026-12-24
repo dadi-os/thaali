@@ -8,7 +8,7 @@ const plugin = vi.hoisted(() => ({
 vi.mock("./runtime", () => ({ isTauriRuntime: () => true }));
 vi.mock("@tauri-apps/plugin-notification", () => plugin);
 
-import { notifyAgentMessage } from "./notify";
+import { notifyAgentMessage, setNotificationsQuiet } from "./notify";
 
 let focused = false;
 beforeEach(() => {
@@ -25,6 +25,15 @@ describe("the native notification", () => {
   it("notifies once with the agent name and text while unfocused", async () => {
     await notifyAgentMessage("a:1", "Maya", "hello there");
     expect(plugin.sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Maya", body: "hello there" });
+  });
+
+  it("raises nothing while notifications are quiet (a tab is full screen), and does again after", async () => {
+    setNotificationsQuiet(true);
+    await notifyAgentMessage("q:1", "Maya", "hello");
+    expect(plugin.sendNotification).not.toHaveBeenCalled();
+    setNotificationsQuiet(false);
+    await notifyAgentMessage("q:2", "Maya", "hello again");
+    expect(plugin.sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Maya", body: "hello again" });
   });
 
   it("does not notify while focused", async () => {

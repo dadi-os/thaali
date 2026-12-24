@@ -66,6 +66,9 @@ export async function initApi(): Promise<void> {
     if (fixtures !== "nas-live") {
       (await import("../../dev/mockSession")).installMockSessions();
     }
+    if (fixtures === "web-local") {
+      (await import("../../dev/mockEngine")).installMockEngine((await import("../desktop/browser")).setBrowserEngine);
+    }
     usingMesh = false;
   } else if (isTauriRuntime()) {
     const { MeshTransport } = await import("./mesh-transport");

@@ -403,6 +403,16 @@
     background: color-mix(in srgb, var(--web-tint, var(--rail-ground)) var(--web-tint-share), var(--rail-ground));
   }
 
+  /*
+   * A tab that has the window (tab full screen, or a video's own): the same region over the whole app, which stays mounted under it. Its ground is
+   * solid, so nothing of the app shows through. The slot is as tall as the page view and hangs below the window while the bar is up, hence the clip.
+   */
+  .web-region[data-fullscreen] {
+    position: fixed;
+    z-index: calc(var(--z-titlebar) + 1);
+    overflow: hidden;
+  }
+
   /* The page frame of an agent's tab takes a gray tint, a little stronger than a workspace's, so a system-owned tab cannot be mistaken for his. */
   .web-region[data-agent] {
     --web-tint: var(--ink-faint);

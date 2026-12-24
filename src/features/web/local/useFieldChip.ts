@@ -9,14 +9,22 @@ import { fieldOf, onChipKey } from "./store";
 import { useOverlay } from "./useOverlay";
 
 /** What the suggestion needs to know of its tab. `busy` is true while another surface (a menu, the Chaavi popover) is open over the page. */
-export type FieldChipInput = { tab: string; region: RefObject<HTMLElement | null>; host: string; field: ReturnType<typeof fieldOf>; busy: boolean };
+export type FieldChipInput = {
+  tab: string;
+  region: RefObject<HTMLElement | null>;
+  /** How far above its slot's drawing the page view sits, in px (the full-screen bar tucked under it); 0 when the page is in its slot. */
+  lift?: number;
+  host: string;
+  field: ReturnType<typeof fieldOf>;
+  busy: boolean;
+};
 
 /**
  * The inline suggestion for a focused sign-in field: this site's Chaavi logins, in a surface of its own beside the field. It opens when a username or
  * password field takes focus and the vault has a login for the site, and goes when the field loses focus, the page moves on, Escape is pressed
  * or a login is filled. Its keys come from the page (the field keeps focus); the page is told to hand them over only while the suggestion is up.
  */
-export function useFieldChip({ tab, region, host, field, busy }: FieldChipInput): void {
+export function useFieldChip({ tab, region, lift = 0, host, field, busy }: FieldChipInput): void {
   // One view serves every tab's suggestion: views are kept once made.
   const overlay = useOverlay("chip");
   const engine = browserEngine();
@@ -80,7 +88,7 @@ export function useFieldChip({ tab, region, host, field, busy }: FieldChipInput)
         }
         return;
       }
-      const anchor = new DOMRect(box.left + field.x, box.top + field.y, field.w, field.h);
+      const anchor = new DOMRect(box.left + field.x, box.top - lift + field.y, field.w, field.h);
       await overlay.open({ kind: "chip", items: list, host }, anchor, {
         fill: async (item) => {
           put.current = key;
@@ -103,7 +111,7 @@ export function useFieldChip({ tab, region, host, field, busy }: FieldChipInput)
     };
     // Reopen when the field moves or changes kind, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [active, key, field?.x, field?.y, field?.w, field?.h, host, busy]);
+  }, [active, key, field?.x, field?.y, field?.w, field?.h, host, busy, lift]);
 
   useEffect(() => hide, []);
 }

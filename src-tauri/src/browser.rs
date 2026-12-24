@@ -375,6 +375,8 @@ pub enum BrowserEvent {
     OpenFailed { tab: String, message: String },
     /// The tab's page was closed to give its memory back; its pointer stays. Nobody is told: the tab loads again when it is chosen.
     Discarded { tab: String, reason: String },
+    /// The page entered or left the HTML full screen of one of its elements (a video). The runtime puts the window full screen itself; React gives the page the whole window.
+    PageFullscreen { tab: String, on: bool },
 }
 
 pub(crate) fn label(tab: &str) -> String {
@@ -1207,9 +1209,9 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
 }
 
 /// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
-/// back, forward, pin, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
-pub(crate) const PAGE_CHORDS: [&str; 25] = [
-    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+=", "mod+-", "mod+0",
+/// back, forward, pin, tab full screen, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
+pub(crate) const PAGE_CHORDS: [&str; 26] = [
+    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+f", "mod+=", "mod+-", "mod+0",
     "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
 
@@ -1243,6 +1245,11 @@ pub(crate) fn emit_page_down(app: &AppHandle, tab: &str) {
 
 pub(crate) fn emit_field_blur(app: &AppHandle, tab: &str) {
     emit(app, BrowserEvent::FieldBlur { tab: tab.to_string() });
+}
+
+/// Tells React a page entered (`on`) or left the HTML full screen of one of its elements.
+pub(crate) fn emit_page_fullscreen(app: &AppHandle, tab: &str, on: bool) {
+    emit(app, BrowserEvent::PageFullscreen { tab: tab.to_string(), on });
 }
 
 pub(crate) fn emit_chip_key(app: &AppHandle, tab: &str, key: &str) {

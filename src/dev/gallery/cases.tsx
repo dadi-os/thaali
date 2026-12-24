@@ -17,6 +17,9 @@ import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
 import { MemoryRouter } from "react-router-dom";
 import { BlankTab } from "../../features/web/local/BlankTab";
+import { menuActions } from "../../features/web/viewer/viewerActions";
+import { MenuSurface } from "../../shared/overlay/Menu";
+import type { ActionList } from "../../shared/interaction/actions";
 import { fixtureTab, fixtureWorkspace } from "../fixtures/web";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Skeleton } from "../../shared/ui/Skeleton";
@@ -188,6 +191,20 @@ CASES["toast.long.buttons"] = () => (
     <Toast kind="error" title="Couldn’t move the workspace" body="timed out" actions={[{ label: "Retry", fill: true, onRun: () => undefined }, { label: "Dismiss", fill: false, onRun: () => undefined }]} />
   </div>
 );
+/** The page menu of a tab that runs on this device, as its overlay view draws it: the viewer's own list, then the page's rows. `on` is tab full screen. */
+function PageMenuCase({ on }: { on: boolean }) {
+  const tab = { ...fixtureTab("m", "w", 0, false, "Interview", "https://meet.example.com/abc-defg-hij"), where: "local" as const, state: "live" as const, can_back: true };
+  const list: ActionList = [
+    ...menuActions(tab, { blocked: null, navigate: noop, copyAddress: noop, zoomIn: noop, zoomOut: noop, fullScreen: { on, toggle: noop }, pin: noop, close: noop }),
+    "separator",
+    { id: "find", label: "Find in page", icon: "search", shortcut: "mod+f", run: noop },
+    { id: "print", label: "Print", icon: "download", run: noop },
+    { id: "site-permissions", label: "Site permissions", icon: "shield", run: noop },
+  ];
+  return <MenuSurface actions={list} onChosen={noop} width={220} />;
+}
+CASES["web.menu.local"] = () => <PageMenuCase on={false} />;
+CASES["web.menu.fullscreen"] = () => <PageMenuCase on />;
 CASES["web.blank.empty"] = () => <BlankTabCase pins={0} />;
 CASES["web.blank.pinned"] = () => <BlankTabCase pins={9} />;
 CASES["toast.info.hover"] = () => <Toast kind="info" title="finance-specialist" body="Both pending charges are expected: Spotify and the gym." />;

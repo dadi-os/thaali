@@ -1161,6 +1161,54 @@ function tabsJobs() {
 }
 
 /**
+ * A tab in full screen (`--flow fullscreen`; `SNAP_DARK=1` for dark), on the `web-local` scenario, whose pages the dev mock draws where the engine would put
+ * the native page view (above everything, so a frame shows what the page covers): the page menu's item (off and on, the gallery's copy of the overlay menu), the
+ * tab in its slot, just after entering (the bar still up), at rest (the page over the whole window), the bar brought back from the top edge, an address being
+ * typed, and after leaving. Each frame reads back the region, the bar and where the page view is; the last compares the page's place with the one it left.
+ * The window's own full screen is the system's and is not in these frames.
+ */
+function fullscreenJobs() {
+  const dark = process.env.SNAP_DARK === "1" ? "dark" : "light";
+  const read = `(() => { const box = (el) => { if (!el || getComputedStyle(el).display === "none") return null; const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(","); }; const region = document.querySelector("[data-region=page]"); const out = { fullscreen: region?.hasAttribute("data-fullscreen") ?? null, region: box(region), bar: document.querySelector(".web-bar")?.hasAttribute("data-shown") ?? null, page: box(document.querySelector("[data-mock-page-view]")), toasts: document.querySelectorAll("[role=status],[role=alert]").length }; window.__fs = window.__fs ?? {}; return JSON.stringify(out); })()`;
+  const chord = `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: navigator.platform.startsWith("Mac"), ctrlKey: !navigator.platform.startsWith("Mac"), shiftKey: true, bubbles: true, cancelable: true })); 0`;
+  const frame = (name) => [{ shot: `flow-fullscreen-${name}-${dark}.png` }, { eval: read }];
+  const menu = (name) => ({ name: `flow-fullscreen-menu-${name}`, url: `${ORIGIN}/?fixtures=normal&gallery=web.menu.${name}`, width: 320, height: 520, settleMs: 1200, steps: [{ shot: `flow-fullscreen-menu-${name}-${dark}.png` }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ")` }] });
+  return [
+    menu("local"),
+    menu("fullscreen"),
+    {
+      name: "flow-fullscreen",
+      url: `${ORIGIN}/?fixtures=web-local`,
+      width: 1440,
+      height: 900,
+      settleMs: 5000,
+      steps: [
+        { eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("Site One"))?.click(); 0` },
+        // The dev server has no default-browser check to answer, and says so in a toast: the frames wait for it to go.
+        { wait: 7500 },
+        { eval: `window.__fsBefore = (() => { const r = document.querySelector("[data-mock-page-view]").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(","); })(); window.__fsBefore` },
+        ...frame("windowed"),
+        { eval: chord },
+        { wait: 250 },
+        ...frame("entering"),
+        { wait: 2200 },
+        ...frame("rest"),
+        { eval: `document.querySelector(".web-bar").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` },
+        { wait: 500 },
+        ...frame("reveal"),
+        { eval: `document.querySelector(".web-bar button[aria-label^='Address']").click(); 0` },
+        { wait: 600 },
+        ...frame("address"),
+        { eval: `document.querySelector(".web-bar [aria-label='Exit full screen']").click(); 0` },
+        { wait: 700 },
+        ...frame("exit"),
+        { eval: `(() => { const r = document.querySelector("[data-mock-page-view]").getBoundingClientRect(); const now = [r.left, r.top, r.width, r.height].map(Math.round).join(","); if (now !== window.__fsBefore) console.error("flow: the page did not return to its place: " + now + " was " + window.__fsBefore); return now === window.__fsBefore ? "page back where it was" : "PAGE MOVED"; })()` },
+      ],
+    },
+  ];
+}
+
+/**
  * The composers' + menu and the camera (`--flow plus`): the thread composer's menu and Talk to Dadi's, open; the camera
  * modal with a painted stream (live, then the shot) and with the camera refused. Each reads back the menu's rows.
  */
@@ -1727,7 +1775,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...tabsJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...hostPinJobs(), ...yaadFilterJobs(), ...railIdleJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

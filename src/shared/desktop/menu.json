@@ -72,6 +72,7 @@
         { "id": "tab.zoomActual", "text": "Actual Size", "accel": "CmdOrCtrl+0" },
         { "separator": true },
         { "id": "view.fullscreen", "text": "Enter Full Screen", "accel": { "macos": "Ctrl+Cmd+F", "other": "F11" }, "native": true },
+        { "id": "tab.fullscreen", "text": "Enter Tab Full Screen", "accel": "CmdOrCtrl+Shift+F" },
         { "separator": true },
         { "id": "app.reload", "text": "Reload Dadi", "accel": "CmdOrCtrl+Alt+R", "native": true }
       ]

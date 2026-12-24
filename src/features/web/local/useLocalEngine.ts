@@ -14,6 +14,7 @@ import { workspacesOf } from "../tree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { useWebTree } from "../data/useWebTree";
 import { replayPageKey } from "./pageKeys";
+import { sendFullscreen } from "./fullscreen";
 import { pendingReports, applyBrowserEvent, litPage, markLit, setWarm } from "./store";
 
 const REPORT_MS = 1500;
@@ -110,6 +111,9 @@ export function useLocalEngine(): void {
         applyBrowserEvent(event);
         if (event.kind === "key") {
           replayPageKey(event.key);
+        }
+        if (event.kind === "page_fullscreen") {
+          sendFullscreen({ type: "page", tab: event.tab, on: event.on });
         }
         announce(event);
         if (event.kind === "state" && litPage(event.tab) !== undefined) {

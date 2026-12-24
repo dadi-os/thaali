@@ -23,7 +23,9 @@ export type BrowserEvent =
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
   | { kind: "warm"; workspace: string; engine: EngineState; sync: SyncState }
   | { kind: "open_failed"; tab: string; message: string }
-  | { kind: "discarded"; tab: string; reason: string };
+  | { kind: "discarded"; tab: string; reason: string }
+  /** The page entered or left the HTML full screen of one of its elements (a video); the runtime has already put the window full screen, or will give it back. */
+  | { kind: "page_fullscreen"; tab: string; on: boolean };
 
 /** Whether a workspace's spare page (and so its request context, DevTools plumbing and login capture) is up. */
 export type EngineState = { state: "warming" } | { state: "ready" } | { state: "failed"; code: string; message: string };

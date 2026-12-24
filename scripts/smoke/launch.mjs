@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nativeOpLines, pageOpenProbe } from "./pageopen.mjs";
+import { fullscreenProbe } from "./fullscreen.mjs";
 
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
@@ -215,6 +216,10 @@ try {
   fail(`page-open probe: ${error}`);
 }
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the page-open probe`);
+
+// A tab in full screen: the window's full screen, the page view moved over the bar, and a page's own full screen inside it; reported, see fullscreen.mjs.
+await fullscreenProbe({ call, targets, connect, evaluate, siteOrigins, sleep });
+if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the full-screen probe`);
 
 // The hidden-window recycle reloads the UI; lit pages must survive it and be reported again.
 const reloading = (await connect(ui))("location.reload()").catch(() => undefined);

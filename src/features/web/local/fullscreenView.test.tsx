@@ -1,0 +1,291 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+class FakeObserver {
+  observe() {}
+  disconnect() {}
+  unobserve() {}
+}
+(globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeObserver;
+
+const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], tabs: [] } };
+vi.mock("../data/useWebTree", () => ({ useWebTree: () => ({ query: { data: held.tree }, state: { kind: "ready" } }) }));
+vi.mock("./useLocalEngine", () => ({ useLocalEngine: () => undefined }));
+vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } }, isMeshOnline: () => true }));
+const overlays = vi.hoisted(() => ({ open: vi.fn(async () => true) }));
+vi.mock("../../../shared/desktop/overlay", () => ({
+  overlaysAvailable: () => true,
+  onOverlayEvent: async () => () => undefined,
+  openOverlay: overlays.open,
+  closeOverlay: vi.fn(async () => undefined),
+  sendOverlayReply: vi.fn(async () => undefined),
+}));
+const win = vi.hoisted(() => ({ set: vi.fn(async (_full: boolean) => undefined), report: (_full: boolean) => undefined as void }));
+vi.mock("../../../shared/desktop/window", () => ({
+  setWindowFullscreen: win.set,
+  isWindowFullscreen: async () => false,
+  watchFullscreen: (onChange: (full: boolean) => void) => {
+    win.report = onChange;
+    return () => undefined;
+  },
+}));
+vi.mock("motion/react", async (original) => {
+  const real = await original<typeof import("motion/react")>();
+  const { createElement } = await import("react");
+  const made = new Map<string, unknown>();
+  const plain = new Proxy({}, {
+    get: (_, tag: string) => {
+      if (!made.has(tag)) {
+        made.set(tag, ({ children, ...props }: Record<string, unknown>) => createElement(tag, Object.fromEntries(Object.entries(props).filter(([key]) => /^(role|aria-|data-|className)/.test(key))), children as never));
+      }
+      return made.get(tag);
+    },
+  });
+  return { ...real, motion: plain, AnimatePresence: ({ children }: { children: React.ReactNode }) => children };
+});
+vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true, snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
+
+import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
+import { setOpenTab } from "../../../contexts/webTab";
+import { getToasts, pushToast, resetToasts } from "../../../contexts/toasts";
+import { setBrowserEngine, type BrowserEngine, type PageRect } from "../../../shared/desktop/browser";
+import { runMenuAction } from "../../../shared/desktop/menu";
+import { flashCounts, resetFlashCounts } from "../../../shared/diagnostics/flash";
+import { PageRegion } from "../viewer";
+import { DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, resetFullscreen, sendFullscreen } from "./fullscreen";
+import { applyBrowserEvent, markLit, resetLocal } from "./store";
+
+const calls: string[] = [];
+const rects: PageRect[] = [];
+const evaluated: string[] = [];
+const engine: BrowserEngine = {
+  open: async (tab) => void calls.push(`open ${tab}`),
+  show: async (tab, focus, rect) => void calls.push(`show ${tab} focus=${String(focus)} rect=${rect === undefined ? "none" : "given"}`),
+  hideAll: async () => void calls.push("hideAll"),
+  setRect: async (rect) => void (calls.push("rect"), rects.push(rect)),
+  lit: async () => [],
+  warm: async () => [],
+  control: async () => undefined,
+  close: async () => undefined,
+  discard: async () => undefined,
+  setPermission: async () => undefined,
+  permissions: async () => [],
+  saveLogin: async () => undefined,
+  setMuted: async () => undefined,
+  answerDisplay: async () => undefined,
+  dropLogin: async () => undefined,
+  evaluate: async (tab, script) => (evaluated.push(`${tab} ${script}`), "false"),
+  snapshot: async () => "data:image/jpeg;base64,AAAA",
+  subscribe: async () => () => undefined,
+};
+
+const local = (id: string, order: number, url: string) => ({ ...fixtureTab(id, "w", order, false, id, url), where: "local", state: "frozen" }) as NasWebTab;
+const a = local("t-a", 0, "https://a.example/");
+const b = local("t-b", 1, "https://b.example/");
+const blank = local("t-blank", 2, "");
+
+let root: Root;
+let host: HTMLElement;
+/** Runs timers forward inside act, then a frame more: what a timer changed is rendered as the act ends, and the page's placement is sent on the frame after. */
+const pass = async (ms: number) => {
+  await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(20)));
+};
+const open = (id: string | null) => act(async () => setOpenTab(id));
+const toggle = () => act(async () => sendFullscreen({ type: "toggle" }));
+const region = () => host.querySelector<HTMLElement>("[data-region=page]");
+const bar = () => host.querySelector<HTMLElement>(".web-bar")!;
+const lastRect = () => rects[rects.length - 1];
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
+  calls.length = 0;
+  rects.length = 0;
+  evaluated.length = 0;
+  win.set.mockClear();
+  overlays.open.mockClear();
+  resetLocal();
+  resetToasts();
+  resetFullscreen();
+  setBrowserEngine(engine);
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], tabs: [a, b, blank] };
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+          <PageRegion />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    ),
+  );
+  markLit("t-a", a.url);
+  markLit("t-b", b.url);
+  await open("t-a");
+  await pass(50);
+  resetFlashCounts();
+  calls.length = 0;
+  rects.length = 0;
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  setOpenTab(null);
+  vi.useRealTimers();
+});
+
+describe("a tab in full screen", () => {
+  it("covers the window with the same region, asks the window once, and hides, opens or remounts nothing", async () => {
+    await toggle();
+    await pass(50);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
+    expect(win.set.mock.calls).toEqual([[true]]);
+    expect(calls.filter((call) => call !== "rect")).toEqual([]);
+    expect(Object.keys(flashCounts()).filter((cause) => cause.startsWith("unmount:") || cause.startsWith("mount:"))).toEqual([]);
+    expect(bar().querySelector("[aria-label='Exit full screen']")).not.toBeNull();
+    expect(bar().querySelector("[aria-label='Back to Dadi']")).toBeNull();
+  });
+
+  it("shows the bar on entering, then moves the page over it, and brings it back when the pointer rests on the edge", async () => {
+    await toggle();
+    await pass(50);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await pass(HINT_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    expect(lastRect()?.y).toBe(EDGE_PX);
+    // The keyboard goes back to the page as the bar tucks.
+    expect(calls).toContain("show t-a focus=true rect=none");
+    const before = rects.length;
+    await act(async () => bar().dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
+    await pass(DWELL_MS - 60);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    await pass(100);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    expect(rects.length).toBe(before + 1);
+    expect(lastRect()?.y).toBe(0);
+    // Every placement is the same size: the page is moved, never resized.
+    expect(new Set(rects.map((rect) => `${rect.width}x${rect.height}`)).size).toBe(1);
+    await act(async () => bar().dispatchEvent(new MouseEvent("pointerout", { bubbles: true })));
+    await pass(LINGER_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    expect(lastRect()?.y).toBe(EDGE_PX);
+  });
+
+  it("puts the bar away at once on a press in the page, and Escape never leaves full screen", async () => {
+    await toggle();
+    await pass(50);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await act(async () => applyBrowserEvent({ kind: "page_down", tab: "t-a" }));
+    await pass(20);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await act(async () => bar().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(getFullscreen().user).toBe(true);
+  });
+
+  it("keeps the bar up while an address is being typed (Open Location), and stays on through a tab switch", async () => {
+    await toggle();
+    await pass(HINT_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    await act(async () => void runMenuAction("tab.openLocation", undefined, 1));
+    await pass(50);
+    expect(bar().querySelector("input[aria-label=Address]")).not.toBeNull();
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await pass(HINT_MS + LINGER_MS);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await open("t-b");
+    await pass(50);
+    expect(getFullscreen().user).toBe(true);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
+  });
+
+  it("leaves by the bar's button, the menu item or the chord's action, and gives the window back", async () => {
+    await toggle();
+    await pass(50);
+    await act(async () => bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!.click());
+    await pass(50);
+    expect(getFullscreen().user).toBe(false);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
+    expect(win.set.mock.calls).toEqual([[true], [false]]);
+    expect(bar().querySelector("[aria-label='Back to Dadi']")).not.toBeNull();
+    await act(async () => void runMenuAction("tab.fullscreen", undefined, 10_000));
+    expect(getFullscreen().user).toBe(true);
+    await act(async () => void runMenuAction("tab.fullscreen", undefined, 20_000));
+    expect(getFullscreen().user).toBe(false);
+  });
+
+  it("ends when the window leaves full screen some other way, and when no local page is left to show", async () => {
+    await toggle();
+    await act(async () => win.report(true));
+    await act(async () => win.report(false));
+    expect(getFullscreen().user).toBe(false);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
+    await toggle();
+    await open(null);
+    await pass(50);
+    expect(getFullscreen().user).toBe(false);
+  });
+
+  it("shows a new tab as a plain ground with the bar up, not the app's own blank page", async () => {
+    await toggle();
+    await pass(HINT_MS + 50);
+    await open("t-blank");
+    await pass(50);
+    expect(host.textContent).not.toContain("A blank page");
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await toggle();
+    await pass(50);
+    expect(host.textContent).toContain("A blank page");
+  });
+
+  it("holds the app's toasts back and lets a page's permission request through; what asked something shows on the way out", async () => {
+    await toggle();
+    await pass(50);
+    await act(async () => {
+      pushToast({ key: "ghar-lamp", tone: "info", title: "Lamp on" });
+      pushToast({ key: "web-login-t-a", tone: "info", title: "Save login to Chaavi?", actions: [{ label: "Save", run: () => undefined }] });
+      applyBrowserEvent({ kind: "permission", tab: "t-a", workspace: "w", origin: "https://a.example", permission: "camera" });
+    });
+    await pass(50);
+    expect(getToasts().map((toast) => toast.key)).toEqual(["web-permission-t-a"]);
+    await toggle();
+    await pass(50);
+    expect(getToasts().map((toast) => toast.key)).toEqual(["web-permission-t-a", "web-login-t-a"]);
+  });
+});
+
+describe("a video's own full screen", () => {
+  it("gives its tab the whole window with no bar, and returns it; the window is not asked (the runtime does that)", async () => {
+    await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: true }));
+    await pass(50);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
+    expect(bar().hidden).toBe(true);
+    expect(win.set).not.toHaveBeenCalled();
+    await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: false }));
+    await pass(50);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
+    expect(bar().hidden).toBe(false);
+  });
+
+  it("is given up when another tab is chosen, and when he leaves tab full screen over it", async () => {
+    await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: true }));
+    await open("t-b");
+    await pass(50);
+    expect(evaluated.some((line) => line.startsWith("t-a ") && line.includes("exitFullscreen"))).toBe(true);
+    expect(getFullscreen().page).toBeNull();
+    evaluated.length = 0;
+    await toggle();
+    await act(async () => sendFullscreen({ type: "page", tab: "t-b", on: true }));
+    await toggle();
+    await pass(50);
+    expect(evaluated.some((line) => line.startsWith("t-b ") && line.includes("exitFullscreen"))).toBe(true);
+  });
+});

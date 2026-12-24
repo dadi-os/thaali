@@ -36,7 +36,7 @@ export function identityOf(url: string): Identity {
 }
 
 /** The address bar: the identity of the page (a lock for an encrypted connection, a warning for one that is not) and its address, editable in place. Enter goes there, Escape puts the old address back. */
-export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void> }) {
+export function AddressBar({ tab, editable, reason, editRequest, onGo, onEditing }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; onEditing?: (editing: boolean) => void }) {
   const identity = identityOf(tab.url);
   const engine = useSearchEngine();
   const blank = tab.url === "" || tab.url === "about:blank";
@@ -44,6 +44,12 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const editing = text !== null;
+  // Whoever holds the bar (the full-screen bar keeps itself up while an address is typed) hears when typing starts and ends, and that it ended when the bar goes.
+  useEffect(() => {
+    onEditing?.(editing);
+    return () => onEditing?.(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editing]);
   const client = useQueryClient();
   const [remote, setRemote] = useState<string[]>([]);
   const [at, setAt] = useState(-1);
@@ -201,8 +207,12 @@ export type ToolbarProps = {
   onFill: () => void;
   onDownloads: (anchor: DOMRect) => void;
   onMenu: (anchor: DOMRect) => void;
-  /** Leaves the page region for the app behind it; the tab stays open in the sidebar. */
+  /** Leaves the page region for the app behind it; the tab stays open in the sidebar. In full screen it leaves full screen instead. */
   onLeave: () => void;
+  /** The bar is the one over a full-screen tab: its last button reads Exit full screen. */
+  fullscreen?: boolean;
+  /** Hears whether an address is being typed. */
+  onEditing?: (editing: boolean) => void;
 };
 
 /** The download glyph with the share of the one in flight, or the count of the finished ones. */
@@ -221,14 +231,14 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
   );
 }
 
-/** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi. A thin bar under it runs while the page loads. */
-export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave }: ToolbarProps) {
+/** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi (over a full-screen tab, the way out of full screen). A thin bar under it runs while the page loads. */
+export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing }: ToolbarProps) {
   return (
     <div className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />
-      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} />
+      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />
       {zoom === 1 ? null : (
         <button type="button" aria-label={`Zoom ${Math.round(zoom * 100)} percent: fit to width`} title="Fit to width" onClick={onFit} className="ui-trans ui-hover-fill h-8 flex-none rounded-[8px] px-2 font-numeric text-[12.5px] text-ink-muted outline-none">
           {`${Math.round(zoom * 100)}%`}
@@ -237,7 +247,7 @@ export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest,
       {fillReady ? <IconButton icon="key" label="Fill from Chaavi" onClick={onFill} /> : null}
       {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
       <IconButton icon="dots" label="Page menu" iconSize={20} className="more-btn" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
-      <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />
+      {fullscreen ? <IconButton icon="restore" label="Exit full screen" iconSize={16} className="ml-1" onClick={onLeave} /> : <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />}
       {tab.loading ? <span className="web-loadbar" aria-hidden /> : null}
     </div>
   );

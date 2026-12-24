@@ -8,16 +8,23 @@ import { isTauriRuntime } from "./runtime";
 const MAX_SEEN = 500;
 const seen = new Set<string>();
 
+let quiet = false;
+
+/** Stops (or allows again) native notifications: while a tab is full screen, nothing of Dadi may appear on a shared screen. The message stays unread in its thread. */
+export function setNotificationsQuiet(on: boolean): void {
+  quiet = on;
+}
+
 /**
  * Raise a native notification for a Hath `notification` event (an agent's message to you;
  * Hath alone decides what qualifies and supplies the plain-text preview) while the dadi
- * window is hidden or unfocused. Desktop only: the plain-browser dev build has no
+ * window is hidden or unfocused, unless notifications are quiet ({@link setNotificationsQuiet}). Desktop only: the plain-browser dev build has no
  * notification plugin. Permission is asked for the first time it is needed. An `id` already
  * seen (a repeat or replay) is not shown again.
  * @throws When permission is refused or the OS rejects the notification.
  */
 export async function notifyAgentMessage(id: string, agentName: string, text: string): Promise<void> {
-  if (!isTauriRuntime() || document.hasFocus() || seen.has(id)) {
+  if (!isTauriRuntime() || quiet || document.hasFocus() || seen.has(id)) {
     return;
   }
   seen.add(id);

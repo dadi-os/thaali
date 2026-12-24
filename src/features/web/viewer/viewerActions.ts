@@ -18,6 +18,8 @@ export type ViewerActionDeps = {
   close?: () => void;
   /** Update pinned tab; absent when the tab is not pinned or is already at its bookmark. */
   updatePinned?: () => void;
+  /** Full screen for this tab, and whether it is on; absent for a tab that cannot have it (a page on the box, a new tab with no page yet). */
+  fullScreen?: { on: boolean; toggle: () => void };
 };
 
 /** The few things a right click over the page offers: history, reload and the address. The page keeps the rest; a richer menu waits for Nas to describe the page's own. */
@@ -47,6 +49,7 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
     { id: "zoom-in", label: "Zoom in", shortcut: "mod+=", disabledReason: deps.zoomIn === undefined ? "Already as close as it goes" : undefined, run: () => deps.zoomIn?.() },
     { id: "zoom-out", label: "Zoom out", shortcut: "mod+-", disabledReason: deps.zoomOut === undefined ? "Already fitted to the width" : undefined, run: () => deps.zoomOut?.() },
     { id: "zoom-fit", label: "Fit to width", shortcut: "mod+0", disabledReason: deps.fit === undefined ? "Already fitted" : undefined, run: () => deps.fit?.() },
+    ...(deps.fullScreen === undefined ? [] : [{ id: "full-screen", label: deps.fullScreen.on ? "Exit full screen" : "Full screen", icon: deps.fullScreen.on ? ("restore" as const) : ("expand" as const), shortcut: "mod+shift+f", run: deps.fullScreen.toggle }]),
     ...(deps.pin === undefined || deps.close === undefined
       ? []
       : [

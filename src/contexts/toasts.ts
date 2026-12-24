@@ -136,8 +136,41 @@ export function subscribeToasts(listener: Listener): () => void {
   };
 }
 
+/** While set, only toasts whose key it passes are shown (a tab is full screen: nothing of the app may be drawn over the page). */
+let quiet: ((key: string) => boolean) | null = null;
+/** Toasts that asked something while quiet was on, newest per key: shown when it goes off. */
+let held: ToastInput[] = [];
+
+/** Whether a toast still means something later: it asks for an answer or was meant to stay. One that only informs would have expired on its own. */
+function keeps(input: ToastInput): boolean {
+  return input.persistent === true || input.action !== undefined || (input.actions ?? []).length > 0 || input.edit !== undefined;
+}
+
+/**
+ * Holds toasts back while `passes` is set: a toast whose key it does not pass is kept for later when it asks something (buttons, an edit, or persistent)
+ * and dropped when it only informs. `null` lifts it and shows what was kept, oldest first. Toasts already up are left alone.
+ */
+export function setToastQuiet(passes: ((key: string) => boolean) | null, now: number = Date.now()): void {
+  quiet = passes;
+  if (passes !== null) {
+    return;
+  }
+  const waiting = held;
+  held = [];
+  for (const input of waiting) {
+    pushToast(input, now);
+  }
+}
+
 /** Show a toast, or fold it into the one already up under its key (latest text, count + 1, time restarted). */
 export function pushToast(input: ToastInput, now: number = Date.now()): void {
+  if (quiet !== null && !quiet(input.key)) {
+    held = held.filter((waiting) => waiting.key !== input.key);
+    if (keeps(input)) {
+      held.push(input);
+    }
+    return;
+  }
   const fields = {
     tone: input.tone,
     title: input.title,
@@ -169,8 +202,9 @@ export function failureTarget(err: unknown): ToastTarget | null {
   return err instanceof ApiError ? { kind: "logs", service: err.service, q: err.requestId, at: err.at } : null;
 }
 
-/** Dismisses the toast pushed under `key`, if it is still up; its `onClose` does not run. */
+/** Dismisses the toast pushed under `key`, if it is still up or held back; its `onClose` does not run. */
 export function dismissToastKey(key: string): void {
+  held = held.filter((waiting) => waiting.key !== key);
   const up = toasts.find((t) => t.key === key && !t.leaving);
   if (up !== undefined) {
     dismissToast(up.id);
@@ -236,5 +270,7 @@ export function removeToast(id: number): void {
 /** Clear every toast (tests). */
 export function resetToasts(): void {
   toasts = [];
+  held = [];
+  quiet = null;
   emit();
 }

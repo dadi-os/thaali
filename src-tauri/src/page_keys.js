@@ -6,6 +6,8 @@
   const nonce = __NONCE__;
   const mac = navigator.platform.startsWith("Mac");
   const bind = (payload) => { const f = globalThis[__BINDING__]; if (typeof f === "function") f(payload); };
+  // An element shown full screen (a video) is told to the app, which gives this page the whole window for as long; the nonce is why a page cannot claim it by calling the binding.
+  document.addEventListener("fullscreenchange", () => bind(JSON.stringify({ t: "fullscreen", on: document.fullscreenElement !== null, n: nonce })));
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || event.isComposing || event.altKey) return;
     const key = event.key.toLowerCase();
