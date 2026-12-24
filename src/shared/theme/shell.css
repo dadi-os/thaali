@@ -483,6 +483,11 @@
   }
 
   /* An unread row carries a sage tick on its left edge that grows in with the bubble; the heavier name, full-ink message and bubble are in the row. */
+  .rail-row:focus-visible {
+    outline: 2px solid var(--sage-deep);
+    outline-offset: -2px;
+  }
+
   .rail-row::before {
     content: "";
     position: absolute;

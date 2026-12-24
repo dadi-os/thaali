@@ -196,8 +196,10 @@ function nowJobs() {
       { hover: ".rail-row" },
       { wait: 300 },
       { shot: "flow-now-hover.png" },
-      { eval: `${tile("finance-specialist")}.focus(); document.documentElement.dataset.input = "keyboard"; 0` },
+      { eval: `document.documentElement.dataset.input = "keyboard"; ${tile("finance-specialist")}.focus({ focusVisible: true }); 0` },
       { eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); 0` },
+      /* The harness page is not key, so :focus-visible never matches; the shot forces the row's own :focus-visible declarations onto the focused row. */
+      { eval: `(() => { const st = document.createElement("style"); st.textContent = ".rail-row[data-forced-focus]{outline:2px solid var(--sage-deep);outline-offset:-2px}"; document.head.append(st); document.activeElement.setAttribute("data-forced-focus", ""); })(); 0` },
       { wait: 300 },
       { shot: "flow-now-focus-arrow.png" },
       { eval: `document.activeElement.textContent.slice(0, 30) + " | focus-visible " + document.activeElement.matches(":focus-visible") + " | outline " + getComputedStyle(document.activeElement).outlineStyle + " | input " + document.documentElement.dataset.input` },

@@ -61,7 +61,7 @@ export function ConversationRow({ conversation, presence, halting = false, unrea
         <div className="flex min-w-0 flex-1 flex-col gap-[3px]">
           <div className="flex items-start gap-2">
             <NameStatus presence={presence} className="flex-1">
-              <AgentName name={conversation.agent_name} selectable={false} className={`flex-1 text-[14px] leading-[19px] tracking-[-0.005em] ${isUnread ? "font-semibold" : "font-medium"}`} />
+              <AgentName name={conversation.agent_name} selectable={false} className={`flex-1 truncate text-[14px] leading-[19px] tracking-[-0.005em] ${isUnread ? "font-semibold" : "font-medium"}`} />
             </NameStatus>
             <span className="relative flex h-[19px] flex-none items-center justify-end">
               <AnimatePresence initial={false} mode="popLayout">

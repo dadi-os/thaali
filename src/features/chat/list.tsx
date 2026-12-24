@@ -113,7 +113,7 @@ export function ConversationList({
     }
     event.preventDefault();
     const to = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)));
-    buttons[to]?.focus();
+    buttons[to]?.focus({ focusVisible: true });
   };
   /** A row pinning itself or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
   const pin = {
