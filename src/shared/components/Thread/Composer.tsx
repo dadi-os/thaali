@@ -97,6 +97,7 @@ export function Composer({
 
   const link = useLinkMenu(draft, setDraft, textareaRef);
   const dragging = useLinkDrag();
+  const [carried, setCarried] = useState(false);
   const plusActions = attachActions({ onCamera, onUpload: () => fileInputRef.current?.click() });
 
   return (
@@ -118,9 +119,12 @@ export function Composer({
             onDragOver={(e) => {
               if (connected && (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(LINK_DRAG_TYPE))) {
                 e.preventDefault();
+                setCarried(e.dataTransfer.types.includes(LINK_DRAG_TYPE));
               }
             }}
+            onDragLeave={() => setCarried(false)}
             onDrop={(e) => {
+              setCarried(false);
               const dropped = e.dataTransfer.getData(LINK_DRAG_TYPE);
               if (connected && dropped !== "") {
                 e.preventDefault();
@@ -136,8 +140,8 @@ export function Composer({
             className={`composer-glass pointer-events-auto relative flex flex-col gap-2 px-2 py-2 transition-[opacity,box-shadow] duration-slow ease-dadi ${working ? "composer-glass--live" : ""} ${connected ? "" : "opacity-70"}`}
           >
             <AnimatePresence initial={false}>
-              {dragging === null || !connected ? null : (
-                <motion.div key="drop" {...FADE} className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] text-[13px] transition-colors duration-slow ease-dadi ${dragging.over ? "bg-[var(--hl-on)] text-ink" : "bg-bone/70 text-ink-faint"}`}>
+              {(dragging === null && !carried) || !connected ? null : (
+                <motion.div key="drop" {...FADE} className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] text-[13px] transition-colors duration-slow ease-dadi ${dragging?.over !== false ? "bg-[var(--hl-on)] text-ink" : "bg-bone/70 text-ink-faint"}`}>
                   Drop to link
                 </motion.div>
               )}
