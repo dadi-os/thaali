@@ -159,7 +159,7 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo }: { tab: 
       )}
       {error === null ? null : <span role="alert" className="flex-none text-[12px] text-error">{error}</span>}
       {list.length === 0 ? null : (
-        <div id="address-suggestions" role="listbox" aria-label="Suggestions" className="floating menu-panel" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, zIndex: "var(--z-menu)", padding: 4 }}>
+        <div id="address-suggestions" role="listbox" aria-label="Suggestions" className="floating menu-panel" style={{ position: "absolute", top: "calc(100% + 6px)", left: 0, right: 0, width: "auto", zIndex: "var(--z-menu)", padding: 4 }}>
           {list.map((entry, index) => (
             <button
               key={entry.kind === "tab" ? `tab-${entry.tab}` : `search-${entry.text}`}
