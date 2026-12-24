@@ -83,9 +83,7 @@ export function workLive(queryClient: QueryClient): { handle: (event: HathEvent)
  * Deliver a notification Hath raised. A message's toast already came with the message, so it only notifies natively, while the
  * window is not focused. The rest toast, and the toast delivery notifies for the ones that arrive unseen.
  */
-export function announceNotification(queryClient: QueryClient, raised: HathNotification): void {
-  // BRIDGE: a Hath without notification kinds sends only agent messages and names none; delete once the box runs the newer one.
-  const event = (raised as { kind?: string }).kind === undefined ? ({ ...raised, kind: "message" } as HathNotification) : raised;
+export function announceNotification(queryClient: QueryClient, event: HathNotification): void {
   switch (event.kind) {
     case "message":
       if (!windowFocused()) {
