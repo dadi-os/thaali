@@ -146,75 +146,20 @@ CASES["shell.pageheader.hover"] = () => (
 for (const width of [260, 300, 420, 560]) {
   CASES[`rail.normal.${width}`] = () => <Rail scenario="normal" width={width} history="ready" selected />;
 }
-/** The agents a Now case draws from, with what each is doing in turn: working through a tool, waiting, thinking, or at rest with unread replies. */
-const NOW_AGENTS = ["finance-specialist", "networking-specialist", "career-manager", "cse-335-specialist", "health-specialist", "coding-manager", "schedule-specialist", "resume-specialist", "dadi-project-manager", "education-specialist", "browser-manager", "robostangs-manager"];
-const NOW_LONG = "application-wells-fargo-technology-summer-internship-software-engineering";
-const NOW_ACTIVITIES = ["Reading gradescope.com", "Thinking", "Searching memory", "Searching the web for “CSE 335 syllabus fall 2026”"];
-const NOW_IDLE = ["efficiency-specialist", "recruiter-specialist", "cse-300-specialist", "project-manager"];
+const LONG_NAME = "application-wells-fargo-technology-summer-internship-software-engineering";
 
-/** The presence of the `i`th live agent of a Now case. */
-function livePresence(i: number): PresenceMap[string] {
-  const kind = i % 4;
-  if (kind === 1) {
-    return { state: "waiting", activity: "Waiting on career-manager", waiting_on: [{ kind: "agent", agent_id: "career-manager" }], since: new Date().toISOString() };
-  }
-  if (kind === 3) {
-    return { state: "idle", activity: null, waiting_on: [], since: null };
-  }
-  return { state: "working", activity: NOW_ACTIVITIES[((i >> 1) + (i >> 2)) % NOW_ACTIVITIES.length]!, waiting_on: [], since: new Date().toISOString() };
-}
-
-/** The rail with `count` live agents in Now (the first one's name the long one when `long`) over four at rest; with none, the plain list. */
-function NowRail({ count, width, long = false }: { count: number; width: number; long?: boolean }) {
-  const ref = useRef<HTMLTextAreaElement>(null);
-  const live = NOW_AGENTS.slice(0, count).map((id, i) => (long && i === 0 ? NOW_LONG : id));
-  const conversations: Conversation[] = [...live, ...NOW_IDLE].map((id, i) => ({ agent_id: id, agent_name: id, last_message: hath.threads("normal")[i % 8]!.last_message, last_at: new Date(Date.now() - (i * 41 + 3) * 60_000).toISOString(), from_user: i % 3 === 1 }));
-  const presences: PresenceMap = Object.fromEntries(live.map((id, i) => [id, livePresence(i)]));
-  const unread = Object.fromEntries(live.map((id, i) => [id, i % 4 === 3 ? (i % 3) + 1 : i === 0 ? 2 : 0]));
-  return (
-    <MemoryRouter>
-      <aside className="rail" style={{ width, height: 840 }}>
-        <ConversationList
-          conversations={conversations}
-          selectedAgentId={null}
-          historyStatus="ready"
-          historyError={null}
-          onRetry={noop}
-          presences={presences}
-          unread={unread}
-          offline={false}
-          wide={width >= 440}
-          now={Date.now()}
-          onOpenAgent={noop}
-          onShowDetails={noop}
-          onDismissKeyboard={noop}
-        />
-        <Dock open={false} routing={false} offline={false} draft="" onDraft={noop} attachments={[]} onRemoveAttachment={noop} onPickFiles={noop} onUpload={noop} onCamera={noop} onLinkFromBox={noop} onOpen={noop} onClose={noop} onSend={noop} textareaRef={ref} />
-      </aside>
-    </MemoryRouter>
-  );
-}
-
-for (const count of [0, 1, 2, 3, 4, 5, 6, 12]) {
-  for (const width of [260, 300, 560]) {
-    CASES[`rail.now.${count}.${width}`] = () => <NowRail count={count} width={width} />;
-  }
-}
-CASES["rail.now.long.300"] = () => <NowRail count={3} width={300} long />;
-CASES["rail.now.long.260"] = () => <NowRail count={6} width={260} long />;
-
-/** Every agent state the rail draws, in one list: pinned with unread 1, 9 and 99+ (one of them also working, one waiting), then working, waiting and idle rows. */
+/** Every agent state the rail draws, in one list: unread 1, 9 and 99+ (one of them also working, one waiting, one with a very long name), then working, waiting and idle rows. */
 const STATUS_ROWS: Array<{ id: string; unread: number; state: "working" | "waiting" | "idle" }> = [
-  { id: "finance-specialist", unread: 1, state: "idle" },
-  { id: "networking-specialist", unread: 9, state: "working" },
+  { id: "finance-specialist", unread: 1, state: "working" },
+  { id: "networking-specialist", unread: 9, state: "idle" },
   { id: "career-manager", unread: 150, state: "waiting" },
   { id: "coding-manager", unread: 0, state: "working" },
   { id: "schedule-specialist", unread: 0, state: "waiting" },
   { id: "health-specialist", unread: 0, state: "idle" },
-  { id: NOW_LONG, unread: 3, state: "working" },
+  { id: LONG_NAME, unread: 3, state: "working" },
 ];
 
-function StatusRail({ reduced }: { reduced: boolean }) {
+function StatusRail({ reduced, width = 300 }: { reduced: boolean; width?: number }) {
   const conversations: Conversation[] = STATUS_ROWS.map((row, i) => ({ agent_id: row.id, agent_name: row.id, last_message: hath.threads("normal")[i]!.last_message, last_at: new Date(Date.now() - (i * 37 + 3) * 60_000).toISOString(), from_user: false }));
   const presences: PresenceMap = Object.fromEntries(
     STATUS_ROWS.map((row) => [
@@ -229,7 +174,7 @@ function StatusRail({ reduced }: { reduced: boolean }) {
   return (
     <MotionConfig reducedMotion={reduced ? "always" : "user"}>
       <MemoryRouter>
-        <aside className="rail" style={{ width: 300, height: 640 }}>
+        <aside className="rail" style={{ width, height: 640 }}>
           <ConversationList
             conversations={conversations}
             selectedAgentId={null}
@@ -251,6 +196,7 @@ function StatusRail({ reduced }: { reduced: boolean }) {
   );
 }
 CASES["rail.status"] = () => <StatusRail reduced={false} />;
+CASES["rail.status.narrow"] = () => <StatusRail reduced={false} width={260} />;
 CASES["rail.status.reduced"] = () => <StatusRail reduced />;
 
 CASES["rail.loading.300"] = () => <Rail scenario="normal" width={300} history="loading" />;
