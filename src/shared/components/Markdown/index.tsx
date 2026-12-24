@@ -22,7 +22,9 @@ import { normalizeMathDelimiters } from "../../lib/content/math";
 import { logLine } from "../../lib/log";
 import { parseBoxHref } from "../../lib/content/boxLink";
 import { FileLink } from "../Files/FileLink";
+import { parseTabHref } from "../../lib/content/tabLink";
 import { ChatLink, PreviewLink } from "./ChatLink";
+import { TabLink } from "./TabLink";
 
 export interface MarkdownBodyProps {
   /** Markdown source to render. */
@@ -177,12 +179,12 @@ const code: CodeHighlighterPlugin = {
 };
 
 /**
- * Streamdown's rehype chain with `box` added to the link protocols its sanitizer keeps: without it a `box://` link is
+ * Streamdown's rehype chain with `box` and `tab` added to the link protocols its sanitizer keeps: without it a `box://` link is
  * stripped to blocked text before it reaches the `a` component and its FileLink.
  */
 function withBoxLinks(): PluggableList {
   const [sanitize, schema] = defaultRehypePlugins.sanitize as [Plugin, { protocols?: { href?: string[] } }];
-  const protocols = { ...schema.protocols, href: [...(schema.protocols?.href ?? []), "box"] };
+  const protocols = { ...schema.protocols, href: [...(schema.protocols?.href ?? []), "box", "tab"] };
   return [defaultRehypePlugins.raw!, [sanitize, { ...schema, protocols }], defaultRehypePlugins.harden!];
 }
 
@@ -232,6 +234,9 @@ const components: Components = {
   a({ href, children }) {
     if (!href) {
       return <span>{children}</span>;
+    }
+    if (parseTabHref(href) !== null) {
+      return <TabLink href={href}>{children}</TabLink>;
     }
     return parseBoxHref(href) === null ? <ChatLink href={href}>{children}</ChatLink> : <FileLink href={href}>{children}</FileLink>;
   },
