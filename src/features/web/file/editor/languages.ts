@@ -45,3 +45,14 @@ const LOADERS: Record<string, () => Promise<Extension>> = {
 export async function languageFor(ext: string): Promise<Extension | null> {
   return Object.prototype.hasOwnProperty.call(LOADERS, ext) ? LOADERS[ext]!() : null;
 }
+
+const LABELS: Record<string, string> = {
+  ts: "TypeScript", tsx: "TypeScript JSX", js: "JavaScript", mjs: "JavaScript", cjs: "JavaScript", jsx: "JavaScript JSX", json: "JSON", md: "Markdown", markdown: "Markdown", py: "Python", html: "HTML", css: "CSS",
+  yaml: "YAML", yml: "YAML", rs: "Rust", go: "Go", java: "Java", c: "C", h: "C", cc: "C++", cpp: "C++", hpp: "C++", sql: "SQL", xml: "XML", svg: "SVG", php: "PHP", sh: "Shell", bash: "Shell", zsh: "Shell",
+  toml: "TOML", swift: "Swift", rb: "Ruby", lua: "Lua", dockerfile: "Dockerfile", txt: "Plain text", text: "Plain text", csv: "CSV", tsv: "TSV", log: "Log",
+};
+
+/** What the status line calls the file's language; anything without a grammar is plain text. */
+export function languageLabel(ext: string): string {
+  return Object.prototype.hasOwnProperty.call(LABELS, ext) ? LABELS[ext]! : "Plain text";
+}

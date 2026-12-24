@@ -28,6 +28,8 @@ export const editorTheme = EditorView.theme({
   ".cm-changedText": { backgroundColor: "var(--sage-active)", textDecoration: "none" },
   ".cm-insertedLine ins, .cm-deletedLine del, ins.cm-insertedLine, del.cm-deletedLine": { textDecoration: "none" },
   ".cm-chunkButtons": { display: "none" },
+  ".cm-guided": { backgroundImage: "repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px var(--guide))", backgroundSize: "var(--guides) 100%", backgroundRepeat: "no-repeat", backgroundPosition: "12px 0" },
+  ".cm-matchingBracket": { backgroundColor: "var(--sage-fill)", outline: "1px solid var(--sage-line)" },
 });
 
 const highlight = HighlightStyle.define([

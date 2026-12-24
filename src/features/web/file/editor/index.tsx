@@ -1,99 +1,187 @@
-import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
+import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
-import { bracketMatching, foldGutter, foldKeymap, indentOnInput } from "@codemirror/language";
+import { bracketMatching, foldGutter, foldKeymap, getIndentUnit, indentOnInput } from "@codemirror/language";
 import { unifiedMergeView } from "@codemirror/merge";
-import { highlightSelectionMatches, search, searchKeymap } from "@codemirror/search";
-import { EditorState, Text, type Extension } from "@codemirror/state";
-import { drawSelection, EditorView, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
+import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
+import { Compartment, EditorState, Text, Transaction } from "@codemirror/state";
+import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
+import { useMenuAction } from "../../../../shared/desktop/menu";
 import type { NasWebViewState } from "../../../../types/nas";
-import { languageFor } from "./languages";
+import type { Reveal } from "../ide/session";
+import { languageFor, languageLabel } from "./languages";
 import { editorTheme, syntaxTheme } from "./theme";
 
-/** What the tab asks of the editor. */
+/** What the IDE asks of the editor. */
 export type EditorHandle = {
   /** The buffer as it stands. */
   text: () => string;
   /** Replaces the whole buffer, keeping the scroll position. */
   replace: (text: string) => void;
   focus: () => void;
+  /** Opens the go-to-line prompt. */
+  goToLine: () => void;
+  /** Switches soft wrap. */
+  toggleWrap: () => void;
+  /** Whether lines wrap now. */
+  wrapped: () => boolean;
 };
 
 /** Props of {@link Editor}. */
 export type EditorProps = {
-  /** The text the buffer opens with. Later changes to the file arrive through the handle's `replace`. */
+  /** The file shown. A different path swaps the buffer: the one left is kept in `held`, with its undo history and cursor, and the one arriving is taken from there or made from `text`. */
+  path: string;
+  /** The text the file opens with when `held` has nothing for it. Later changes to the file arrive through the handle's `replace`. */
   text: string;
-  /** The version the box holds: the buffer is dirty exactly while it differs from this. */
-  base: string;
   /** The file's extension, which picks the grammar. */
   ext: string;
+  /** The editor states of the files shown before; the session's. */
+  held: Map<string, EditorState>;
+  /** Whether a state held for this path carries unsaved edits and so outranks `text`; a clean one is used only while it is the text. */
+  unsaved: boolean;
+  /** The version the box holds: the buffer is dirty exactly while it differs from this. */
+  base: string;
   readOnly: boolean;
   /** The old side of a diff; the buffer is then drawn as the edits over it. */
   compare: string | null;
-  /** Where the view was left: restored when the editor opens. */
+  /** Where the tab's own file was left, restored when it opens with nothing held. */
   viewState: NasWebViewState | undefined;
+  /** A request to put the cursor in a line, from a search result. */
+  reveal: Reveal | null;
   onDirty: (dirty: boolean) => void;
-  onSave: () => void;
+  /** The text changed by an edit, whether or not it still differs from the box: autosave waits for these to go quiet. */
+  onEdit: () => void;
+  /** The editor lost the keyboard. */
+  onBlur: () => void;
   /** The scroll or cursor moved; the caller debounces what it persists. */
   onView: (state: Pick<NasWebViewState, "scroll" | "cursor">) => void;
   handle: Ref<EditorHandle>;
 };
 
-const PROSE = new Set(["", "md", "markdown", "txt", "text", "rst", "csv", "tsv"]);
+const PROSE = new Set(["", "md", "markdown", "txt", "text", "rst", "csv", "tsv", "log"]);
 
-/** CodeMirror 6 over one file's text, loaded on demand with only the grammar the file needs. Edits, find (Cmd-F), fold and undo are the editor's own; Cmd-S asks the caller to save. */
-export default function Editor({ text, base, ext, readOnly, compare, viewState, onDirty, onSave, onView, handle }: EditorProps) {
+/** The leading columns of a line, tabs counted at the tab size. */
+function indentColumns(text: string, tab: number): number {
+  let columns = 0;
+  for (const char of text) {
+    if (char === " ") {
+      columns += 1;
+    } else if (char === "\t") {
+      columns += tab - (columns % tab);
+    } else {
+      break;
+    }
+  }
+  return columns;
+}
+
+/** A hairline at every indent step of every visible line, drawn as a line background so it costs one decoration per line and nothing for the lines that are off screen. */
+const indentGuides = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+    constructor(view: EditorView) {
+      this.decorations = this.build(view);
+    }
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged) {
+        this.decorations = this.build(update.view);
+      }
+    }
+    build(view: EditorView): DecorationSet {
+      const unit = getIndentUnit(view.state);
+      const marks = [];
+      for (const { from, to } of view.visibleRanges) {
+        for (let at = from; at <= to; ) {
+          const line = view.state.doc.lineAt(at);
+          const columns = indentColumns(line.text, view.state.tabSize);
+          if (columns >= unit) {
+            marks.push(Decoration.line({ attributes: { class: "cm-guided", style: `--guide:${unit}ch;--guides:${Math.floor(columns / unit) * unit}ch` } }).range(line.from));
+          }
+          at = line.to + 1;
+        }
+      }
+      return Decoration.set(marks);
+    }
+  },
+  { decorations: (plugin) => plugin.decorations },
+);
+
+/** What the status line says of the cursor. */
+type Place = { line: number; col: number; selected: number; carets: number; lines: number };
+
+function placeOf(state: EditorState): Place {
+  const head = state.selection.main.head;
+  const line = state.doc.lineAt(head);
+  return { line: line.number, col: head - line.from + 1, selected: state.selection.ranges.reduce((total, range) => total + range.to - range.from, 0), carets: state.selection.ranges.length, lines: state.doc.lines };
+}
+
+/**
+ * CodeMirror 6 as one code editor for the whole IDE tab, loaded on demand with only the grammar the file needs. Switching files swaps the editor's state, so each file keeps its unsaved text, undo history and cursor while the tab lives.
+ * It has find and replace (Cmd-F), go to line (Ctrl-G, or press the line and column in the status line), multiple cursors (Alt-click, Cmd-D for the next match, Alt-Cmd-arrows), bracket matching and closing, folding and indent guides.
+ * Saving is the app's Save (Cmd-S). The status line under it names the cursor, the language and whether lines wrap.
+ */
+export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, handle }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const baseDoc = useRef(Text.of(base.split("\n")));
-  const latest = useRef({ onDirty, onSave, onView });
-  latest.current = { onDirty, onSave, onView };
-  const kept = useRef<string | null>(null);
+  const latest = useRef({ onDirty, onEdit, onBlur, onView });
+  latest.current = { onDirty, onEdit, onBlur, onView };
+  const shown = useRef(path);
   const restore = useRef(viewState);
+  const [place, setPlace] = useState<Place | null>(null);
+  const [wrapped, setWrapped] = useState<boolean | null>(null);
+  const wrap = wrapped ?? PROSE.has(ext);
+  const parts = useRef({ language: new Compartment(), editable: new Compartment(), wrap: new Compartment(), diff: new Compartment() });
 
   useImperativeHandle(handle, () => ({
-    text: () => view.current?.state.doc.toString() ?? kept.current ?? text,
-    replace: (next) => {
-      if (view.current === null) {
-        kept.current = next;
-      } else {
-        view.current.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: next } });
-      }
-    },
+    text: () => view.current?.state.doc.toString() ?? text,
+    replace: (next) => view.current?.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: next } }),
     focus: () => view.current?.focus(),
+    goToLine: () => view.current !== null && (view.current.focus(), void gotoLine(view.current)),
+    toggleWrap: () => setWrapped(!wrap),
+    wrapped: () => wrap,
   }));
 
-  useEffect(() => {
-    baseDoc.current = Text.of(base.split("\n"));
-    if (view.current !== null) {
-      latest.current.onDirty(!view.current.state.doc.eq(baseDoc.current));
-    }
-  }, [base]);
-
-  useEffect(() => {
-    let disposed = false;
-    let editor: EditorView | null = null;
-    void languageFor(ext).then((language) => {
-      if (disposed || host.current === null) {
-        return;
-      }
-      const extensions: Extension[] = [
+  const fresh = (doc: string): EditorState =>
+    EditorState.create({
+      doc,
+      extensions: [
         editorTheme,
         syntaxTheme,
         lineNumbers(),
+        highlightActiveLineGutter(),
         foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
         drawSelection(),
+        dropCursor(),
+        EditorState.allowMultipleSelections.of(true),
+        rectangularSelection(),
+        crosshairCursor(),
         highlightActiveLine(),
         highlightSelectionMatches(),
         bracketMatching(),
+        closeBrackets(),
         indentOnInput(),
+        indentGuides,
         history(),
         search({ top: true }),
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-        keymap.of([{ key: "Mod-s", preventDefault: true, run: () => (latest.current.onSave(), true) }, indentWithTab, ...defaultKeymap, ...historyKeymap, ...searchKeymap, ...foldKeymap]),
+        keymap.of([
+          { key: "Ctrl-g", run: gotoLine },
+          indentWithTab,
+          ...closeBracketsKeymap,
+          ...defaultKeymap.filter((binding) => binding.key !== "Mod-[" && binding.key !== "Mod-]"),
+          ...historyKeymap,
+          ...searchKeymap,
+          ...foldKeymap,
+        ]),
         EditorView.updateListener.of((update) => {
           if (update.docChanged) {
             latest.current.onDirty(!update.state.doc.eq(baseDoc.current));
+            if (update.transactions.some((transaction) => transaction.annotation(Transaction.userEvent) !== undefined)) {
+              latest.current.onEdit();
+            }
+          }
+          if (update.selectionSet || update.docChanged) {
+            setPlace(placeOf(update.state));
           }
           if (update.selectionSet) {
             const head = update.state.selection.main.head;
@@ -101,34 +189,112 @@ export default function Editor({ text, base, ext, readOnly, compare, viewState, 
             latest.current.onView({ cursor: { line: line.number, col: head - line.from + 1 } });
           }
         }),
-        ...(PROSE.has(ext) ? [EditorView.lineWrapping] : []),
-        ...(language === null ? [] : [language]),
-        ...(compare === null ? [] : [unifiedMergeView({ original: compare, mergeControls: false, highlightChanges: true, gutter: true, syntaxHighlightDeletions: true })]),
-      ];
-      editor = new EditorView({ state: EditorState.create({ doc: kept.current ?? text, extensions }), parent: host.current });
-      view.current = editor;
-      const saved = restore.current;
-      if (saved?.cursor !== undefined) {
-        const line = editor.state.doc.line(Math.min(saved.cursor.line, editor.state.doc.lines));
-        editor.dispatch({ selection: { anchor: Math.min(line.from + saved.cursor.col - 1, line.to) } });
-      }
-      if (saved?.scroll !== undefined) {
-        editor.scrollDOM.scrollTop = saved.scroll.y;
-      }
-      restore.current = undefined;
-      editor.scrollDOM.addEventListener("scroll", () => latest.current.onView({ scroll: { x: editor!.scrollDOM.scrollLeft, y: editor!.scrollDOM.scrollTop } }), { passive: true });
+        EditorView.domEventHandlers({ blur: () => (latest.current.onBlur(), false) }),
+        parts.current.language.of([]),
+        parts.current.editable.of([]),
+        parts.current.wrap.of([]),
+        parts.current.diff.of([]),
+      ],
     });
-    return () => {
-      disposed = true;
-      if (editor !== null) {
-        kept.current = editor.state.doc.toString();
-        restore.current = { scroll: { x: editor.scrollDOM.scrollLeft, y: editor.scrollDOM.scrollTop }, cursor: undefined };
-        editor.destroy();
-        view.current = null;
-      }
-    };
-    // The view is rebuilt when how it is drawn changes; its text is carried across.
-  }, [ext, readOnly, compare]);
 
-  return <div ref={host} className="h-full min-h-0" data-selectable data-testid="file-editor" />;
+  const settle = (view: EditorView) => {
+    const live = view;
+    void languageFor(ext).then((language) => {
+      if (view === live && shown.current === path) {
+        live.dispatch({ effects: parts.current.language.reconfigure(language ?? []) });
+      }
+    });
+  };
+
+  useLayoutEffect(() => {
+    const keep = held.get(path);
+    const state = keep !== undefined && (unsaved || keep.doc.toString() === text) ? keep : fresh(text);
+    const element = host.current!;
+    const editor = new EditorView({ state, parent: element });
+    view.current = editor;
+    shown.current = path;
+    setPlace(placeOf(editor.state));
+    const saved = restore.current;
+    restore.current = undefined;
+    if (saved?.cursor !== undefined && keep === undefined) {
+      const line = editor.state.doc.line(Math.min(saved.cursor.line, editor.state.doc.lines));
+      editor.dispatch({ selection: { anchor: Math.min(line.from + saved.cursor.col - 1, line.to) } });
+    }
+    if (saved?.scroll !== undefined && keep === undefined) {
+      editor.scrollDOM.scrollTop = saved.scroll.y;
+    }
+    const onScroll = () => latest.current.onView({ scroll: { x: editor.scrollDOM.scrollLeft, y: editor.scrollDOM.scrollTop } });
+    editor.scrollDOM.addEventListener("scroll", onScroll, { passive: true });
+    latest.current.onDirty(!editor.state.doc.eq(baseDoc.current));
+    return () => {
+      editor.scrollDOM.removeEventListener("scroll", onScroll);
+      held.set(path, editor.state);
+      editor.destroy();
+      view.current = null;
+    };
+    // The view is made again for each file; its text is carried in `held`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (editor !== null) {
+      settle(editor);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path, ext]);
+
+  useEffect(() => {
+    view.current?.dispatch({
+      effects: [
+        parts.current.editable.reconfigure([EditorState.readOnly.of(readOnly), EditorView.editable.of(!readOnly)]),
+        parts.current.wrap.reconfigure(wrap ? EditorView.lineWrapping : []),
+        parts.current.diff.reconfigure(compare === null ? [] : [unifiedMergeView({ original: compare, mergeControls: false, highlightChanges: true, gutter: true, syntaxHighlightDeletions: true })]),
+      ],
+    });
+  }, [path, readOnly, wrap, compare]);
+
+  useEffect(() => {
+    baseDoc.current = Text.of(base.split("\n"));
+    if (view.current !== null) {
+      latest.current.onDirty(!view.current.state.doc.eq(baseDoc.current));
+    }
+  }, [base, path]);
+
+  useEffect(() => {
+    const editor = view.current;
+    if (reveal !== null && reveal.path === path && editor !== null) {
+      const line = editor.state.doc.line(Math.min(Math.max(reveal.line, 1), editor.state.doc.lines));
+      const at = Math.min(line.from + reveal.col - 1, line.to);
+      editor.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+      editor.focus();
+    }
+  }, [reveal, path]);
+
+  useMenuAction("find.open", () => {
+    const editor = view.current;
+    if (editor !== null) {
+      editor.focus();
+      openSearchPanel(editor);
+    }
+  });
+
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div ref={host} className="min-h-0 flex-1" data-selectable data-testid="file-editor" />
+      <footer className="flex h-7 flex-none items-center gap-4 border-t border-rule px-4 text-[11.5px] text-ink-faint">
+        <button type="button" onClick={() => view.current !== null && (view.current.focus(), gotoLine(view.current))} className="ui-trans font-numeric hover:text-ink-muted focus-visible:text-ink-muted" aria-label="Go to line">
+          {place === null ? "" : `Ln ${place.line}, Col ${place.col}`}
+        </button>
+        {place === null || place.selected === 0 ? null : <span className="font-numeric">{place.selected} selected</span>}
+        {place === null || place.carets < 2 ? null : <span className="font-numeric">{place.carets} cursors</span>}
+        <span className="flex-1" />
+        {place === null ? null : <span className="font-numeric">{place.lines.toLocaleString()} lines</span>}
+        <button type="button" aria-pressed={wrap} onClick={() => setWrapped(!wrap)} className="ui-trans hover:text-ink-muted focus-visible:text-ink-muted aria-pressed:text-ink-muted">
+          Wrap
+        </button>
+        <span>{languageLabel(ext)}</span>
+      </footer>
+    </div>
+  );
 }

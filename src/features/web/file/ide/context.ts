@@ -1,0 +1,30 @@
+import { createContext, useContext } from "react";
+import type { ActionList } from "../../../../shared/interaction/actions";
+import type { NasFileEntry, NasWebTab, NasWebViewState } from "../../../../types/nas";
+import type { Session } from "./session";
+
+/** What the parts of one IDE tab share: its tab and session, the rail, the actions on entries and the ways to ask for the palettes. */
+export type Ide = {
+  tab: NasWebTab;
+  session: Session;
+  railOpen: boolean;
+  /** Whether dotfiles are listed, in the tree and in folders. */
+  hidden: boolean;
+  toggleRail: () => void;
+  actionsFor: (entry: NasFileEntry | null) => ActionList;
+  /** Remembers where the tab's own file was left, once the view has been quiet for a moment. */
+  saveView: (change: Partial<NasWebViewState>) => void;
+  /** The tab's own view state, read when it opened. */
+  initialView: NasWebViewState | undefined;
+};
+
+export const IdeContext = createContext<Ide | null>(null);
+
+/** The IDE tab the caller is part of. */
+export function useIde(): Ide {
+  const ide = useContext(IdeContext);
+  if (ide === null) {
+    throw new Error("useIde was called outside an IDE tab");
+  }
+  return ide;
+}

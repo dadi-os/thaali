@@ -21,6 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
+import { linkMenuJobs, newTabJobs } from "./newtab.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -1015,46 +1016,62 @@ function webJobs() {
 }
 
 /**
- * The file tab (`--flow flow-file-tab`) on the `web-files` scenario at 1440: a viewer per kind (code, Markdown rendered and as source, image, JSON, table, binary info, a folder), editing and
- * the unsaved state, saving, a helper's change followed live and its diff, a helper's change under unsaved edits and the review it asks for, the refused save, a path that is gone, files failing, a long name, and quick open.
+ * The file tab as an IDE (`--flow file-tab`) on the `web-files` scenario at 1440: a folder opened with its tree, a file opened with the tree of its folder, a project file with folders open, editing and the unsaved state,
+ * a helper's change followed live and its diff, a helper's change under unsaved edits and the refused save, search across the root, go to file, a folder of fourteen hundred names, the states (empty, gone, too large, failing),
+ * a viewer per kind, the narrow window, and a pinned tab that was navigated away from home.
  */
 function fileTabJobs() {
   const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
   const job = (name, steps, extra = {}) => ({ name: `flow-file-tab-${name}`, url: `${ORIGIN}/?fixtures=web-files`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-file-tab-${name}.png` }], ...extra });
+  const row = (suffix) => ({ eval: `document.querySelector('[role=treeitem][data-path$="${suffix}"]')?.click(); 0` });
   const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
-  const save = { eval: `document.querySelector(".cm-content").dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true })); 0` };
+  const key = (k, mods = {}) => ({ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(mods)} })); 0` });
+  const save = key("s", { metaKey: true });
+  const field = (selector, value) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
   const helper = (path, text) => ({ eval: `window.__fixtures.writeAs(${JSON.stringify(path)}, ${JSON.stringify(text)}, "helper:b-1"); 0` });
   const SCHEDULE = "/var/home/dadi/projects/thaali/src/schedule.ts";
-  const NOTES = "/var/home/dadi/projects/dadi-notes.md";
   const wait = { wait: 1400 };
-  const edit = [open("schedule.ts"), wait, pressText("Edit"), { wait: 500 }];
+  const project = [open("thaali"), wait];
+  const inSrc = [...project, row("/src"), { wait: 500 }, row("/src/App.tsx"), wait];
+  const edit = [...inSrc, row("/src/schedule.ts"), wait, pressText("Edit"), { wait: 500 }];
   return [
-    job("code", [open("schedule.ts"), wait]),
+    job("folder", project),
+    job("file", [open("schedule.ts"), wait]),
+    job("project-file", inSrc),
+    job("file-menu", [...inSrc, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
+    job("folders-open", [...inSrc, row("/components"), { wait: 500 }, row("/src/components/Card.tsx"), wait]),
     job("markdown", [open("dadi-notes.md"), wait]),
     job("markdown-source", [open("dadi-notes.md"), wait, pressText("Edit"), { wait: 600 }]),
     job("image", [open("receipt.png"), wait]),
-    job("json", [open("notes.json"), wait]),
     job("table", [open("grades.csv"), wait]),
     job("binary", [open("capture.bin"), wait]),
-    job("directory", [open("cse-431"), wait, { eval: `[...document.querySelectorAll("[data-path]")].find((el) => el.getAttribute("data-path").endsWith("syllabus.pdf"))?.click(); 0` }, { wait: 800 }]),
     job("gone", [open("hw2.pdf"), wait]),
-    job("long-name", [open("A file whose name"), wait], { name: "flow-file-tab-long-name" }),
+    job("empty-folder", [open("scratch"), wait]),
+    job("too-large", [open("huge.log"), wait]),
+    job("large-directory", [open("big"), wait]),
+    job("large-directory-scrolled", [open("big"), wait, { eval: `document.querySelectorAll("[role=listbox]")[0]?.parentElement && (document.querySelectorAll(".scroll")[1].scrollTop = 20000); 0` }, { wait: 500 }]),
     job("edit-dirty", [...edit, type("// reviewed\n"), { wait: 400 }]),
     job("edit-saved", [...edit, type("// reviewed\n"), { wait: 300 }, save, { wait: 700 }]),
-    job("follow", [open("schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }]),
-    job("follow-diff", [open("schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }, pressText("Changes"), { wait: 900 }]),
+    job("follow", [...inSrc, row("/src/schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }]),
+    job("follow-diff", [...inSrc, row("/src/schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }, pressText("Changes"), { wait: 900 }]),
     job("pending", [...edit, type("// mine\n"), { wait: 300 }, helper(SCHEDULE, "export const rooms = [];\n"), { wait: 1200 }]),
     job("conflict-diff", [...edit, type("// mine\n"), { wait: 300 }, helper(SCHEDULE, "export const rooms = [];\n"), { wait: 1200 }, pressText("Review"), { wait: 1000 }]),
-    job("failed", [{ eval: "window.__fixtures.failFiles(500); 0" }, open("schedule.ts"), wait]),
-    job("quick-open", [open("schedule.ts"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true })); 0` }, { wait: 600 }, { eval: `(() => { const el = document.querySelector("input[role=combobox]"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "sch"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),
+    job("two-files-unsaved", [...edit, type("// mine\n"), { wait: 300 }, row("/src/App.tsx"), wait]),
+    job("search", [...project, key("f", { metaKey: true, altKey: true }), { wait: 500 }, field("input[aria-label='Search in files']", "session"), { wait: 1200 }]),
+    job("go-to-file", [...project, key("o", { metaKey: true }), { wait: 600 }, field("input[role=combobox]", "card"), { wait: 600 }]),
+    job("rail-hidden", [...inSrc, key("b", { metaKey: true }), { wait: 600 }]),
+    job("failed", [{ eval: "window.__fixtures.failFiles(500); 0" }, open("thaali"), wait]),
+    job("narrow", project, { width: 700, height: 800 }),
+    job("narrow-rail-open", [...project, key("b", { metaKey: true }), { wait: 600 }], { width: 700, height: 800 }),
+    job("pinned-away", [open("thaali"), wait, row("/src"), { wait: 400 }, row("/src/main.tsx"), wait, { eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.getAttribute("aria-label") === "main.tsx")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); 0` }, { wait: 1200 }]),
   ];
 }
 
 /**
  * The terminal tab (`--flow terminal`) on the `web-terminals` scenario at 1440: a live shell (running and at a prompt), long output, search in the scrollback, the actions menu, a dropped socket
- * reattaching, a socket that cannot be reached (reconnecting), the shell ended, the session gone, a refusal and an old box, and a helper's shell in each state (working beside its agent's browser tab, paused with
- * Ankur holding it, idle, asking), with the agents' workspace opened to show browser and terminal tabs together.
+ * reattaching, a socket that cannot be reached (reconnecting), the shell ended, the session gone, a refusal and an old box, and a helper's shell in each state (working beside its agent's browser tab, working with
+ * the Interrupt sign under the pointer, idle, asking), with the agents' workspace opened to show browser and terminal tabs together.
  */
 function terminalTabJobs() {
   const job = (name, steps, extra = {}) => ({ name: `flow-terminal-${name}`, url: `${ORIGIN}/?fixtures=web-terminals`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-terminal-${name}.png` }], ...extra });
@@ -1076,7 +1093,7 @@ function terminalTabJobs() {
     job("old-box", [open("old box"), wait]),
     job("agents-both", [...agent("application-manager")]),
     job("helper-working", [...agent("application-manager", "Run the migration")]),
-    job("helper-paused", [...agent("coding-manager", "Build the thaali release")]),
+    job("helper-interrupt", [...agent("coding-manager", "Build the thaali release"), { wait: 1500 }, { eval: `document.querySelector(".web-interrupt")?.parentElement?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); 0` }, { wait: 500 }]),
     job("helper-asking", [...agent("research-specialist", "Collect the benchmark")]),
     job("helper-idle", [...agent("research-specialist", "Tidy the Inbox")]),
     job("end-shell", [open("thaali"), wait, { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); 0` }, { wait: 700 }]),
@@ -1829,7 +1846,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

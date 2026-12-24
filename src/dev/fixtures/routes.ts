@@ -61,7 +61,6 @@ export class Fixtures {
   /** Agents Ankur stopped since the page loaded: their loop ends and they read idle. */
   private readonly stopped = new Set<string>();
   /** Each `POST /tasks/:kind/:id/resume` the page made, in order, with the note it carried, so a flow can check the hand-back summary. */
-  readonly resumeNotes: Array<{ task: string; note: string | undefined }> = [];
 
   constructor(private readonly scenario: Scenario) {
     this.devices = ghar.devices(scenario);
@@ -225,14 +224,6 @@ export class Fixtures {
     if (url.pathname.startsWith("/web/")) return this.web.respond(route, body, s);
     if (route === "GET /status") return nas.status(s);
     if (route === "GET /tasks") return this.tasks.map((task) => ({ ...task }));
-    const taskCall = /^POST \/tasks\/(terminal)\/([^/]+)\/(pause|resume|stop)$/.exec(route);
-    if (taskCall) {
-      const [, kind, id, call] = taskCall;
-      if (call === "resume") {
-        this.resumeNotes.push({ task: `task/${kind}/${id}`, note: (body as { note?: string }).note });
-      }
-      return this.settleTask((task) => task.kind === kind && task.id === id, call === "pause" ? "paused" : call === "stop" ? "asleep" : "working");
-    }
     if (route === "GET /logs/services") return { services: nas.logServices() };
     if (route === "GET /logs") return { entries: this.filterLogs(url) };
     if (route === "GET /clients") return nas.clients(this.scenario);
