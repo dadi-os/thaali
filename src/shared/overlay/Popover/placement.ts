@@ -25,6 +25,8 @@ export type PlaceInput = {
   topInset?: number;
   /** Rectangles the panel keeps off (the native page view, drawn above the app); it takes the other side of the anchor when they would hide it. */
   avoid?: { x: number; y: number; width: number; height: number }[];
+  /** Prefer sitting under the anchor, centred on it, over beside it (a control in the title bar); beside is still the fallback when under would be hidden. */
+  below?: boolean;
 };
 
 /** Where a panel goes, which side of the anchor it took, and the height it may not exceed. */
@@ -44,7 +46,7 @@ export type Placed = {
  * limit, or just its current height) stays on screen.
  */
 export function placePanel(input: PlaceInput): Placed {
-  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0, avoid = [] } = input;
+  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0, avoid = [], below = false } = input;
   const roomRight = viewportW - EDGE_PAD - (originX + clearance);
   const roomLeft = originX - clearance - EDGE_PAD;
   const rightFits = roomRight >= width;
@@ -57,7 +59,8 @@ export function placePanel(input: PlaceInput): Placed {
     const wanted = side === "left" ? originX + clearance : originX - clearance - width;
     return { left: Math.max(EDGE_PAD, Math.min(wanted, viewportW - width - EDGE_PAD)), top, width, height: held, side };
   };
+  const under = () => ({ left: Math.max(EDGE_PAD, Math.min(originX - width / 2, viewportW - width - EDGE_PAD)), top: Math.max(topInset + EDGE_PAD, Math.min(originY + clearance, viewportH - held - EDGE_PAD)), width, height: held, side: preferred });
   const other: Placed["side"] = preferred === "left" ? "right" : "left";
-  const { left, side } = clearOf([at(preferred), at(other)], avoid);
-  return { left, top, side, limit };
+  const chosen = clearOf(below ? [under(), at(preferred), at(other)] : [at(preferred), at(other)], avoid);
+  return { left: chosen.left, top: chosen.top, side: chosen.side, limit };
 }

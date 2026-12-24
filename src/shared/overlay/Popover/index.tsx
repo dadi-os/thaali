@@ -38,6 +38,8 @@ export type PopoverProps = {
   maxHeightPx?: number;
   /** Keep the room the panel may grow to clear of the window's edge (the default), so content loading in does not move it; false keeps clear only the room it takes now. */
   reserveRoom?: boolean;
+  /** Sit under the anchor, centred, instead of beside it; for a control in the title bar. Beside is the fallback when the page view would hide it. */
+  below?: boolean;
   "aria-label"?: string;
   /** Element that owns the coordinate space for `anchor`. */
   containerRef?: RefObject<HTMLElement | null>;
@@ -99,6 +101,7 @@ export function Popover({
   widthPx = 340,
   maxHeightPx = MAX_HEIGHT,
   reserveRoom = true,
+  below = false,
   "aria-label": ariaLabel,
   containerRef,
   contentKey,
@@ -147,6 +150,8 @@ export function Popover({
         width,
         height,
         reserve: reserveRoom,
+        below,
+        ...(below ? { clearance: 8 } : {}),
         maxHeight: maxHeightPx,
         viewportW: window.innerWidth,
         viewportH: window.innerHeight,
@@ -177,7 +182,7 @@ export function Popover({
       observer.disconnect();
       window.removeEventListener("resize", place);
     };
-  }, [open, anchor.x, anchor.y, clearance, containerRef, widthPx, maxHeightPx, reserveRoom]);
+  }, [open, anchor.x, anchor.y, clearance, containerRef, widthPx, maxHeightPx, reserveRoom, below]);
 
   useLayoutEffect(() => {
     const prev = placed.current;

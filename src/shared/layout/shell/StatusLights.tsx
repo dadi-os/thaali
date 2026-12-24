@@ -78,7 +78,7 @@ export function StatusLights() {
           </motion.span>
         )}
       </AnimatePresence>
-      <Popover open={shown !== undefined} anchor={{ x: open?.x ?? 0, y: open?.y ?? 0, radius: 0 }} aria-label="What is wrong" widthPx={300} reserveRoom={false} onClose={() => setOpen(null)}>
+      <Popover open={shown !== undefined} anchor={{ x: open?.x ?? 0, y: open?.y ?? 0, radius: 0 }} aria-label="What is wrong" widthPx={300} reserveRoom={false} below onClose={() => setOpen(null)}>
         {shown === undefined ? null : (
           <div className="flex flex-col gap-2 p-4">
             <span className="text-[14px] font-semibold">{shown.label}</span>
