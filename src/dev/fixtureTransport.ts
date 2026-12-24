@@ -183,6 +183,9 @@ export class FixtureTransport implements Transport {
     if (this.scenario === "tasks-error" && host === "nas" && opts.path === "/tasks") {
       throw apiError(opts.baseUrl, 500, `nas failed while handling ${opts.method} ${opts.path}`);
     }
+    if (this.scenario === "nodes-error" && host === "nas" && opts.path === "/clients") {
+      throw apiError(opts.baseUrl, 500, `nas failed while handling ${opts.method} ${opts.path}`);
+    }
     if (this.scenario === "planner-tasks-error" && host === "yaad" && opts.path === "/planner/tasks") {
       throw apiError(opts.baseUrl, 500, `yaad failed while handling ${opts.method} ${opts.path}`);
     }

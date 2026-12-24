@@ -60,8 +60,6 @@ export class Fixtures {
   private readonly reminders = new Map<string, ReminderList>();
   /** Agents Ankur stopped since the page loaded: their loop ends and they read idle. */
   private readonly stopped = new Set<string>();
-  /** The line typed after each terminal's prompt, by terminal id, as keys sent to it build it. */
-  private readonly typed = new Map<string, string>();
   /** Each `POST /tasks/:kind/:id/resume` the page made, in order, with the note it carried, so a flow can check the hand-back summary. */
   readonly resumeNotes: Array<{ task: string; note: string | undefined }> = [];
 
@@ -223,12 +221,6 @@ export class Fixtures {
     if (url.pathname.startsWith("/web/")) return this.web.respond(route, body, s);
     if (route === "GET /status") return nas.status(s);
     if (route === "GET /tasks") return this.tasks.map((task) => ({ ...task }));
-    const driven = /^POST \/terminals\/([^/]+)\/keys$/.exec(route);
-    if (driven) {
-      this.settleTask((task) => task.resource === driven[1] && task.kind === "terminal", "paused");
-      this.typeInto(driven[1]!, body as { keys: string[]; literal: boolean });
-      return { sent: true };
-    }
     const taskCall = /^POST \/tasks\/(terminal)\/([^/]+)\/(pause|resume|stop)$/.exec(route);
     if (taskCall) {
       const [, kind, id, call] = taskCall;
@@ -239,26 +231,9 @@ export class Fixtures {
     }
     if (route === "GET /logs/services") return { services: nas.logServices() };
     if (route === "GET /logs") return { entries: this.filterLogs(url) };
-    if (route === "GET /clients") return nas.clients();
+    if (route === "GET /clients") return nas.clients(this.scenario);
     if (route === "GET /headscale/publish") return nas.headscalePublish();
-    const capture = /^GET \/terminals\/([^/]+)\/capture$/.exec(route);
-    if (capture) return nas.terminalCapture(this.typed.get(capture[1]!) ?? "");
     throw new Error(`fixtures: no route for nas ${route}${url.search}`);
-  }
-
-  /** Applies keys sent to a pane to the line typed after its prompt: text as typed, Backspace, and Enter or a chord clearing it. */
-  private typeInto(terminal: string, { keys, literal }: { keys: string[]; literal: boolean }): void {
-    let line = this.typed.get(terminal) ?? "";
-    for (const key of keys) {
-      if (literal) {
-        line += key;
-      } else if (key === "BSpace") {
-        line = line.slice(0, -1);
-      } else if (key === "Enter" || key.startsWith("C-")) {
-        line = "";
-      }
-    }
-    this.typed.set(terminal, line);
   }
 
   /** Puts the task `match` finds in `status`, as Nas does when Ankur drives, hands back or stops it, and answers with it. */

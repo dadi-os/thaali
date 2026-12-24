@@ -222,15 +222,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     },
 
     /** GET /clients — Headscale mesh nodes for this appliance user. */
-    listClients(): Promise<{
-      clients: Array<{
-        node_name: string;
-        online: boolean;
-        pending: boolean;
-        last_seen: string | null;
-        ip_addresses: string[];
-      }>;
-    }> {
+    listClients(): Promise<{ clients: NasNode[] }> {
       return transport.request({
         baseUrl,
         path: "/clients",
@@ -272,25 +264,6 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         baseUrl,
         path: `/tasks/${task.kind}/${task.id}/stop`,
         method: "POST",
-      });
-    },
-
-    /** POST /terminals/:id/keys — type into the pane: `keys` as text when `literal`, else as tmux key names such as `Enter`. */
-    terminalKeys(id: string, keys: string[], literal: boolean): Promise<{ sent: boolean }> {
-      return transport.request({
-        baseUrl,
-        path: `/terminals/${encodeURIComponent(id)}/keys`,
-        method: "POST",
-        body: { keys, literal },
-      });
-    },
-
-    /** GET /terminals/:id/capture — the last `lines` lines of the pane as plain text. */
-    captureTerminal(id: string, lines: number): Promise<{ output: string }> {
-      return transport.request({
-        baseUrl,
-        path: `/terminals/${encodeURIComponent(id)}/capture?lines=${lines}`,
-        method: "GET",
       });
     },
 
@@ -371,6 +344,28 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     },
   };
 }
+
+/**
+ * A device on dadi as `GET /clients` lists it. `os`, `self`, `relay`, `tags` and `version` are optional: Nas sends each only
+ * when the mesh reports it, and the Home tile shows what is present.
+ */
+export type NasNode = {
+  node_name: string;
+  online: boolean;
+  pending: boolean;
+  last_seen: string | null;
+  ip_addresses: string[];
+  /** The device's operating system as the mesh reports it: "macOS", "iOS", "windows", "linux", "android". */
+  os?: string;
+  /** True for the box itself. */
+  self?: boolean;
+  /** The relay carrying the node's traffic (a DERP region name), or null when it is reached directly. */
+  relay?: string | null;
+  /** The mesh's tags on the node, e.g. "tag:box". */
+  tags?: string[];
+  /** The Tailscale client version on the device. */
+  version?: string;
+};
 
 /** Nas client shape returned by {@link createNasClient}. */
 export type NasClient = ReturnType<typeof createNasClient>;

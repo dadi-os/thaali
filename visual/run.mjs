@@ -1314,14 +1314,25 @@ function joinJobs() {
 }
 
 /**
- * The System tile's footer (`--flow system-footer`): only the devices online, each a pill with the network glyph, wide and
- * in a narrow window, and one hovered to show its tooltip; the pills' words are read back.
+ * The Home System tile's device list (`--flow system-nodes`): the plain answer Nas gives today, one that also says system,
+ * version and route, many devices (the "+N more" row), one, none, loading, offline, a failed read, and a narrow window; a row
+ * is hovered in the first two and the rows' words are read back.
  */
-function systemFooterJobs() {
-  const read = `[...document.querySelectorAll("[data-tile=system] .footer-strip span, [aria-label=System] span")].length + " | " + [...document.querySelectorAll("span[data-tip$='dadi'], span[data-tip*='is on dadi']")].map((p) => p.textContent).join(", ")`;
-  const hover = `(() => { const pill = document.querySelector("span[data-tip*='is on dadi']"); pill?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return pill?.getAttribute("data-tip") ?? "no pill"; })()`;
-  const job = (tag, width, height) => ({ name: `flow-system-footer-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width, height, settleMs: 3000, steps: [{ eval: read }, { eval: hover }, { wait: 800 }, { shot: `flow-system-footer-${tag}.png` }] });
-  return [job("wide", 1440, 900), job("narrow", 900, 700)];
+function systemNodesJobs() {
+  const read = `[...document.querySelectorAll("[aria-label=System] [data-tip*=' · ']")].map((row) => row.textContent + " => " + row.getAttribute("data-tip")).join(" | ") + " || " + (document.querySelector("[aria-label=System]")?.textContent.match(/\\+\\d+ more/)?.[0] ?? "no overflow")`;
+  const hover = (index) => `(() => { const row = document.querySelectorAll("[aria-label=System] [data-tip*=' · ']")[${index}]; row?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return row?.getAttribute("data-tip") ?? "no row"; })()`;
+  const job = (tag, scenario, width, height, hovered) => ({ name: `flow-system-nodes-${tag}`, url: `${ORIGIN}/?fixtures=${scenario}`, width, height, settleMs: 3000, steps: [{ eval: read }, ...(hovered === undefined ? [] : [{ eval: hover(hovered) }, { wait: 800 }]), { shot: `flow-system-nodes-${tag}.png` }] });
+  return [
+    job("plain", "normal", 1440, 900, 2),
+    job("rich", "nodes-rich", 1440, 900, 0),
+    job("many", "nodes-many", 1440, 900),
+    job("one", "nodes-one", 1440, 900),
+    job("none", "nodes-none", 1440, 900),
+    job("loading", "loading", 1440, 900),
+    job("offline", "offline", 1440, 900),
+    job("error", "nodes-error", 1440, 900),
+    job("narrow", "nodes-many", 900, 700),
+  ];
 }
 
 /**
@@ -1819,7 +1830,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

@@ -1,4 +1,4 @@
-import type { HeadscalePublishStatus, NasLogEntry, NasStatus } from "../../shared/api/nas";
+import type { HeadscalePublishStatus, NasLogEntry, NasNode, NasStatus } from "../../shared/api/nas";
 import type { Scenario } from "../scenario";
 import { ago, DAY, HOUR, MIN } from "./time";
 
@@ -68,35 +68,47 @@ export function logEntries(scenario: Scenario): NasLogEntry[] {
   });
 }
 
-/** Nas `GET /clients`: the devices on dadi. */
-export function clients(): { clients: Array<{ node_name: string; online: boolean; pending: boolean; last_seen: string | null; ip_addresses: string[] }> } {
-  return {
-    clients: [
-      { node_name: "mac", online: true, pending: false, last_seen: ago(2 * MIN), ip_addresses: ["100.64.0.8", "fd7a:115c:a1e0::8"] },
-      { node_name: "os", online: true, pending: false, last_seen: null, ip_addresses: ["100.64.0.1", "fd7a:115c:a1e0::1"] },
-      { node_name: "phone", online: false, pending: false, last_seen: ago(3 * HOUR), ip_addresses: ["100.64.0.5", "fd7a:115c:a1e0::5"] },
-      { node_name: "ipad", online: false, pending: true, last_seen: ago(2 * DAY), ip_addresses: [] },
-    ],
-  };
+const PLAIN_NODES: NasNode[] = [
+  { node_name: "mac", online: true, pending: false, last_seen: ago(2 * MIN), ip_addresses: ["100.64.0.8", "fd7a:115c:a1e0::8"] },
+  { node_name: "os", online: true, pending: false, last_seen: null, ip_addresses: ["100.64.0.1", "fd7a:115c:a1e0::1"] },
+  { node_name: "phone", online: false, pending: false, last_seen: ago(3 * HOUR), ip_addresses: ["100.64.0.5", "fd7a:115c:a1e0::5"] },
+  { node_name: "ipad", online: false, pending: true, last_seen: ago(2 * DAY), ip_addresses: [] },
+];
+
+const RICH_NODES: NasNode[] = [
+  { node_name: "os", online: true, pending: false, last_seen: null, ip_addresses: ["100.64.0.1", "fd7a:115c:a1e0::1"], os: "linux", self: true, relay: null, tags: ["tag:box"], version: "1.80.2" },
+  { node_name: "mac", online: true, pending: false, last_seen: ago(2 * MIN), ip_addresses: ["100.64.0.8", "fd7a:115c:a1e0::8"], os: "macOS", relay: null, version: "1.80.2" },
+  { node_name: "phone", online: true, pending: false, last_seen: ago(MIN), ip_addresses: ["100.64.0.5", "fd7a:115c:a1e0::5"], os: "iOS", relay: "nyc", version: "1.80.0" },
+  { node_name: "ipad", online: false, pending: true, last_seen: null, ip_addresses: [] },
+  { node_name: "desk", online: false, pending: false, last_seen: ago(3 * HOUR), ip_addresses: ["100.64.0.11"], os: "windows", relay: null, version: "1.78.1" },
+];
+
+const MORE_NODES: NasNode[] = ["laptop", "studio", "watch", "tv", "kitchen", "garage", "guest"].map((node_name, i) => ({
+  node_name,
+  online: i % 3 !== 2,
+  pending: i === 5,
+  last_seen: i % 3 !== 2 ? ago((i + 1) * MIN) : ago((i + 1) * HOUR),
+  ip_addresses: i === 5 ? [] : [`100.64.0.${20 + i}`],
+  os: ["macOS", "iOS", "windows", "linux", "android", "linux", "iOS"][i],
+}));
+
+/** Nas `GET /clients`: the devices on dadi; the `nodes-*` scenarios vary how many and how much Nas says about each. */
+export function clients(scenario: Scenario): { clients: NasNode[] } {
+  switch (scenario) {
+    case "nodes-rich":
+      return { clients: RICH_NODES };
+    case "nodes-many":
+      return { clients: [...RICH_NODES, ...MORE_NODES] };
+    case "nodes-one":
+      return { clients: RICH_NODES.slice(0, 1) };
+    case "nodes-none":
+      return { clients: [] };
+    default:
+      return { clients: PLAIN_NODES };
+  }
 }
 
 /** Nas `GET /headscale/publish`. */
 export function headscalePublish(): HeadscalePublishStatus {
   return { control_url: "https://dadi.example.test", hostname: "dadi.example.test" };
-}
-
-/** Nas `GET /terminals/:id/capture`: the tail of a pane, with `typed` after the prompt, as the pane shows keys sent to it. */
-export function terminalCapture(typed = ""): { output: string } {
-  return {
-    output: [
-      "dadi@os:~/projects/thaali$ npm run build",
-      "",
-      "> thaali@0.0.0 build",
-      "> tsc && vite build",
-      "",
-      "src/dev/fixtures/hath.ts(88,14): error TS2322: Type 'string' is not assignable to type 'TaskStatus'.",
-      "",
-      `dadi@os:~/projects/thaali$ ${typed}`,
-    ].join("\n"),
-  };
 }
