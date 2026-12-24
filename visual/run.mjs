@@ -1062,7 +1062,8 @@ function terminalTabJobs() {
     job("helper-interrupt", [...agent("coding-manager", "Build the thaali release"), { wait: 1500 }, { eval: expectText("Interrupt") }]),
     job("helper-asking", [...agent("research-specialist", "Collect the benchmark")]),
     job("helper-idle", [...agent("research-specialist", "Tidy the Inbox")]),
-    job("end-shell", [open("thaali"), wait, { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); 0` }, { wait: 700 }]),
+    job("delete-busy", [open("build"), wait, { eval: `(() => { const row = [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("build")); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 700 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes("Delete tab"))?.click(); 0` }, { wait: 700 }]),
+    job("delete-idle", [open("old shell"), wait, { eval: `(() => { const row = [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("flaky link")); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 700 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes("Delete tab"))?.click(); 0` }, { wait: 700 }]),
     job("new-terminal", [{ eval: `(() => { const row = [...document.querySelectorAll(".web-side button")].find((b) => b.getAttribute("aria-label") === "School"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 1000 })); })(); 0` }, { wait: 600 }]),
   ];
 }
