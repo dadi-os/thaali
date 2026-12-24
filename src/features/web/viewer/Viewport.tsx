@@ -57,7 +57,7 @@ export type ViewportProps = {
 };
 
 /** The sign that interrupts a working helper: a small stop chip low in the page, seen only while the pointer is over a tab a helper is working in. The page itself is left as it is. */
-export function InterruptSign({ interrupt }: { interrupt: TabInterrupt }) {
+function InterruptSign({ interrupt }: { interrupt: TabInterrupt }) {
   const stopping = interrupt.state === "stopping";
   const shown = interrupt.state === "armed" || stopping;
   return (

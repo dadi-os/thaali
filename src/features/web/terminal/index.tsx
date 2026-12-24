@@ -9,7 +9,7 @@ import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { FADE } from "../../../shared/motion";
 import { AgentName } from "../../../shared/ui/AgentName";
-import { Button } from "../../../shared/ui/Button";
+import { Button, IconButton } from "../../../shared/ui/Button";
 import { pushToast } from "../../../contexts/toasts";
 import { setOpenTab } from "../../../contexts/webTab";
 import type { NasWebTab } from "../../../types/nas";
@@ -18,7 +18,6 @@ import { failureWords, useWebActions } from "../data/useWebActions";
 import { copyTabLink } from "../actions";
 import { places } from "../file/places";
 import { Loading, Notice } from "../file/Notice";
-import { InterruptSign } from "../viewer/Viewport";
 import { useInterrupt } from "../viewer/interrupt";
 import { FieldDialog, type FieldAsk } from "../sidebar/dialogs";
 import { folderIdOf, isSystemOwned } from "../tree";
@@ -128,8 +127,9 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const actions = useMemo<ActionList>(
     () => [
       ...(mine ? [{ id: "rename", label: "Rename…", run: () => setField({ title: "Rename terminal", label: "Name", initial: tab.title, confirm: "Rename", submit: (value: string) => web.renameTab(tab.id, value) }) }] : []),
-      { id: "find", label: "Find in scrollback", shortcut: "mod+f", run: () => void runMenuAction("find.open") },
-      { id: "clear", label: "Clear screen", detail: "The shell and its history are untouched", run: () => controls.current?.clear() },
+      { id: "find", label: "Find in scrollback", icon: "search" as const, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
+      { id: "clear", label: "Clear screen", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
+      { id: "copy-link", label: "Copy tab link", icon: "link" as const, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
       "separator" as const,
       { id: "end", label: "End shell…", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, run: close },
     ],
@@ -152,7 +152,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ background: "var(--term-bg)" }}>
-      <header className="group flex h-10 flex-none items-center gap-3 border-b border-rule pr-3 pl-4">
+      <header data-web-toolbar="" className="flex h-11 flex-none items-center gap-0.5 border-b border-rule pr-2 pl-4">
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
           <span data-selectable className="truncate text-[13px] font-semibold text-ink">
             {tab.title === "" ? "Terminal" : tab.title}
@@ -175,11 +175,25 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
           ) : null}
           {size === null || !live ? null : <span className="font-numeric text-[11px] text-ink-ghost">{`${size.cols}×${size.rows}`}</span>}
         </span>
-        <Button tone="quiet" size="sm" aria-haspopup="menu" className="opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100" onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())}>
-          Actions
-        </Button>
+        {interrupt.state === "interactive" ? null : (
+          <button
+            type="button"
+            aria-label={interrupt.state === "stopping" ? "Stopping the helper" : "Interrupt the helper"}
+            title={interrupt.state === "stopping" ? "Stopping after this action" : "Interrupt the helper"}
+            disabled={interrupt.state === "stopping"}
+            onClick={interrupt.interrupt}
+            className="web-interrupt ui-trans mr-1 flex h-8 flex-none items-center gap-2 rounded-full pr-3.5 pl-3 text-[12.5px] font-medium outline-none"
+            data-shown=""
+            data-stopping={interrupt.state === "stopping" ? "" : undefined}
+          >
+            <span className={`size-2.5 rounded-[3px] bg-current ${interrupt.state === "stopping" ? "dot-pulse" : ""}`} aria-hidden />
+            {interrupt.state === "stopping" ? "Stopping" : "Interrupt"}
+          </button>
+        )}
+        <IconButton icon="search" label="Find in scrollback (⌘F)" onClick={() => void runMenuAction("find.open")} />
+        <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
       </header>
-      <div className="relative flex min-h-0 flex-1 flex-col" {...interrupt.hover}>
+      <div className="relative flex min-h-0 flex-1 flex-col">
         {starting ? (
           <Loading label="Starting the shell" />
         ) : (
@@ -202,7 +216,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
             />
           </Suspense>
         )}
-        {interrupt.state === "interactive" ? null : <InterruptSign interrupt={interrupt} />}
         {band === null ? null : (
           <motion.div key={phase.phase} {...FADE} role="status" className="absolute inset-x-0 bottom-0 flex items-center gap-3 border-t border-rule bg-[var(--bone-95)] px-4 py-2 text-[13px] backdrop-blur-md">
             <span className="font-semibold text-ink">{band.text}</span>
