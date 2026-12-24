@@ -160,12 +160,12 @@ function nowJobs() {
   const presence = (agent_id, state, activity = null) => emit({ type: "agent_presence", agent_id, presence: { state, activity, waiting_on: [], standing: null, since: null } });
   /** Records the rect of the pinned row named `name` each time it moves. */
   const sample = (name) =>
-    `(() => { window.__tileSamples = []; let last = null; const tick = () => { const tile = [...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)})); const r = tile?.getBoundingClientRect(); const at = r ? Math.round(r.left) + "," + Math.round(r.top) : null; if (at !== last) { window.__tileSamples.push([performance.now() | 0, at]); last = at; } requestAnimationFrame(tick); }; tick(); })(); 0`;
+    `(() => { window.__tileSamples = []; let last = null; const tick = () => { const tile = [...document.querySelectorAll(".rail-row[data-unread]")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)})); const r = tile?.getBoundingClientRect(); const at = r ? Math.round(r.left) + "," + Math.round(r.top) : null; if (at !== last) { window.__tileSamples.push([performance.now() | 0, at]); last = at; } requestAnimationFrame(tick); }; tick(); })(); 0`;
   /** Records the top of the rail row named `name` each time it moves (null while it is pinned). */
   const sampleRow = (name) =>
     `(() => { window.__rowSamples = []; let last; const tick = () => { const row = [...document.querySelectorAll(".rail-row")].find((el) => el.textContent.startsWith(${JSON.stringify(name)})); const top = row ? Math.round(row.getBoundingClientRect().top) : null; if (top !== last) { window.__rowSamples.push([performance.now() | 0, top]); last = top; } requestAnimationFrame(tick); }; tick(); })(); 0`;
   const frames = (tag, times) => times.flatMap((t, i) => [{ wait: i === 0 ? t : t - times[i - 1] }, { shot: `flow-now-${tag}~${t}ms.png` }]);
-  const tile = (name) => `[...document.querySelectorAll(".now-tile")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)}))`;
+  const tile = (name) => `[...document.querySelectorAll(".rail-row[data-unread]")].find((el) => el.getAttribute("aria-label").startsWith(${JSON.stringify(name)}))`;
   const reflow = {
     name: "flow-now-reflow",
     url: `${ORIGIN}/?fixtures=normal`,
@@ -196,7 +196,7 @@ function nowJobs() {
       { eval: presence("schedule-specialist", "working", "Searching memory") },
       { eval: presence("networking-specialist", "waiting") },
       { wait: 1500 },
-      { hover: ".now-tile" },
+      { hover: ".rail-row[data-unread]" },
       { wait: 300 },
       { shot: "flow-now-hover.png" },
       { eval: `${tile("finance-specialist")}.focus(); document.documentElement.dataset.input = "keyboard"; 0` },
@@ -427,7 +427,7 @@ function helperModalJobs() {
  * show the rows at each width, with the pinned group unheaded and one "Idle N" heading over everyone else; the headings are read back.
  */
 function railIdleJobs() {
-  const read = `[...document.querySelectorAll(".ui-label")].map((el) => el.textContent).join(" | ") + " | pinned rows " + document.querySelectorAll(".now-tile").length + " | cells " + document.querySelectorAll(".rail-row").length`;
+  const read = `[...document.querySelectorAll(".ui-label")].map((el) => el.textContent).join(" | ") + " | pinned rows " + document.querySelectorAll(".rail-row[data-unread]").length + " | cells " + document.querySelectorAll(".rail-row").length`;
   return ["0.300", "1.300", "3.300", "6.300", "6.260", "6.560"].map((c) => ({ name: `flow-rail-idle-${c}`, url: `${ORIGIN}/?fixtures=normal&gallery=rail.now.${c}`, width: c.endsWith("560") ? 600 : 360, height: 860, settleMs: 1500, steps: [{ shot: `flow-rail-idle-${c}.png` }, { eval: read }] }));
 }
 
@@ -681,9 +681,9 @@ function threadHistoryJobs() {
  */
 function agentMenuJobs() {
   const read = `[...document.querySelectorAll("button")].filter((b) => /^(stop|cancel)/i.test(b.textContent.trim())).map((b) => b.textContent.trim()).join(", ") + " | " + [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ")`;
-  const job = (tag, steps) => ({ name: `flow-agent-menu-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
+  const job = (tag, steps) => ({ name: `flow-agent-menu-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".rail-row[data-unread]", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
   return [
-    { name: "flow-agent-menu-rail-stop", url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { shot: "flow-agent-menu-rail-menu.png" }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-rail-confirm.png" }, { eval: clickText("[role=dialog] button", "Stop") }, { wait: 500 }, { shot: "flow-agent-menu-rail-stopping.png" }, { wait: 1800 }, { shot: "flow-agent-menu-rail-stopped.png" }, { eval: `[...document.querySelectorAll("[role=status], [role=alert]")].map((t) => t.textContent.trim()).join(" / ")` }, { eval: rightClick(".now-tile", "networking") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 500 }, { eval: clickText("[role=dialog] button", "Stop") }, { wait: 2300 }, { shot: "flow-agent-menu-rail-halt-failed.png" }, { eval: `document.body.innerText.includes("Could not halt") ? "halt failure shown" : "no halt failure"` }, { wait: 7500 }, { shot: "flow-agent-menu-rail-halt-still.png" }, { eval: `(document.body.innerText.includes("not every helper") ? "halt failure still up" : "halt failure gone") + " | " + "the harness window is " + document.visibilityState + ": WebKit sends no animationend there, so a default toast's countdown cannot end it here"` }] },
+    { name: "flow-agent-menu-rail-stop", url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".rail-row[data-unread]", "finance") }, { wait: 500 }, { shot: "flow-agent-menu-rail-menu.png" }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 600 }, { shot: "flow-agent-menu-rail-confirm.png" }, { eval: clickText("[role=dialog] button", "Stop") }, { wait: 500 }, { shot: "flow-agent-menu-rail-stopping.png" }, { wait: 1800 }, { shot: "flow-agent-menu-rail-stopped.png" }, { eval: `[...document.querySelectorAll("[role=status], [role=alert]")].map((t) => t.textContent.trim()).join(" / ")` }, { eval: rightClick(".rail-row[data-unread]", "networking") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Stop agent") }, { wait: 500 }, { eval: clickText("[role=dialog] button", "Stop") }, { wait: 2300 }, { shot: "flow-agent-menu-rail-halt-failed.png" }, { eval: `document.body.innerText.includes("Could not halt") ? "halt failure shown" : "no halt failure"` }, { wait: 7500 }, { shot: "flow-agent-menu-rail-halt-still.png" }, { eval: `(document.body.innerText.includes("not every helper") ? "halt failure still up" : "halt failure gone") + " | " + "the harness window is " + document.visibilityState + ": WebKit sends no animationend there, so a default toast's countdown cannot end it here"` }] },
     job("helper", [{ eval: clickText("button", "Chase checking") }, { wait: 1500 }, { shot: "flow-agent-menu-helper.png" }, { eval: `(document.querySelector(".popover-glass") ? "popover open" : "popover closed") + " | modal " + (document.querySelector("[role=dialog]")?.getAttribute("aria-label") ?? "none") + " | focus in modal " + (document.querySelector("[role=dialog]")?.contains(document.activeElement) ?? false)` }]),
     job("names", [{ eval: `[...document.querySelectorAll("span, h3, div")].find((e) => e.childElementCount === 0 && /^Reminders/.test(e.textContent.trim()))?.scrollIntoView({ block: "start" }); 0` }, { wait: 500 }, { shot: "flow-agent-menu-names.png" }, { eval: `[...document.querySelectorAll("button[aria-expanded][aria-labelledby]")].map((b) => document.getElementById(b.getAttribute("aria-labelledby"))?.textContent).filter(Boolean).join(" / ")` }]),
     job("reminder", [{ eval: `[...document.querySelectorAll("[data-context]")].find((b) => b.textContent.includes("Morning money check"))?.scrollIntoView({ block: "center" }); 0` }, { wait: 400 }, { eval: rightClick("[data-context]", "Morning money check") }, { wait: 500 }, { shot: "flow-agent-menu-reminder.png" }]),
@@ -907,7 +907,7 @@ function remindersJobs() {
  */
 function helperStopJobs() {
   const read = `[...document.querySelectorAll("button")].filter((b) => /^stop/i.test(b.textContent.trim())).map((b) => b.textContent.trim()).join(", ") + " | " + [...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim()).join(", ")`;
-  const job = (tag, steps) => ({ name: `flow-helper-stop-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".now-tile", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
+  const job = (tag, steps) => ({ name: `flow-helper-stop-${tag}`, url: `${ORIGIN}/?fixtures=normal`, width: 1440, height: 900, settleMs: 3000, steps: [{ eval: rightClick(".rail-row[data-unread]", "finance") }, { wait: 500 }, { eval: clickText("[role=menuitem]", "Agent details") }, { wait: 1200 }, ...steps, { eval: read }] });
   return [
     job("row", [{ shot: "flow-helper-stop-row.png" }]),
     job("menu", [{ eval: rightClick("button", "Chase checking") }, { wait: 500 }, { shot: "flow-helper-stop-menu.png" }]),

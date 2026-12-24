@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,8 +16,7 @@ import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import type { Conversation, HistoryStatus } from "../../contexts/chat";
 import type { PresenceMap } from "../../contexts/presence";
-import { NowSection } from "./NowGrid";
-import { splitPinned } from "./now";
+import { byRecency } from "./now";
 
 /** The rail width from which a row shows two lines of its last message. */
 export const WIDE_ROW_PX = 440;
@@ -58,14 +57,13 @@ export type ConversationListProps = {
 type Stopping = { agentId: string; name: string };
 
 /**
- * The conversation list: a search over agent names, then the pinned group (a tile for each agent Ankur has an unread message
- * from; there only while one does, with no heading), then every other agent in one list under no heading, newest message first, as
- * Khisso lists them (each row's time says when). An agent that works or waits sits in its ordinary place with a small mark on its
- * icon and its activity, or what it waits on, in place of its last message. An agent pins itself as a reply arrives (its row
- * collapses while its tile grows in) and unpins back into its place once read; the search narrows both, and no agent is in
- * both. Before the first load it holds skeleton rows in the rows' shape; a failed first load or an empty list says so in the
- * middle of the list; the rows stay, dimmed, while the mesh is out of reach. The search and the router dock float as glass over the list,
- * which runs the full height beneath them: rows scroll under both and show through the glass.
+ * The conversation list: a search over agent names, then every agent in one list, newest message first (unread agents keep their
+ * place: nothing pins). Each row is the name, the last message and a time; a row with unread messages reads heavier, its message in full
+ * ink and a count bubble where the time would be. An agent that works or waits carries a status mark before its name and its activity,
+ * or what it waits on, in place of its last message. Rows glide to their places as messages arrive and open or close on the reflow
+ * spring (at once under reduced motion). Before the first load it holds skeleton rows in the rows' shape; a failed first load or an
+ * empty list says so in the middle of the list; the rows stay, dimmed, while the mesh is out of reach. The search and the router dock
+ * float as glass over the list, which runs the full height beneath them: rows scroll under both and show through the glass.
  */
 export function ConversationList({
   conversations,
@@ -95,13 +93,28 @@ export function ConversationList({
   const loading = none && (historyStatus === "idle" || historyStatus === "loading");
   const failed = none && historyStatus === "error";
   const state = loading ? "loading" : failed ? "failed" : none ? "none" : shown.length === 0 ? "no-match" : "rows";
-  const { pinned, rest } = splitPinned(shown, unread);
+  const rest = byRecency(shown);
   const actionsOf = (conv: Conversation): SurfaceActionDeps => ({
     unread: unread[conv.agent_id] ?? 0,
     stoppable: presences[conv.agent_id]?.state === "working" || presences[conv.agent_id]?.state === "waiting",
     onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
     onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name }),
   });
+  /** Arrow keys, Home and End move focus between the rows; Tab still visits each. */
+  const onListKeys = (event: KeyboardEvent<HTMLDivElement>) => {
+    const keys = ["ArrowUp", "ArrowDown", "Home", "End"];
+    if (!keys.includes(event.key)) {
+      return;
+    }
+    const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>(".rail-row")];
+    const at = buttons.findIndex((b) => b === document.activeElement);
+    if (at < 0) {
+      return;
+    }
+    event.preventDefault();
+    const to = event.key === "Home" ? 0 : event.key === "End" ? buttons.length - 1 : Math.max(0, Math.min(buttons.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)));
+    buttons[to]?.focus();
+  };
   /** A row pinning itself or unpinning back: it collapses out of the list, or opens into its place, on the same spring as the grid. */
   const pin = {
     initial: { height: 0, opacity: 0 },
@@ -190,27 +203,15 @@ export function ConversationList({
                 <StateView kind="empty" title="No agent matches" detail={`Nothing is called “${query.trim()}”.`} />
               </div>
             ) : (
-              <div className="flex flex-col px-1">
+              <div className="flex flex-col px-1" onKeyDown={onListKeys}>
                 <AnimatePresence initial={false}>
-                  {pinned.length > 0 ? (
-                    <NowSection
-                      key="now"
-                      tiles={pinned}
-                      presences={presences}
-                      unread={unread}
-                      selectedAgentId={selectedAgentId}
-                      onOpen={onOpenAgent}
-                      onShowDetails={onShowDetails}
-                      actionsOf={actionsOf}
-                      halting={halting}
-                    />
-                  ) : null}
                   {rest.map((conv) => (
-                    <motion.div key={conv.agent_id} {...pin} className="flex-none overflow-hidden pb-0.5">
+                    <motion.div key={conv.agent_id} layout="position" {...pin} className="flex-none overflow-hidden pb-0.5">
                       <ConversationRow
                         conversation={conv}
                         presence={presences[conv.agent_id]}
                         halting={halting.has(conv.agent_id)}
+                        unread={unread[conv.agent_id] ?? 0}
                         selected={conv.agent_id === selectedAgentId}
                         wide={wide}
                         now={now}

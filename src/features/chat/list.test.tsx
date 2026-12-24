@@ -64,23 +64,16 @@ function render(presences: PresenceMap, unread: Record<string, number> = {}) {
 
 const rows = () => [...host.querySelectorAll(".rail-row")].map((el) => el.textContent?.match(/^(older|today|yesterday|worker)/)?.[1]);
 
-const tiles = () => [...host.querySelectorAll(".now-tile")].map((el) => el.textContent);
 const rowOf = (id: string) => [...host.querySelectorAll<HTMLElement>(".rail-row")].find((el) => el.textContent?.startsWith(id))!;
 
 describe("ConversationList", () => {
-  it("pins only the agent with unread messages and lists everyone else newest first with no heading at all", () => {
+  it("keeps an unread agent in its recency place: no pinned group, no heading, a bubble on its row", () => {
     render({ worker: { state: "working", activity: null, waiting_on: [], since: null } }, { yesterday: 2 });
-    expect(host.querySelectorAll(".now-tile")).toHaveLength(1);
-    expect(tiles()[0]).toContain("yesterday");
-    expect(host.querySelectorAll("h2")).toHaveLength(0);
-    expect(rows()).toEqual(["today", "worker", "older"]);
-  });
-
-  it("has no pinned group and no heading while nothing is unread, working agents included in the one list", () => {
-    render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null } });
-    expect(host.querySelectorAll(".now-tile")).toHaveLength(0);
-    expect(host.querySelectorAll("h2")).toHaveLength(0);
+    expect(host.querySelectorAll("h2, section")).toHaveLength(0);
     expect(rows()).toEqual(["today", "worker", "yesterday", "older"]);
+    expect(rowOf("yesterday").hasAttribute("data-unread")).toBe(true);
+    expect(rowOf("yesterday").textContent).toContain("from yesterday");
+    expect(rowOf("today").hasAttribute("data-unread")).toBe(false);
   });
 
   it("opens a status slot beside a working or waiting agent's name and shows its activity or what it waits on instead of its last message", () => {
@@ -99,30 +92,26 @@ describe("ConversationList", () => {
     expect(host.querySelector(".agent-avatar")).toBeNull();
   });
 
-  it("pins by unread count alone: a bubble on the right edge, with the status slot beside the name when also working", () => {
+  it("shows an unread count bubble in place of the time, with the status slot beside the name when also working", () => {
     render({ worker: { state: "working", activity: "Reading piazza.com", waiting_on: [], since: null } }, { worker: 3, yesterday: 120 });
-    expect(host.querySelectorAll(".now-tile")).toHaveLength(2);
-    const pinned = (id: string) => [...host.querySelectorAll<HTMLElement>(".now-tile")].find((el) => el.getAttribute("aria-label")?.startsWith(id))!;
-    expect(pinned("worker").getAttribute("aria-label")).toBe("worker, working, Reading piazza.com, 3 unread");
-    expect(pinned("worker").querySelector("[data-status-slot]")?.getAttribute("data-status-slot")).toBe("working");
-    expect(pinned("worker").querySelector("[data-unread-bubble]")?.textContent).toBe("3");
-    expect(pinned("yesterday").querySelector("[data-status-slot]")).toBeNull();
-    expect(pinned("yesterday").querySelector("[data-unread-bubble]")?.textContent).toBe("99+");
-    expect(pinned("yesterday").getAttribute("aria-label")).toBe("yesterday, 120 unread");
+    expect(rowOf("worker").getAttribute("aria-label")).toContain("worker, working, Reading piazza.com, 3 unread");
+    expect(rowOf("worker").querySelector("[data-status-slot]")?.getAttribute("data-status-slot")).toBe("working");
+    expect(rowOf("worker").querySelector("[data-unread-bubble]")?.textContent).toBe("3");
+    expect(rowOf("yesterday").querySelector("[data-unread-bubble]")?.textContent).toBe("99+");
+    expect(rowOf("today").querySelector("[data-unread-bubble]")).toBeNull();
   });
 
-  it("moves between pinned rows with the arrow keys, Home and End", () => {
-    render({}, { today: 1, yesterday: 1, worker: 1 });
-    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>(".now-tile")];
-    expect(buttons().map((b) => b.tabIndex)).toEqual([0, -1, -1]);
+  it("moves between rows with the arrow keys, Home and End", () => {
+    render({}, { today: 1 });
+    const buttons = () => [...host.querySelectorAll<HTMLButtonElement>(".rail-row")];
     const press = (key: string) => act(() => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
     act(() => buttons()[0]!.focus());
     press("ArrowDown");
     expect(document.activeElement).toBe(buttons()[1]);
     press("End");
-    expect(document.activeElement).toBe(buttons()[2]);
+    expect(document.activeElement).toBe(buttons()[3]);
     press("ArrowUp");
-    expect(document.activeElement).toBe(buttons()[1]);
+    expect(document.activeElement).toBe(buttons()[2]);
     press("Home");
     expect(document.activeElement).toBe(buttons()[0]);
   });

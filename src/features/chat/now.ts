@@ -53,24 +53,12 @@ export function nowWords(name: string, presence: AgentPresence | undefined, unre
   return parts.join(", ");
 }
 
-/**
- * The rail's conversations split into the pinned (only agents Ankur has unread messages from) and everyone else, one list.
- * Both are newest message first, by name on a tie: no order depends on what an agent is doing, so a row never moves when an agent
- * starts, waits or finishes. No agent is in both.
- */
-export function splitPinned<T extends Pick<Conversation, "agent_id" | "agent_name" | "last_at">>(conversations: T[], unread: Record<string, number>): { pinned: T[]; rest: T[] } {
-  const pinned: T[] = [];
-  const rest: T[] = [];
-  for (const conv of conversations) {
-    ((unread[conv.agent_id] ?? 0) > 0 ? pinned : rest).push(conv);
-  }
-  const newest = (a: T, b: T) => Date.parse(b.last_at) - Date.parse(a.last_at) || a.agent_name.localeCompare(b.agent_name);
-  pinned.sort(newest);
-  rest.sort(newest);
-  return { pinned, rest };
+/** The rail's conversations, newest message first, by name on a tie: no order depends on unread or on what an agent is doing, so a row moves only when a message arrives. */
+export function byRecency<T extends Pick<Conversation, "agent_name" | "last_at">>(conversations: T[]): T[] {
+  return [...conversations].sort((a, b) => Date.parse(b.last_at) - Date.parse(a.last_at) || a.agent_name.localeCompare(b.agent_name));
 }
 
-/** The count a pinned row's bubble shows: the number up to 99, then `99+`, so the bubble never grows past three characters. */
+/** The count an unread row's bubble shows: the number up to 99, then `99+`, so the bubble never grows past three characters. */
 export function unreadLabel(unread: number): string {
   return unread > 99 ? "99+" : String(unread);
 }

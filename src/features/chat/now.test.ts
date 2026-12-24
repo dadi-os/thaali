@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AgentPresence, PresenceState } from "../../types/hath";
-import { isLive, nowLine, nowWords, splitPinned, statusLine, unreadLabel } from "./now";
+import { byRecency, isLive, nowLine, nowWords, statusLine, unreadLabel } from "./now";
 
 function presence(state: PresenceState, activity: string | null = null): AgentPresence {
   return { state, activity, waiting_on: [], since: null };
@@ -8,20 +8,9 @@ function presence(state: PresenceState, activity: string | null = null): AgentPr
 
 const conv = (id: string, last_at = "2026-11-30T12:00:00.000Z") => ({ agent_id: id, agent_name: id, last_at });
 
-describe("splitPinned", () => {
-  it("pins only agents with unread messages, and puts everyone else, working or waiting included, in one list", () => {
-    const conversations = ["idle-b", "unread-a", "waiting-z", "working-y", "unread-working"].map((id) => conv(id));
-    const { pinned, rest } = splitPinned(conversations, { "unread-a": 2, "unread-working": 1, "idle-b": 0 });
-    expect(pinned.map((c) => c.agent_id)).toEqual(["unread-a", "unread-working"]);
-    expect(rest.map((c) => c.agent_id)).toEqual(["idle-b", "waiting-z", "working-y"]);
-  });
-
-  it("orders both newest message first, by name on a tie, whatever the agents are doing", () => {
-    const { pinned, rest } = splitPinned([conv("old", "2026-11-28T09:00:00.000Z"), conv("new", "2026-11-30T18:00:00.000Z"), conv("mid", "2026-11-29T23:00:00.000Z")], {});
-    expect(rest.map((c) => c.agent_id)).toEqual(["new", "mid", "old"]);
-    expect(pinned).toEqual([]);
-    const unread = splitPinned([conv("a", "2026-11-28T09:00:00.000Z"), conv("b", "2026-11-30T18:00:00.000Z")], { a: 1, b: 3 });
-    expect(unread.pinned.map((c) => c.agent_id)).toEqual(["b", "a"]);
+describe("byRecency", () => {
+  it("orders newest message first, by name on a tie, whatever the agents are doing or have unread", () => {
+    expect(byRecency([conv("old", "2026-11-28T09:00:00.000Z"), conv("new", "2026-11-30T18:00:00.000Z"), conv("mid", "2026-11-29T23:00:00.000Z"), conv("a", "2026-11-29T23:00:00.000Z")]).map((c) => c.agent_id)).toEqual(["new", "a", "mid", "old"]);
   });
 });
 

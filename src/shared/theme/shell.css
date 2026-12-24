@@ -482,21 +482,30 @@
     background: var(--sage-active);
   }
 
-  /* A pinned row: the name with its status slot, the unread bubble at the right edge; it takes the rail rows' padding so names and times line up. The whole row is the target, its hover and focus are the shared fill and ring. */
-  .now-tile {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    width: 100%;
-    min-height: 40px;
-    padding: 10px 12px;
-    border-radius: 12px;
-    background: transparent;
-    text-align: left;
+  /* An unread row carries a sage tick on its left edge that grows in with the bubble; the heavier name, full-ink message and bubble are in the row. */
+  .rail-row::before {
+    content: "";
+    position: absolute;
+    left: 2px;
+    top: 14px;
+    bottom: 14px;
+    width: 2.5px;
+    border-radius: 2px;
+    background: var(--sage-deep);
+    transform: scaleY(0);
+    opacity: 0;
+    transition: transform 0.28s var(--ease-out, ease), opacity 0.18s ease;
   }
 
-  .now-tile[aria-current="true"] {
-    background: var(--sage-active);
+  .rail-row[data-unread]::before {
+    transform: scaleY(1);
+    opacity: 0.85;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .rail-row::before {
+      transition: none;
+    }
   }
 
   /* The list runs under the search and the dock and dissolves into the rail's own color just before each, so rows slip beneath them. */
