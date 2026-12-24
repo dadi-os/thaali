@@ -1,0 +1,148 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "motion/react";
+import { isMeshOnline, nas } from "../../../shared/api";
+import { useConnection } from "../../../shared/hooks/useConnection";
+import { useMenuAction } from "../../../shared/desktop/menu";
+import { useListNav } from "../../../shared/interaction/useListNav";
+import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/boxLink";
+import { fuzzyMatch, rank } from "../../../shared/lib/ux/fuzzy";
+import { Modal } from "../../../shared/overlay/Modal";
+import { FADE, SPRING_GLIDE, stagger } from "../../../shared/motion";
+import { failureProps } from "../../../shared/lib/ux/moduleState";
+import { useOpenBox } from "./useOpenBox";
+
+/** How many of the newest paths the palette searches; Nas answers newest first. */
+const SEARCH_LIMIT = 5000;
+/** How many matches are drawn. */
+const SHOWN = 40;
+
+/** Paths nobody opens on purpose: dot folders (the trash, caches) and dependencies. */
+function isNoise(path: string): boolean {
+  return path.slice(BOX_HOME.length + 1).split("/").some((segment) => segment.startsWith(".") || segment === "node_modules");
+}
+
+/** The characters of `text` with the matched ones in ink, the rest as they were. */
+function Marked({ text, at, offset = 0 }: { text: string; at: number[]; offset?: number }) {
+  const hit = new Set(at.map((index) => index - offset));
+  return (
+    <>
+      {[...text].map((char, index) => (
+        <span key={index} className={hit.has(index) ? "font-semibold text-ink" : undefined}>
+          {char}
+        </span>
+      ))}
+    </>
+  );
+}
+
+/**
+ * Quick open, Cmd/Ctrl-O: a field and the newest files of the box under it, in type alone. Typing narrows by subsequence (`sch` finds `schedule.ts`) with the best match first;
+ * the arrows move, Enter opens the path as a tab, Cmd/Ctrl-Enter makes the tab and keeps the palette's place, Escape leaves.
+ * The palette is also the seed of the `@` link menu: the field, the keyboard list (`useListNav`) and the matching (`fuzzy`) are the shared parts.
+ */
+export function QuickOpen() {
+  const [open, setOpen] = useState(false);
+  useMenuAction("file.quickOpen", () => setOpen(true));
+  return <Modal open={open} onClose={() => setOpen(false)} label="Open a file" panelClassName="" panelStyle={{ width: 620, maxWidth: "calc(100% - 64px)", padding: 0, overflow: "hidden" }}>
+    <Palette onClose={() => setOpen(false)} />
+  </Modal>;
+}
+
+function Palette({ onClose }: { onClose: () => void }) {
+  const { state: connection } = useConnection();
+  const openBox = useOpenBox();
+  const [query, setQuery] = useState("");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => field.current?.focus(), []);
+  const found = useQuery({ queryKey: ["nas", "glob", "palette"], queryFn: () => nas.globFiles("**/*", BOX_HOME, SEARCH_LIMIT), enabled: isMeshOnline(connection), staleTime: 30_000, retry: false });
+  const paths = useMemo(() => (found.data?.paths ?? []).filter((path) => !isNoise(path)), [found.data]);
+  const rows = useMemo(() => rank(paths, query, (path) => path.slice(BOX_HOME.length + 1)).slice(0, SHOWN), [paths, query]);
+  const choose = (index: number, background: boolean) => {
+    void openBox(rows[index]!.item, false, { background });
+    if (!background) {
+      onClose();
+    }
+  };
+  const nav = useListNav(rows.length, query, choose);
+  const list = useRef<HTMLDivElement>(null);
+  useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [nav.active, rows]);
+  const problem = !isMeshOnline(connection) ? { title: "dadi is unreachable", detail: "Files open when this computer is back on the network." } : found.isError ? { title: "The box didn’t list its files", detail: failureProps(found.error).detail } : null;
+  return (
+    <div className="flex max-h-[min(520px,70vh)] min-h-0 flex-col" data-selectable>
+      <input
+        ref={field}
+        role="combobox"
+        aria-expanded
+        aria-controls="quick-open-list"
+        aria-activedescendant={rows.length === 0 ? undefined : `quick-open-${nav.active}`}
+        aria-label="Open a file"
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        onKeyDown={nav.onKeyDown}
+        placeholder="Open a file or folder"
+        className="h-14 flex-none border-b border-rule bg-transparent px-5 text-[16px] text-ink outline-none placeholder:text-ink-faint"
+      />
+      <div ref={list} id="quick-open-list" role="listbox" className="scroll min-h-0 flex-1 overflow-auto py-1.5">
+        {problem !== null ? (
+          <p role="status" className="px-5 py-8 text-center text-[13px] text-ink-muted">
+            <span className="block text-[14px] font-semibold text-ink">{problem.title}</span>
+            {problem.detail}
+          </p>
+        ) : found.data === undefined ? (
+          <div aria-busy className="flex flex-col gap-3 px-5 py-4">
+            {[70, 52, 84, 46].map((width) => (
+              <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
+            ))}
+          </div>
+        ) : rows.length === 0 ? (
+          <p role="status" className="px-5 py-8 text-center text-[13px] text-ink-muted">
+            Nothing matches “{query}”
+          </p>
+        ) : (
+          <>
+            {query.trim() === "" ? <p className="px-5 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-ink-faint uppercase">Newest</p> : null}
+            <AnimatePresence initial={false}>
+              {rows.map(({ item: path }, index) => {
+                const relative = path.slice(BOX_HOME.length + 1);
+                const name = baseName(path);
+                const where = parentPath(path) === BOX_HOME ? "" : relative.slice(0, relative.length - name.length - 1);
+                const match = query.trim() === "" ? null : fuzzyMatch(query.trim(), relative);
+                const selected = index === nav.active;
+                return (
+                  <motion.div
+                    key={path}
+                    id={`quick-open-${index}`}
+                    role="option"
+                    aria-selected={selected}
+                    {...FADE}
+                    transition={{ ...FADE.transition, delay: stagger(index, 0.012, 0.12) }}
+                    onPointerMove={() => nav.setActive(index)}
+                    onClick={(event) => choose(index, event.metaKey || event.ctrlKey)}
+                    className="relative mx-1.5 flex cursor-default items-baseline gap-3 rounded-[10px] px-3.5 py-2 text-[13.5px] text-ink-muted"
+                  >
+                    {selected ? <motion.span layoutId="quick-open-active" transition={SPRING_GLIDE} className="absolute inset-0 rounded-[10px] bg-[var(--hl-on)]" /> : null}
+                    <span className="relative flex-none text-ink">
+                      {match === null ? name : <Marked text={name} at={match.at.filter((at) => at >= relative.length - name.length)} offset={relative.length - name.length} />}
+                    </span>
+                    <span dir="rtl" className="relative min-w-0 flex-1 truncate text-right text-[12px] text-ink-faint">
+                      <bdi>{where}</bdi>
+                    </span>
+                  </motion.div>
+                );
+              })}
+            </AnimatePresence>
+            {found.data.truncated ? <p className="px-5 pt-2 pb-1 text-[11.5px] text-ink-faint">Searching the {SEARCH_LIMIT.toLocaleString()} newest files</p> : null}
+          </>
+        )}
+      </div>
+      <p className="flex flex-none gap-4 border-t border-rule px-5 py-2 text-[11.5px] text-ink-faint">
+        <span>↵ open</span>
+        <span>⌘↵ open and stay</span>
+        <span>esc close</span>
+      </p>
+    </div>
+  );
+}

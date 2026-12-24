@@ -4,12 +4,27 @@ import { ago, DAY } from "./time";
 
 const HOME = "/var/home/dadi";
 
+const FIXTURE_REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
+
 /** A 1x1 PNG, so an image preview has real bytes to draw. */
 const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
 
-type Node = { entry: NasFileEntry; body: string | Uint8Array<ArrayBuffer> };
+type Node = { entry: NasFileEntry; body: string | Uint8Array<ArrayBuffer>; version: number };
 
 /** Files the fixture tree holds: path under the home, media type, age in days, contents. */
+const STORY = `# Notes on the Krebs cycle
+
+A short summary for the week-9 lab.
+
+## What to remember
+
+- It runs in the **mitochondrial matrix**.
+- One turn makes 3 NADH, 1 FADH2 and 1 GTP.
+- Citrate is the first product, oxaloacetate the last.
+
+> Check the lab 4 handout before Friday.
+`;
+
 const FILES: Array<[string, string, number, string | Uint8Array<ArrayBuffer>]> = [
   ["msu/semester-5/cse-431/syllabus.pdf", "application/pdf", 80, "%PDF-1.4\n%fixture\n"],
   ["msu/semester-5/cse-431/materials/lecture-09.md", "text/markdown", 6, "# Lecture 9\n\nVirtual memory, page tables and the TLB.\n\n- Multi-level tables\n- Working sets\n"],
@@ -20,7 +35,10 @@ const FILES: Array<[string, string, number, string | Uint8Array<ArrayBuffer>]> =
   ["career/resume/headshot.png", "image/png", 40, PNG],
   ["Inbox/2026-11/receipt.png", "image/png", 4, PNG],
   ["Inbox/2026-11/notes.json", "application/json", 4, '{\n  "term": "Fall 2026",\n  "courses": ["CSE 431", "CSE 460"]\n}\n'],
-  ["projects/dadi-notes.md", "text/markdown", 9, "# dadi notes\n\nThings to remember.\n"],
+  ["projects/dadi-notes.md", "text/markdown", 9, STORY],
+  ["projects/thaali/src/schedule.ts", "text/plain", 1, "import { readFileSync } from \"node:fs\";\n\n/** One lab session of the course. */\nexport type Session = { week: number; room: string; starts: string };\n\nconst rooms = new Map<string, number>([[\"B-204\", 24], [\"C-110\", 18]]);\n\nexport function load(path: string): Session[] {\n  const raw = JSON.parse(readFileSync(path, \"utf8\")) as Session[];\n  return raw.filter((session) => rooms.has(session.room)).sort((a, b) => a.week - b.week);\n}\n\nexport function seats(session: Session): number {\n  return rooms.get(session.room) ?? 0;\n}\n"],
+  ["projects/data/grades.csv", "text/csv", 3, "week,quiz,lab\n1,82,90\n2,76,88\n3,91,95\n4,68,79\n"],
+  ["projects/data/capture.bin", "application/octet-stream", 3, Uint8Array.from([0, 1, 2, 3, 250, 251, 252, 253])],
 ];
 
 /** Folders that hold nothing, so the empty state is reachable. */
@@ -67,7 +85,7 @@ export class FixtureFiles {
     if (path !== HOME && !this.nodes.has(parent)) {
       this.addFolder(parent, days);
     }
-    this.nodes.set(path, { entry: { name: nameOf(path), path, kind: "folder", size: 0, modified: ago(days * DAY), media_type: "" }, body: "" });
+    this.nodes.set(path, { entry: { name: nameOf(path), path, kind: "folder", size: 0, modified: ago(days * DAY), media_type: "" }, body: "", version: 0 });
   }
 
   private addFile(path: string, mediaType: string, age: number, body: string | Uint8Array<ArrayBuffer>): NasFileEntry {
@@ -76,8 +94,8 @@ export class FixtureFiles {
       this.addFolder(parent, age / DAY);
     }
     const size = typeof body === "string" ? new TextEncoder().encode(body).length : body.length;
-    const entry: NasFileEntry = { name: nameOf(path), path, kind: "file", size, modified: ago(age), media_type: mediaType };
-    this.nodes.set(path, { entry, body });
+    const entry: NasFileEntry = { name: nameOf(path), path, kind: "file", size, modified: ago(age), media_type: mediaType, etag: `1-${size}` };
+    this.nodes.set(path, { entry, body, version: 1 });
     return entry;
   }
 
@@ -113,6 +131,28 @@ export class FixtureFiles {
       return typeof body === "string" ? body : new TextDecoder().decode(body);
     }
     return new Blob([body], { type: entry.media_type });
+  }
+
+  /**
+   * `POST /fs/write`: replaces a text file. With `ifMatch` that no longer names the file the box answers 409 `file_conflict`, as Nas does, and nothing is written.
+   * `outside` is the writer the file's `fs_changed` event names; the page's own save is `user`.
+   */
+  write(path: string, content: string, ifMatch: string | undefined): { bytes: number; etag: string } {
+    const node = this.node(path);
+    if (ifMatch !== undefined && ifMatch !== node.entry.etag) {
+      throw new ApiError(`HTTP 409: {"error":{"type":"file_conflict","message":"${path} changed: now ${node.entry.etag}"}}`, "http://nas.dadi", FIXTURE_REQUEST_ID, 409);
+    }
+    node.version += 1;
+    node.body = content;
+    const size = new TextEncoder().encode(content).length;
+    node.entry = { ...node.entry, size, modified: new Date().toISOString(), etag: `${node.version}-${size}` };
+    return { bytes: size, etag: node.entry.etag! };
+  }
+
+  /** `POST /fs/glob`: every path under `cwd`, newest first (the fixtures have no pattern engine; `**` means all). */
+  glob(cwd: string, limit: number): { paths: string[]; truncated: boolean } {
+    const paths = [...this.nodes.keys()].filter((path) => path.startsWith(`${cwd}/`)).sort((a, b) => Date.parse(this.nodes.get(b)!.entry.modified) - Date.parse(this.nodes.get(a)!.entry.modified));
+    return { paths: paths.slice(0, limit), truncated: paths.length > limit };
   }
 
   /** `POST /fs/upload`: adds the file, numbering a taken name " (2)". */

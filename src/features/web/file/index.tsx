@@ -13,7 +13,7 @@ import { targetOf, type FileTarget } from "./target";
 import { useEntry } from "./useEntry";
 import { useOpenBox } from "./useOpenBox";
 
-export { BoxLinkHost } from "./BoxLinkHost";
+export { FileHost } from "./FileHost";
 
 /** Props of {@link FileTab}. */
 export type FileTabProps = {

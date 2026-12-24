@@ -100,7 +100,7 @@ export class FixtureWeb {
     }
     if ((m = /^POST \/web\/workspaces\/([^/]+)\/tabs$/.exec(route))) {
       owned(m[1]);
-      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, kind: "web", pinned: false, where: "box", order: t.tabs.length, url: String(input.url), title: String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", ...(typeof input.folder_id === "string" ? { folder_id: input.folder_id } : {}), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
+      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, kind: input.kind === "file" ? "file" : "web", ...(input.kind === "file" ? { path: String(input.path) } : {}), pinned: false, where: "box", order: t.tabs.length, url: input.kind === "file" ? "" : String(input.url), title: input.kind === "file" ? String(input.title ?? "") : String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", ...(typeof input.folder_id === "string" ? { folder_id: input.folder_id } : {}), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
       bump({ ...t, tabs: [...t.tabs, created] });
       return created;
     }

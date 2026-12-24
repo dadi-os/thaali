@@ -1033,6 +1033,43 @@ function webJobs() {
 }
 
 /**
+ * The file tab (`--flow flow-file-tab`) on the `web-files` scenario at 1440: a viewer per kind (code, Markdown rendered and as source, image, JSON, table, binary info, a folder), editing and
+ * the unsaved state, saving, a helper's change followed live and its diff, a helper's change under unsaved edits and the review it asks for, the refused save, a path that is gone, files failing, a long name, and quick open.
+ */
+function fileTabJobs() {
+  const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
+  const job = (name, steps, extra = {}) => ({ name: `flow-file-tab-${name}`, url: `${ORIGIN}/?fixtures=web-files`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-file-tab-${name}.png` }], ...extra });
+  const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
+  const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
+  const save = { eval: `document.querySelector(".cm-content").dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true })); 0` };
+  const helper = (path, text) => ({ eval: `window.__fixtures.writeAs(${JSON.stringify(path)}, ${JSON.stringify(text)}, "helper:b-1"); 0` });
+  const SCHEDULE = "/var/home/dadi/projects/thaali/src/schedule.ts";
+  const NOTES = "/var/home/dadi/projects/dadi-notes.md";
+  const wait = { wait: 1400 };
+  const edit = [open("schedule.ts"), wait, pressText("Edit"), { wait: 500 }];
+  return [
+    job("code", [open("schedule.ts"), wait]),
+    job("markdown", [open("dadi-notes.md"), wait]),
+    job("markdown-source", [open("dadi-notes.md"), wait, pressText("Edit"), { wait: 600 }]),
+    job("image", [open("receipt.png"), wait]),
+    job("json", [open("notes.json"), wait]),
+    job("table", [open("grades.csv"), wait]),
+    job("binary", [open("capture.bin"), wait]),
+    job("directory", [open("cse-431"), wait, { eval: `[...document.querySelectorAll("[data-path]")].find((el) => el.getAttribute("data-path").endsWith("syllabus.pdf"))?.click(); 0` }, { wait: 800 }]),
+    job("gone", [open("hw2.pdf"), wait]),
+    job("long-name", [open("A file whose name"), wait], { name: "flow-file-tab-long-name" }),
+    job("edit-dirty", [...edit, type("// reviewed\n"), { wait: 400 }]),
+    job("edit-saved", [...edit, type("// reviewed\n"), { wait: 300 }, save, { wait: 700 }]),
+    job("follow", [open("schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }]),
+    job("follow-diff", [open("schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }, pressText("Changes"), { wait: 900 }]),
+    job("pending", [...edit, type("// mine\n"), { wait: 300 }, helper(SCHEDULE, "export const rooms = [];\n"), { wait: 1200 }]),
+    job("conflict-diff", [...edit, type("// mine\n"), { wait: 300 }, helper(SCHEDULE, "export const rooms = [];\n"), { wait: 1200 }, pressText("Review"), { wait: 1000 }]),
+    job("failed", [{ eval: "window.__fixtures.failFiles(500); 0" }, open("schedule.ts"), wait]),
+    job("quick-open", [open("schedule.ts"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true })); 0` }, { wait: 600 }, { eval: `(() => { const el = document.querySelector("input[role=combobox]"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "sch"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),
+  ];
+}
+
+/**
  * The system sidebar's folders and typed tabs (`--flow web-folders`) on the `web-folders` scenario at 1440: folders closed and open, a folder holding one tab of each kind (page, file, terminal,
  * helper session at work), long names, a kind this version does not know and its page-region state, the folder and tab menus, the plus menu, renaming in place, keyboard focus, and drags (a tab over a folder, between
  * tabs of a folder, a folder reordered, a session refused the root). The changed neighbours (agent workspace, local pointers, empty, loading, offline) are captured once each.
@@ -1782,7 +1819,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperModalJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemFooterJobs(), ...yaadKindJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

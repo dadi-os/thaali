@@ -1,12 +1,13 @@
 import { useEffect, useRef } from "react";
 import { subscribeOpenBox } from "../../../contexts/files";
+import { QuickOpen } from "./QuickOpen";
 import { useOpenBox } from "./useOpenBox";
 
-/** Answers the app's requests to open a box path (see `contexts/files`): mounted once in the app frame. Renders nothing. */
-export function BoxLinkHost() {
+/** What the file tabs need from the app frame, mounted once: it answers requests to open a box path (see `contexts/files`) and hosts quick open. */
+export function FileHost() {
   const open = useOpenBox();
   const latest = useRef(open);
   latest.current = open;
   useEffect(() => subscribeOpenBox(({ path, folder, background }) => void latest.current(path, folder, { background })), []);
-  return null;
+  return <QuickOpen />;
 }

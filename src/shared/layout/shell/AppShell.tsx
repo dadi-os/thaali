@@ -5,7 +5,7 @@ import { PAGE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
 import { PageRegion, WebSidebar } from "../../../features/web";
 import { TakeoverModal } from "../../../features/agents/takeover";
-import { BoxLinkHost } from "../../../features/web/file";
+import { FileHost } from "../../../features/web/file";
 import { ForgetDeviceDialog } from "../../../features/onboarding/ForgetDevice";
 import { StatusLights } from "./StatusLights";
 import { Onboarding, type BootState } from "../../../features/onboarding";
@@ -119,7 +119,7 @@ export function AppShell() {
         </AnimatePresence>
       </div>
       <TakeoverModal />
-      <BoxLinkHost />
+      <FileHost />
       <Toaster />
       <PromptHost />
       <ContextMenuHost />

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
-import { setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
+import { runMenuAction, setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
 import { useSize } from "../../../shared/hooks/useSize";
@@ -475,7 +475,7 @@ export function WebSidebar() {
         anchor={newAnchor}
         onClose={() => setNewAnchor(null)}
         width={190}
-        actions={workspace === null ? [] : [{ id: "new-tab", label: "New tab", icon: "plus", run: () => newTab(workspace) }, { id: "new-folder", label: "New folder", icon: "folder", run: () => newFolder(workspace) }]}
+        actions={workspace === null ? [] : [{ id: "new-tab", label: "New tab", icon: "plus", run: () => newTab(workspace) }, { id: "new-folder", label: "New folder", icon: "folder", run: () => newFolder(workspace) }, "separator", { id: "open-file", label: "Open file…", shortcut: "mod+o", run: () => void runMenuAction("file.quickOpen") }]}
       />
       {dialogs}
     </aside>

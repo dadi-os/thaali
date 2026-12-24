@@ -25,7 +25,8 @@ export const editorTheme = EditorView.theme({
   ".cm-deletedChunk .cm-line": { color: "var(--error)" },
   ".cm-insertedLine": { backgroundColor: "var(--sage-fill)" },
   ".cm-deletedLine": { backgroundColor: "var(--error-fill)" },
-  ".cm-changedText": { backgroundColor: "var(--sage-active)" },
+  ".cm-changedText": { backgroundColor: "var(--sage-active)", textDecoration: "none" },
+  ".cm-insertedLine ins, .cm-deletedLine del, ins.cm-insertedLine, del.cm-deletedLine": { textDecoration: "none" },
   ".cm-chunkButtons": { display: "none" },
 });
 

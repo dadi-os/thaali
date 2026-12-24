@@ -31,6 +31,7 @@
         { "id": "tab.new", "text": "New Tab", "accel": "CmdOrCtrl+T" },
         { "id": "workspace.new", "text": "New Workspace…", "accel": "CmdOrCtrl+Shift+N" },
         { "id": "tab.openLocation", "text": "Open Location…", "accel": "CmdOrCtrl+L" },
+        { "id": "file.quickOpen", "text": "Open File…", "accel": "CmdOrCtrl+O" },
         { "separator": true },
         { "id": "tab.close", "text": "Close Tab", "accel": "CmdOrCtrl+W" },
         { "id": "window.close", "text": "Close Window", "accel": "CmdOrCtrl+Shift+W", "native": true },

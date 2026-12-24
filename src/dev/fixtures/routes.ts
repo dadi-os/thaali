@@ -1,3 +1,4 @@
+import { ApiError } from "../../shared/api/errors";
 import type { NasTask } from "../../shared/api/nas";
 import { applyCommand } from "../../features/ghar/model";
 import type { GharCommand, GharCommissionJob, GharDevice, GharTag } from "../../types/ghar";
@@ -166,6 +167,20 @@ export class Fixtures {
     return { ...agent, running: { working: false, waiting_on: [] }, presence: { ...agent.presence, state: "idle", activity: null, waiting_on: [], since: null } };
   }
 
+  /** The status every `/fs/*` request fails with while a flow holds the files down; null is working. */
+  private filesFailing: number | null = null;
+
+  /** Makes every file request fail with `status`, or work again with null. */
+  failFiles(status: number | null): void {
+    this.filesFailing = status;
+  }
+
+  /** Changes a file the way a helper's write does, for a flow that watches the tab follow it; returns the `fs_changed` event Nas would publish. */
+  writeAs(path: string, content: string, by: string): unknown {
+    this.files.write(path, content, undefined);
+    return { type: "fs_changed", path, mtime: Date.now() * 1_000_000, by, at: new Date().toISOString() };
+  }
+
   /** Ends an agent's work as Ankur's stop does, for a flow that watches the pill land. */
   endWork(agentId: string): void {
     this.stop(agentId);
@@ -180,9 +195,20 @@ export class Fixtures {
   private nas(route: string, url: URL, body: unknown, form: FormData | undefined, responseType: FixtureRequest["responseType"]): unknown {
     const s = this.scenario;
     if (route === "GET /health") return { status: "ok" };
+    if (this.filesFailing !== null && /^(GET|POST) \/fs\//.test(route)) {
+      throw new ApiError(`HTTP ${this.filesFailing}: {"error":{"type":"internal_error","message":"the disk did not answer"}}`, "http://nas.dadi", "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57", this.filesFailing);
+    }
     if (route === "GET /fs/list") return this.files.list(url.searchParams.get("path")!);
     if (route === "GET /fs/stat") return this.files.stat(url.searchParams.get("path")!);
     if (route === "GET /fs/raw") return this.files.raw(url.searchParams.get("path")!, responseType === "text" ? "text" : "blob");
+    if (route === "POST /fs/write") {
+      const write = body as { path: string; content: string; if_match?: string };
+      return this.files.write(write.path, write.content, write.if_match);
+    }
+    if (route === "POST /fs/glob") {
+      const glob = body as { cwd: string; limit: number };
+      return this.files.glob(glob.cwd, glob.limit);
+    }
     if (route === "POST /fs/upload") return this.files.upload(form!);
     if (route === "POST /fs/mkdir") return this.files.mkdir((body as { path: string }).path);
     if (route === "POST /fs/move") return this.files.move((body as { from: string; to: string }).from, (body as { from: string; to: string }).to);

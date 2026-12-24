@@ -89,6 +89,30 @@ function standard(): NasWebTree {
   };
 }
 
+/** The School workspace with a file tab of each kind of surface, a folder tab and one whose file is gone, at the workspace root. */
+function files(): NasWebTree {
+  const base = folders();
+  const here = "w-bio";
+  const file = (id: string, order: number, path: string, title: string): NasWebTab => ({ ...fixtureTab(id, here, order, false, title, "", { state: "frozen", where: "box" }), kind: "file", path });
+  const home = "box:///var/home/dadi";
+  return {
+    ...base,
+    folders: base.folders.map((folder) => (folder.id === "f-b0000001" ? { ...folder, path: `${home}/projects` } : folder)),
+    tabs: [
+      ...base.tabs,
+      file("f1", 10, `${home}/projects/thaali/src/schedule.ts`, "schedule.ts"),
+      file("f2", 11, `${home}/projects/dadi-notes.md`, "dadi-notes.md"),
+      file("f3", 12, `${home}/Inbox/2026-11/receipt.png`, "receipt.png"),
+      file("f4", 13, `${home}/Inbox/2026-11/notes.json`, "notes.json"),
+      file("f5", 14, `${home}/projects/data/grades.csv`, "grades.csv"),
+      file("f6", 15, `${home}/projects/data/capture.bin`, "capture.bin"),
+      file("f7", 16, `${home}/msu/semester-5/cse-431/`, "cse-431"),
+      file("f9", 18, `${home}/projects/dadi-notes.md`, "A file whose name is far longer than the room this sidebar gives it.md"),
+      file("f8", 17, `${home}/msu/semester-5/cse-431/submissions/hw2.pdf`, "hw2.pdf"),
+    ],
+  };
+}
+
 /** The School workspace with its tabs in folders: one of each kind, an empty folder, a kind this version does not know and a long name. */
 function folders(): NasWebTree {
   const base = standard();
@@ -197,6 +221,8 @@ export function webTree(scenario: Scenario): NasWebTree {
       return agents();
     case "web-folders":
       return folders();
+    case "web-files":
+      return files();
     default:
       return standard();
   }
