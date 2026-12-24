@@ -47,7 +47,7 @@ const GROW_S = 0.26;
  * Closing runs the same motion back and returns focus to the magnifier. Nothing under the header moves. Reduced motion is instant.
  */
 export function ThreadHeader({ onBack, title, error = null, onOpenDetails, onSearch, searching = false, searchField }: ThreadHeaderProps) {
-  const bubble = "pane-bubble max-w-full rounded-full py-[7px] pr-4 pl-[7px] text-[14.5px] leading-tight font-semibold";
+  const bubble = "pane-bubble max-w-full rounded-full px-3.5 py-[9px] text-[14.5px] leading-tight font-semibold";
   const reduced = useReducedMotion() ?? false;
   const [row, size] = useSize<HTMLDivElement>();
   const magnifier = useRef<HTMLButtonElement>(null);
@@ -94,13 +94,13 @@ export function ThreadHeader({ onBack, title, error = null, onOpenDetails, onSea
               type="button"
               onClick={(event) => onOpenDetails(event.currentTarget.getBoundingClientRect())}
               aria-label={`${title} details`}
-              className={`${bubble} pane-bubble--interactive inline-flex min-w-0 items-center gap-2.5 text-left text-ink`}
+              className={`${bubble} pane-bubble--interactive inline-flex min-w-0 items-center gap-1.5 text-left text-ink`}
             >
               <AgentName name={title} selectable={false} className="truncate leading-[19px]" />
               <span className="flex flex-none text-ink-ghost"><Icon name="chevron" size={10} /></span>
             </motion.button>
           ) : (
-            <motion.span key="title" {...FADE} className={`${bubble} inline-flex min-w-0 items-center gap-2.5 text-ink`}>
+            <motion.span key="title" {...FADE} className={`${bubble} inline-flex min-w-0 items-center gap-1.5 text-ink`}>
               <AgentName name={title} selectable className="truncate leading-[19px]" />
             </motion.span>
           )}
