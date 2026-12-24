@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { BytesFrame } from "./Frame";
 import { ViewerNotice } from "./Notice";
 import { useBytes } from "./useBytes";
-import { openExternal } from "../../../desktop/open";
+import { openExternal } from "../../../../shared/desktop/open";
 import type { FileSource } from "./source";
 
 /** The Word document drawn as pages by docx-preview. It builds DOM from the file's XML and runs no script; links open outside the app instead of navigating it. */

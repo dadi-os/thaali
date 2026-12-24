@@ -10,8 +10,8 @@ import { baseName, parseBoxHref } from "../../lib/content/boxLink";
 import { Tooltip } from "../../overlay/Tooltip";
 import { Icon } from "../../ui/Icon";
 import type { NasFileEntry } from "../../../types/nas";
-import { iconFor, statKey } from "./Explorer";
-import { fileActions } from "./fileActions";
+import { iconFor, statKey } from "../../../features/web/file/explorer";
+import { fileActions } from "../../../features/web/file/fileActions";
 
 
 /** How long a link's check that its file still exists is reused, in ms. */

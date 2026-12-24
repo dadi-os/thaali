@@ -8,7 +8,7 @@ import type { NasFileEntry } from "../../../../types/nas";
 
 const HOME = "/var/home/dadi";
 const nas = vi.hoisted(() => ({ listFiles: vi.fn() }));
-vi.mock("../../../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api")>()), nas }));
+vi.mock("../../../../shared/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../../shared/api")>()), nas }));
 
 import { FolderTree } from "./FolderTree";
 

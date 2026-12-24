@@ -1,17 +1,17 @@
 import { recordUndo } from "../../../../contexts/undo";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { AnchoredMenu } from "../../../overlay/AnchoredMenu";
-import { ConfirmDialog } from "../../../overlay/ConfirmDialog";
-import { failureProps } from "../../../lib/ux/moduleState";
-import { failureFacts } from "../../../states/failure";
-import { StaleBanner, StateView } from "../../../states/ModuleState";
-import { BOX_HOME, baseName, parentPath } from "../../../lib/content/boxLink";
-import { useSize } from "../../../hooks/useSize";
-import { IconButton } from "../../../ui/Button";
-import { Breadcrumb, type BreadcrumbItem } from "../../../ui/Breadcrumb";
-import { Icon } from "../../../ui/Icon";
-import { Skeleton } from "../../../ui/Skeleton";
+import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
+import { ConfirmDialog } from "../../../../shared/overlay/ConfirmDialog";
+import { failureProps } from "../../../../shared/lib/ux/moduleState";
+import { failureFacts } from "../../../../shared/states/failure";
+import { StaleBanner, StateView } from "../../../../shared/states/ModuleState";
+import { BOX_HOME, baseName, parentPath } from "../../../../shared/lib/content/boxLink";
+import { useSize } from "../../../../shared/hooks/useSize";
+import { IconButton } from "../../../../shared/ui/Button";
+import { Breadcrumb, type BreadcrumbItem } from "../../../../shared/ui/Breadcrumb";
+import { Icon } from "../../../../shared/ui/Icon";
+import { Skeleton } from "../../../../shared/ui/Skeleton";
 import type { NasFileEntry } from "../../../../types/nas";
 import { copyLinks, createFolder, fileActions, moveEntries, putBack, renameEntry, trashEntries, uploadFiles, type FileActionDeps, type Moved } from "../fileActions";
 import { FileList } from "./FileList";
@@ -19,7 +19,7 @@ import { FolderTree } from "./FolderTree";
 import { arrange, DEFAULT_SORT, isFolder, nextSort, type Sort, type SortKey } from "./listing";
 import { MovePicker } from "./MovePicker";
 import { useFolder, useRefreshFiles } from "./useFolder";
-import { Splitter, useSplit, type SplitBounds } from "../../../ui/Splitter";
+import { Splitter, useSplit, type SplitBounds } from "../../../../shared/ui/Splitter";
 
 /** The explorer is narrower than this, in px, before the filter takes its own row and the folder tree hides behind a toggle. */
 const NARROW_PX = 900;

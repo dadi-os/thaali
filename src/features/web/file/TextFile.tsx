@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useReducer, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
-import { RenderedBody } from "../../../shared/components/Files/FilePreview";
-import { boxSource } from "../../../shared/components/Files/FilePreview";
+import { RenderedBody } from "./FilePreview";
+import { boxSource } from "./FilePreview";
 import { MarkdownBody } from "../../../shared/components/Markdown";
-import { statKey } from "../../../shared/components/Files/Explorer";
+import { statKey } from "./explorer";
 import { useShortcut } from "../../../shared/interaction/shortcuts";
 import { failureFacts } from "../../../shared/states/failure";
 import { Button } from "../../../shared/ui/Button";

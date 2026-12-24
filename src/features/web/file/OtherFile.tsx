@@ -1,11 +1,11 @@
-import { boxSource } from "../../../shared/components/Files/FilePreview";
-import { OpenWithButton } from "../../../shared/components/Files/viewers/Notice";
-import { RenderedBody } from "../../../shared/components/Files/FilePreview";
+import { boxSource } from "./FilePreview";
+import { OpenWithButton } from "./viewers/Notice";
+import { RenderedBody } from "./FilePreview";
 import { attachmentSizeLabel } from "../../../shared/lib/content/attachments";
-import { bytesLabel } from "../../../shared/components/Files/viewers/useBytes";
+import { bytesLabel } from "./viewers/useBytes";
 import { useQuery } from "@tanstack/react-query";
 import { pushToast } from "../../../contexts/toasts";
-import { saveEntry } from "../../../shared/components/Files/fileActions";
+import { saveEntry } from "./fileActions";
 import { failureFacts } from "../../../shared/states/failure";
 import { Button } from "../../../shared/ui/Button";
 import type { NasFileEntry, NasWebTab } from "../../../types/nas";

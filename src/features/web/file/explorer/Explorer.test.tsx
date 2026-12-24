@@ -4,15 +4,15 @@ import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "motion/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError } from "../../../api/errors";
+import { ApiError } from "../../../../shared/api/errors";
 import type { NasFileEntry, NasFileList } from "../../../../types/nas";
 
 const HOME = "/var/home/dadi";
 
 const nas = vi.hoisted(() => ({ listFiles: vi.fn(), uploadFile: vi.fn(), trashFile: vi.fn(), moveFile: vi.fn(), makeFolder: vi.fn() }));
 const connection = vi.hoisted(() => ({ state: "connected" }));
-vi.mock("../../../api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../api")>()), nas }));
-vi.mock("../../../hooks/useConnection", () => ({ useConnection: () => ({ state: connection.state }) }));
+vi.mock("../../../../shared/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../../shared/api")>()), nas }));
+vi.mock("../../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: connection.state }) }));
 
 import { Explorer } from "./Explorer";
 

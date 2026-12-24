@@ -1,9 +1,9 @@
 import { note } from "../../../contexts/note";
-import { nas } from "../../api";
-import { copyText } from "../../desktop/clipboard";
-import { saveFile } from "../../desktop/download";
-import type { ActionList } from "../../interaction/actions";
-import { boxHref, childPath, parentPath } from "../../lib/content/boxLink";
+import { nas } from "../../../shared/api";
+import { copyText } from "../../../shared/desktop/clipboard";
+import { saveFile } from "../../../shared/desktop/download";
+import type { ActionList } from "../../../shared/interaction/actions";
+import { boxHref, childPath, parentPath } from "../../../shared/lib/content/boxLink";
 import type { NasFileEntry } from "../../../types/nas";
 
 /** What the actions on files need from the surface that shows them; an action whose handler is absent is not offered. */

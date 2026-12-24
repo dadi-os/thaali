@@ -1,4 +1,4 @@
-import { isTextMediaType } from "../../../lib/content/attachments";
+import { isTextMediaType } from "../../../../shared/lib/content/attachments";
 
 /** How the viewer shows a file. */
 export type ViewKind =

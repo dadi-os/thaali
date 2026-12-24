@@ -1,4 +1,4 @@
-import { MarkdownBody } from "../../Markdown";
+import { MarkdownBody } from "../../../../shared/components/Markdown";
 import { ViewerNotice } from "./Notice";
 import type { FileSource } from "./source";
 

@@ -3,7 +3,7 @@ import { ApiError } from "../../../shared/api/errors";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useModuleState } from "../../../shared/hooks/useModuleState";
-import { statKey } from "../../../shared/components/Files/Explorer";
+import { statKey } from "./explorer";
 
 /** What a path is on the box right now, as the tab shows it: its stat, or why there is none. The stat is read again whenever `fs_changed` names the path and whenever the event stream reopens. */
 export function useEntry(path: string) {

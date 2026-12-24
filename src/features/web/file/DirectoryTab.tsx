@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { FilePane } from "../../../shared/components/Files/FilePreview";
-import { Explorer } from "../../../shared/components/Files/Explorer";
+import { FilePane } from "./FilePreview";
+import { Explorer } from "./explorer";
 import { useOpenBox } from "./useOpenBox";
 import type { NasFileEntry } from "../../../types/nas";
 

@@ -1,5 +1,5 @@
-import { isTextMediaType } from "../../../lib/content/attachments";
-import type { IconName } from "../../../ui/Icon";
+import { isTextMediaType } from "../../../../shared/lib/content/attachments";
+import type { IconName } from "../../../../shared/ui/Icon";
 import type { NasFileEntry } from "../../../../types/nas";
 
 /** The columns the list sorts by. */

@@ -7,7 +7,7 @@ import {
   FileViewBody,
   useFileView,
   type FileSource,
-} from "../../shared/components/Files/FilePreview";
+} from "../../features/web/file/FilePreview";
 import { MarkdownBody } from "../../shared/components/Markdown";
 import type { NasFileEntry } from "../../types/nas";
 import { CASES } from "./cases";

@@ -1,7 +1,7 @@
 import { Component, useState, type ReactNode } from "react";
-import { Button, IconButton } from "../../../ui/Button";
-import { openWithDefaultApp } from "../../../desktop/download";
-import { logLine } from "../../../lib/log";
+import { Button, IconButton } from "../../../../shared/ui/Button";
+import { openWithDefaultApp } from "../../../../shared/desktop/download";
+import { logLine } from "../../../../shared/lib/log";
 import type { FileSource } from "./source";
 
 /** What a failed or unsupported viewer says, in words a person can act on. */

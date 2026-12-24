@@ -1,4 +1,4 @@
-import { extensionOf, viewKind, type ViewKind } from "../../../shared/components/Files/viewers/kinds";
+import { extensionOf, viewKind, type ViewKind } from "./viewers/kinds";
 
 /** The most text the tab opens, in bytes; past it the tab says so and offers the file's bytes instead of stalling the window. */
 export const TEXT_MAX_BYTES = 2 * 1024 * 1024;

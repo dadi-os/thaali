@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
-import type { ActionList } from "../../../interaction/actions";
-import { useContextActions } from "../../../interaction/contextMenu";
-import { Icon } from "../../../ui/Icon";
+import type { ActionList } from "../../../../shared/interaction/actions";
+import { useContextActions } from "../../../../shared/interaction/contextMenu";
+import { Icon } from "../../../../shared/ui/Icon";
 import type { NasFileEntry } from "../../../../types/nas";
 import { iconFor, isFolder, modifiedLabel, sizeLabel, type Sort, type SortKey } from "./listing";
 
@@ -63,7 +63,7 @@ function NameField({ initial, label, onCommit, onCancel }: { initial: string; la
     const input = field.current;
     if (input !== null) {
       input.focus();
-      input.setSelectionRange(0, initial.includes(".") ? initial.lastIndexOf(".") : initial.length);
+      input.setSelectionRange(0, initial.includes("./index.ts") ? initial.lastIndexOf("./index.ts") : initial.length);
     }
   }, [initial]);
   return (

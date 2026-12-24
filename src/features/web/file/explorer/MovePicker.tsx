@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Dialog } from "../../../overlay/Dialog";
-import { Button, ButtonGroup } from "../../../ui/Button";
+import { Dialog } from "../../../../shared/overlay/Dialog";
+import { Button, ButtonGroup } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import { FolderTree } from "./FolderTree";
 

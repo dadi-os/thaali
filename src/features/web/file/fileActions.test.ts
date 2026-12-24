@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Action } from "../../interaction/actions";
+import type { Action } from "../../../shared/interaction/actions";
 import type { NasFileEntry } from "../../../types/nas";
 
 const nas = vi.hoisted(() => ({
@@ -11,9 +11,9 @@ const nas = vi.hoisted(() => ({
 }));
 const copyText = vi.hoisted(() => vi.fn(async () => undefined));
 const saveFile = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("../../api", () => ({ nas }));
-vi.mock("../../desktop/clipboard", () => ({ copyText }));
-vi.mock("../../desktop/download", () => ({ saveFile }));
+vi.mock("../../../shared/api", () => ({ nas }));
+vi.mock("../../../shared/desktop/clipboard", () => ({ copyText }));
+vi.mock("../../../shared/desktop/download", () => ({ saveFile }));
 
 import { copyLinks, createFolder, fileActions, moveEntries, renameEntry, trashEntries, uploadFiles } from "./fileActions";
 

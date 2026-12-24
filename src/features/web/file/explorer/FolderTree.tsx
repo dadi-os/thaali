@@ -1,9 +1,9 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { nas } from "../../../api";
-import { BOX_HOME, ancestorsOf, parentPath } from "../../../lib/content/boxLink";
-import { Expandable } from "../../../ui/Expandable";
-import { Skeleton } from "../../../ui/Skeleton";
+import { nas } from "../../../../shared/api";
+import { BOX_HOME, ancestorsOf, parentPath } from "../../../../shared/lib/content/boxLink";
+import { Expandable } from "../../../../shared/ui/Expandable";
+import { Skeleton } from "../../../../shared/ui/Skeleton";
 import { listKey } from "./useFolder";
 
 /** How long a folder's listing is reused by the tree before it asks Nas again, in ms. */

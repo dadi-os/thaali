@@ -12,8 +12,8 @@ import { PreviewModal } from "../../overlay/PreviewModal";
 import { failureProps } from "../../lib/ux/moduleState";
 import { StateView } from "../../states/ModuleState";
 import type { NasFileEntry } from "../../../types/nas";
-import { Explorer, resolveBoxPath, type BoxTarget } from "./Explorer";
-import { FilePane } from "./FilePreview";
+import { Explorer, resolveBoxPath, type BoxTarget } from "../../../features/web/file/explorer";
+import { FilePane } from "../../../features/web/file/FilePreview";
 
 /** Props of {@link FileModal}. */
 export type FileModalProps = {
