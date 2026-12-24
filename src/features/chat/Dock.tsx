@@ -6,6 +6,8 @@ import { useDismiss } from "../../shared/interaction/dismiss";
 import { RISE } from "../../shared/motion";
 import { IconButton } from "../../shared/ui/Button";
 import { Icon } from "../../shared/ui/Icon";
+import { LinkMenu, useLinkMenu } from "../../shared/components/LinkMenu";
+import { LINK_DRAG_TYPE } from "../../shared/interaction/linkDrag";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../shared/lib/content/attachments";
 
 /** The open dock's textarea bounds, line height and padding around the field, from the composer it grows into. */
@@ -88,7 +90,11 @@ export function Dock({
   const placeholder = offline ? "dadi unreachable" : routing ? "Dadi is busy" : "Talk to Dadi";
   const classes = ["dock", open ? "open" : "", routing ? "routing" : "", offline ? "disabled" : ""].filter(Boolean).join(" ");
 
+  const link = useLinkMenu(draft, onDraft, textareaRef);
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (link.onKeyDown(e)) {
+      return;
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       if (canSend) {
@@ -138,19 +144,26 @@ export function Dock({
         </AnimatePresence>
         <div
           data-bare-field
-          className="flex items-end gap-1 p-2"
+          className="relative flex items-end gap-1 p-2"
           onDragOver={(e) => {
-            if (!offline && e.dataTransfer.types.includes("Files")) {
+            if (!offline && (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(LINK_DRAG_TYPE))) {
               e.preventDefault();
             }
           }}
           onDrop={(e) => {
+            const dropped = e.dataTransfer.getData(LINK_DRAG_TYPE);
+            if (!offline && dropped !== "") {
+              e.preventDefault();
+              link.insert(dropped);
+              return;
+            }
             if (!offline && e.dataTransfer.files.length > 0) {
               e.preventDefault();
               onPickFiles(e.dataTransfer.files);
             }
           }}
         >
+          <LinkMenu menu={link} />
           <IconButton
             icon="plus"
             label="Add"
@@ -170,7 +183,11 @@ export function Dock({
             placeholder={placeholder}
             value={draft}
             disabled={offline}
-            onChange={(e) => onDraft(e.target.value)}
+            {...link.field}
+            onChange={(e) => {
+              onDraft(e.target.value);
+              link.field.onSelect(e);
+            }}
             onKeyDown={onKeyDown}
             onPaste={(e) => {
               const files = Array.from(e.clipboardData.files);

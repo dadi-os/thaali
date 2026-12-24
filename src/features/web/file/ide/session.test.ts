@@ -32,4 +32,12 @@ describe("Session", () => {
     expect(calls).toBeGreaterThan(0);
     expect(session.snapshot()).toBeGreaterThan(0);
   });
+
+  it("carries the end of a line range in the reveal", () => {
+    const session = new Session("/r", "/r/a");
+    session.show("/r/a", { line: 40, endLine: 52 });
+    expect(session.reveal).toMatchObject({ line: 40, endLine: 52 });
+    session.show("/r/a", { line: 3 });
+    expect(session.reveal?.endLine).toBeUndefined();
+  });
 });

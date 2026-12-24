@@ -114,6 +114,14 @@ const indentGuides = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations },
 );
 
+/** Where a reveal puts the selection: from its start line and column through the end of its `endLine`, or just a cursor at the start when it names no range. */
+export function revealRange(doc: Text, reveal: Pick<Reveal, "line" | "col" | "endLine">): { anchor: number; head: number } {
+  const clamp = (line: number) => doc.line(Math.min(Math.max(line, 1), doc.lines));
+  const first = clamp(reveal.line);
+  const anchor = Math.min(first.from + reveal.col - 1, first.to);
+  return { anchor, head: reveal.endLine === undefined || reveal.endLine <= reveal.line ? anchor : clamp(reveal.endLine).to };
+}
+
 /** What the status line says of the cursor. */
 type Place = { line: number; col: number; selected: number; carets: number; lines: number };
 
@@ -279,9 +287,8 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
   useEffect(() => {
     const editor = view.current;
     if (reveal !== null && reveal.path === path && editor !== null) {
-      const line = editor.state.doc.line(Math.min(Math.max(reveal.line, 1), editor.state.doc.lines));
-      const at = Math.min(line.from + reveal.col - 1, line.to);
-      editor.dispatch({ selection: { anchor: at }, effects: EditorView.scrollIntoView(at, { y: "center" }) });
+      const { anchor, head } = revealRange(editor.state.doc, reveal);
+      editor.dispatch({ selection: { anchor, head }, effects: EditorView.scrollIntoView(anchor, { y: "center" }) });
       editor.focus();
     }
   }, [reveal, path]);

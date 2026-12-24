@@ -2,6 +2,7 @@
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Dock, type DockProps } from "./Dock";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,7 +39,7 @@ function render(draft: string, routing: boolean, onSend: () => void): void {
     onSend,
     textareaRef: createRef<HTMLTextAreaElement>(),
   };
-  act(() => root.render(<Dock {...props} />));
+  act(() => root.render(<QueryClientProvider client={new QueryClient()}><Dock {...props} /></QueryClientProvider>));
 }
 
 describe("Dock while the router works", () => {

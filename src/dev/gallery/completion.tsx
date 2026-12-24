@@ -20,11 +20,11 @@ const LATEX = ["\\section{Intro}", "", "We have $x = \\fra"].join("\n");
 
 const NOTES = ["# Notes", "", "See [the card](./src/components/", "", "Then $\\fra$"].join("\n");
 
-function EditorCase({ path, ext, text, line, col }: { path: string; ext: string; text: string; line: number; col: number }) {
+function EditorCase({ path, ext, text, line, col, endLine }: { path: string; ext: string; text: string; line: number; col: number; endLine?: number }) {
   const held = useMemo(() => new Map<string, EditorState>(), []);
   return (
     <div style={{ width: 760, height: 360, padding: 12, background: "var(--bone)" }}>
-      <Editor path={path} text={text} ext={ext} held={held} unsaved={false} base={text} readOnly={false} compare={null} viewState={undefined} reveal={{ path, line, col, nonce: 1 }} onDirty={() => {}} onEdit={() => {}} onBlur={() => {}} onView={() => {}} hunks={[]} onPeek={() => {}} handle={null} />
+      <Editor path={path} text={text} ext={ext} held={held} unsaved={false} base={text} readOnly={false} compare={null} viewState={undefined} reveal={{ path, line, col, nonce: 1, ...(endLine === undefined ? {} : { endLine }) }} onDirty={() => {}} onEdit={() => {}} onBlur={() => {}} onView={() => {}} hunks={[]} onPeek={() => {}} handle={null} />
     </div>
   );
 }
@@ -47,5 +47,10 @@ CASES["completion.markdown"] = () => (
 CASES["completion.latex"] = () => (
   <Connected>
     <EditorCase path="/var/home/dadi/projects/thaali/paper.tex" ext="tex" text={LATEX} line={3} col={18} />
+  </Connected>
+);
+CASES["files.reveal.range"] = () => (
+  <Connected>
+    <EditorCase path="/var/home/dadi/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={4} col={1} endLine={7} />
   </Connected>
 );

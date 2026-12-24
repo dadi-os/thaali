@@ -4,7 +4,7 @@ import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
 import { opensFor } from "./model";
 
 /** Where a request to show a place in a file lands: the line, and the column when the request knows it. `nonce` makes a repeated request to the same place count again. */
-export type Reveal = { path: string; line: number; col: number; nonce: number };
+export type Reveal = { path: string; line: number; col: number; nonce: number; /** The last line of a range (`#L40-L52`); absent for a single place. */ endLine?: number };
 
 /** How far back the trail of shown places is kept. */
 const TRAIL_MAX = 50;
@@ -52,9 +52,9 @@ export class Session {
   }
 
   /** Shows `path` and puts it on the trail; its folders open in the tree. A place already on show only moves the reveal. */
-  show(path: string, place?: { line: number; col?: number }): void {
+  show(path: string, place?: { line: number; col?: number; endLine?: number }): void {
     if (place !== undefined) {
-      this.reveal = { path, line: place.line, col: place.col ?? 1, nonce: (this.reveal?.nonce ?? 0) + 1 };
+      this.reveal = { path, line: place.line, col: place.col ?? 1, ...(place.endLine === undefined ? {} : { endLine: place.endLine }), nonce: (this.reveal?.nonce ?? 0) + 1 };
     }
     if (path !== this.current) {
       this.trail = [...this.trail.slice(0, this.at + 1), path].slice(-TRAIL_MAX);
