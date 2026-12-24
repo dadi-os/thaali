@@ -1071,7 +1071,7 @@ function fileTabJobs() {
 /**
  * The terminal tab (`--flow terminal`) on the `web-terminals` scenario at 1440: a live shell (running and at a prompt), long output, search in the scrollback, the actions menu, a dropped socket
  * reattaching, a socket that cannot be reached (reconnecting), the shell ended, the session gone, a refusal and an old box, and a helper's shell in each state (working beside its agent's browser tab, working with
- * the Interrupt sign under the pointer, idle, asking), with the agents' workspace opened to show browser and terminal tabs together.
+ * the Interrupt button in its toolbar, idle, asking), with the agents' workspace opened to show browser and terminal tabs together.
  */
 function terminalTabJobs() {
   const job = (name, steps, extra = {}) => ({ name: `flow-terminal-${name}`, url: `${ORIGIN}/?fixtures=web-terminals`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-terminal-${name}.png` }], ...extra });
@@ -1093,7 +1093,7 @@ function terminalTabJobs() {
     job("old-box", [open("old box"), wait]),
     job("agents-both", [...agent("application-manager")]),
     job("helper-working", [...agent("application-manager", "Run the migration")]),
-    job("helper-interrupt", [...agent("coding-manager", "Build the thaali release"), { wait: 1500 }, { eval: `document.querySelector(".web-interrupt")?.parentElement?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); 0` }, { wait: 500 }]),
+    job("helper-interrupt", [...agent("coding-manager", "Build the thaali release"), { wait: 1500 }, { eval: expectText("Interrupt") }]),
     job("helper-asking", [...agent("research-specialist", "Collect the benchmark")]),
     job("helper-idle", [...agent("research-specialist", "Tidy the Inbox")]),
     job("end-shell", [open("thaali"), wait, { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); window.dispatchEvent(new KeyboardEvent("keydown", { key: "w", metaKey: true, bubbles: true })); 0` }, { wait: 700 }]),
