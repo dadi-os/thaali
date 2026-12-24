@@ -124,14 +124,14 @@ function logFiles(home) {
   return found;
 }
 
-/** The `native_op` lines the app logged at or after `since` (an ISO time), oldest first: `{ at (ms), msg }`. */
-export function nativeOpLines(home, since) {
+/** The lines with `code` (`native_op` unless given) the app logged at or after `since` (an ISO time), oldest first: `{ at (ms), msg }`. */
+export function nativeOpLines(home, since, code = "native_op") {
   const lines = [];
   for (const file of logFiles(home)) {
     for (const line of fs.readFileSync(file, "utf8").split("\n")) {
       try {
         const entry = JSON.parse(line);
-        if (entry.code === "native_op" && entry.time >= since) lines.push({ at: Date.parse(entry.time), msg: String(entry.msg) });
+        if (entry.code === code && entry.time >= since) lines.push({ at: Date.parse(entry.time), msg: String(entry.msg) });
       } catch {
         /* not a log line */
       }

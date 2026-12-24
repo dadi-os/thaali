@@ -202,6 +202,13 @@ try {
   await openerEval(`window.open("http://localhost:${popupPage.address().port}/", "p", "width=400,height=300") !== null`, true);
   const got = await soft("the popup's message", 20, async () => (await openerEval("window.__got ?? ''")) === "from-popup");
   console.log(`ok: popup kept window.opener and posted back (${got})`);
+  // A plain window.open that no press asked for (a page opening a link after a fetch) is not blocked: the app decides to open it as a tab, behind, and logs the decision.
+  const plainUrl = `http://localhost:${popupPage.address().port}/plain`;
+  const asked = new Date().toISOString();
+  await openerEval(`void window.open(${JSON.stringify(plainUrl)})`);
+  const decided = await soft("the decision on a window.open without a press", 20, async () => nativeOpLines(home, asked, "window_open_request").find((line) => line.msg.includes(`url=${plainUrl}`))?.msg);
+  if (!decided.includes("opener=opener") || !decided.includes("decision=allow:background_tab")) throw new Error(`a window.open without a press was not opened as a background tab: ${decided}`);
+  console.log("ok: a window.open without a press is opened as a background tab, and the decision is logged");
   openerPage.close();
   popupPage.close();
 } catch (error) {

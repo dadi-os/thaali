@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
+import { note } from "../../../contexts/note";
 import { placeAfterOpener } from "../paging";
 import { createPopupGate } from "./popupGate";
 import { webOutbox } from "../data/webOutbox";
@@ -100,13 +101,25 @@ export function useLocalEngine(): void {
           report(event);
         }
         if (event.kind === "popup") {
-          const opener = held.current?.tabs.find((tab) => tab.id === event.opener);
-          if (opener !== undefined && popupGate.current(event.opener, event.url, Date.now())) {
+          // The tab opens beside the one that asked; when the tree does not hold that tab yet, it still opens, in the workspace on show.
+          const current = held.current;
+          const opener = current?.tabs.find((tab) => tab.id === event.opener);
+          const workspace = opener?.workspace_id ?? (current === undefined ? null : selectedWorkspace(current, localStorage.getItem(SELECTED_KEY)));
+          if (workspace === null) {
+            logLine("warn", `popup_dropped opener=${event.opener} url=${event.url} reason=no_workspace`, "popup_dropped");
+          } else if (!popupGate.current(event.opener, event.url, Date.now())) {
+            logLine("info", `popup_dropped opener=${event.opener} url=${event.url} reason=repeat`, "popup_dropped");
+          } else {
             actions
-              .createTab(opener.workspace_id, event.url, placeAfterOpener(opener))
+              .createTab(workspace, event.url, opener === undefined ? undefined : placeAfterOpener(opener))
               .then((created) => {
-                logLine("info", `tab_created_for_popup opener=${event.opener} tab=${created.id} url=${event.url}`, "tab_created_for_popup");
-                setOpenTab(created.id);
+                logLine("info", `tab_created_for_popup opener=${event.opener} tab=${created.id} url=${event.url} background=${event.background}`, "tab_created_for_popup");
+                // A window no press asked for opens behind, and says so quietly; one a person asked for is shown.
+                if (event.background) {
+                  note("Opened a new tab");
+                } else {
+                  setOpenTab(created.id);
+                }
               })
               .catch((error) => pushToast({ key: "web-popup", tone: "error", title: "Couldn’t open the link", body: failureWords(error) }));
           }

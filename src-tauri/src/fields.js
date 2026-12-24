@@ -72,6 +72,10 @@
   window.addEventListener("resize", watch);
   // A press on the page never reaches the app's own document, so the app is told of it (to put away an address being edited).
   window.addEventListener("pointerdown", (event) => { if (event.isTrusted) send({ t: "pagedown" }); }, true);
+  // A press, or Enter or Space, in any frame: the app opens a window the page asks for right after it in front, and one nothing asked for behind.
+  const pressed = (event) => { if (event.isTrusted) bind({ t: "press" }); };
+  window.addEventListener("pointerdown", pressed, true);
+  window.addEventListener("keydown", (event) => { if (!event.repeat && (event.key === "Enter" || event.key === " ")) pressed(event); }, true);
   // While the app shows its suggestion it sets `__dadiFields.open` to the number of rows; the arrow keys then move in it, Enter takes the
   // highlighted one and Escape puts it away. The keys go to the app, which owns the highlight.
   let armed = false;

@@ -1,3 +1,4 @@
+#import <AppKit/AppKit.h>
 #import <CoreServices/CoreServices.h>
 #import <Foundation/Foundation.h>
 
@@ -24,4 +25,39 @@ int thaali_set_default_browser(void) {
         OSStatus https = LSSetDefaultHandlerForURLScheme(CFSTR("https"), mine);
         return http != noErr ? (int)http : (int)https;
     }
+}
+
+// Makes this app the active one with `window` (an NSWindow, or NULL for the app's main window) in front and key. Activating the app is what
+// brings it over the app that was in use and moves to the Space its window is on; ordering a window front does neither.
+void thaali_bring_forward(void *window) {
+    NSWindow *given = (__bridge NSWindow *)window;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSApplication *app = [NSApplication sharedApplication];
+        NSWindow *target = given;
+        if (target == nil) {
+            target = app.mainWindow;
+        }
+        if (target == nil) {
+            for (NSWindow *candidate in app.windows) {
+                if (candidate.canBecomeMainWindow) {
+                    target = candidate;
+                    break;
+                }
+            }
+        }
+        if (app.isHidden) {
+            [app unhide:nil];
+        }
+        if (target.isMiniaturized) {
+            [target deminiaturize:nil];
+        }
+        [target makeKeyAndOrderFront:nil];
+        // macOS 14 replaced activateIgnoringOtherApps: with activate. The call that brought this here (a link opened from another app, a click
+        // on the Dock or tray) is the user's, so the system grants it.
+        if (@available(macOS 14.0, *)) {
+            [app activate];
+        } else {
+            [app activateIgnoringOtherApps:YES];
+        }
+    });
 }

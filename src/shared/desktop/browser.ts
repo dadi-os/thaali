@@ -8,7 +8,8 @@ export type PageRect = { x: number; y: number; width: number; height: number };
 /** What the engine tells React; `tab` is the id React gave `open`. */
 export type BrowserEvent =
   | { kind: "state"; tab: string; url: string | null; title: string | null; loading: boolean | null; can_back: boolean | null; can_forward: boolean | null; favicon: string | null }
-  | { kind: "popup"; opener: string; url: string }
+  /** A page asked for a new window; `background` when no press asked for it, so the tab opens without being shown. */
+  | { kind: "popup"; opener: string; url: string; background: boolean }
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   | { kind: "login_submitted"; tab: string; host: string; username: string }

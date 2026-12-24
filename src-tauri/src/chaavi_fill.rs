@@ -208,11 +208,16 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                     let f = frames.lock().unwrap();
                     v["executionContextId"].as_i64().and_then(|id| f.contexts.get(&id)).is_some_and(|frame| Some(frame) == f.top.as_ref())
                 };
+                let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
+                let Some(tab_id) = tab.get() else { return };
+                // A press in any frame of the page counts (a link inside an embedded frame is still clicked); all it decides is whether a window the
+                // page then opens takes the screen or opens behind.
+                if c["t"] == "press" {
+                    return crate::browser::note_press(&tab_id);
+                }
                 if !from_top {
                     return;
                 }
-                let Ok(c) = serde_json::from_str::<Value>(v["payload"].as_str().unwrap_or_default()) else { return };
-                let Some(tab_id) = tab.get() else { return };
                 if c["t"] == "key" {
                     if let Some(key) = c["key"].as_str().filter(|k| c["n"] == nonce.as_str() && (crate::browser::PAGE_CHORDS.contains(k) || *k == crate::browser::UNDO_CHORD)) {
                         crate::browser::emit_key(&handle, &tab_id, key);

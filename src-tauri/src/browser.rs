@@ -46,6 +46,66 @@ fn fresh_request(seen: &mut Vec<(String, String, Instant)>, opener: &str, url: &
     true
 }
 
+/// When each tab's page was last pressed or had Enter or Space pressed in it (tab, when), for telling a window a person asked for from one a script opened on its own.
+static LAST_PRESS: Mutex<Vec<(String, Instant)>> = Mutex::new(Vec::new());
+/// How long after a press a new window still counts as asked for by it: the time Chromium itself gives a press (a page may fetch an address first, then open it).
+const PRESS_ACTIVE: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Notes that `tab`'s page was pressed just now.
+pub(crate) fn note_press(tab: &str) {
+    let now = Instant::now();
+    let mut presses = LAST_PRESS.lock().unwrap_or_else(|e| e.into_inner());
+    presses.retain(|(t, at)| t != tab && now.duration_since(*at) < PRESS_ACTIVE);
+    presses.push((tab.to_string(), now));
+}
+
+/// Whether `tab` was pressed within [`PRESS_ACTIVE`].
+fn pressed_lately(presses: &[(String, Instant)], tab: &str, now: Instant) -> bool {
+    presses.iter().any(|(t, at)| t == tab && now.duration_since(*at) < PRESS_ACTIVE)
+}
+
+/// What becomes of a page's request for a new window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NewWindow {
+    /// A window of the engine's own, linked to its opener: a sign-in or OAuth window, which was given a size.
+    Popup,
+    /// A tab beside the opener. `background`: no press asked for it, so it opens without taking the screen.
+    Tab { background: bool },
+    /// Not opened, and why.
+    Deny(&'static str),
+}
+
+impl NewWindow {
+    /// The decision as the log tells it: `allow:popup`, `allow:tab`, `allow:background_tab` or `deny:<reason>`.
+    fn words(self) -> String {
+        match self {
+            NewWindow::Popup => "allow:popup".into(),
+            NewWindow::Tab { background: false } => "allow:tab".into(),
+            NewWindow::Tab { background: true } => "allow:background_tab".into(),
+            NewWindow::Deny(reason) => format!("deny:{reason}"),
+        }
+    }
+}
+
+/// Decides a window-open request. A page's request always opens something, with two exceptions: the page is no tab's (a spare, which runs no site), and the
+/// request is a repeat of one that was just opened (`fresh` is false). A request no press asked for is not refused; it opens in the background.
+fn decide_new_window(opener_known: bool, sized: bool, pressed: bool, fresh: bool) -> NewWindow {
+    if !opener_known {
+        NewWindow::Deny("no_tab")
+    } else if !fresh {
+        NewWindow::Deny("repeat")
+    } else if sized {
+        NewWindow::Popup
+    } else {
+        NewWindow::Tab { background: !pressed }
+    }
+}
+
+/// The tab shown by the view labelled `view`, from the tab -> view table.
+fn tab_of_view(pages: &HashMap<String, String>, view: &str) -> Option<String> {
+    pages.iter().find(|(_, label)| label.as_str() == view).map(|(tab, _)| tab.clone())
+}
+
 /// Whether `tab` opened a script popup lately enough that it may still be talking to it.
 fn has_live_popup(openers: &[(String, Instant)], tab: &str, now: Instant) -> bool {
     openers.iter().any(|(t, at)| t == tab && now.duration_since(*at) < POPUP_GRACE)
@@ -346,8 +406,8 @@ pub enum BrowserEvent {
         can_forward: Option<bool>,
         favicon: Option<String>,
     },
-    /// A page asked for a new window (window.open, target=_blank): React adopts it as a tab.
-    Popup { opener: String, url: String },
+    /// A page asked for a new window (window.open, target=_blank): React adopts it as a tab. `background`: no press asked for it, so the tab opens without being shown.
+    Popup { opener: String, url: String, background: bool },
     Download { tab: String, url: String, state: String, path: Option<String> },
     Permission { tab: String, workspace: String, origin: String, permission: String },
     /// A page submitted a login that Chaavi does not hold. Only the site and username are told; the password stays in this process until saved or dropped.
@@ -520,6 +580,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let ws_perm = workspace.to_string();
     let ws_load = workspace.to_string();
     let blank = "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())?;
+    let view = label.clone();
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(blank))
         .data_directory(PathBuf::from(format!("ws-{workspace}")))
         // Made outside the window: a new view is visible and above everything until it is hidden, and this one is blank.
@@ -578,23 +639,35 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
             }
         })
         .on_new_window(move |url, features| {
-            let Some(opener) = t_new.get() else { return NewWindowResponse::Deny };
-            let scripted = features.size().is_some();
+            // Every request is logged with what was decided, so a link that did not open is never a mystery.
+            let opener = t_new.get().or_else(|| tab_of_view(&a_new.state::<BrowserState>().pages.lock().unwrap_or_else(|e| e.into_inner()), &view));
+            let sized = features.size().is_some();
             let now = Instant::now();
-            let fresh = fresh_request(&mut RECENT_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()), &opener, url.as_str(), now);
-            logutil::emit_with("info", &format!("window_open_request opener={opener} url={url} scripted_popup={scripted} fresh={fresh}"), Some("window_open_request"));
-            if !fresh {
-                return NewWindowResponse::Deny;
+            // Only a request that is opened is remembered, so a repeat is refused only when the first one opened.
+            let fresh = opener.as_deref().is_some_and(|o| fresh_request(&mut RECENT_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()), o, url.as_str(), now));
+            let pressed = opener.as_deref().is_some_and(|o| pressed_lately(&LAST_PRESS.lock().unwrap_or_else(|e| e.into_inner()), o, now));
+            let decision = decide_new_window(opener.is_some(), sized, pressed, fresh);
+            logutil::emit_with(
+                "info",
+                &format!("window_open_request opener={} view={view} url={url} sized={sized} pressed={pressed} decision={}", opener.as_deref().unwrap_or("none"), decision.words()),
+                Some("window_open_request"),
+            );
+            let Some(opener) = opener else { return NewWindowResponse::Deny };
+            match decision {
+                NewWindow::Popup => {
+                    // A popup that was given a size is an OAuth or sign-in window: the engine opens it as a real window of the same profile, with `window.opener`,
+                    // `postMessage` and `window.close()` working against its opener.
+                    POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner()).push((opener.clone(), now));
+                    logutil::emit_with("info", &format!("popup_created opener={opener} url={url}"), Some("popup_created"));
+                    NewWindowResponse::Allow
+                }
+                NewWindow::Tab { background } => {
+                    // The engine's own window is refused because the app opens the address as a tab instead.
+                    emit(&a_new, BrowserEvent::Popup { opener, url: url.to_string(), background });
+                    NewWindowResponse::Deny
+                }
+                NewWindow::Deny(_) => NewWindowResponse::Deny,
             }
-            if scripted {
-                // A popup that was given a size is an OAuth or sign-in window: the engine opens it as a real window of the same profile, with `window.opener`,
-                // `postMessage` and `window.close()` working against its opener.
-                POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner()).push((opener.clone(), now));
-                logutil::emit_with("info", &format!("popup_created opener={opener} url={url}"), Some("popup_created"));
-                return NewWindowResponse::Allow;
-            }
-            emit(&a_new, BrowserEvent::Popup { opener, url: url.to_string() });
-            NewWindowResponse::Deny
         })
         .on_download(move |_, event| {
             let Some(tab) = t_dl.get() else { return false };
@@ -1321,6 +1394,47 @@ mod tests {
         assert_eq!(note_navigation(&mut navigating, "t1", "https://b.example/"), Some("https://a.example/".to_string()));
         navigating.retain(|(t, _)| t != "t1");
         assert_eq!(note_navigation(&mut navigating, "t1", "https://c.example/"), None);
+    }
+
+    #[test]
+    fn a_window_open_request_always_opens_unless_it_is_a_repeat_or_no_tabs() {
+        use NewWindow::*;
+        // (opener known, given a size, pressed lately, fresh) -> decision
+        let table = [
+            ((true, false, true, true), Tab { background: false }, "a clicked link or target=_blank"),
+            ((true, false, false, true), Tab { background: true }, "window.open with no press is not blocked"),
+            ((true, true, true, true), Popup, "a sign-in window"),
+            ((true, true, false, true), Popup, "a sign-in window opened by script"),
+            ((true, false, true, false), Deny("repeat"), "the engine asking twice"),
+            ((true, false, false, false), Deny("repeat"), "a script asking twice"),
+            ((true, true, true, false), Deny("repeat"), "one popup, not two"),
+            ((true, true, false, false), Deny("repeat"), "one popup, not two"),
+            ((false, false, true, true), Deny("no_tab"), "a page no tab shows"),
+            ((false, true, false, false), Deny("no_tab"), "a page no tab shows"),
+        ];
+        for ((known, sized, pressed, fresh), want, what) in table {
+            assert_eq!(decide_new_window(known, sized, pressed, fresh), want, "{what}");
+        }
+        assert_eq!(Tab { background: true }.words(), "allow:background_tab");
+        assert_eq!(Tab { background: false }.words(), "allow:tab");
+        assert_eq!(Popup.words(), "allow:popup");
+        assert_eq!(Deny("repeat").words(), "deny:repeat");
+    }
+
+    #[test]
+    fn a_press_asks_for_a_window_for_a_few_seconds() {
+        let t0 = Instant::now();
+        let presses = vec![("t1".to_string(), t0)];
+        assert!(pressed_lately(&presses, "t1", t0 + std::time::Duration::from_secs(2)), "a page may fetch the address before opening it");
+        assert!(!pressed_lately(&presses, "t1", t0 + PRESS_ACTIVE));
+        assert!(!pressed_lately(&presses, "t2", t0));
+    }
+
+    #[test]
+    fn a_view_whose_page_lost_its_tab_is_found_by_its_label() {
+        let pages = HashMap::from([("t1".to_string(), "page-t1-4".to_string()), ("t2".to_string(), "spare-7".to_string())]);
+        assert_eq!(tab_of_view(&pages, "spare-7").as_deref(), Some("t2"));
+        assert_eq!(tab_of_view(&pages, "page-t9-1"), None);
     }
 
     #[test]

@@ -109,8 +109,10 @@ pub fn run() {
     let builder = if cfg!(debug_assertions) && std::env::var_os("THAALI_MULTI_INSTANCE").is_some() {
         builder
     } else {
-        builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        // A second launch hands its arguments to this one and exits: on Windows and Linux that is how a link clicked in another app arrives.
+        builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             show_main_window(app);
+            default_browser::deliver(app, args);
         }))
     };
     builder
@@ -203,6 +205,9 @@ pub fn run() {
         ])
         .setup(|app| {
             browser::load_permissions(app.handle());
+            // Windows and Linux start the default browser with the link as an argument (macOS sends `RunEvent::Opened`); it waits for the page.
+            #[cfg(not(target_os = "macos"))]
+            default_browser::deliver(app.handle(), std::env::args().skip(1).collect());
             display::install(app.handle());
             // Sign-in sync: push the workspaces that changed every few minutes.
             let handle = app.handle().clone();
@@ -270,7 +275,7 @@ pub fn run() {
         });
 }
 
-/// Shows and focuses the main window after it was closed to the background.
+/// Shows the main window, restored from minimized or from the background, and brings Dadi in front of whatever app was in use.
 fn show_main_window(app: &AppHandle) {
     app.state::<HideCycle>().0.fetch_add(1, Ordering::SeqCst);
     let Some(window) = app.get_webview_window("main") else {
@@ -280,6 +285,8 @@ fn show_main_window(app: &AppHandle) {
     if let Err(e) = window.unminimize().and_then(|_| window.show()).and_then(|_| window.set_focus()) {
         logutil::emit("error", format!("show main window: {e}"));
     }
+    #[cfg(target_os = "macos")]
+    default_browser::bring_forward(&window);
 }
 
 /// After RECYCLE_AFTER hidden, reload the main page while it is still out of sight, so its
