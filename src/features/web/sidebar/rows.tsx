@@ -1,3 +1,4 @@
+import { helperOf, isWorking } from "../terminal/helper";
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
@@ -248,7 +249,8 @@ export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: ReactN
         data-nav=""
         data-open={open ? "" : undefined}
         data-agent=""
-        data-working={tab.driving === undefined ? undefined : ""}
+        data-working={isWorking(tab) ? "" : undefined}
+        data-helper={helperOf(tab) ?? undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
         onClick={toggle}
         onKeyDown={(event) => {
@@ -258,7 +260,7 @@ export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: ReactN
         }}
         {...context}
       >
-        <span className={`flex flex-none items-center justify-center ${tab.driving !== undefined ? "dot-pulse" : ""}`}>
+        <span className={`flex flex-none items-center justify-center ${isWorking(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
         </span>
         <span className={`web-title text-[13.5px] text-ink ${open ? "font-medium" : ""}`}>{domain}</span>

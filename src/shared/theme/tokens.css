@@ -147,6 +147,29 @@
   --breath: 2400ms;
   /* A row's hover wash arrives at once and leaves over this. */
   --hover-out: 120ms;
+  /* The terminal tab's screen: on the tab's own ground, ink for text, and a muted 16-colour set that stays legible on it. */
+  --term-bg: var(--bone-raised);
+  --term-fg: var(--ink);
+  --term-cursor: var(--sage-deep);
+  --term-selection: rgba(143, 163, 130, 0.34);
+  --term-size: 13;
+  --term-leading: 1.3;
+  --term-black: #2c302a;
+  --term-red: #a24a3b;
+  --term-green: #4f7a3c;
+  --term-yellow: #8a6a1c;
+  --term-blue: #3f6e86;
+  --term-magenta: #8a5a8a;
+  --term-cyan: #3a7a77;
+  --term-white: #6f776a;
+  --term-bright-black: #8e9585;
+  --term-bright-red: #c0594a;
+  --term-bright-green: #5f8f49;
+  --term-bright-yellow: #a8801f;
+  --term-bright-blue: #4f86a3;
+  --term-bright-magenta: #a874a8;
+  --term-bright-cyan: #4a9692;
+  --term-bright-white: #2c302a;
 }
 
 /* Dark: the same tokens on a deep sage-black ground, picked by the OS scheme. */
@@ -232,6 +255,23 @@
     --chrome: #23271f;
     --rail-ground: #171915;
     --composer-fade-solid: #161814;
+    --term-selection: rgba(154, 175, 140, 0.32);
+    --term-black: #3a3f36;
+    --term-red: #d39a8e;
+    --term-green: #a8c993;
+    --term-yellow: #d9bd7f;
+    --term-blue: #8db3c4;
+    --term-magenta: #c4a0c4;
+    --term-cyan: #86c4c0;
+    --term-white: #c3cab9;
+    --term-bright-black: #7a8072;
+    --term-bright-red: #e3b0a5;
+    --term-bright-green: #bddba8;
+    --term-bright-yellow: #e8d29c;
+    --term-bright-blue: #a6c8d8;
+    --term-bright-magenta: #d6b8d6;
+    --term-bright-cyan: #a3d6d2;
+    --term-bright-white: #eef1e6;
   }
 
   .rail {
@@ -564,28 +604,6 @@
   background: color-mix(in srgb, var(--bone) 88%, transparent);
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
-}
-
-/* Live terminal: dark in both themes, as terminals read. */
-.terminal-screen {
-  background: #1b1e19;
-  color: #d6dccd;
-}
-
-.terminal-screen__prompt {
-  color: #a8b89a;
-}
-
-.terminal-screen__command {
-  color: #eef1e6;
-}
-
-.terminal-screen__dim {
-  color: #7a8072;
-}
-
-.terminal-screen__error {
-  color: #d39a8e;
 }
 
 /* Images sit on a faint checkerboard so transparency reads as transparency. */

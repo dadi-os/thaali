@@ -17,6 +17,7 @@ import { coversTitleBar, takesWindow } from "../local/fullscreen";
 import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
+import { TerminalTab } from "../terminal";
 
 /**
  * The open tab, Ankur's or an agent's, as a region of the main area beside the sidebar and over whatever page the app is on, which stays where it was; the conversation rail and the sidebar stay usable.
@@ -50,7 +51,7 @@ export function PageRegion() {
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
         <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={`Browser: ${tabName(shown)}`}>
-          {shown.kind === "file" ? <FileTab tab={shown} /> : shown.kind !== "web" || shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab kind={shown.kind} /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
+          {shown.kind === "file" ? <FileTab tab={shown} /> : shown.kind === "terminal" && shown.where !== "unsupported" ? <TerminalTab key={shown.id} tab={shown} tree={held} /> : shown.kind !== "web" || shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab kind={shown.kind} /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
         </motion.div>
       )}
     </AnimatePresence>
@@ -58,7 +59,7 @@ export function PageRegion() {
 }
 
 /** What a tab of each kind this version has no surface for is called in the sentence that says so. */
-const KIND_WORDS: Partial<Record<NasWebTabKind, string>> = { terminal: "terminal", session: "helper session" };
+const KIND_WORDS: Partial<Record<NasWebTabKind, string>> = { session: "helper session" };
 
 /** A tab of a kind, state or place this version of Dadi cannot show: it says so, never an empty page, and the way forward is the update. */
 function UnsupportedTab({ kind }: { kind: NasWebTabKind }) {

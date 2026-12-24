@@ -1,6 +1,7 @@
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import { isAway, pinWords } from "./pin";
 import { leftWords, tabName } from "./tree";
+import { HELPER_WORD, helperOf } from "./terminal/helper";
 
 /** The lines a tooltip shows: the first is the name, the rest are details in the order they matter. */
 export type TipLines = string[];
@@ -78,6 +79,12 @@ export function tabCard(tab: NasWebTab, context: { now: number }): TabCardModel 
   const lines: CardLine[] = [];
   if (tab.kind === "web") {
     lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Not loaded" });
+  } else if (tab.kind === "terminal") {
+    lines.push({ label: "State", value: tab.state === "gone" ? "Session gone" : tab.terminal?.busy === true ? "Running a command" : "At a prompt" });
+    const helper = helperOf(tab);
+    if (helper !== null) {
+      lines.push({ label: "Helper", value: HELPER_WORD[helper] });
+    }
   } else if (tab.state === "live" || tab.state === "crashed") {
     lines.push({ label: "State", value: tab.state === "live" ? "Live" : "Crashed" });
   }
