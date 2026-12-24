@@ -36,7 +36,7 @@ export function identityOf(url: string): Identity {
 }
 
 /** The address bar: the identity of the page (a lock for an encrypted connection, a warning for one that is not) and its address, editable in place. Enter goes there, Escape puts the old address back. */
-export function AddressBar({ tab, editable, reason, editRequest, onGo, onEditing }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; onEditing?: (editing: boolean) => void }) {
+export function AddressBar({ tab, editable, ready = false, reason, editRequest, onGo, onEditing }: { tab: NasWebTab; editable: boolean; ready?: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; onEditing?: (editing: boolean) => void }) {
   const identity = identityOf(tab.url);
   const engine = useSearchEngine();
   const blank = tab.url === "" || tab.url === "about:blank";
@@ -114,8 +114,8 @@ export function AddressBar({ tab, editable, reason, editRequest, onGo, onEditing
       current = false;
     };
   }, [editing, tab.id]);
-  // A new tab opens with the address ready to type; any other tab opens showing its address.
-  useEffect(() => setText(blank && editable ? "" : null), [tab.id]);
+  // A new tab that has no page of its own to type into (in full screen, or streamed from the box) opens with the address ready to type; elsewhere the new tab page holds the focus.
+  useEffect(() => setText(blank && editable && (ready || tab.where !== "local") ? "" : null), [tab.id]);
   useEffect(() => {
     if (editRequest > 0 && editable) {
       setText((held) => nextEditText(held, "chord", tab.url));
@@ -238,7 +238,7 @@ export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest,
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />
-      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />
+      <AddressBar tab={tab} editable={blocked === null} ready={fullscreen} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />
       {zoom === 1 ? null : (
         <button type="button" aria-label={`Zoom ${Math.round(zoom * 100)} percent: fit to width`} title="Fit to width" onClick={onFit} className="ui-trans ui-hover-fill h-8 flex-none rounded-[8px] px-2 font-numeric text-[12.5px] text-ink-muted outline-none">
           {`${Math.round(zoom * 100)}%`}
