@@ -1,4 +1,4 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGlob, NasGrep, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitHunk, NasGitStatus, NasGlob, NasGrep, NasUploaded } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
@@ -247,6 +247,30 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         method: "GET",
         signal,
       });
+    },
+
+    /** GET /git/status — the repository `path` is in, its branch and changed files; null when it is in none. Rejects `git_busy` while git is occupied, `forbidden` outside the box home. */
+    async gitStatus(path: string, signal?: AbortSignal): Promise<NasGitStatus | null> {
+      const answer = await transport.request<NasGitStatus | { repo: null }>({ baseUrl, path: `/git/status?path=${encodeURIComponent(path)}`, method: "GET", signal });
+      return "repo" in answer ? null : answer;
+    },
+
+    /** GET /git/hunks — a file's changed stretches against HEAD; 404 `not_a_repo`, 415 `binary_file`, 413 `diff_too_large`. */
+    async gitHunks(path: string, signal?: AbortSignal): Promise<NasGitHunk[]> {
+      const answer = await transport.request<{ hunks: NasGitHunk[] }>({ baseUrl, path: `/git/hunks?path=${encodeURIComponent(path)}&against=head`, method: "GET", signal });
+      return answer.hunks;
+    },
+
+    /** GET /git/diff — a file's unified diff against HEAD. */
+    async gitDiff(path: string, signal?: AbortSignal): Promise<string> {
+      const answer = await transport.request<{ diff: string }>({ baseUrl, path: `/git/diff?path=${encodeURIComponent(path)}&against=head&context=3`, method: "GET", signal });
+      return answer.diff;
+    },
+
+    /** GET /git/show — a file's text as it is at HEAD (1 MiB at most); 404 `not_found` when HEAD has none. */
+    async gitShow(path: string, signal?: AbortSignal): Promise<string> {
+      const answer = await transport.request<{ content: string }>({ baseUrl, path: `/git/show?path=${encodeURIComponent(path)}&rev=HEAD`, method: "GET", signal });
+      return answer.content;
     },
 
     /** GET /fs/stat — one entry; rejects with a 404 ApiError when the path does not exist. */

@@ -1,3 +1,4 @@
+import { GIT_KEY } from "../file/git/useGit";
 import { localEngineAvailable, syncChanged } from "../../../shared/desktop/browser";
 import { flash } from "../../../shared/diagnostics/flash";
 import { logLine } from "../../../shared/lib/log";
@@ -22,6 +23,10 @@ export function reduceWebEvent(queryClient: QueryClient, event: unknown): boolea
     if (localEngineAvailable()) {
       void syncChanged(id, version).catch((error) => logLine("warn", `web sync ${id}: ${String(error)}`));
     }
+    return true;
+  }
+  if (typeof event === "object" && event !== null && (event as { type?: unknown }).type === "git_changed") {
+    void queryClient.invalidateQueries({ queryKey: GIT_KEY });
     return true;
   }
   if (reduceTabEvent(queryClient, event) || reduceFileEvent(queryClient, event)) {

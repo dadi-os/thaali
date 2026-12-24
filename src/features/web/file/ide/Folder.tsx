@@ -14,6 +14,8 @@ import { listKey } from "../explorer/useFolder";
 import { arrange, DEFAULT_SORT, modifiedLabel, nextSort, sizeLabel, type Sort } from "../explorer/listing";
 import { Loading, Notice } from "../Notice";
 import { useIde } from "./context";
+import { GitMarkView } from "../git/GitMarkView";
+import { withGhosts } from "../git/status";
 import { Header } from "./Header";
 import { windowOf } from "./model";
 
@@ -25,7 +27,7 @@ const COLUMNS = "grid grid-cols-[minmax(0,1fr)_96px_80px] items-center gap-3 px-
  * Enter or a double press opens a row (a folder shows in place, a file takes the stage), Backspace goes up a level, the right button offers the file actions.
  */
 export function Folder({ path, entry }: { path: string; entry: NasFileEntry | null }) {
-  const { session, actionsFor, hidden } = useIde();
+  const { session, actionsFor, hidden, git } = useIde();
   const { state: connection } = useConnection();
   const query = useQuery({ queryKey: [...listKey(path), hidden], queryFn: ({ signal }) => nas.listFiles(path, hidden, signal), enabled: isMeshOnline(connection) });
   const state = useModuleState(query, (list) => list.entries.length === 0);
@@ -40,7 +42,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
     const found = query.data?.entries.find((one) => one.path === row);
     return actionsFor(found ?? entry);
   });
-  const rows = useMemo(() => arrange(query.data?.entries ?? [], sort, filter), [query.data, sort, filter]);
+  const rows = useMemo(() => arrange(withGhosts(query.data?.entries ?? [], git?.ghosts.get(path)), sort, filter), [query.data, sort, filter, git, path]);
   const { from, to } = windowOf(top, size.height, ROW, rows.length);
   const open = (row: NasFileEntry) => session.show(row.path);
   const keys = (event: KeyboardEvent) => {
@@ -124,6 +126,11 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
                         <span className={`min-w-0 truncate ${folder ? "font-medium text-ink" : "text-ink"}`}>
                           {row.name}
                           {folder ? <span className="text-ink-ghost">/</span> : null}
+                          {git?.files.get(row.path) === "deleted" ? <span className="ml-2 text-[12px] text-ink-ghost">deleted</span> : null}
+                          {(() => {
+                            const mark = folder ? git?.folders.get(row.path) : git?.files.get(row.path);
+                            return mark === undefined ? null : <span className="ml-2 inline-flex align-middle"><GitMarkView mark={mark} folder={folder} /></span>;
+                          })()}
                         </span>
                         <span className="font-numeric text-[12px] text-ink-faint">{modifiedLabel(row)}</span>
                         <span className="text-right font-numeric text-[12px] text-ink-faint">{sizeLabel(row)}</span>

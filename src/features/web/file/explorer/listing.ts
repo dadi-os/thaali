@@ -72,8 +72,11 @@ export function sizeLabel(entry: NasFileEntry): string {
   return `${(entry.size / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-/** The day an entry changed, with the year only when it is not this one ("Nov 18", "Sep 2, 2025"). */
+/** The day an entry changed, with the year only when it is not this one ("Nov 18", "Sep 2, 2025"); a dash for a deleted file git still lists. */
 export function modifiedLabel(entry: NasFileEntry, now = new Date()): string {
   const date = new Date(entry.modified);
+  if (entry.modified === "") {
+    return "—";
+  }
   return new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: date.getFullYear() === now.getFullYear() ? undefined : "numeric" }).format(date);
 }

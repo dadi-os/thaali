@@ -7,7 +7,7 @@ import type { ActionList } from "../../../../shared/interaction/actions";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import { formatAge } from "../../../../shared/lib/ux/time";
-import type { NasFileEntry, NasFsChanged } from "../../../../types/nas";
+import type { NasFileEntry, NasFsChanged, NasGitHunk } from "../../../../types/nas";
 import type { EditorHandle } from "../editor";
 import { byWords, comparisonOf, openDoc, type Change } from "../doc";
 import type { Surface } from "../dispatch";
@@ -16,8 +16,12 @@ import { boxSource, RenderedBody } from "../FilePreview";
 import { statKey } from "../explorer";
 import { Loading, Notice } from "../Notice";
 import { isFileConflict, readVersion } from "../read";
+import { GIT_KEY } from "../git/useGit";
+import { Peek } from "../git/Peek";
 import { useIde } from "./context";
 import { Header } from "./Header";
+
+const NONE: readonly NasGitHunk[] = [];
 
 const Editor = lazy(() => import("../editor"));
 
@@ -71,7 +75,7 @@ export function TextDoc({ entry, surface, own }: TextDocProps) {
  * unsaved edits are never replaced by a change on the box, a clean buffer follows the box live, and a save is refused (never forced) when the file moved on.
  */
 function Document({ entry, surface, own, text }: TextDocProps & { text: string }) {
-  const { session, saveView, initialView } = useIde();
+  const { session, saveView, initialView, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const queryClient = useQueryClient();
   const path = entry.path;
@@ -83,7 +87,21 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
   const [edits, setEdits] = useState(0);
   const following = useRef(false);
   const comparison = comparisonOf(doc, byWords);
-  const diffing = session.modes.get(path) === "diff" && comparison !== null;
+  const [head, setHead] = useState<string | null>(null);
+  const [peek, setPeek] = useState<{ hunk: NasGitHunk; top: number; left: number } | null>(null);
+  const changed = git?.files.get(path);
+  const hunks = useQuery({ queryKey: [...GIT_KEY, "hunks", path], queryFn: ({ signal }) => nas.gitHunks(path, signal), enabled: changed !== undefined && changed !== "deleted", staleTime: Infinity, retry: false });
+  const diffing = head !== null || (session.modes.get(path) === "diff" && comparison !== null);
+  const showHead = async () => {
+    try {
+      const original = changed === "added" ? "" : await nas.gitShow(path);
+      setSnapshot(editor.current?.text() ?? snapshot);
+      setPeek(null);
+      setHead(original);
+    } catch (error) {
+      setFailure(failureFacts(error).message);
+    }
+  };
   const [preview, setPreview] = useState(false);
   const changeEvent = () => queryClient.getQueryData<NasFsChanged>(fsChangeKey(path));
   const showChanges = () => {
@@ -91,6 +109,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
     session.setMode(path, "diff");
   };
   const keepEditing = () => {
+    setHead(null);
     session.setMode(path, "edit");
     setTimeout(() => editor.current?.focus());
   };
@@ -240,6 +259,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
     ...(previews ? [{ id: "doc.preview", label: "Preview beside the text", icon: "eye" as const, selected: preview, run: () => (setSnapshot(editor.current?.text() ?? snapshot), setPreview(!preview)) }] : []),
     ...(doc.dirty ? [{ id: "doc.save", label: "Save now", icon: "check" as const, shortcut: "mod+s", run: () => void save() }] : []),
     ...(comparison !== null && !diffing ? [{ id: "doc.changes", label: "Show changes", run: showChanges }] : []),
+    ...(changed !== undefined && changed !== "deleted" && head === null ? [{ id: "doc.head", label: "Show changes since the last commit", icon: "pulse" as const, run: () => void showHead() }] : []),
   ];
   const source = useMemo(() => boxSource({ ...entry, modified: String(doc.base.etag) }), [entry, doc.base.etag]);
 
@@ -247,7 +267,12 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
     <>
       <Header path={path} entry={entry} status={status} extra={extra} />
       {banner}
-      {diffing ? <div className="flex-none border-b border-rule px-4 py-1.5 text-[12.5px] text-ink-muted">{comparison.label}</div> : null}
+      {diffing ? (
+        <div className="flex flex-none items-center gap-3 border-b border-rule px-4 py-1.5 text-[12.5px] text-ink-muted">
+          <span className="min-w-0 flex-1 truncate">{head !== null ? "Changes since the last commit" : comparison?.label}</span>
+          {head !== null ? <Button tone="quiet" size="sm" onClick={keepEditing}>Back to editing</Button> : null}
+        </div>
+      ) : null}
       <div className="flex min-h-0 flex-1">
         <div className="min-h-0 min-w-0 flex-1">
           <Suspense fallback={<Loading label={`Loading ${entry.name}`} />}>
@@ -260,7 +285,9 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
               unsaved={doc.dirty}
               base={doc.base.text}
               readOnly={diffing}
-              compare={diffing ? comparison.original : null}
+              compare={head !== null ? head : diffing ? comparison!.original : null}
+              hunks={hunks.data ?? NONE}
+              onPeek={(hunk, at) => setPeek(at === null ? null : { hunk, top: at.bottom, left: at.left })}
               viewState={own ? initialView : undefined}
               reveal={session.reveal}
               onDirty={(dirty) => session.send(path, { type: "edited", dirty })}
@@ -275,6 +302,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
             />
           </Suspense>
         </div>
+        {peek === null ? null : <Peek hunk={peek.hunk} top={peek.top} left={peek.left} onShow={() => void showHead()} onClose={() => setPeek(null)} />}
         {preview && previews ? (
           <div className="scroll min-h-0 w-1/2 flex-none overflow-auto border-l border-rule">
             {surface.renders === "markdown" ? (

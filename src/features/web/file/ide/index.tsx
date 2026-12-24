@@ -19,6 +19,7 @@ import { useOpenFile } from "../useOpenFile";
 import { places } from "../places";
 import { deviceId, flushed, follows, idle, navigated, type Sync } from "../sync";
 import { useViewStateSaver } from "../viewState";
+import { useGit } from "../git/useGit";
 import { IdeContext, type Ide } from "./context";
 import { rootOf } from "./model";
 import { Search } from "./Search";
@@ -72,6 +73,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   const width = Math.min(RAIL.max, Math.max(RAIL.min, pref.width ?? RAIL.initial));
   const treeFocus = useRef<HTMLDivElement>(null);
   const { actionsFor, dialogs } = useEntryActions(session);
+  const git = useGit(session.root);
 
   useEffect(() => {
     const tree = queryClient.getQueryData<NasWebTree>(WEB_TREE_KEY);
@@ -209,6 +211,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     actionsFor,
     saveView,
     initialView,
+    git,
   };
   const treeActions = (entry: Parameters<typeof actionsFor>[0]) =>
     entry !== null

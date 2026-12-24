@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ActionList } from "../../../../shared/interaction/actions";
 import type { NasFileEntry, NasWebTab, NasWebViewState } from "../../../../types/nas";
+import type { GitIndex } from "../git/status";
 import type { Session } from "./session";
 
 /** What the parts of one IDE tab share: its tab and session, the rail, the actions on entries and the ways to ask for the palettes. */
@@ -16,6 +17,8 @@ export type Ide = {
   saveView: (change: Partial<NasWebViewState>) => void;
   /** The tab's own view state, read when it opened. */
   initialView: NasWebViewState | undefined;
+  /** What git says about the tree's folder; null when it is in no repository or not yet known. */
+  git: GitIndex | null;
 };
 
 export const IdeContext = createContext<Ide | null>(null);

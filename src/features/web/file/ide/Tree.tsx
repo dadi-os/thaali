@@ -14,6 +14,9 @@ import { listKey } from "../explorer/useFolder";
 import { Loading, Notice } from "../Notice";
 import { flatten, treeKey, windowOf, type Listing, type TreeRow } from "./model";
 import type { Session } from "./session";
+import { useIde } from "./context";
+import { GitMarkView } from "../git/GitMarkView";
+import { withGhosts } from "../git/status";
 
 /** One row's height: the tree is condensed, names with only indentation to set them apart. */
 export const ROW = 24;
@@ -35,6 +38,7 @@ export type TreeProps = {
  * and opens it in place; Cmd-click opens it in a tab of its own; the right button offers the file actions.
  */
 export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
+  const { git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const { state: connection } = useConnection();
   const [scroller, size] = useSize<HTMLDivElement>();
@@ -46,9 +50,9 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
   });
   const stamp = results.map((result) => `${result.status}${result.dataUpdatedAt}`).join();
   const listings = useMemo(
-    () => new Map<string, Listing>(folders.map((path, index) => [path, results[index]!.data !== undefined ? { state: "ready", entries: results[index]!.data!.entries } : results[index]!.isError ? { state: "error", message: failureFacts(results[index]!.error).message } : { state: "loading" }])),
+    () => new Map<string, Listing>(folders.map((path, index) => [path, results[index]!.data !== undefined ? { state: "ready", entries: withGhosts(results[index]!.data!.entries, git?.ghosts.get(path)) } : results[index]!.isError ? { state: "error", message: failureFacts(results[index]!.error).message } : { state: "loading" }])),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [stamp, folders.join()],
+    [stamp, folders.join(), git],
   );
   const rows = useMemo(() => flatten(session.root, session.expanded, listings), [session.root, session.snapshot(), listings]);
   const refetchOf = (path: string) => results[folders.indexOf(path)]?.refetch();
@@ -161,6 +165,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
           const folder = row.entry.kind === "folder";
           const shown = session.current === row.path;
           const unsaved = session.docs.get(row.path)?.dirty === true;
+          const mark = folder ? git?.folders.get(row.path) : git?.files.get(row.path);
           return (
             <div
               key={row.path}
@@ -179,6 +184,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
                 ›
               </span>
               <span className={`min-w-0 flex-1 truncate ${folder ? "text-ink" : ""}`}>{row.entry.name}</span>
+              {mark === undefined ? null : <GitMarkView mark={mark} folder={folder} />}
               {unsaved ? <span aria-label="Unsaved" className="dot size-1.5 flex-none" style={{ background: "var(--due-ink)" }} /> : null}
             </div>
           );

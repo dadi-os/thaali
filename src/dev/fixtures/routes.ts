@@ -195,6 +195,10 @@ export class Fixtures {
     if (this.filesFailing !== null && /^(GET|POST) \/fs\//.test(route)) {
       throw new ApiError(`HTTP ${this.filesFailing}: {"error":{"type":"internal_error","message":"the disk did not answer"}}`, "http://nas.dadi", "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57", this.filesFailing);
     }
+    if (route === "GET /git/status") return gitStatusOf(url.searchParams.get("path")!);
+    if (route === "GET /git/hunks") return { path: url.searchParams.get("path"), hunks: GIT_HUNKS };
+    if (route === "GET /git/diff") return { path: url.searchParams.get("path"), against: "head", diff: "" };
+    if (route === "GET /git/show") return { path: url.searchParams.get("path"), rev: "HEAD", content: GIT_HEAD, size: GIT_HEAD.length };
     if (route === "GET /fs/list") return this.files.list(url.searchParams.get("path")!);
     if (route === "GET /fs/stat") return this.files.stat(url.searchParams.get("path")!);
     if (route === "GET /fs/raw") return this.files.raw(url.searchParams.get("path")!, responseType === "text" ? "text" : "blob");
@@ -369,3 +373,37 @@ export class Fixtures {
     throw new Error(`fixtures: no route for chaavi ${route}`);
   }
 }
+
+
+const GIT_ROOT = "/var/home/dadi/projects/thaali";
+
+/** The fixture repository: the project folder, with a changed, a new and a deleted file. */
+function gitStatusOf(path: string): unknown {
+  if (path !== GIT_ROOT && !path.startsWith(`${GIT_ROOT}/`)) {
+    return { repo: null };
+  }
+  return {
+    root: GIT_ROOT,
+    branch: "main",
+    head: "3f2a9c1d4e5b6a7988c0d1e2f3a4b5c6d7e8f901",
+    upstream: "origin/main",
+    ahead: 1,
+    behind: 0,
+    detached: false,
+    state: "none",
+    truncated: false,
+    files: [
+      { path: "src/App.tsx", index: ".", worktree: "M" },
+      { path: "src/components/Card.tsx", index: "A", worktree: "." },
+      { path: "src/legacy.ts", index: ".", worktree: "D" },
+    ],
+  };
+}
+
+const GIT_HUNKS = [
+  { kind: "added", start: 3, count: 2, old_start: 2, old_count: 0 },
+  { kind: "modified", start: 8, count: 2, old_start: 7, old_count: 1, removed: ["const slot = 30;"] },
+  { kind: "deleted", start: 14, count: 0, old_start: 13, old_count: 2, removed: ["// retired", "export const legacy = 1;"] },
+];
+
+const GIT_HEAD = "// the schedule\nexport const slot = 30;\nexport const legacy = 1;\n";

@@ -17,6 +17,7 @@ import { OpenWithButton } from "../viewers/Notice";
 import { bytesLabel } from "../viewers/useBytes";
 import { places } from "../places";
 import { targetOf } from "../target";
+import { DeletedFile } from "../git/DeletedFile";
 import { useIde } from "./context";
 import { Folder } from "./Folder";
 import { Header } from "./Header";
@@ -55,7 +56,7 @@ function Other({ entry, surface, tooLarge }: { entry: NasFileEntry; surface: Exc
  * no permission, too large, and, inside a file, changed under unsaved edits and refused saves.
  */
 export function Stage() {
-  const { tab, session } = useIde();
+  const { tab, session, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const path = session.current;
   const { query, state, gone, forbidden } = useEntry(path);
@@ -69,6 +70,9 @@ export function Stage() {
       places.set(tab.id, fileHref(shown.path, shown.kind === "folder"));
     }
   }, [tab.id, shown?.path, shown?.kind]);
+  if (gone && git?.files.get(path) === "deleted") {
+    return <DeletedFile path={path} />;
+  }
   if (gone) {
     const held = session.doc(path);
     return (

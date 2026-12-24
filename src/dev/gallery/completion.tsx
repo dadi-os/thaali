@@ -16,6 +16,8 @@ const SOURCE = [
   "const rendered",
 ].join("\n");
 
+const LATEX = ["\\section{Intro}", "", "We have $x = \\fra"].join("\n");
+
 const NOTES = ["# Notes", "", "See [the card](./src/components/", "", "Then $\\fra$"].join("\n");
 
 function EditorCase({ path, ext, text, line, col }: { path: string; ext: string; text: string; line: number; col: number }) {
@@ -40,5 +42,10 @@ CASES["completion.path"] = () => (
 CASES["completion.markdown"] = () => (
   <Connected>
     <EditorCase path="/var/home/dadi/projects/thaali/NOTES.md" ext="md" text={NOTES} line={3} col={33} />
+  </Connected>
+);
+CASES["completion.latex"] = () => (
+  <Connected>
+    <EditorCase path="/var/home/dadi/projects/thaali/paper.tex" ext="tex" text={LATEX} line={3} col={18} />
   </Connected>
 );

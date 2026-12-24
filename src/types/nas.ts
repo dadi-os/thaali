@@ -27,6 +27,30 @@ export type NasFileWritten = { bytes: number; etag: string };
 /** Nas POST /fs/glob: paths by modification time, newest first. */
 export type NasGlob = { paths: string[]; entries: Array<{ path: string; is_dir: boolean }>; truncated: boolean };
 
+/** A file's git status letter: modified, added, deleted, renamed, copied, type changed, conflicted, untracked, or `.` for unchanged on that side. */
+export type NasGitCode = "M" | "A" | "D" | "R" | "C" | "T" | "U" | "?" | ".";
+
+/** One changed file of Nas GET /git/status; `path` is relative to the repository's `root`. */
+export type NasGitFile = { path: string; index: NasGitCode; worktree: NasGitCode; renamed_from?: string };
+
+/** Nas GET /git/status inside a repository. `truncated` says the file list was cut; `watch_partial` that some folders are not watched live. */
+export type NasGitStatus = {
+  root: string;
+  branch: string;
+  head: string;
+  upstream?: string;
+  ahead: number;
+  behind: number;
+  detached: boolean;
+  state: string;
+  files: NasGitFile[];
+  truncated: boolean;
+  watch_partial?: boolean;
+};
+
+/** One changed stretch of a file against HEAD (Nas GET /git/hunks): lines `start` for `count` now, replacing the `removed` lines that were `old_count` long. */
+export type NasGitHunk = { kind: "added" | "deleted" | "modified"; start: number; count: number; old_start: number; old_count?: number; removed?: string[] };
+
 /** One line of Nas POST /fs/grep that matched. */
 export type NasGrepMatch = { path: string; line: number; text: string };
 

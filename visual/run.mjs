@@ -21,7 +21,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
-import { completionJobs, linkMenuJobs, newTabJobs } from "./newtab.mjs";
+import { completionJobs, dragJobs, linkMenuJobs, newTabJobs } from "./newtab.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -987,6 +987,7 @@ function fileTabJobs() {
   const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
   const key = (k, mods = {}) => ({ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(mods)} })); 0` });
+  const press = (selector) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: el.getBoundingClientRect().left + 3, clientY: el.getBoundingClientRect().top + 4 })); })(); 0` });
   const save = key("s", { metaKey: true });
   const field = (selector, value) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
   const helper = (path, text) => ({ eval: `window.__fixtures.writeAs(${JSON.stringify(path)}, ${JSON.stringify(text)}, "helper:b-1"); 0` });
@@ -994,15 +995,20 @@ function fileTabJobs() {
   const wait = { wait: 1400 };
   const project = [open("thaali"), wait];
   const inSrc = [...project, row("/src"), { wait: 500 }, row("/src/App.tsx"), wait];
-  const edit = [...inSrc, row("/src/schedule.ts"), wait, pressText("Edit"), { wait: 500 }];
+  const edit = [...inSrc, row("/src/schedule.ts"), wait];
   return [
     job("folder", project),
+    job("git-folder", [...project, row("/src"), { wait: 800 }]),
+    job("git-gutter", [...inSrc, row("/src/App.tsx"), wait]),
+    job("git-peek", [...inSrc, row("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 500 }]),
+    job("git-diff", [...inSrc, row("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show changes"), { wait: 800 }]),
+    job("git-ghost", [...inSrc, row("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),
     job("file-menu", [...inSrc, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
     job("folders-open", [...inSrc, row("/components"), { wait: 500 }, row("/src/components/Card.tsx"), wait]),
     job("markdown", [open("dadi-notes.md"), wait]),
-    job("markdown-source", [open("dadi-notes.md"), wait, pressText("Edit"), { wait: 600 }]),
+    job("markdown-source", [open("dadi-notes.md"), wait]),
     job("image", [open("receipt.png"), wait]),
     job("table", [open("grades.csv"), wait]),
     job("binary", [open("capture.bin"), wait]),
@@ -1806,7 +1812,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs(), ...completionJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

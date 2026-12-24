@@ -36,7 +36,7 @@ export function crumbs(root: string, path: string): Array<{ name: string; path: 
 
 /** The stage's one line of heading, drawn like the browser tab's toolbar: the file tree toggle and Go to File as icon buttons, the path from the root as links (folders muted, the shown name in ink), what the file is doing, then copy path and the ellipsis menu. `extra` is the shown document's own part of that menu. */
 export function Header({ path, entry, status, controls, extra = [] }: HeaderProps) {
-  const { session, railOpen, toggleRail, actionsFor } = useIde();
+  const { session, railOpen, toggleRail, actionsFor, git } = useIde();
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const parts = crumbs(session.root, path);
   const duplicated = new Set(["file.open", "file.copy-link", "file.copy-path"]);
@@ -69,7 +69,12 @@ export function Header({ path, entry, status, controls, extra = [] }: HeaderProp
             ),
           )}
         </span>
-        {status === undefined ? null : <span className="flex-none text-[12.5px] whitespace-nowrap text-ink-muted">{status}</span>}
+        {status === undefined && git === null ? null : (
+          <span className="flex-none text-[12.5px] whitespace-nowrap text-ink-muted">
+            {status}
+            {git === null ? null : <span title={git.detached ? "Detached HEAD" : `On branch ${git.branch}`} className={status === undefined ? "text-ink-faint" : "ml-2 text-ink-faint"}>{git.detached ? "detached" : git.branch}</span>}
+          </span>
+        )}
       </nav>
       {controls}
       <IconButton icon="copy" label="Copy path (⇧⌘C)" onClick={() => void runMenuAction("tab.copyLink")} />

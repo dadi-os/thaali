@@ -7,10 +7,11 @@ import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKey
 import { Compartment, EditorState, Text, Transaction } from "@codemirror/state";
 import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { useMenuAction } from "../../../../shared/desktop/menu";
-import type { NasWebViewState } from "../../../../types/nas";
+import type { NasGitHunk, NasWebViewState } from "../../../../types/nas";
 import type { Reveal } from "../ide/session";
 import { completion } from "../completion";
 import { listFolder } from "../completion/listing";
+import { gitGutter, setHunks } from "./gitGutter";
 import { languageFor, languageLabel } from "./languages";
 import { selectionLink } from "./selectionLink";
 import { editorTheme, syntaxTheme } from "./theme";
@@ -58,6 +59,10 @@ export type EditorProps = {
   onBlur: () => void;
   /** The scroll or cursor moved; the caller debounces what it persists. */
   onView: (state: Pick<NasWebViewState, "scroll" | "cursor">) => void;
+  /** The stretches of the file that differ from git's last commit, drawn as bars in the gutter. */
+  hunks: readonly NasGitHunk[];
+  /** A bar was pressed: its hunk and where it is on screen. */
+  onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null) => void;
   handle: Ref<EditorHandle>;
 };
 
@@ -123,12 +128,12 @@ function placeOf(state: EditorState): Place {
  * It has find and replace (Cmd-F), go to line (Ctrl-G, or press the line and column in the status line), multiple cursors (Alt-click, Cmd-D for the next match, Alt-Cmd-arrows), bracket matching and closing, folding and indent guides.
  * Saving is the app's Save (Cmd-S). The status line under it names the cursor, the language and whether lines wrap.
  */
-export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, handle }: EditorProps) {
+export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, hunks, onPeek, handle }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const baseDoc = useRef(Text.of(base.split("\n")));
-  const latest = useRef({ onDirty, onEdit, onBlur, onView });
-  latest.current = { onDirty, onEdit, onBlur, onView };
+  const latest = useRef({ onDirty, onEdit, onBlur, onView, onPeek });
+  latest.current = { onDirty, onEdit, onBlur, onView, onPeek };
   const shown = useRef(path);
   const restore = useRef(viewState);
   const [place, setPlace] = useState<Place | null>(null);
@@ -151,6 +156,7 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
       extensions: [
         editorTheme,
         syntaxTheme,
+        gitGutter((hunk, at) => latest.current.onPeek(hunk, at)),
         lineNumbers(),
         highlightActiveLineGutter(),
         foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
@@ -248,6 +254,10 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path, ext]);
+
+  useEffect(() => {
+    view.current?.dispatch({ effects: setHunks.of(hunks) });
+  }, [path, hunks]);
 
   useEffect(() => {
     view.current?.dispatch({
