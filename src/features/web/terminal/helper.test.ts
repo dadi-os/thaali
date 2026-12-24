@@ -6,7 +6,7 @@ const tab = (extra: Partial<NasWebTab>) => ({ id: "t-a0000015", kind: "terminal"
 
 describe("helper state of a terminal tab", () => {
   it("is read from the shell's live state and only for a terminal", () => {
-    expect(helperOf(tab({ terminal: { alive: true, busy: false, helper: "paused" } }))).toBe("paused");
+    expect(helperOf(tab({ terminal: { alive: true, busy: false, helper: "asking" } }))).toBe("asking");
     expect(helperOf(tab({ terminal: { alive: true, busy: false } }))).toBeNull();
     expect(helperOf(tab({ kind: "web", terminal: { alive: true, busy: false, helper: "working" } }))).toBeNull();
   });

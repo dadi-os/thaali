@@ -30,7 +30,7 @@ export type SheetTask = {
 };
 
 /** The statuses of a task that Stop can still end. */
-const STOPPABLE: ReadonlySet<AgentTask["status"]> = new Set(["working", "paused", "idle", "asking"]);
+const STOPPABLE: ReadonlySet<AgentTask["status"]> = new Set(["working", "idle", "asking"]);
 
 /** Props of {@link HelperTasks}. */
 export type HelperTasksProps = {

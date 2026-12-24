@@ -1,7 +1,7 @@
 import type { NasHelperState, NasWebTab } from "../../../types/nas";
 
 /** What each state of a helper's shell is called where it is shown quietly: the card, the tab's strip. */
-export const HELPER_WORD: Record<NasHelperState, string> = { working: "Working", paused: "You have it", idle: "Waiting", asking: "Asking its agent" };
+export const HELPER_WORD: Record<NasHelperState, string> = { working: "Working", idle: "Waiting", asking: "Asking its agent" };
 
 /** The state of the helper that owns this tab's shell; null for a page, a file or a shell of Ankur's own. */
 export function helperOf(tab: NasWebTab): NasHelperState | null {

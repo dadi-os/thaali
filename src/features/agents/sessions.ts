@@ -17,9 +17,9 @@ export function pageAddress(url: string | undefined): string {
   return (url ?? "").replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").replace(/\/$/, "");
 }
 
-/** Whether a task is doing something: working, asking its agent, or paused with Ankur at the controls. A finished run and an idle, asleep or stopped task are not. */
+/** Whether a task is doing something: working or asking its agent. A finished run and an idle, asleep or stopped task are not. */
 export function isActiveTask(status: TaskStatus): boolean {
-  return status === "working" || status === "asking" || status === "paused";
+  return status === "working" || status === "asking";
 }
 
 /**
@@ -121,13 +121,10 @@ export function toolStack(tools: AgentTool[], cap = TOOL_STACK_CAP): { shown: Ag
   return { shown: tools.slice(0, count), more: tools.length - count };
 }
 
-/** A tool's state in a few words, as its tooltip and its row say it: "working", "waiting on its agent", "you are driving", or "idle" with how long since it was last used. */
+/** A tool's state in a few words, as its tooltip and its row say it: "working", "waiting on its agent", or "idle" with how long since it was last used. */
 export function toolStateWords(tool: AgentTool, now: number): string {
   if (tool.status === "asking") {
     return "waiting on its agent";
-  }
-  if (tool.status === "paused") {
-    return "you are driving";
   }
   return tool.active ? "working" : `idle · ${formatAge(tool.at, now)}`;
 }

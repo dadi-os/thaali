@@ -86,7 +86,7 @@ async function settle() {
 
 describe("HelperTasks", () => {
   it("has no Stop button in the rows; Stop task is in the right-click menu of tasks that can still be stopped", () => {
-    render([task("a", "working"), task("d", "asking"), task("e", "paused")], vi.fn());
+    render([task("a", "working"), task("d", "asking"), task("e", "asking")], vi.fn());
     expect([...host.querySelectorAll("button")].some((candidate) => /stop/i.test(`${candidate.textContent} ${candidate.getAttribute("aria-label") ?? ""}`))).toBe(false);
     for (const hex of ["a", "d", "e"]) {
       expect(rightClick(hex).map((action) => action.label)).toEqual(["Open live view", "Copy task id", "Stop task"]);

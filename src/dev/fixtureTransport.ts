@@ -29,7 +29,6 @@ declare global {
     __fixtures?: {
       emit: (host: Host, path: string, data: unknown) => void;
       close: (host: Host, path: string) => void;
-      resumeNotes: () => Array<{ task: string; note: string | undefined }>;
       /** Ends the agent's work: it reads idle and its running block closes on the next read. */
       endWork: (agentId: string) => void;
       /** Writes a file as `by` (`helper:b-1`) and announces it on Nas's event stream, as a helper's `/fs/write` does. */
@@ -82,7 +81,6 @@ export class FixtureTransport implements Transport {
   constructor(private readonly scenario: Scenario) {
     this.fixtures = new Fixtures(scenario);
     window.__fixtures = {
-      resumeNotes: () => this.fixtures.resumeNotes,
       endWork: (agentId) => this.fixtures.endWork(agentId),
       failFiles: (status) => this.fixtures.failFiles(status),
       writeAs: (path, content, by) => window.__fixtures!.emit("nas", "/events", this.fixtures.writeAs(path, content, by)),

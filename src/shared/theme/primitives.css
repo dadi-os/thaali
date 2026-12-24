@@ -528,7 +528,7 @@
     box-shadow: 0 1px 2px rgba(92, 107, 82, 0.15);
   }
 
-  /* A status word: working, idle, asleep, waiting on its agent, paused. */
+  /* A status word: working, idle, asleep, waiting on its agent. */
   .badge {
     display: inline-flex;
     align-items: center;
@@ -554,12 +554,6 @@
   .badge-asking {
     background: var(--tide-fill);
     color: var(--tide-ink);
-    border: 1px solid transparent;
-  }
-
-  .badge-paused {
-    background: var(--due-fill);
-    color: var(--due-ink);
     border: 1px solid transparent;
   }
 

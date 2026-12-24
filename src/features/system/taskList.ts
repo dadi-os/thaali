@@ -6,9 +6,9 @@ export const TASK_FILTERS = ["All", "Working", "Finished", "Waiting", "Idle", "S
 /** One of {@link TASK_FILTERS}. */
 export type TaskFilter = (typeof TASK_FILTERS)[number];
 
-/** The status each filter other than All keeps. A browser run is only ever working or finished; a paused task is a terminal its owner is driving, listed with the working ones, and waiting, idle and stopped are terminals' alone. */
+/** The status each filter other than All keeps. A browser run is only ever working or finished; waiting, idle and stopped are terminals' alone. */
 const KEEPS: Record<Exclude<TaskFilter, "All">, readonly NasTask["status"][]> = {
-  Working: ["working", "paused"],
+  Working: ["working"],
   Finished: ["finished"],
   Waiting: ["asking"],
   Idle: ["idle"],

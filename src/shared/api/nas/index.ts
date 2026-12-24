@@ -4,7 +4,7 @@ import { createWebClient } from "./web";
 
 /**
  * One helper task as Nas GET /tasks lists it. A browser task is one atomic run on one agent tab: `working`, then `finished`. A terminal task keeps
- * its longer life (`working`, `paused`, `idle`, `asking`, `asleep`, `stopped`).
+ * its longer life (`working`, `idle`, `asking`, `asleep`, `stopped`).
  */
 export type NasTask = {
   /** The task's address, such as `task/browser/3`. */
@@ -16,7 +16,7 @@ export type NasTask = {
   /** The agent whose steer the task last answered. */
   steered_by: string;
   purpose: string;
-  status: "working" | "finished" | "paused" | "idle" | "asking" | "asleep" | "stopped";
+  status: "working" | "finished" | "idle" | "asking" | "asleep" | "stopped";
   /** What a terminal task holds: its terminal id; absent while it sleeps or is stopped, and for a browser task. */
   resource?: string;
   /** The helper's state summary. */
@@ -236,34 +236,6 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         baseUrl,
         path: "/tasks",
         method: "GET",
-      });
-    },
-
-    /** POST /tasks/:kind/:id/pause — take an awake terminal task over: its helper stops at the next step; pausing a paused task changes nothing. */
-    pauseTask(task: Pick<NasTask, "kind" | "id">): Promise<NasTask> {
-      return transport.request({
-        baseUrl,
-        path: `/tasks/${task.kind}/${task.id}/pause`,
-        method: "POST",
-      });
-    },
-
-    /** POST /tasks/:kind/:id/resume — hand a paused task back, with the summary of what Ankur did when there is one. */
-    resumeTask(task: Pick<NasTask, "kind" | "id">, note?: string): Promise<NasTask> {
-      return transport.request({
-        baseUrl,
-        path: `/tasks/${task.kind}/${task.id}/resume`,
-        method: "POST",
-        body: note === undefined ? {} : { note },
-      });
-    },
-
-    /** POST /tasks/:kind/:id/stop — put a paused task to sleep; its agent is told. */
-    stopTask(task: Pick<NasTask, "kind" | "id">): Promise<NasTask> {
-      return transport.request({
-        baseUrl,
-        path: `/tasks/${task.kind}/${task.id}/stop`,
-        method: "POST",
       });
     },
 

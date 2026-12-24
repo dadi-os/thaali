@@ -752,8 +752,8 @@ describe("agent tasks", () => {
     last_activity: "2026-10-29T10:05:00Z",
   });
 
-  it("an agent uses a tool while one of its tasks of that kind is working, asking or paused, never when finished, idle, asleep or stopped", () => {
-    expect(toolsInUse({ tasks: [row("browser", "working"), row("terminal", "paused")] })).toEqual({ browser: true, terminal: true });
+  it("an agent uses a tool while one of its tasks of that kind is working or asking, never when finished, idle, asleep or stopped", () => {
+    expect(toolsInUse({ tasks: [row("browser", "working"), row("terminal", "asking")] })).toEqual({ browser: true, terminal: true });
     expect(toolsInUse({ tasks: [row("terminal", "asking")] })).toEqual({ browser: false, terminal: true });
     expect(toolsInUse({ tasks: [row("browser", "finished"), row("terminal", "idle")] })).toEqual({ browser: false, terminal: false });
     expect(toolsInUse({ tasks: [row("terminal", "asleep"), row("browser", "stopped")] })).toEqual({ browser: false, terminal: false });

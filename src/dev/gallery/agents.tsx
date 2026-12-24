@@ -66,7 +66,7 @@ const TOOLS: AgentTool[] = [
   tool("browser", "t20", "Sapphire Preferred: October statement, pending charges and merchants, page 2 of 3 | Chase Online Banking", "secure.chase.example.com", false, 38, "idle"),
   tool("terminal", "a1", "Reconcile the receipts folder against the October statement", "~/finance · asking which Spotify charge is the duplicate", true, 40, "asking"),
   tool("browser", "t21", "Gym membership portal", "members.gym.example", false, 44),
-  tool("terminal", "a2", "Convert the scanned receipts to text", "~/finance/receipts", true, 47, "paused"),
+  tool("terminal", "a2", "Convert the scanned receipts to text", "~/finance/receipts", true, 47, "working"),
   tool("browser", "t22", "Spotify receipts", "spotify.example.com", false, 52),
 ];
 const COUNTS = [0, 1, 2, 3, 5, 9];

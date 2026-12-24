@@ -77,8 +77,8 @@ export type RouterState = {
   routing: boolean;
 };
 
-/** A helper task's state in Nas. A browser run is `working` and then `finished`; a terminal task is `paused` while its owner drives it, `idle` or `asleep` between steers, `asking` its agent, and `stopped` once Ankur or Hath halted it. */
-export type TaskStatus = "working" | "finished" | "paused" | "idle" | "asking" | "asleep" | "stopped";
+/** A helper task's state in Nas. A browser run is `working` and then `finished`; a terminal task is `idle` or `asleep` between steers, `asking` its agent, and `stopped` once Ankur or Hath halted it. */
+export type TaskStatus = "working" | "finished" | "idle" | "asking" | "asleep" | "stopped";
 
 /** One browser or terminal task in Nas that an agent owns or last steered. */
 export type AgentTask = {

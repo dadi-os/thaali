@@ -35,8 +35,7 @@ function shortId(id: string): string {
 /**
  * The one row for a helper task, shared by the agent sheet and the System page: its id, owner, status and age,
  * what it is for and where it is now. A click opens the task's live view at once; a task that is asleep has none, so its
- * row is inert (no pointer, no hover, `aria-disabled`) and says when it fell asleep. A task waiting on its agent shows the question it asked, never as a request to Ankur. A
- * task its owner is driving has the `paused` status. Right-click offers the task's actions.
+ * row is inert (no pointer, no hover, `aria-disabled`) and says when it fell asleep. A task waiting on its agent shows the question it asked, never as a request to Ankur. Right-click offers the task's actions.
  */
 export function TaskRow({ task, owner, showOwner = false, question, now = Date.now(), plain = false, actions, onOpen }: TaskRowProps) {
   const waiting = task.status === "asking";

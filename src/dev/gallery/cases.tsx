@@ -14,12 +14,10 @@ import { Expandable } from "../../shared/ui/Expandable";
 import { CameraModal } from "../../shared/components/Thread/CameraModal";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
-import { MemoryRouter } from "react-router-dom";
-import { BlankTab } from "../../features/web/local/BlankTab";
 import { menuActions } from "../../features/web/viewer/viewerActions";
 import { MenuSurface } from "../../shared/overlay/Menu";
 import type { ActionList } from "../../shared/interaction/actions";
-import { fixtureTab, fixtureWorkspace } from "../fixtures/web";
+import { fixtureTab } from "../fixtures/web";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import { Clamp, Truncate } from "../../shared/ui/Truncate";
@@ -134,7 +132,7 @@ for (const option of ["Day", "Week", "Month"] as const) {
   CASES[`segmented.${option.toLowerCase()}`] = () => <Segmented options={["Day", "Week", "Month"]} value={option} onChange={noop} />;
 }
 
-for (const status of ["working", "idle", "asleep", "asking", "paused"] as const) {
+for (const status of ["working", "idle", "asleep", "asking"] as const) {
   CASES[`badge.${status}`] = () => <Badge status={status} />;
 }
 CASES["text.label"] = () => <span className="ui-label">Right now</span>;
@@ -203,8 +201,6 @@ function PageMenuCase({ on }: { on: boolean }) {
 }
 CASES["web.menu.local"] = () => <PageMenuCase on={false} />;
 CASES["web.menu.fullscreen"] = () => <PageMenuCase on />;
-CASES["web.blank.empty"] = () => <BlankTabCase pins={0} />;
-CASES["web.blank.pinned"] = () => <BlankTabCase pins={9} />;
 /** The questions asked under the address bar. */
 const PROMPTS = {
   "prompt.login": { module: "chaavi", title: "Save login to Chaavi?", body: "me@example.com on sso.example.com", actions: [{ label: "Save", fill: true }, { label: "Not now" }, { label: "Never for this site" }], edit: null },
@@ -274,13 +270,11 @@ function preview(id: string, width = 300) {
   return <div style={{ width }}>{previewOf(nas)}</div>;
 }
 /** A task row for a fixture task. */
-function row(id: string, { paused = false } = {}) {
+function row(id: string) {
   const { nas, row: fact } = taskFacts(id);
-  const task = paused ? { ...fact, status: "paused" as const } : fact;
-  return <TaskRow task={task} owner={nas.owner} showOwner question={nas.state} />;
+  return <TaskRow task={fact} owner={nas.owner} showOwner question={nas.state} />;
 }
 CASES["task.row.working"] = () => row(TASKS.working);
-CASES["task.row.working.paused"] = () => row(TASKS.working, { paused: true });
 CASES["task.row.waiting"] = () => row(TASKS.waiting);
 CASES["task.row.idle"] = () => row(TASKS.idle);
 CASES["task.row.asleep"] = () => row(TASKS.asleep);
@@ -345,15 +339,3 @@ function paintedCamera(): Promise<MediaStream> {
 CASES["camera.modal"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={paintedCamera} />;
 CASES["camera.modal.denied"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />;
 
-function BlankTabCase({ pins }: { pins: number }) {
-  const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
-  const pinned = Array.from({ length: pins }, (_, i) => fixtureTab(`p${i}`, "w", i, true, i === 2 ? "A pinned page with a rather long title that is cut" : `Pinned ${i}`, `https://p${i}.example/`));
-  const tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [blank, ...pinned, { ...fixtureTab("r", "w", 1, false, "Recently used", "https://recent.example/"), last_used_at: "2026-12-02T00:00:00Z" }] };
-  return (
-    <MemoryRouter>
-      <div style={{ position: "relative", width: 640, height: 420 }}>
-        <BlankTab tree={tree} tab={blank} onOpen={() => undefined} />
-      </div>
-    </MemoryRouter>
-  );
-}

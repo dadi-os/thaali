@@ -17,7 +17,7 @@ describe("agentTools", () => {
   it("lists the agent's own tabs and its active and idle terminals, most recently steered first", () => {
     const tools = agentTools(
       "finance",
-      sessions(task("a", "terminal", "idle", 4), task("b", "terminal", "working", 0.5), task("c", "terminal", "asking", 9), task("d", "terminal", "paused", 30)),
+      sessions(task("a", "terminal", "idle", 4), task("b", "terminal", "working", 0.5), task("c", "terminal", "asking", 9), task("d", "terminal", "working", 30)),
       tree([tab("t1", "w-fin", "Statements", 2, { driving: { task: "task/browser/r1", since: at(2), instruction: "read" } }), tab("t2", "w-fin", "Activity", 20)]),
     );
     expect(keys(tools)).toEqual(["task/terminal/b", "tab:t1", "task/terminal/a", "task/terminal/c", "tab:t2", "task/terminal/d"]);
@@ -79,10 +79,9 @@ describe("toolStack", () => {
 
 describe("toolStateWords", () => {
   it("says what a tool is doing, and for an idle one how long since it was used", () => {
-    const [working, idle, asking, paused] = agentTools("finance", sessions(task("a", "terminal", "working", 0), task("b", "terminal", "idle", 23), task("c", "terminal", "asking", 30), task("d", "terminal", "paused", 40)), undefined);
+    const [working, idle, asking] = agentTools("finance", sessions(task("a", "terminal", "working", 0), task("b", "terminal", "idle", 23), task("c", "terminal", "asking", 30)), undefined);
     expect(toolStateWords(working!, NOW)).toBe("working");
     expect(toolStateWords(idle!, NOW)).toBe("idle · 23m");
     expect(toolStateWords(asking!, NOW)).toBe("waiting on its agent");
-    expect(toolStateWords(paused!, NOW)).toBe("you are driving");
   });
 });
