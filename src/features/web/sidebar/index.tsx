@@ -245,8 +245,7 @@ export function WebSidebar() {
     sendNewRow({ type: "open", id });
     choices.choose(id);
   };
-  const workspaceOf = (tab: NasWebTab) => tree.workspaces.find((candidate) => candidate.id === tab.workspace_id) ?? null;
-  const cardOf = (tab: NasWebTab) => <TabCard tab={tab} card={tabCard(tab, { now, workspace: workspaceOf(tab), shownWorkspace: workspaceId })} />;
+  const cardOf = (tab: NasWebTab) => <TabCard tab={tab} card={tabCard(tab, { now })} />;
   const tint = tintOf(workspace?.color);
   const tintStyle = tint === null ? undefined : ({ "--web-tint": tint } as React.CSSProperties);
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind === "empty" && naming !== null ? "ready" : state.kind;

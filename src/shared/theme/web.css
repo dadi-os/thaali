@@ -521,11 +521,12 @@
   }
 }
 
-/* A tab's tooltip card: a header, then small measures and glyphs, in the tooltip bubble's own surface. */
+/* A tab's tooltip card: a header, then a few label and value lines, in the tooltip bubble's own surface. */
 @layer components {
   .tab-card {
     display: flex;
     width: 216px;
+    max-width: 100%;
     flex-direction: column;
     gap: 7px;
     text-align: left;
@@ -553,8 +554,7 @@
     white-space: nowrap;
   }
 
-  .tab-card-host,
-  .tab-card-hint {
+  .tab-card-host {
     overflow: hidden;
     color: var(--ink-muted);
     font-size: 11.5px;
@@ -563,57 +563,23 @@
     white-space: nowrap;
   }
 
-  .tab-card-hint {
-    white-space: normal;
-  }
-
   .tab-card-line {
     color: var(--ink-muted);
     font-size: 11.5px;
   }
 
-  .tab-card-line svg {
-    flex: none;
-  }
-
-  .tab-card-grow {
+  .tab-card-label {
     flex: 1;
   }
 
   .tab-card-value {
-    flex: none;
-    min-width: 36px;
+    min-width: 0;
+    overflow: hidden;
     color: var(--ink);
     font-variant-numeric: tabular-nums;
     text-align: end;
-  }
-
-  .tab-meter {
-    position: relative;
-    display: block;
-    height: 4px;
-    flex: 1;
-    overflow: hidden;
-    border-radius: 2px;
-    background: color-mix(in srgb, var(--ink-faint) 28%, transparent);
-  }
-
-  .tab-meter i {
-    position: absolute;
-    inset: 0 auto 0 0;
-    border-radius: 2px;
-    background: var(--sage-text);
-    transition: width var(--slow) var(--ease);
-  }
-
-  .tab-meter[data-warn] i {
-    background: var(--error);
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .tab-meter i {
-      transition: none;
-    }
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 }
 

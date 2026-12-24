@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { webTree } from "../../dev/fixtures/web";
-import { AGENT_KEEP_MS, TEMPORARY_KEEP_MS, expiryOf, fillOf, shortAddress, tabCard, workspaceTip } from "./tips";
+import { AGENT_KEEP_MS, TEMPORARY_KEEP_MS, expiryOf, shortAddress, tabCard, workspaceTip } from "./tips";
 
 const tree = webTree("normal");
 const tab = (id: string) => tree.tabs.find((t) => t.id === id)!;
@@ -13,23 +13,38 @@ describe("tooltip content", () => {
     expect(shortAddress("https://canvas.example.edu/courses/201?x=1")).toBe("canvas.example.edu/courses/201?x=1");
   });
 
-  it("names the page and its host, and says where a tab of another workspace lives", () => {
-    const inbox = tab("t7");
-    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" })).toMatchObject({ title: "Inbox", host: "mail.example.com/u/0" });
-    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-personal" }).workspace).toBeUndefined();
-    expect(tabCard(inbox, { now, workspace: workspace("w-personal"), shownWorkspace: "w-bio" }).workspace).toBe("Home");
+  const lines = (t: ReturnType<typeof tab>) => tabCard(t, { now }).lines.map((l) => `${l.label}: ${l.value}`);
+  const base = { ...tab("t4"), pinned: false, pinned_url: undefined, created_by: "user", driving: undefined, state: "live" as const, where: "box" as const, last_used_at: new Date(now - 5 * 60_000).toISOString(), expires_at: new Date(now + 18 * 3_600_000).toISOString() };
+
+  it("names the page and its host", () => {
+    expect(tabCard(tab("t7"), { now })).toMatchObject({ title: "Inbox", host: "mail.example.com/u/0" });
   });
 
-  it("gives a temporary tab a draining countdown and a pinned tab none", () => {
-    expect(tabCard(tab("t4"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).expiry).toMatchObject({ kind: "temporary" });
-    expect(tabCard(tab("t1"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" })).toMatchObject({ tier: "pinned", expiry: null });
-    expect(tabCard(tab("t5"), { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).state).toBe("unloaded");
+  it("follows the rule table: state, then what keeps or closes it, then home, then when", () => {
+    expect(lines(base)).toEqual(["State: Loaded", "Closes: in 18 h", "Last used: 5 min ago"]);
+    expect(lines({ ...base, state: "frozen" })[0]).toBe("State: Not loaded");
+    expect(lines({ ...base, state: "crashed" })[0]).toBe("State: Crashed");
+    expect(lines({ ...base, state: "waking" })[0]).toBe("State: Waking up");
+    expect(lines({ ...base, expires_at: undefined })).toEqual(["State: Loaded", "Last used: 5 min ago"]);
+    expect(lines({ ...base, expires_at: new Date(now - 1).toISOString() })[1]).toBe("Closes: now");
   });
 
-  it("marks a pinned tab that has left its bookmark with the bookmark", () => {
-    const away = { ...tab("t1"), url: "https://elsewhere.example/page", pinned_url: "https://www.canvas.example.edu/courses/201" };
-    expect(tabCard(away, { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).pinnedTo).toBe("canvas.example.edu/courses/201");
-    expect(tabCard({ ...away, url: away.pinned_url }, { now, workspace: workspace("w-bio"), shownWorkspace: "w-bio" }).pinnedTo).toBeUndefined();
+  it("says Pinned, with its bookmark only when the tab has left it", () => {
+    const pinned = { ...base, pinned: true, url: "https://www.canvas.example.edu/courses/201", pinned_url: "https://www.canvas.example.edu/courses/201" };
+    expect(lines(pinned)).toEqual(["State: Loaded", "Pinned: Stays open", "Last used: 5 min ago"]);
+    expect(lines({ ...pinned, url: "https://elsewhere.example/page" })).toContain("Home: canvas.example.edu/courses/201");
+  });
+
+  it("says an agent's tab closes an hour after use, and that a helper is working while one is", () => {
+    const agent = { ...base, created_by: "agent:finance", expires_at: new Date(now + 90 * 60_000).toISOString() };
+    expect(lines(agent)[1]).toBe("Closes: in 1 h 30 min");
+    expect(lines({ ...agent, driving: { task: "task/browser/r", since: "2026-12-01T00:00:00Z", instruction: "x" } })[1]).toBe("Helper: Working");
+  });
+
+  it("says Last opened for a tab the engine opened here, and never memory or processor", () => {
+    const local = { ...base, where: "local" as const, last_opened_at: new Date(now - 2 * 60_000).toISOString() };
+    expect(lines(local).pop()).toBe("Last opened: 2 min ago");
+    expect(JSON.stringify(tabCard(local, { now }))).not.toMatch(/memory|processor|cpu/i);
   });
 
   it("says what a workspace holds without a count on its row", () => {
@@ -40,33 +55,18 @@ describe("tooltip content", () => {
   it("says only what an agent workspace holds, with no sentence about taking over", () => {
     expect(workspaceTip(tree, workspace("w-appmgr"))).toEqual(["application-manager", "1 tab"]);
   });
-
-  it("puts an agent tab's owner and helper on its card, and its hour as the bar", () => {
-    const working = tabCard(tab("t8"), { now, workspace: workspace("w-appmgr"), shownWorkspace: "w-appmgr" });
-    expect(working).toMatchObject({ tier: "agent", owner: "application-manager", expiry: null });
-    expect(working.helper).toMatch(/^Fill in the work history/);
-    expect(tabCard(tab("t13"), { now, workspace: workspace("w-finance"), shownWorkspace: "w-finance" }).expiry).toMatchObject({ kind: "agent" });
-  });
 });
 
-describe("expiry bar", () => {
+describe("expiry", () => {
   const base = { ...tab("t4"), pinned: false, created_by: "user", driving: undefined };
   const at = (msLeft: number, extra = {}) => expiryOf({ ...base, expires_at: new Date(now + msLeft).toISOString(), ...extra }, now);
-  it("is full just after use and drains to nothing over the keep", () => {
-    expect(at(TEMPORARY_KEEP_MS)?.share).toBe(1);
-    expect(at(TEMPORARY_KEEP_MS / 2)?.share).toBeCloseTo(0.5);
-    expect(at(-5)?.share).toBe(0);
-  });
-  it("measures an agent's tab against its hour", () => {
-    expect(at(AGENT_KEEP_MS / 4, { created_by: "agent:finance" })).toMatchObject({ kind: "agent", share: 0.25 });
+  it("counts what is left, down to nothing", () => {
+    expect(at(TEMPORARY_KEEP_MS)).toMatchObject({ kind: "temporary", left: TEMPORARY_KEEP_MS });
+    expect(at(-5)?.left).toBe(0);
+    expect(at(AGENT_KEEP_MS / 4, { created_by: "agent:finance" })).toMatchObject({ kind: "agent", left: AGENT_KEEP_MS / 4 });
   });
   it("has none for a pinned tab or one a helper works in", () => {
     expect(at(1000, { pinned: true })).toBeNull();
     expect(at(1000, { driving: { task: "task/browser/r", since: "2026-12-01T00:00:00Z", instruction: "x" } })).toBeNull();
-  });
-  it("fills a usage measure against its budget, clamped", () => {
-    expect(fillOf(150, 300)).toBe(0.5);
-    expect(fillOf(900, 300)).toBe(1);
-    expect(fillOf(1, 0)).toBe(0);
   });
 });

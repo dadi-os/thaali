@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TOOLTIP_IN, TOOLTIP_OUT } from "../motion";
 import { getPageLayer } from "../desktop/layers";
 import { clearOf } from "./avoid";
+import { COLUMN_EDGE, placeInColumn } from "./columnPlacement";
 import { getTooltip, setTooltipContent, subscribeTooltip, tooltipContent } from "../interaction/tooltip";
 
 /** Props of {@link Tooltip}. */
@@ -72,7 +73,16 @@ export function TooltipHost() {
       return;
     }
     const box = target.getBoundingClientRect();
+    // A row of the sidebar keeps its card in that column: the page view is its neighbour, so the card is narrowed to fit and placed above or below the row only.
+    const column = target.closest('[data-region="sidebar"]')?.getBoundingClientRect() ?? null;
+    bubble.current.style.maxWidth = column === null ? "" : `${Math.max(0, column.width - 2 * COLUMN_EDGE)}px`;
     const tip = bubble.current.getBoundingClientRect();
+    if (column !== null) {
+      const bar = document.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0;
+      const at = placeInColumn(column, box, tip, { width: window.innerWidth, height: window.innerHeight }, { preferBelow: target.getAttribute("data-tip-side") === "bottom", top: bar + COLUMN_EDGE });
+      setPlace({ left: at.left, top: at.top, below: at.below });
+      return;
+    }
     const prefersBelow = target.getAttribute("data-tip-side") === "bottom";
     const above = box.top - OFFSET - tip.height;
     const below = box.bottom + OFFSET;
