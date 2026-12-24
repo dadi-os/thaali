@@ -221,67 +221,56 @@ const KIND_WORD = {
   notebook: "notebook",
 } as const;
 
-/** The viewer's body for the file's kind: the image, video or audio, the PDF, document, spreadsheet, slides or archive listing (each loaded when first opened), the code colored by its language with line numbers, rendered Markdown (or its source), or a notice with the default-app button for any other file. */
-export function FileViewBody({ view }: { view: FileView }) {
-  const { source, kind, mode, text, html } = view;
+/** The body of a file that is not read as text: its image, video or audio, PDF, document, spreadsheet, slides, archive listing or notebook, each loaded when first opened, or a notice with the default-app button for a format nothing here reads. */
+export function RenderedBody({ source, kind, text }: { source: FileSource; kind: ViewKind; text?: string }) {
   const lazyBody = (body: ReactElement) => (
-    <ViewerBoundary
-      source={source}
-      what={KIND_WORD[kind as keyof typeof KIND_WORD]}
-    >
-      <Suspense fallback={<ViewerLoading name={source.name} />}>
-        {body}
-      </Suspense>
+    <ViewerBoundary source={source} what={KIND_WORD[kind as keyof typeof KIND_WORD]}>
+      <Suspense fallback={<ViewerLoading name={source.name} />}>{body}</Suspense>
     </ViewerBoundary>
   );
+  switch (kind) {
+    case "image":
+      return <ImageView source={source} />;
+    case "video":
+    case "audio":
+      return <MediaView source={source} kind={kind} />;
+    case "pdf":
+      return lazyBody(<PdfView source={source} />);
+    case "docx":
+      return lazyBody(<DocxView source={source} />);
+    case "sheet":
+      return lazyBody(<SheetView source={source} />);
+    case "pptx":
+      return lazyBody(<PptxView source={source} />);
+    case "archive":
+      return lazyBody(<ArchiveView source={source} />);
+    case "notebook":
+      return lazyBody(<NotebookView source={source} text={text!} />);
+    default:
+      return <ViewerNotice source={source} title={`No preview for ${source.mediaType || "this kind of file"}`} detail="The viewer does not read this format." />;
+  }
+}
+
+/** The viewer's body for the file's kind: {@link RenderedBody} for the formats that are not text, else the code colored by its language with line numbers or rendered Markdown (or its source). */
+export function FileViewBody({ view }: { view: FileView }) {
+  const { source, kind, mode, text, html } = view;
+  const rendered = kind !== "text" && kind !== "markdown" && kind !== "notebook";
   return (
     <div className="scroll min-h-0 flex-1 overflow-auto">
-      {kind === "image" ? (
-        <ImageView source={source} />
-      ) : kind === "video" || kind === "audio" ? (
-        <MediaView source={source} kind={kind} />
-      ) : kind === "pdf" ? (
-        lazyBody(<PdfView source={source} />)
-      ) : kind === "docx" ? (
-        lazyBody(<DocxView source={source} />)
-      ) : kind === "sheet" ? (
-        lazyBody(<SheetView source={source} />)
-      ) : kind === "pptx" ? (
-        lazyBody(<PptxView source={source} />)
-      ) : kind === "archive" ? (
-        lazyBody(<ArchiveView source={source} />)
-      ) : kind === "binary" ? (
-        <ViewerNotice
-          source={source}
-          title={`No preview for ${source.mediaType || "this kind of file"}`}
-          detail="The viewer does not read this format."
-        />
+      {rendered ? (
+        <RenderedBody source={source} kind={kind} />
       ) : text.isError ? (
-        <ViewerNotice
-          source={source}
-          title="Could not read this file"
-          detail={text.error.message}
-        />
+        <ViewerNotice source={source} title="Could not read this file" detail={text.error.message} />
       ) : text.data === undefined ? (
-        <div
-          aria-label={`Loading ${source.name}`}
-          className="flex flex-col gap-2.5 px-6 py-6"
-        >
+        <div aria-label={`Loading ${source.name}`} className="flex flex-col gap-2.5 px-6 py-6">
           {[72, 54, 88, 40, 66].map((width) => (
-            <span
-              key={width}
-              className="h-2.5 animate-pulse rounded-full bg-rule/60"
-              style={{ width: `${width}%` }}
-            />
+            <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
           ))}
         </div>
       ) : kind === "notebook" ? (
-        lazyBody(<NotebookView source={source} text={text.data} />)
+        <RenderedBody source={source} kind={kind} text={text.data} />
       ) : kind === "markdown" && mode === "rendered" ? (
-        <div
-          data-selectable
-          className="max-w-[780px] px-6 py-6 text-[15px] leading-[1.65] text-ink"
-        >
+        <div data-selectable className="max-w-[780px] px-6 py-6 text-[15px] leading-[1.65] text-ink">
           <MarkdownBody content={text.data} />
         </div>
       ) : html.isError ? (
@@ -289,11 +278,7 @@ export function FileViewBody({ view }: { view: FileView }) {
           Could not color this file: {html.error.message}
         </p>
       ) : html.data !== undefined ? (
-        <div
-          data-selectable
-          className={`code-view font-mono ${kind === "markdown" ? "code-view--wrap" : ""}`}
-          dangerouslySetInnerHTML={{ __html: html.data }}
-        />
+        <div data-selectable className={`code-view font-mono ${kind === "markdown" ? "code-view--wrap" : ""}`} dangerouslySetInnerHTML={{ __html: html.data }} />
       ) : (
         <pre data-selectable className="code-view__plain font-mono">
           {text.data}
@@ -303,6 +288,7 @@ export function FileViewBody({ view }: { view: FileView }) {
   );
 }
 
+/** Props of {@link DownloadButton}. */
 type DownloadButtonProps = {
   source: FileSource;
   /** The text already loaded for a text file, saved as is instead of fetched again. */
@@ -310,7 +296,7 @@ type DownloadButtonProps = {
 };
 
 /** Saves the file (see saveFile); the icon turns into a check on success, and a failure shows its error beside it. */
-function DownloadButton({ source, text }: DownloadButtonProps) {
+export function DownloadButton({ source, text }: DownloadButtonProps) {
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
 
@@ -362,5 +348,24 @@ function DownloadButton({ source, text }: DownloadButtonProps) {
         }
       />
     </span>
+  );
+}
+
+/** The selected file's preview under the list: its name over its kind and size, the controls, and the body for its kind. */
+export function FilePane({ entry }: { entry: NasFileEntry }) {
+  const view = useFileView(boxSource(entry));
+  return (
+    <>
+      <div className="flex min-h-12 flex-none items-center gap-3 border-b border-rule px-4 py-1.5">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span data-selectable className="truncate text-[13px] font-semibold text-ink" title={entry.name}>
+            {entry.name}
+          </span>
+          <span className="truncate text-[12px] text-ink-muted">{view.meta}</span>
+        </div>
+        <FileViewActions view={view} />
+      </div>
+      <FileViewBody view={view} />
+    </>
   );
 }

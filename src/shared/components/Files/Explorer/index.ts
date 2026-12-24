@@ -10,3 +10,4 @@
 export { Explorer, type ExplorerProps } from "./Explorer";
 export { iconFor } from "./listing";
 export { resolveBoxPath, statKey, type BoxTarget } from "./useFolder";
+export { MovePicker, type MovePickerProps } from "./MovePicker";

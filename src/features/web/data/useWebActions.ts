@@ -6,6 +6,8 @@ import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../..
 import { afterOf, foldersOf, folderIdOf, siblingsOf, tabName, tabsOf, tierOf, workspacesOf, withFolderAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
 import { updatePinnedTab } from "../pin";
 import { findOpenTab } from "../resolveOpen";
+import { tabPathOf, type FileTarget } from "../file/target";
+import { baseName } from "../../../shared/lib/content/boxLink";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
 import { dropReport, litPage, markDim, rememberClosed } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
@@ -217,6 +219,9 @@ export function useWebActions() {
       );
       return made.tab;
     },
+    /** Makes a file tab pointing at a box path, in `folder` (null is the workspace root), under a client-made id so a retried create makes one tab. Waits for the box: a file tab has no page to show meanwhile. */
+    createFileTab: (workspace: string, target: FileTarget, folder: string | null): Promise<NasWebTab> =>
+      adopt(() => nas.web.createTab(workspace, { id: mintTabId(), kind: "file", path: tabPathOf(target), title: baseName(target.path), ...(folder === null ? {} : { folder_id: folder }) })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();

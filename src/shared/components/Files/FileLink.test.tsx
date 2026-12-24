@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../../api/errors";
-import { getOpenBoxPath, setOpenBoxPath } from "../../../contexts/files";
+import { subscribeOpenBox, type OpenBoxRequest } from "../../../contexts/files";
 import { installContextMenu, type ContextRequest } from "../../interaction/contextMenu";
 
 const nas = vi.hoisted(() => ({ statFile: vi.fn() }));
@@ -38,6 +38,8 @@ let host: HTMLElement;
 let root: Root;
 let opened: ContextRequest[];
 let stop: () => void;
+let requests: OpenBoxRequest[];
+let unsubscribe: () => void;
 
 beforeEach(() => {
   host = document.createElement("div");
@@ -47,11 +49,13 @@ beforeEach(() => {
   stop = installContextMenu((request) => opened.push(request));
   nas.statFile.mockReset();
   connection.state = "connected";
-  setOpenBoxPath(null);
+  requests = [];
+  unsubscribe = subscribeOpenBox((request) => requests.push(request));
   vi.stubGlobal("IntersectionObserver", InView);
 });
 afterEach(() => {
   stop();
+  unsubscribe();
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -72,7 +76,7 @@ async function render(content: string) {
 }
 
 describe("a box link in Markdown", () => {
-  it("is a button with the file's name, never an anchor the system could open, and a press opens the explorer at its decoded path", async () => {
+  it("is a button with the file's name, never an anchor the system could open, and a press asks for its decoded path to open as a tab", async () => {
     nas.statFile.mockResolvedValue({ name: "hw 3 (final).pdf", path: PATH, kind: "file", size: 1, modified: "", media_type: "application/pdf" });
     await render(`See ${LINK} for the answers.`);
     expect(host.querySelector('a[href^="box:"]')).toBeNull();
@@ -80,7 +84,7 @@ describe("a box link in Markdown", () => {
     await act(async () => {
       link.click();
     });
-    expect(getOpenBoxPath()).toBe(PATH);
+    expect(requests).toEqual([{ path: PATH, folder: false, background: false }]);
   });
 
   it("keeps web links as web links", async () => {
@@ -94,7 +98,7 @@ describe("a box link in Markdown", () => {
     await act(async () => {
       host.querySelector("button")!.click();
     });
-    expect(getOpenBoxPath()).toBe("/var/home/dadi/msu/cse-431");
+    expect(requests).toEqual([{ path: "/var/home/dadi/msu/cse-431", folder: true, background: false }]);
   });
 
   it("draws a path Nas says is gone struck through with File removed, and still opens", async () => {
@@ -106,7 +110,7 @@ describe("a box link in Markdown", () => {
     await act(async () => {
       host.querySelector("button")!.click();
     });
-    expect(getOpenBoxPath()).toBe(PATH);
+    expect(requests).toEqual([{ path: PATH, folder: false, background: false }]);
   });
 
   it("does not mark a link removed because the check failed some other way", async () => {

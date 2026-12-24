@@ -1,5 +1,5 @@
 /**
- * Files on the box and in messages: the file modal (the explorer opened at a box path), the
+ * Files on the box and in messages: the file modal (the explorer opened at a box path, now only the composer's picker), the
  * inline link to a box file, and the one list of actions on files.
  *
  * Owns: how a file is previewed, and how a `box://` link looks and opens.
@@ -9,5 +9,4 @@
 
 export { FileLink, type FileLinkProps } from "./FileLink";
 export { FileModal, type FileModalProps } from "./FileModal";
-export { FileModalHost } from "./FileModalHost";
 export { fileActions, type FileActionDeps } from "./fileActions";
