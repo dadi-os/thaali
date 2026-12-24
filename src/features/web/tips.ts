@@ -1,5 +1,5 @@
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { isAway, pinWords } from "./pin";
+import { homeOf, isAway, pinWords, type Here } from "./pin";
 import { leftWords, tabName } from "./tree";
 import { HELPER_WORD, helperOf } from "./terminal/helper";
 
@@ -75,7 +75,7 @@ export type CardLine = { label: string; value: string };
 export type TabCardModel = { title: string; host: string; lines: CardLine[] };
 
 /** The card of one tab for a tooltip: {@link TabCardModel}. */
-export function tabCard(tab: NasWebTab, context: { now: number }): TabCardModel {
+export function tabCard(tab: NasWebTab, context: { now: number; here?: Here }): TabCardModel {
   const lines: CardLine[] = [];
   if (tab.kind === "web") {
     lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Not loaded" });
@@ -96,8 +96,8 @@ export function tabCard(tab: NasWebTab, context: { now: number }): TabCardModel 
   } else if (expiry !== null) {
     lines.push({ label: "Closes", value: expiry.left === 0 ? "now" : `in ${leftWords(expiry.left)}` });
   }
-  if (isAway(tab)) {
-    lines.push({ label: "Home", value: pinWords(tab.pinned_url!) });
+  if (isAway(tab, context.here)) {
+    lines.push({ label: "Home", value: tab.kind === "web" ? pinWords(tab.pinned_url!) : homeOf(tab).replace(/^file:\/\//, "") });
   }
   const opened = tab.last_opened_at === undefined ? Number.NaN : Date.parse(tab.last_opened_at);
   const used = Date.parse(tab.last_used_at);

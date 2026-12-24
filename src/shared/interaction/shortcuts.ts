@@ -41,14 +41,16 @@ export function useShortcut(combo: string, handler: () => void, options: { unles
   }, [combo, unlessTyping]);
 }
 
-/** Like {@link useShortcut} for a set of combinations: `handler` hears which one was pressed. The default action is prevented. */
-export function useChords(combos: readonly string[], handler: (combo: string) => void): void {
+/** Like {@link useShortcut} for a set of combinations: `handler` hears which one was pressed. The default action is prevented. A `claim` that answers false leaves the press alone, for a surface that wants the key itself. */
+export function useChords(combos: readonly string[], handler: (combo: string) => void, claim?: (combo: string, event: KeyboardEvent) => boolean): void {
   const latest = useRef(handler);
   latest.current = handler;
+  const claimed = useRef(claim);
+  claimed.current = claim;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       const combo = combos.find((c) => matchesShortcut(event, c));
-      if (combo !== undefined) {
+      if (combo !== undefined && claimed.current?.(combo, event) !== false) {
         event.preventDefault();
         latest.current(combo);
       }

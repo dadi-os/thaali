@@ -39,6 +39,22 @@ export const CHORDS: ReadonlyMap<string, string> = new Map(
   MENU_ITEMS.flatMap((def) => (def.id !== undefined && def.native !== true && typeof def.accel === "string" ? [[def.id, chordOf(def.accel)] as const] : [])),
 );
 
+/**
+ * Whether the app takes the key chord `combo` while the keyboard is in a terminal (`inTerminal`) or anywhere else. A shell lives on Up/Down, Tab and the Ctrl keys (Ctrl-R, Ctrl-C, Ctrl-W, Ctrl-F, Ctrl-L),
+ * so in a terminal the app keeps only the chords that cannot be a shell key: on a Mac every Command chord and Control-Tab, Control-backtick; elsewhere, where `mod` is Ctrl itself, only the chords that add Shift or Alt.
+ */
+export function appOwnsChord(combo: string, inTerminal: boolean, mac: boolean): boolean {
+  if (!inTerminal) {
+    return true;
+  }
+  const parts = combo.split("+");
+  const key = parts[parts.length - 1]!;
+  if (key === "tab" || key === "`") {
+    return true;
+  }
+  return mac ? parts.includes("mod") : parts.includes("shift") || parts.includes("alt");
+}
+
 type Handler = { run: (arg?: string) => void; enabled: boolean };
 
 const handlers = new Map<string, Handler[]>();

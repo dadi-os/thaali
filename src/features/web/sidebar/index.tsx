@@ -4,6 +4,7 @@ import { useNewTerminal } from "../terminal/useNewTerminal";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
+import { places, usePlaces } from "../file/places";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { runMenuAction, setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
@@ -29,7 +30,7 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "../tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, foldersOf, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, folderTabs, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabsOf, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
@@ -260,12 +261,14 @@ export function WebSidebar() {
     remove: setRemoval,
     moveTab: (tab) => setMoving({ tab }),
     closeTab: (tab) =>
-      void web
+      tab.kind !== "web"
+        ? (places.hide(tab.id), leave(tab))
+        : void web
         .closeTab(tab.id)
         .then((closed) => (closed ? leave(tab) : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
         .catch(failed("Couldn’t close the tab")),
     deleteTab: (tab) =>
-      tab.kind === "terminal"
+      tab.kind === "terminal" && tab.terminal?.busy === true
         ? setEnding(tab)
         : void web
             .deleteTab(tab)
@@ -330,7 +333,8 @@ export function WebSidebar() {
     sendNewRow({ type: "open", id });
     choices.choose(id);
   };
-  const cardOf = (tab: NasWebTab) => <TabCard tab={tab} card={tabCard(tab, { now })} />;
+  const placeOfFile = usePlaces();
+  const cardOf = (tab: NasWebTab) => <TabCard tab={tab} card={tabCard(tab, { now, here: { file: placeOfFile(tab.id) } })} />;
   const kindOfFailure = state.kind === "error" && isUnsupported(state.error) ? "unsupported" : state.kind === "empty" && naming !== null ? "ready" : state.kind;
   let content: React.ReactNode;
   switch (kindOfFailure) {
@@ -376,11 +380,10 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
-    return <TabRow key={tab.id} tab={tab} tip={cardOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const folderRowOf = (member: NasWebFolder) => {
-    const held = tabsOf(tree, member.workspace_id, member.id);
-    const rows = [...held.pinned, ...held.temporary];
+    const rows = folderTabs(tree, member.workspace_id, member.id);
     const list = () => folderActions(tree, workspace!, member, handlers);
     return (
       <FolderRow
@@ -402,8 +405,9 @@ export function WebSidebar() {
     );
   };
   const zoneMark = (zone: Tier) => (drag.markOf("zone", zone).hot === true ? "" : undefined);
-  const folders = workspace === null ? [] : foldersOf(tree, workspace.id);
-  const emptyTabs = workspace !== null && tabs.pinned.length + tabs.temporary.length + folders.length === 0;
+  const root = workspace === null ? { pinned: [], temporary: [] } : rootEntries(tree, workspace.id);
+  const entryRow = (entry: RootEntry) => (entry.kind === "tab" ? tabRow(entry.tab) : folderRowOf(entry.folder));
+  const emptyTabs = workspace !== null && root.pinned.length + root.temporary.length === 0;
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
   const keepRoom = dragsTab ? 32 : undefined;
   const workspaceRow = (member: NasWebWorkspace) => {
@@ -454,10 +458,9 @@ export function WebSidebar() {
                   ) : (
                     <>
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:pinned" data-hot={zoneMark("pinned")} style={{ minHeight: keepRoom }}>
-                        <AnimatePresence initial={false}>{tabs.pinned.map(tabRow)}</AnimatePresence>
+                        <AnimatePresence initial={false}>{root.pinned.map(entryRow)}</AnimatePresence>
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
-                      {folders.length === 0 ? null : <div className="flex flex-none flex-col"><AnimatePresence initial={false}>{folders.map(folderRowOf)}</AnimatePresence></div>}
                       {workspace === null || isPendingWorkspace(workspace.id) ? null : (
                         <button type="button" data-nav="" onClick={() => newTab(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
                           <span className="flex size-4 flex-none items-center justify-center">
@@ -467,7 +470,7 @@ export function WebSidebar() {
                         </button>
                       )}
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:temporary" data-hot={zoneMark("temporary")} style={{ minHeight: keepRoom }}>
-                        <AnimatePresence initial={false}>{tabs.temporary.map(tabRow)}</AnimatePresence>
+                        <AnimatePresence initial={false}>{root.temporary.map(entryRow)}</AnimatePresence>
                       </div>
                       {emptyTabs ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No tabs open in this workspace</span> : null}
                     </>

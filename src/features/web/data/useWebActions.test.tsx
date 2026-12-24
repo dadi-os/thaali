@@ -56,12 +56,13 @@ describe("closing and deleting local tabs", () => {
     markDim("p");
   });
 
-  it("closing a loaded pinned tab unloads it and sends the pointer back to the bookmark", async () => {
+  it("closing a loaded pinned tab unloads it and leaves it where it drifted, never back at the bookmark", async () => {
     client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local({})] });
     markLit("p", "https://a.example/deep");
     expect(await actions.closeTab("p")).toBe(true);
     expect(engineClose).toHaveBeenCalledWith("p");
-    expect(patchLocal).toHaveBeenCalledWith("p", { url: "https://a.example/home", history: [{ url: "https://a.example/home" }], history_index: 0 });
+    expect(patchLocal).not.toHaveBeenCalledWith("p", expect.objectContaining({ history: expect.anything() }));
+    expect(patchLocal).not.toHaveBeenCalledWith("p", expect.objectContaining({ url: "https://a.example/home" }));
     expect(deleteTab).not.toHaveBeenCalled();
   });
 

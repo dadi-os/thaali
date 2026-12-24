@@ -1,5 +1,6 @@
 import { copyText } from "../../shared/desktop/clipboard";
 import { note } from "../../contexts/note";
+import { TAB_SCHEME } from "../../shared/lib/content/tabLink";
 import { tidyActions, type ActionList } from "../../shared/interaction/actions";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import { pinUpdateCase } from "./pin";
@@ -24,6 +25,11 @@ export function copyTabAddress(url: string): Promise<void> {
     return Promise.resolve();
   }
   return copyAddress(url);
+}
+
+/** Copy Tab Link: the `tab://` link to a tab of any kind, which a message or another tab can follow back to it. */
+export function copyTabLink(tabId: string): Promise<void> {
+  return copyText(`${TAB_SCHEME}${encodeURIComponent(tabId)}`).then(() => note("Tab link copied"));
 }
 
 export type WebActionHandlers = {
@@ -76,7 +82,7 @@ function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionLis
 }
 
 /** What closing a tab of each kind does, for its menu row. */
-const CLOSE_DETAIL: Record<string, string> = { file: "The file stays where it is", terminal: "Ends its shell", session: "The helper carries on" };
+const CLOSE_DETAIL: Record<string, string> = { file: "Hides it here; it stays where it was left", terminal: "Hides it here; the shell keeps running", session: "The helper carries on" };
 
 /** What can be done to a tab. Every drag of a tab has its keyboard path here: pin, unpin, move up, move down, move into or out of a folder, move to another workspace. */
 export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHandlers): ActionList {
@@ -98,7 +104,7 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
       ? { id: "pin", label: "Pin", detail: web ? "A pinned tab never closes on its own" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sections.pinned.length) }
       : { id: "unpin", label: "Unpin", detail: web ? "It will close after 36 hours unused" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", 0) },
     ...(web ? [] : [{ id: "rename", label: "Rename…", icon: "pencil" as const, run: () => handlers.renameTab(tab) }]),
-    ...(tier === "pinned" && web ? [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, disabledReason: pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
+    ...(tier === "pinned" && (web || tab.kind === "file" || tab.kind === "terminal") ? [{ id: "update-pinned", label: "Update pinned tab", detail: web ? "The page it is on becomes its bookmark" : "Where it is now becomes its home", icon: "thumbtack" as const, disabledReason: web && pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
     ...folders.filter((target) => target.id !== folder).map((target) => ({ id: `move-folder:${target.id}`, label: `Move to ${target.name}`, icon: "folder" as const, run: () => handlers.placeTab(tab.id, tier, into(target.id), target.id) })),
@@ -106,10 +112,9 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: !web ? "Only a page can move to another workspace" : alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
     "separator",
     ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),
-    ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: tab.pinned ? "Back to its pinned address, unloaded" : "Unloads the page; the tab stays", icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),
-    web
-      ? { id: "delete", label: "Delete tab", icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) }
-      : { id: "delete", label: "Close tab", detail: CLOSE_DETAIL[tab.kind], icon: "close", destructive: tab.kind === "terminal", run: () => handlers.deleteTab(tab) },
+    ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: "Unloads the page; the tab stays where it was left", icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),
+    ...(!web && (tab.kind === "file" || tab.kind === "terminal") ? [{ id: "close", label: "Close tab", detail: CLOSE_DETAIL[tab.kind], icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),
+    { id: "delete", label: "Delete tab", detail: tab.kind === "terminal" ? "Ends its shell" : undefined, icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) },
   ]);
 }
 

@@ -1,3 +1,4 @@
+import { homeOf, isAway, placeOf, type Here } from "./pin";
 import type { NasWebFolder, NasWebTab, NasWebTabKind, NasWebTree, NasWebWorkspace } from "../../types/nas";
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
@@ -51,14 +52,30 @@ export function siblingsOf(tree: NasWebTree, tab: NasWebTab): { pinned: NasWebTa
   return tabsOf(tree, tab.workspace_id, folderIdOf(tab));
 }
 
-/** Every tab of a workspace in the order the sidebar shows them: the root's pinned tabs, then each folder's, then the root's temporary tabs. */
+/** One line at the top of a workspace: a root tab or a folder. */
+export type RootEntry = { kind: "tab"; tab: NasWebTab } | { kind: "folder"; folder: NasWebFolder };
+
+/** The tabs of a folder in order, whatever their `pinned` flag (inside a folder it means bookmark and expiry only). */
+export function folderTabs(tree: NasWebTree, workspaceId: string, folder: string): NasWebTab[] {
+  return tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder).sort(byOrder);
+}
+
+/** The top of a workspace: root tabs and folders of every kind in one ordered list per tier, the only line between them being the pinned and temporary one. */
+export function rootEntries(tree: NasWebTree, workspaceId: string): { pinned: RootEntry[]; temporary: RootEntry[] } {
+  const entries: RootEntry[] = [
+    ...tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === null).map((tab): RootEntry => ({ kind: "tab", tab })),
+    ...foldersOf(tree, workspaceId).map((folder): RootEntry => ({ kind: "folder", folder })),
+  ];
+  const orderOf = (entry: RootEntry) => (entry.kind === "tab" ? entry.tab.order : entry.folder.order);
+  const pinnedOf = (entry: RootEntry) => (entry.kind === "tab" ? entry.tab.pinned : entry.folder.pinned === true);
+  const sorted = entries.sort((a, b) => orderOf(a) - orderOf(b));
+  return { pinned: sorted.filter(pinnedOf), temporary: sorted.filter((entry) => !pinnedOf(entry)) };
+}
+
+/** Every tab of a workspace in the order the sidebar shows them: each tier's entries as listed, a folder's tabs following it. */
 export function visualTabs(tree: NasWebTree, workspaceId: string): NasWebTab[] {
-  const root = tabsOf(tree, workspaceId);
-  const inFolders = foldersOf(tree, workspaceId).flatMap((folder) => {
-    const held = tabsOf(tree, workspaceId, folder.id);
-    return [...held.pinned, ...held.temporary];
-  });
-  return [...root.pinned, ...inFolders, ...root.temporary];
+  const root = rootEntries(tree, workspaceId);
+  return [...root.pinned, ...root.temporary].flatMap((entry) => (entry.kind === "tab" ? [entry.tab] : folderTabs(tree, workspaceId, entry.folder.id)));
 }
 
 /** The two places a tab can sit in its workspace: the pinned list or the temporary list. */
@@ -155,8 +172,13 @@ function basename(path: string): string {
 }
 
 /** What to call a tab: its title, else its address's host, else "New tab". A file, terminal or session tab is called by its title, else its file's name, else its kind. */
-export function tabName(tab: NasWebTab): string {
+export function tabName(tab: NasWebTab, here: Here = {}): string {
   if (tab.kind !== "web") {
+    if (tab.pinned && (tab.kind === "file" || tab.kind === "terminal") && homeOf(tab) !== "") {
+      // A pinned file or terminal at home is called by its home; away, by the file, folder or directory it is at.
+      const named = basename(isAway(tab, here) ? placeOf(tab, here) : homeOf(tab));
+      return named === "" ? KIND_NAME[tab.kind] : tab.kind === "file" ? decodeURIComponent(named) : named;
+    }
     return tab.title !== "" ? tab.title : tab.path !== undefined && tab.path !== "" ? basename(tab.path) : KIND_NAME[tab.kind];
   }
   // A pinned tab at its bookmark is called by the bookmark's site; away from it, by the page it is on.

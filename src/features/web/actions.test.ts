@@ -69,8 +69,9 @@ describe("action lists", () => {
     const ids = (list: ReturnType<typeof tabActions>) => list.filter((a): a is Action => a !== "separator").map((a) => a.id);
     it("offers moving a tab into each other folder and out of its own, and the page-only actions to pages only", () => {
       const terminal = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers);
-      expect(ids(terminal)).toEqual(["pin", "rename", "move-down", "move-folder:f-00000002", "move-root", "delete"]);
-      expect(find(terminal, "delete")).toMatchObject({ label: "Close tab", detail: "Ends its shell", destructive: true });
+      expect(ids(terminal)).toEqual(["pin", "rename", "move-down", "move-folder:f-00000002", "move-root", "close", "delete"]);
+      expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell keeps running" });
+      expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", detail: "Ends its shell", destructive: true });
       const page = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers);
       expect(ids(page)).toEqual(expect.arrayContaining(["move-folder:f-00000001", "move-folder:f-00000002", "move-workspace", "copy-url"]));
       expect(has(page, "move-root")).toBe(false);

@@ -13,7 +13,8 @@ import { toggleMute } from "../local/audio";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
 import type { NasWebTab, NasWebTabKind, NasWebWorkspace } from "../../../types/nas";
-import { isAway } from "../pin";
+import { homeOf, isAway, type Here } from "../pin";
+import { places } from "../file/places";
 import { tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
@@ -102,17 +103,18 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; tip: ReactNode; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
   const context = useContextActions(actions);
-  const name = tabName(tab);
+  const name = tabName(tab, here);
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
   const unloaded = tab.state === "frozen";
   const live = tab.state === "live";
   const page = tab.kind === "web";
-  const closes = page && !unloaded;
-  const away = isAway(tab);
+  const parked = page ? unloaded : places.isHidden(tab.id);
+  const closes = !parked;
+  const away = isAway(tab, here);
   return (
     <motion.div {...ROW}>
     <Tooltip content={tip} className="block w-full">
@@ -128,7 +130,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         data-away={away ? "" : undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
         onClick={() => !drag.wasDragged() && toggle()}
-        onDoubleClick={() => page && tab.pinned && onHome()}
+        onDoubleClick={() => tab.pinned && homeOf(tab) !== "" && onHome()}
         onKeyDown={(event) => {
           nudgeOnKey(onNudge)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
@@ -141,7 +143,7 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} />
         </span>
-        <span dir="auto" className={`web-title text-[13.5px] ${tab.state === "frozen" || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
 
         {tab.audio === undefined ? null : (
           <IconButton
@@ -161,9 +163,9 @@ export function TabRow({ tab, tip, actions, drag, onClose, onDelete, onHome, onN
         <button
           type="button"
           className="web-close ui-trans ui-hover-fill"
-          data-danger={page && unloaded ? "" : undefined}
-          aria-label={page && unloaded ? `Delete ${name}` : `Close ${name}`}
-          title={page && unloaded ? "Delete tab" : "Close tab"}
+          data-danger={parked ? "" : undefined}
+          aria-label={parked ? `Delete ${name}` : `Close ${name}`}
+          title={parked ? "Delete tab" : "Close tab"}
           onClick={(event) => {
             event.stopPropagation();
             (closes ? onClose : onDelete)();

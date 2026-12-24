@@ -4,7 +4,9 @@ import { clearWarning } from "../../../contexts/health";
 import { recordUndo } from "../../../contexts/undo";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebViewState, NasWebWorkspace } from "../../../types/nas";
 import { afterOf, foldersOf, folderIdOf, siblingsOf, tabName, tabsOf, tierOf, workspacesOf, withFolderAt, withTabIn, withWorkspaceAt, type Tier } from "../tree";
-import { updatePinnedTab } from "../pin";
+import { updatePinnedHome, updatePinnedTab } from "../pin";
+import { places } from "../file/places";
+import { quoteDir, typeInto } from "../terminal/send";
 import { findOpenTab } from "../resolveOpen";
 import { tabPathOf, type FileTarget } from "../file/target";
 import { baseName } from "../../../shared/lib/content/fileLink";
@@ -139,12 +141,25 @@ export function useWebActions() {
     setPinnedUrl: (id: string, url: string) => waited(() => nas.web.patchTab(id, { pinned_url: url })),
     /** Double-clicking a pinned tab: the page running here goes back to the bookmark. A tab not running here is already at it when opened, so nothing is done. */
     goHome: async (tab: NasWebTab): Promise<void> => {
+      if (tab.kind === "file") {
+        places.ask(tab.id, tab.pinned_path ?? tab.path ?? "");
+        return;
+      }
+      if (tab.kind === "terminal") {
+        if (tab.terminal?.busy === true) {
+          throw new Error("The shell is running something. It can go home once it is back at a prompt.");
+        }
+        if (!typeInto(tab.id, `cd -- ${quoteDir(tab.pinned_cwd ?? "")}\r`)) {
+          throw new Error("The shell is not on screen to type into.");
+        }
+        return;
+      }
       if (tab.pinned_url !== undefined && tab.pinned_url !== "" && litPage(tab.id) !== undefined) {
         await browserEngine().control(tab.id, { op: "navigate", url: tab.pinned_url });
       }
     },
     /** Update pinned tab, in whichever of its cases the tab is in. */
-    updatePinned: (tab: NasWebTab) => updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
+    updatePinned: (tab: NasWebTab) => tab.kind === "file" || tab.kind === "terminal" ? updatePinnedHome(tab, { file: places.get(tab.id) }, { setHome: (one, home) => waited(() => nas.web.patchTab(one.id, one.kind === "file" ? { pinned_path: home } : { pinned_cwd: home })), failure: failureWords }) : updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     /**
      * Makes a workspace: the card is shown at once under a temporary id and the create goes to Nas through the retry queue. When the box answers, its workspace is put in the held
      * tree and `onMade` hears the temporary and the real id, so the choice can follow. `id` is the temporary id a card on screen already carries. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
@@ -247,6 +262,11 @@ export function useWebActions() {
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, view_state: viewState } : tab)) });
       webOutbox.enqueue({ kind: "patch", id, body: { view_state: viewState } }, "remember where the file was left", undefined, () => void settle());
     },
+    /** Tells the box where a file tab is now, so another device opens it there: on screen at once, and sent through the retry queue as the tab's current path, alone and without a new revision. The pinned path is not touched. */
+    setPlace: (id: string, link: string): void => {
+      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, path: link } : tab)) });
+      webOutbox.enqueue({ kind: "patch", id, body: { path: link } }, "follow the file tab", undefined, () => void settle());
+    },
     renameTab: (id: string, title: string) => waited(() => nas.web.patchTab(id, { title })),
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
@@ -254,7 +274,7 @@ export function useWebActions() {
       return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? adopt(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url }));
     },
     /**
-     * Closes a tab: its page is unloaded and the tab stays as a pointer (a pinned one back at its bookmark). A tab that is already only a pointer is left alone: deleting is
+     * Closes a tab: its page is unloaded and the tab stays as a pointer at the page it was on, a pinned one too (only {@link goHome} returns it to its bookmark). A tab that is already only a pointer is left alone: deleting is
      * {@link deleteTab}. A box tab is closed on the box. Resolves true when it closed, false when the page kept it open to ask something (its prompt is waiting in the tab).
      */
     closeTab: (id: string): Promise<boolean> => timed("tab_close", async () => {
@@ -276,10 +296,9 @@ export function useWebActions() {
             setOpenTab(id);
           },
         });
-        // Nas has no close route for a local tab, so the device reports where the pointer now stands: its bookmark for a pinned tab, else the page it was on.
-        const home = local.pinned && local.pinned_url !== undefined && local.pinned_url !== "" ? local.pinned_url : page.url;
-        if (home !== "" && home !== local.url) {
-          await queued("close the tab", (tree) => ({ ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, url: home } : tab)) }), { kind: "local", id, body: local.pinned ? { url: home, history: [{ url: home }], history_index: 0 } : { url: home, title: page.title } });
+        // Nas has no close route for a local tab, so the device reports the page it was on as the pointer's address. A pinned tab is not sent home: its drifted address, history and scroll stay the shared current place, and only the double-click returns it to the bookmark.
+        if (page.url !== "" && page.url !== local.url) {
+          await queued("close the tab", (tree) => ({ ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, url: page.url } : tab)) }), { kind: "local", id, body: { url: page.url, title: page.title } });
         } else {
           void settle();
         }

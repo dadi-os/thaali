@@ -13,7 +13,7 @@ import { toggleDiagnostics } from "../diagnostics/flash";
 import { toggleLayered } from "./layered";
 import { note } from "../../contexts/note";
 import { logLine } from "../lib/log";
-import { CHORDS, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
+import { CHORDS, appOwnsChord, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
 import { setTrayUnread } from "./trayMark";
 import { useUpdateLight } from "./useDesktopUpdate";
 import type { AgentPresence } from "../../types/hath";
@@ -43,7 +43,7 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
   const onForget = useEffectEvent(opts.onForget);
 
   useUpdateLight();
-  useChords(ALL_CHORDS, runChord);
+  useChords(ALL_CHORDS, runChord, (combo, event) => appOwnsChord(combo, event.target instanceof Element && event.target.closest(".xterm") !== null, navigator.platform.startsWith("Mac")));
 
   useEffect(() => {
     setMenuReady(true);

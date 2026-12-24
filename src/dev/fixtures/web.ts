@@ -91,7 +91,7 @@ function standard(): NasWebTree {
 
 /**
  * The School workspace with a terminal of each state (live, running a command, long output, reconnecting, gone, ended, refused, on an old box), and three agent workspaces: one holding a browser helper's page and a
- * terminal helper's shell together, and two more shells with the helper paused (Ankur has it) and asking. Terminal tab ids name what the mock socket does (`dev/mockPty.ts`).
+ * terminal helper's shell together, and two more shells with the helper working (a second one, to interrupt) and asking. Terminal tab ids name what the mock socket does (`dev/mockPty.ts`).
  */
 function terminals(): NasWebTree {
   const base = folders();
@@ -99,7 +99,7 @@ function terminals(): NasWebTree {
   const shell = (id: string, workspace: string, order: number, title: string, extra: Partial<NasWebTab> & { terminal: NonNullable<NasWebTab["terminal"]> }): NasWebTab => ({ ...fixtureTab(id, workspace, order, false, title, "", { where: "box", ...extra }), kind: "terminal", terminal_id: `${id}-tmux`, expires_at: undefined });
   const cwd = "/var/home/dadi/projects/thaali";
   const helper = (id: string, workspace: string, agent: string, title: string, state: NonNullable<NonNullable<NasWebTab["terminal"]>["helper"]>, order = 1) =>
-    shell(id, workspace, order, title, { ...agentTab(2, agent), terminal: { alive: true, busy: state === "working", cwd, helper: state } });
+    shell(id, workspace, order, title, { ...agentTab(2, agent, state === "working" ? { task: `task/terminal/${id.slice(2)}`, instruction: title } : undefined), terminal: { alive: true, busy: state === "working", cwd, helper: state } });
   return {
     ...base,
     rev: 50,
@@ -116,7 +116,7 @@ function terminals(): NasWebTree {
       shell("pt-unsupported", here, 27, "old box", { terminal: { alive: true, busy: false } }),
       tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", agentTab(1, "application-manager", { task: "task/browser/4b7c10", instruction: "Fill in the work history and education sections." })),
       helper("t-c5728f", "w-appmgr", "application-manager", "Run the migration and check the row counts", "working"),
-      helper("t-d1000001", "w-coding", "coding-manager", "Build the thaali release and read the failures", "paused", 0),
+      helper("t-d1000001", "w-coding", "coding-manager", "Build the thaali release and read the failures", "working", 0),
       helper("t-e1000002", "w-research", "research-specialist", "Collect the benchmark logs into one folder", "asking", 0),
       helper("t-f1000003", "w-research", "research-specialist", "Tidy the Inbox", "idle", 1),
     ],
@@ -144,6 +144,7 @@ function files(): NasWebTree {
       file("f10", 19, `${home}/projects/thaali/`, "thaali"),
       file("f11", 20, `${home}/projects/big/`, "big"),
       file("f12", 21, `${home}/projects/huge.log`, "huge.log"),
+      { ...file("f14", 23, `${home}/projects/thaali/`, "thaali"), pinned: true, pinned_path: `${home}/projects/thaali/` },
       file("f13", 22, `${home}/scratch/`, "scratch"),
       file("f8", 17, `${home}/msu/semester-5/cse-431/submissions/hw2.pdf`, "hw2.pdf"),
     ],
@@ -165,7 +166,7 @@ function folders(): NasWebTree {
     ...base,
     rev: 30,
     folders: [
-      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 0 },
+      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 1, pinned: true },
       { id: "f-b0000002", workspace_id: here, name: "Scratch", order: 1 },
       { id: "f-b0000003", workspace_id: here, name: "Reading list with a name too long to fit the sidebar", order: 2 },
     ],

@@ -56,7 +56,7 @@ describe("ordering", () => {
 describe("folders", () => {
   const inFolder = (id: string, folder: string, pinned: boolean, order: number): NasWebTab => ({ ...tab(id, "a", pinned, order), folder_id: folder });
   const folder = (id: string, order: number) => ({ id, workspace_id: "a", name: id, order });
-  const held: NasWebTree = { ...tree, folders: [folder("f2", 1), folder("f1", 0)], tabs: [...tree.tabs, inFolder("c1", "f1", false, 0), inFolder("c2", "f1", false, 1), inFolder("d1", "f2", true, 0)] };
+  const held: NasWebTree = { ...tree, folders: [folder("f2", 4), folder("f1", 3)], tabs: [...tree.tabs, inFolder("c1", "f1", false, 0), inFolder("c2", "f1", false, 1), inFolder("d1", "f2", true, 0)] };
 
   it("lists a workspace's folders in order and keeps a folder's tabs out of the root", () => {
     expect(ids(foldersOf(held, "a"))).toEqual(["f1", "f2"]);
@@ -65,8 +65,8 @@ describe("folders", () => {
     expect(ids(tabsOf(held, "a", "f2").pinned)).toEqual(["d1"]);
   });
 
-  it("reads the sidebar's order: root pinned, each folder, root temporary", () => {
-    expect(ids(visualTabs(held, "a"))).toEqual(["p1", "p2", "c1", "c2", "d1", "t1", "t2", "t3"]);
+  it("reads the sidebar's order: each tier by its one order, a folder's tabs after it", () => {
+    expect(ids(visualTabs(held, "a"))).toEqual(["p1", "p2", "t1", "t2", "t3", "c1", "c2", "d1"]);
   });
 
   it("moves a tab into a folder and numbers both places again", () => {
@@ -97,5 +97,22 @@ describe("expiry words", () => {
     expect(leftWords(40 * 60_000)).toBe("40 min");
     expect(leftWords(190 * 60_000)).toBe("3 h 10 min");
     expect(leftWords(72 * 3_600_000)).toBe("3 days");
+  });
+});
+
+describe("root entries", () => {
+  it("lists root tabs and folders of a tier in one order, folders' tabs following them", async () => {
+    const { rootEntries, visualTabs } = await import("./tree");
+    const t = (id: string, order: number, pinned: boolean, folder_id?: string) => ({ id, workspace_id: "w", order, pinned, ...(folder_id === undefined ? {} : { folder_id }) });
+    const tree = {
+      rev: 1,
+      workspaces: [],
+      folders: [{ id: "f1", workspace_id: "w", name: "F", order: 1, pinned: false }, { id: "f2", workspace_id: "w", name: "G", order: 0, pinned: true }],
+      tabs: [t("a", 0, false), t("b", 2, false), t("c", 1, true), t("in1", 1, true, "f1"), t("in0", 0, false, "f1")],
+    } as never;
+    const root = rootEntries(tree, "w");
+    expect(root.pinned.map((e) => (e.kind === "tab" ? e.tab.id : e.folder.id))).toEqual(["f2", "c"]);
+    expect(root.temporary.map((e) => (e.kind === "tab" ? e.tab.id : e.folder.id))).toEqual(["a", "f1", "b"]);
+    expect(visualTabs(tree, "w").map((tab) => tab.id)).toEqual(["c", "a", "in0", "in1", "b"]);
   });
 });

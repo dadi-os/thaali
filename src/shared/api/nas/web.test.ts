@@ -26,6 +26,13 @@ describe("interrupt", () => {
     await client.interrupt("task/browser/9d41c7a2");
     expect(requests).toEqual([expect.objectContaining({ path: "/tasks/browser/9d41c7a2/interrupt", method: "POST" })]);
   });
+
+  it("takes any task kind, a terminal helper's included, and refuses what is not a task address", async () => {
+    const { client, requests } = recording();
+    await client.interrupt("task/terminal/c5728f");
+    expect(requests).toEqual([expect.objectContaining({ path: "/tasks/terminal/c5728f/interrupt", method: "POST" })]);
+    expect(() => client.interrupt("c5728f")).toThrow("not a task address");
+  });
 });
 
 describe("stream", () => {

@@ -11,7 +11,7 @@ import { confirmOwner } from "../../../shared/desktop/owner";
 import { webOutbox } from "../data/webOutbox";
 import { endSwitch, flash, markContent } from "../../../shared/diagnostics/flash";
 import { coveredSince, isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
-import { copyAddress, copyTabAddress } from "../actions";
+import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
 import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import { useTabSelect } from "../useTabSelect";
@@ -491,6 +491,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("site.permissions", () => setSitePermissions(true));
   useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
   useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
+  useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
   useTabSelect(siblings);
 
   const asked = displayAsk();

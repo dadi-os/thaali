@@ -26,6 +26,10 @@ export type NasWebTabChange = {
   pinned?: boolean;
   /** Sets only the bookmark of a pinned tab: it loads nothing and opens nothing (409 `tab_not_pinned` on a tab that is not pinned, 400 `invalid_url` for a bad address). */
   pinned_url?: string;
+  /** Sets only the home of a pinned file tab, a `file://` link. */
+  pinned_path?: string;
+  /** Sets only the home of a pinned terminal tab, a directory. */
+  pinned_cwd?: string;
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */
   after?: string;
   workspace_id?: string;
@@ -33,6 +37,8 @@ export type NasWebTabChange = {
   folder_id?: string;
   /** A file tab's scroll, cursor and mode, replaced as a whole; it must be the only field. It changes no revision. */
   view_state?: NasWebViewState;
+  /** A file tab's current place, a `file://` link; it must be the only field. The pinned path is untouched. */
+  path?: string;
 };
 
 /** What a tab is created with besides its page; the box-owned kinds (`file`, `terminal`, `session`) carry their own fields and no `url`. */
@@ -180,9 +186,13 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("DELETE", `/web/tabs/${encodeURIComponent(id)}/rtc/${encodeURIComponent(session)}`);
     },
 
-    /** POST /tasks/browser/:run/interrupt — stops the helper run working in an agent's tab after the action it is in; its agent hears `interrupted by Ankur`. `conflict` (409) when the run is no longer working. `driving` is the tab's `driving.task` address. */
+    /** POST /tasks/:kind/:id/interrupt — stops the helper working in an agent's browser or terminal tab after the action it is in (a terminal's command and loop are cancelled, its shell stays); its agent hears `interrupted by Ankur`. `conflict` (409) when it is no longer working. `driving` is the tab's `driving.task` address, `task/<kind>/<id>`. */
     interrupt(driving: string): Promise<void> {
-      return call("POST", `/tasks/browser/${encodeURIComponent(driving.replace(/^task\/browser\//, ""))}/interrupt`);
+      const [, kind, id] = /^task\/([a-z]+)\/(.+)$/.exec(driving) ?? [];
+      if (kind === undefined || id === undefined) {
+        throw new Error(`interrupt: ${driving} is not a task address`);
+      }
+      return call("POST", `/tasks/${kind}/${encodeURIComponent(id)}/interrupt`);
     },
 
     /** PATCH /web/tabs/:id/local — a device reports what its page shows; does not restart the tab's expiry clock. */

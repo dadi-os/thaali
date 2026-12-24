@@ -1,9 +1,9 @@
 import { ApiError } from "../../../shared/api/errors";
 import type { NasWebFolder, NasWebTab, NasWebWorkspace } from "../../../types/nas";
 
-/** Whether `op` is a file tab's view state, which Nas takes alone: it never merges with another change to the tab. */
-function isViewState(op: OutboxOp): boolean {
-  return op.kind === "patch" && "view_state" in op.body;
+/** The field a patch carries that Nas takes alone (a file tab's view state or current path): such a patch never merges with another change to the tab, only with a newer one of the same field. */
+function aloneKey(op: OutboxOp): "view_state" | "path" | null {
+  return op.kind === "patch" ? ("view_state" in op.body ? "view_state" : "path" in op.body ? "path" : null) : null;
 }
 
 /** A change to the box that was already applied on screen and still has to reach Nas. Every kind is safe to send twice. */
@@ -75,14 +75,14 @@ export class Outbox {
     }
   }
 
-  /** Queues `op`; `done` runs once it has reached Nas. A patch to a tab that is already queued is merged into it, so a drag and a pin are one request; a view state is the exception, and a newer one replaces the older. */
+  /** Queues `op`; `done` runs once it has reached Nas. A patch to a tab that is already queued is merged into it, so a drag and a pin are one request; a view state or a current path is the exception, and a newer one replaces the older. */
   enqueue(op: OutboxOp, label: string, done?: () => void, fail?: (error: unknown) => boolean | void): void {
     if ((op.kind === "delete" || op.kind === "close") && this.dropUnsent(op.id)) {
       done?.();
       this.changed();
       return;
     }
-    const same = this.entries.find((entry) => entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close" && isViewState(entry.op) === isViewState(op));
+    const same = this.entries.find((entry) => entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close" && aloneKey(entry.op) === aloneKey(op));
     if (same !== undefined && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace" || op.kind === "folder") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace" || same.op.kind === "folder")) {
       same.op = { ...same.op, body: { ...same.op.body, ...op.body } } as OutboxOp;
       if (done !== undefined) same.done.push(done);

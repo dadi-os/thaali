@@ -93,8 +93,10 @@ export type NasWebFolder = {
   id: string;
   workspace_id: string;
   name: string;
-  /** Position among the workspace's folders, ascending. */
+  /** Position among the root tabs and folders of its tier, ascending; unique across both kinds. */
   order: number;
+  /** The tier the folder sits in at the top of the workspace. Absent reads as the temporary tier. */
+  pinned?: boolean;
 };
 
 /** A file tab's view state, as the viewer last left it. */
@@ -104,8 +106,8 @@ export type NasWebViewState = {
   mode?: "view" | "edit" | "diff";
 };
 
-/** What a helper is doing in the shell it works in; `paused` is Ankur having taken it by typing. */
-export type NasHelperState = "working" | "paused" | "idle" | "asking";
+/** What a helper is doing in the shell it works in. */
+export type NasHelperState = "working" | "idle" | "asking";
 
 /** A terminal tab's live state: whether the shell is alive, whether a command occupies it, where it is, and for a helper's shell what the helper is doing. */
 export type NasWebTerminalState = {
@@ -137,6 +139,10 @@ export type NasWebTab = {
   pinned: boolean;
   /** A pinned tab's bookmark: the address it goes back to, while `url` is the page it is on now. Absent on an unpinned tab (and, until the box that sets it is deployed, on a pinned one). */
   pinned_url?: string;
+  /** A pinned file tab's home: the `file://` link it goes back to, while `path` stays where it was opened. Absent on an unpinned tab. */
+  pinned_path?: string;
+  /** A pinned terminal tab's home: the directory its shell goes back to, while `terminal.cwd` is where it is now. Absent on an unpinned tab. */
+  pinned_cwd?: string;
   /** Where the page runs: on the box, or in this device's own webview. */
   where: "box" | "local" | "unsupported";
   /** A local tab only, set on this device from its page, never by Nas: it is making sound, or has been muted here. */
@@ -219,6 +225,9 @@ export type NasWebTabPatch = {
   scroll?: { x: number; y: number };
   history_len?: number;
   history_index?: number;
+  /** A file tab: where it is now, which another device may have changed. */
+  path?: string;
+  view_state?: NasWebViewState;
 };
 
 /** Nas PATCH /web/tabs/:id: the tab after the change. With a `workspace_id` it was closed in its profile and reopened in the destination's under a new id (`reopened`, with the old id as `previous_id`). */

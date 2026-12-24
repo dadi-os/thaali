@@ -13,9 +13,46 @@ export function pinnedAddress(tab: NasWebTab): string {
   return tab.pinned ? (tab.pinned_url ?? tab.url) : "";
 }
 
-/** Whether a pinned tab is somewhere other than its bookmark. */
-export function isAway(tab: NasWebTab): boolean {
-  return tab.pinned && tab.pinned_url !== undefined && tab.pinned_url !== "" && tab.url !== tab.pinned_url;
+/** Where a tab is that its own record does not say: the `file://` link of the file or folder an IDE tab shows, which Nas does not hold. */
+export type Here = { file?: string };
+
+/** The home of a pinned tab, whatever its kind: a page's bookmark, a file tab's link, a terminal's directory. Empty when it has none. */
+export function homeOf(tab: NasWebTab): string {
+  if (!tab.pinned) {
+    return "";
+  }
+  return (tab.kind === "file" ? tab.pinned_path : tab.kind === "terminal" ? tab.pinned_cwd : tab.pinned_url) ?? "";
+}
+
+/** Where a tab is now, in the same terms as {@link homeOf}: the page's address, the link of what the IDE shows (the tab's own link until it shows another), the shell's directory. */
+export function placeOf(tab: NasWebTab, here: Here = {}): string {
+  return tab.kind === "file" ? (here.file ?? tab.path ?? "") : tab.kind === "terminal" ? (tab.terminal?.cwd ?? "") : tab.url;
+}
+
+/** Whether a pinned tab is somewhere other than its home. */
+export function isAway(tab: NasWebTab, here: Here = {}): boolean {
+  const home = homeOf(tab);
+  return home !== "" && placeOf(tab, here) !== home;
+}
+
+/** What Update pinned tab needs for a file or terminal tab: sending the new home to Nas, and the words of a failure. */
+export type HomeDeps = { setHome: (tab: NasWebTab, home: string) => Promise<unknown>; failure: (error: unknown) => string };
+
+/** Update pinned tab for a file or terminal tab: the place it is at becomes its home, a quiet note says so and Cmd+Z puts the old home back. Nothing happens at home or when the place is not known. */
+export async function updatePinnedHome(tab: NasWebTab, here: Here, deps: HomeDeps): Promise<void> {
+  const before = homeOf(tab);
+  const now = placeOf(tab, here);
+  if (before === "" || now === "" || now === before) {
+    return;
+  }
+  try {
+    await deps.setHome(tab, now);
+  } catch (error) {
+    pushToast({ key: `web-pin-${tab.id}`, tone: "error", title: "Couldn’t update the pinned tab", body: deps.failure(error) });
+    return;
+  }
+  recordUndo({ label: "update the pinned tab", undo: () => deps.setHome(tab, before) });
+  note("Pinned tab updated");
 }
 
 /** What the Update pinned tab action does to this tab: `update` takes the page it is on as the bookmark, `edit` asks for the address (the page is not running here), `current` means it is already there. */
