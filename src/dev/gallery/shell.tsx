@@ -151,15 +151,15 @@ for (const width of [260, 300, 420, 560]) {
 const LONG_NAME = "application-wells-fargo-technology-summer-internship-software-engineering";
 
 /** Every agent state the rail draws, in one list: unread 1, 9 and 99+ (one of them also working, one waiting, one with a very long name), then working, waiting and idle rows. */
-const NO_TOOLS = { browser: false, terminal: false };
+const NO_TOOLS = { browser: null, terminal: null };
 const STATUS_ROWS: Array<{ id: string; unread: number; state: "working" | "waiting" | "idle"; tools?: ToolsInUse }> = [
-  { id: "finance-specialist", unread: 1, state: "working", tools: { browser: true, terminal: false } },
+  { id: "finance-specialist", unread: 1, state: "working", tools: { browser: "now", terminal: null } },
   { id: "networking-specialist", unread: 9, state: "idle" },
-  { id: "career-manager", unread: 150, state: "waiting", tools: { browser: true, terminal: true } },
-  { id: "coding-manager", unread: 0, state: "working", tools: { browser: false, terminal: true } },
+  { id: "career-manager", unread: 150, state: "waiting", tools: { browser: "now", terminal: "now" } },
+  { id: "coding-manager", unread: 0, state: "working", tools: { browser: Date.now() - 35 * 60_000, terminal: "now" } },
   { id: "schedule-specialist", unread: 0, state: "waiting" },
-  { id: "health-specialist", unread: 0, state: "idle", tools: { browser: true, terminal: false } },
-  { id: LONG_NAME, unread: 3, state: "working", tools: { browser: true, terminal: true } },
+  { id: "health-specialist", unread: 0, state: "idle", tools: { browser: Date.now() - 20 * 60_000, terminal: null } },
+  { id: LONG_NAME, unread: 3, state: "working", tools: { browser: "now", terminal: "now" } },
 ];
 
 function StatusRail({ reduced, width = 300 }: { reduced: boolean; width?: number }) {

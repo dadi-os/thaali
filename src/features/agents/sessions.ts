@@ -35,16 +35,38 @@ export function shownHelperTasks<T>(tasks: T[], statusOf: (task: T) => TaskStatu
   return idle.length > 0 ? { kind: "idle", tasks: idle } : null;
 }
 
-/** Which helper kinds an agent is using now. */
-export type ToolsInUse = { browser: boolean; terminal: boolean };
+/** An agent's use of one helper kind: `now` while a task of it is active, else when one last did anything (epoch ms), or null when it has none. */
+export type ToolUse = "now" | number | null;
+
+/** An agent's use of each helper kind. */
+export type ToolsInUse = { browser: ToolUse; terminal: ToolUse };
+
+/** How long after its last activity a helper still counts as recently used, in ms. */
+export const RECENT_USE_MS = 60 * 60_000;
 
 /**
- * The tools an agent is using now: a browser when one of its browser tasks is active, a terminal when one of its terminal tasks is
- * (working, asking its agent, or paused with Ankur at the controls); a finished, idle, asleep or stopped task is not use.
+ * An agent's use of the browser and the terminal: `now` while one of its tasks of that kind is working or asking its agent, else the
+ * latest `last_activity` among them whatever became of them (Nas keeps a finished task for a day). Whether that is still recent
+ * depends on the clock, so {@link shownUse} decides it when it is drawn.
  */
 export function toolsInUse(sessions: AgentSessions | undefined): ToolsInUse {
-  const active = (kind: "browser" | "terminal") => sessions?.tasks.some((task) => task.kind === kind && isActiveTask(task.status)) ?? false;
-  return { browser: active("browser"), terminal: active("terminal") };
+  const use = (kind: "browser" | "terminal"): ToolUse => {
+    const tasks = sessions?.tasks.filter((task) => task.kind === kind) ?? [];
+    if (tasks.some((task) => isActiveTask(task.status))) {
+      return "now";
+    }
+    const times = tasks.map((task) => Date.parse(task.last_activity)).filter((at) => !Number.isNaN(at));
+    return times.length === 0 ? null : Math.max(...times);
+  };
+  return { browser: use("browser"), terminal: use("terminal") };
+}
+
+/** How a use shows at `now`: `now` while active, `recent` until {@link RECENT_USE_MS} after the last activity, then null. */
+export function shownUse(use: ToolUse, now: number): "now" | "recent" | null {
+  if (use === "now") {
+    return "now";
+  }
+  return use !== null && now - use < RECENT_USE_MS ? "recent" : null;
 }
 
 /**

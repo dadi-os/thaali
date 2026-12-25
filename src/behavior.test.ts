@@ -50,7 +50,7 @@ import {
 } from "./features/memory/graph";
 import { syncForceSimulation } from "./shared/components/Graph/ForceGraph";
 import { revealSchedule } from "./shared/components/Graph/ForceGraph/reveal";
-import { toolsInUse } from "./features/agents/sessions";
+import { RECENT_USE_MS, shownUse, toolsInUse } from "./features/agents/sessions";
 import {
   addDays,
   isSameDay,
@@ -752,12 +752,20 @@ describe("agent tasks", () => {
     last_activity: "2026-10-29T10:05:00Z",
   });
 
-  it("an agent uses a tool while one of its tasks of that kind is working or asking, never when finished, idle, asleep or stopped", () => {
-    expect(toolsInUse({ tasks: [row("browser", "working"), row("terminal", "asking")] })).toEqual({ browser: true, terminal: true });
-    expect(toolsInUse({ tasks: [row("terminal", "asking")] })).toEqual({ browser: false, terminal: true });
-    expect(toolsInUse({ tasks: [row("browser", "finished"), row("terminal", "idle")] })).toEqual({ browser: false, terminal: false });
-    expect(toolsInUse({ tasks: [row("terminal", "asleep"), row("browser", "stopped")] })).toEqual({ browser: false, terminal: false });
-    expect(toolsInUse(undefined)).toEqual({ browser: false, terminal: false });
+  it("an agent uses a tool now while a task of that kind is working or asking, else it last used it when its latest task did anything", () => {
+    const at = Date.parse("2026-10-29T10:05:00Z");
+    expect(toolsInUse({ tasks: [row("browser", "working"), row("terminal", "asking")] })).toEqual({ browser: "now", terminal: "now" });
+    expect(toolsInUse({ tasks: [row("terminal", "asking")] })).toEqual({ browser: null, terminal: "now" });
+    expect(toolsInUse({ tasks: [row("browser", "finished"), row("terminal", "idle")] })).toEqual({ browser: at, terminal: at });
+    expect(toolsInUse({ tasks: [row("terminal", "asleep"), row("browser", "stopped"), { ...row("browser", "finished"), last_activity: "2026-10-29T10:20:00Z" }] })).toEqual({ browser: at + 15 * 60_000, terminal: at });
+    expect(toolsInUse(undefined)).toEqual({ browser: null, terminal: null });
+  });
+
+  it("a use stays recent up to the hour and is gone at it; an active one never lapses", () => {
+    expect(shownUse(0, RECENT_USE_MS - 1)).toBe("recent");
+    expect(shownUse(0, RECENT_USE_MS)).toBeNull();
+    expect(shownUse(null, 0)).toBeNull();
+    expect(shownUse("now", Number.MAX_SAFE_INTEGER)).toBe("now");
   });
 });
 
