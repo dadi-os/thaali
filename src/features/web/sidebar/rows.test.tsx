@@ -9,7 +9,7 @@ import type { RowDrag } from "./rows";
 
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } } }));
 
-import { TabRow } from "./rows";
+import { TabMark, TabRow } from "./rows";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -146,5 +146,30 @@ describe("tooltip surface", () => {
     expect(body).toMatch(/background:\s*var\(--bone-raised\);/);
     expect(body.replace(/border:[^;]*;|box-shadow:[^;]*;/g, "")).not.toMatch(/transparent|rgba|backdrop-filter|opacity/);
     expect(css).not.toMatch(/tab-card-away|web-away/);
+  });
+});
+
+describe("tab mark and the theme", () => {
+  it("draws the page icon again when the color scheme flips", () => {
+    const listeners = new Set<() => void>();
+    let dark = false;
+    vi.stubGlobal("matchMedia", () => ({
+      get matches() {
+        return dark;
+      },
+      addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+    }));
+    const tab = { ...fixtureTab("t", "w", 0, false, "Page", "https://a.example/"), state: "live" as const, favicon_url: "icons/a.png" };
+    const host = document.createElement("div");
+    document.body.append(host);
+    act(() => createRoot(host).render(<TabMark tab={tab} />));
+    const before = host.querySelector("img")!;
+    dark = true;
+    act(() => listeners.forEach((listener) => listener()));
+    const after = host.querySelector("img")!;
+    expect(after).not.toBe(before);
+    expect(before.isConnected).toBe(false);
+    vi.unstubAllGlobals();
   });
 });

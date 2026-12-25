@@ -14,6 +14,11 @@ function schemeSnapshot(): "dark" | "light" {
   return window.matchMedia(DARK).matches ? "dark" : "light";
 }
 
+/** The app's color scheme, following the OS live. */
+export function useColorScheme(): "dark" | "light" {
+  return useSyncExternalStore(subscribeScheme, schemeSnapshot);
+}
+
 /**
  * Resolved values of CSS custom properties on `:root` (e.g. `--sage-deep`), re-read
  * whenever the OS color scheme flips. For WebGL scenes, which cannot use `var()`.
@@ -21,7 +26,7 @@ function schemeSnapshot(): "dark" | "light" {
  * @throws When a token is not defined, so a renamed token fails loudly.
  */
 export function useThemeTokens<K extends string>(names: readonly K[]): Record<K, string> {
-  const scheme = useSyncExternalStore(subscribeScheme, schemeSnapshot);
+  const scheme = useColorScheme();
   const key = names.join(",");
   return useMemo(() => {
     const style = getComputedStyle(document.documentElement);

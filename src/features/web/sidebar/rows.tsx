@@ -5,6 +5,7 @@ import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { nas } from "../../../shared/api";
 import type { DragGhost } from "../../../shared/interaction/useDragReorder";
+import { useColorScheme } from "../../../shared/hooks/useThemeTokens";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { DOT, ROW } from "../../../shared/motion";
@@ -85,6 +86,7 @@ export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; si
   const shown = icon !== null && loaded === icon;
   const src = icon === null ? null : nas.web.faviconUrl(icon);
   const dark = useDarkGlyph(src, shown);
+  const scheme = useColorScheme();
   if (tab.state === "crashed") {
     return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
   }
@@ -101,7 +103,7 @@ export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; si
           ) : typeGlyph("browser")}
         </span>
       )}
-      {icon === null ? null : <img src={src!} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
+      {icon === null ? null : <img key={scheme} src={src!} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
       {plan.badge === null ? null : (
         <span className="web-mark-badge" data-badge={plan.badge}>
           <Icon name={TYPE_ICON[plan.badge]} size={Math.max(9, Math.round(size * 0.62))} />
