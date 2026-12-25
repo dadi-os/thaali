@@ -112,7 +112,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
         const entry = { label: "move to the trash", undo: () => putBack(moves).then(() => moves.forEach((one) => session.land(one.from))).finally(refresh) };
         recordUndo(entry);
         const name = entries.find((one) => one.path === moves[0]!.from)!.name;
-        session.setGone({ folder, after, entry, text: moves.length === 1 ? `Moved ${name} to the trash` : `Moved ${moves.length} items to the trash` });
+        session.setGone({ folder, after, entry, text: moves.length === 1 ? name : `${moves.length} items` });
       }
       await refresh();
     }

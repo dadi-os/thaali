@@ -48,9 +48,9 @@ export function UndoRow({ entry, text, icon = "trash", onGone }: UndoRowProps) {
       onPointerLeave={() => setResting(false)}
       onFocus={() => setResting(true)}
       onBlur={() => setResting(false)}
-      className="relative flex h-full min-w-0 items-center gap-2 overflow-hidden rounded-[8px] bg-[var(--sage-faint)] pr-1 pl-2 text-[12.5px] text-ink-muted"
+      className="relative flex h-full min-w-0 items-center gap-2 overflow-hidden rounded-[8px] bg-[var(--sage-faint)] pr-1 pl-1 text-[13px] text-ink-muted"
     >
-      <Icon name={icon} size={13} />
+      <span className="flex w-4 flex-none justify-center"><Icon name={icon} size={14} /></span>
       <span className="min-w-0 flex-1 truncate" title={text}>{text}</span>
       <button type="button" onClick={() => void takeBack(entry)} className="ui-trans ui-hover-fill flex-none rounded-[6px] px-2 py-0.5 text-[12.5px] font-semibold text-sage-text outline-none">
         Undo
