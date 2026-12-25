@@ -28,7 +28,7 @@ export function SomedayDock({ days, now, hot, hint, picking, minDate, onPick }: 
   return (
     <div className="flex flex-none flex-col gap-3 border-t border-rule px-5 pt-3 pb-5" style={{ background: "var(--glass-sheet)" }}>
       {hint === null ? null : <span className="ui-label">{hint}</span>}
-      <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
+      <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(88px, 1fr))" }}>
         {days.map((day, index) => {
           const { name, date } = tileLabel(day, now);
           const key = dayDropKey(day);

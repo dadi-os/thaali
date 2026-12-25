@@ -30,8 +30,11 @@ import type { ChaaviFolder, ChaaviItem, ChaaviUpdateItem } from "../types/chaavi
 /** The page is narrower than this before the folder pane goes and the list and the open item share it. */
 const FOLDER_PANE_FROM = 800;
 
-/** The page is at least this wide before the list takes 400 px instead of 340. */
+/** The page is at least this wide before the list takes 400 px instead of 300. */
 const WIDE_LIST_FROM = 1500;
+
+/** The page is narrower than this before the list stands over the open item instead of beside it. */
+const SIDE_BY_SIDE_FROM = 640;
 
 /** How long a sheet or dialog takes to leave, in ms. */
 
@@ -93,7 +96,7 @@ function Loading({ narrow, wide }: { narrow: boolean; wide: boolean }) {
           </div>
         ))}
       </Card>
-      {list(wide ? 400 : 340)}
+      {list(wide ? 400 : 300)}
       {detail}
     </div>
   );
@@ -251,6 +254,7 @@ export function ChaaviPage() {
 
   const renderBody = (width: number) => {
     const narrow = width < FOLDER_PANE_FROM;
+    const stacked = width < SIDE_BY_SIDE_FROM;
     const wideList = width >= WIDE_LIST_FROM;
     let body;
     if (form !== null) {
@@ -288,7 +292,7 @@ export function ChaaviPage() {
         </Card>
       );
     } else {
-      const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} width={narrow ? 300 : wideList ? 400 : 340} />;
+      const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} width={stacked ? null : wideList ? 400 : 300} />;
       const detail =
         selected === null ? (
           <Card style={{ flex: 1, minWidth: 0 }}>
@@ -307,7 +311,12 @@ export function ChaaviPage() {
             now={now}
           />
         );
-      body = narrow ? (
+      body = stacked ? (
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+          <div className="flex min-h-0 flex-[2_1_0]">{list}</div>
+          <div className="flex min-h-0 flex-[3_1_0]">{detail}</div>
+        </div>
+      ) : narrow ? (
         <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 12, minHeight: 0 }}>
           {list}
           {detail}

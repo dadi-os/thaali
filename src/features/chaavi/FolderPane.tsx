@@ -46,7 +46,7 @@ function ScopeRow({ icon, name, count, selected, drop, hot = false, onClick }: S
       data-drop={drop}
       aria-current={selected ? "true" : "false"}
       onClick={onClick}
-      className={`ui-trans ui-hover-fill flex h-10 w-full flex-none items-center gap-2.5 rounded-[12px] px-3 ${selected ? "hl-on font-semibold" : "bg-transparent font-medium"}`}
+      className={`ui-trans ui-hover-fill flex h-10 w-full flex-none items-center gap-2 rounded-[8px] px-2 ${selected ? "hl-on font-semibold" : "bg-transparent font-medium"}`}
       style={hot ? HOT_STYLE : undefined}
     >
       <span className={`flex ${selected ? "text-sage-text" : "text-ink-muted"}`}>
@@ -61,7 +61,7 @@ function ScopeRow({ icon, name, count, selected, drop, hot = false, onClick }: S
 /** The label above a group of rows. */
 function GroupLabel({ children }: { children: string }) {
   return (
-    <span className="ui-label px-3 pt-3.5 pb-1.5">
+    <span className="ui-label px-2 pt-3.5 pb-1.5">
       {children}
     </span>
   );
@@ -203,6 +203,7 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           rows={rows}
           rowHeight={40}
           chevrons={false}
+          glyph={16}
           containerProps={context}
           rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `folder:${byPath.get(row.id)!.id}`, className: row.id === landed ? "landed" : undefined })}
           onActivate={(id) => {

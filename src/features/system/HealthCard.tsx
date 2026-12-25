@@ -20,7 +20,7 @@ export type GaugeProps = {
 function Gauge({ name, percent, detail }: GaugeProps) {
   const filled = Math.min(FULL, Math.max(0, percent));
   return (
-    <div className="flex min-w-0 flex-1 flex-col items-center gap-1.5">
+    <div className="flex min-w-0 flex-[1_1_120px] flex-col items-center gap-1.5">
       <div className="relative size-[92px]">
         <svg width="92" height="92" viewBox="0 0 96 96" aria-hidden="true">
           <circle cx="48" cy="48" r="38" fill="none" stroke="var(--sage)" strokeOpacity="0.16" strokeWidth="9" />
@@ -116,7 +116,7 @@ export function HealthCard({ status }: HealthCardProps) {
           <span className="text-[14px] text-ink-muted">{`Up ${formatUptime(status.uptime_seconds)}`}</span>
         </div>
       </div>
-      <div className="flex items-start gap-2">
+      <div className="flex flex-wrap items-start gap-x-2 gap-y-4">
         {gauges(status).map((gauge) => (
           <Gauge key={`${gauge.name}-${gauge.detail}`} {...gauge} />
         ))}

@@ -128,14 +128,14 @@ export type ItemListProps = {
   actions: (item: ChaaviItem) => ActionList;
   /** The current time in ms, for ages. */
   now: number;
-  /** The card's width in px. */
-  width: number;
+  /** The card's width in px, or null to fill the room it stands in. */
+  width: number | null;
 };
 
 /** The search box over the scrolling list of items: a mark, the name and one public line each, the time since its last use, and a star, passkey and one-time code glyph where the item has them. */
 export function ItemList({ items, selectedId, query, onQuery, onSelect, draggingId, drag, actions, now, width }: ItemListProps) {
   return (
-    <Card style={{ width, flex: "none", minHeight: 0 }}>
+    <Card style={width === null ? { flex: 1, minWidth: 0, minHeight: 0 } : { width, flex: "none", minHeight: 0 }}>
       <div style={{ padding: "12px 12px 8px", flex: "none" }}>
         <label className="search-field">
           <Icon name="search" size={15} />

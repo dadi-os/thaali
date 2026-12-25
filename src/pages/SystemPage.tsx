@@ -45,7 +45,7 @@ function Services({ status, onPick }: ServicesProps) {
   return (
     <>
       <SectionLabel>Services</SectionLabel>
-      <div className="grid grid-cols-3 gap-2.5">
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(max(190px, calc((100% - 20px) / 3)), 1fr))" }}>
         {status === null
           ? Array.from({ length: 6 }, (_, i) => (
               <div key={i} className="flex h-12 items-center gap-2.5 rounded-2xl border border-glass-border bg-glass-veil px-4">
@@ -78,7 +78,7 @@ function Drives({ status }: { status: NasStatus | null }) {
   return (
     <>
       <SectionLabel>Drives</SectionLabel>
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(max(300px, calc((100% - 10px) / 2)), 1fr))" }}>
         {disks === null
           ? Array.from({ length: 2 }, (_, i) => (
               <div key={i} className="flex min-w-0 flex-col gap-2 rounded-2xl border border-glass-border bg-glass-veil px-4 py-3.5 shadow-widget">

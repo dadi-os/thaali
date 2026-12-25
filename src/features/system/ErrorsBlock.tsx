@@ -70,7 +70,7 @@ export function ErrorsBlock({ onOpen }: ErrorsBlockProps) {
   }
   const body =
     state.kind === "ready" ? (
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid gap-2.5" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(max(300px, calc((100% - 10px) / 2)), 1fr))" }}>
         {cards.map((card) => (
           <ErrorItem key={card.key} card={card} onOpen={() => onOpen(card)} />
         ))}

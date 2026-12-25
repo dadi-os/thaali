@@ -187,9 +187,8 @@ export function PlannerPage() {
                 </motion.div>
               ) : (
                 <motion.div key="calendar" {...FADE} className="flex min-h-0 flex-1 flex-col gap-3">
-                <div style={{ display: "flex", alignItems: "center", gap: 14, flex: "none", flexWrap: "nowrap" }}>
-                  <Truncate text={title} style={{ flex: "0 1 auto", minWidth: 0, fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em" }} />
-                  <div style={{ flex: 1 }} />
+                <div style={{ display: "flex", alignItems: "center", gap: "8px 14px", flex: "none", flexWrap: "wrap" }}>
+                  <Truncate text={title} style={{ flex: "1 1 auto", minWidth: 0, fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em" }} />
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                     <IconButton icon="back" label="Previous" onClick={() => move(-1)} />
                     <Button pill onClick={() => navigate(view, startOfDay(now))} style={{ fontWeight: 600 }}>
