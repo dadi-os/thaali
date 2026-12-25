@@ -10,7 +10,8 @@ export type GharPanelProps = {
   width: number;
   /** Work is in flight: the panel cannot be closed yet. */
   locked?: boolean;
-  onClose: () => void;
+  /** Puts the panel away; left out when the footer's own button is the way out. */
+  onClose?: () => void;
   children: ReactNode;
   /** The last row, usually the buttons. */
   footer?: ReactNode;
@@ -22,13 +23,13 @@ export type GharPanelProps = {
  */
 export function GharPanel({ title, subtitle, width, locked = false, onClose, children, footer }: GharPanelProps) {
   return (
-    <Card role="region" aria-label={title} style={{ width, flex: "none", background: "var(--glass-sheet)", minHeight: 0, maxWidth: "100%" }}>
+    <Card role="region" aria-label={title} style={{ width, flex: "none", background: "var(--glass-solid)", minHeight: 0, maxWidth: "100%" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "18px 18px 12px", flex: "none" }}>
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 4 }}>
           <Truncate text={title} style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.015em" }} />
           {subtitle === undefined ? null : <span style={{ fontSize: 13, color: "var(--ink-muted)" }}>{subtitle}</span>}
         </div>
-        <IconButton icon="close" label="Close" disabled={locked} onClick={onClose} />
+        {onClose === undefined ? null : <IconButton icon="close" label="Close" disabled={locked} onClick={onClose} />}
       </div>
       <div className="scroll" style={{ flex: 1, minHeight: 0, padding: "0 18px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
         {children}

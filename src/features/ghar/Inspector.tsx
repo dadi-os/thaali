@@ -102,7 +102,7 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
     }
   };
   return (
-    <Card style={{ width, flex: "none", background: "var(--glass-sheet)", minHeight: 0, maxWidth: "100%" }}>
+    <Card style={{ width, flex: "none", background: "var(--glass-solid)", minHeight: 0, maxWidth: "100%" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "18px 18px 12px" }}>
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 4 }}>
           {renaming ? (

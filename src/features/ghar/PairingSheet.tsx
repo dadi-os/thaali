@@ -91,11 +91,8 @@ export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, 
       </ButtonGroup>
     ) : step === "failed" ? (
       <ButtonGroup justify="flex-end">
-        <Button tone="quiet" size="xl" onClick={onRetry}>
+        <Button tone="fill" size="xl" onClick={onRetry}>
           Try again
-        </Button>
-        <Button tone="fill" size="xl" onClick={onClose}>
-          Close
         </Button>
       </ButtonGroup>
     ) : step === "done" ? (
@@ -106,7 +103,7 @@ export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, 
       </ButtonGroup>
     ) : undefined;
   return (
-    <GharPanel onClose={onClose} title={TITLE[step]} width={width} locked={busy} footer={footer === undefined ? undefined : <div style={{ flex: 1 }}>{footer}</div>}>
+    <GharPanel onClose={step === "done" ? undefined : onClose} title={TITLE[step]} width={width} locked={busy} footer={footer === undefined ? undefined : <div style={{ flex: 1 }}>{footer}</div>}>
       <div aria-hidden="true" style={{ display: "flex", gap: 6 }}>
         {[0, 1, 2].map((index) => (
           <span key={index} style={{ flex: 1, height: 2, borderRadius: 2, background: index <= reached ? "var(--sage)" : "var(--rule)" }} />
