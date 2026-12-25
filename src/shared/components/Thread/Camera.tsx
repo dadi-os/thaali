@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { cameraFailureMessage } from "../../lib/camera";
-import { Modal } from "../../overlay/Modal";
+import { Popover } from "../../overlay/Popover";
+import { useRetained } from "../../hooks/useRetained";
 import { Button, ButtonGroup } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
 
-/** Props of {@link CameraModal}. */
-export type CameraModalProps = {
-  open: boolean;
+/** Props of {@link Camera}. */
+export type CameraProps = {
+  /** The attach button the camera was chosen from, which the panel hangs from; null when it is put away. */
+  from: DOMRect | null;
   /** The photo the person chose to use, as a JPEG file. */
   onUse: (photo: File) => void;
   onClose: () => void;
@@ -31,11 +33,13 @@ export function photoName(at: Date): string {
 }
 
 /**
- * A photo from the device's camera for the draft, in the one centred modal: the live view with a shutter, then the shot with
- * Retake and Use photo. The camera is on only while the live view shows: it stops on the shot, on Cancel, Escape or a click
- * outside, and when the modal goes. A refused, missing or busy camera says so in plain words with Try again.
+ * A photo from the device's camera for the draft, in a popover from the attach button it was chosen from: the live view with a
+ * shutter, then the shot with Retake and Use photo. The camera is on only while the live view shows: it stops on the shot, on
+ * Escape or a press outside, and when the panel goes. A refused, missing or busy camera says so in plain words with Try again.
  */
-export function CameraModal({ open, onUse, onClose, openStream = macCamera }: CameraModalProps) {
+export function Camera({ from, onUse, onClose, openStream = macCamera }: CameraProps) {
+  const open = from !== null;
+  const shown = useRetained(from);
   const video = useRef<HTMLVideoElement>(null);
   const [phase, setPhase] = useState<Phase>({ kind: "starting" });
   const [attempt, setAttempt] = useState(0);
@@ -125,7 +129,15 @@ export function CameraModal({ open, onUse, onClose, openStream = macCamera }: Ca
   };
 
   return (
-    <Modal open={open} onClose={onClose} label="Take a photo" panelClassName="camera-panel">
+    <Popover
+      open={open}
+      onClose={onClose}
+      aria-label="Take a photo"
+      className="camera-panel"
+      widthPx={460}
+      maxHeightPx={420}
+      anchor={{ x: (shown?.left ?? 0) + (shown?.width ?? 0) / 2, y: (shown?.top ?? 0) + (shown?.height ?? 0) / 2, radius: (shown?.width ?? 0) / 2 }}
+    >
       <div className="camera-view">
         <video ref={video} aria-label="Camera" className={phase.kind === "shot" || phase.kind === "failed" ? "hidden" : ""} />
         {phase.kind === "shot" ? <img src={phase.url} alt="The photo just taken" /> : null}
@@ -140,33 +152,23 @@ export function CameraModal({ open, onUse, onClose, openStream = macCamera }: Ca
       <ButtonGroup justify="flex-end">
         {phase.kind === "shot" ? (
           <>
-            <Button tone="quiet" size="xl" onClick={retake}>
+            <Button tone="quiet" size="lg" onClick={retake}>
               Retake
             </Button>
-            <Button tone="fill" size="xl" onClick={use}>
+            <Button tone="fill" size="lg" onClick={use}>
               Use photo
             </Button>
           </>
         ) : phase.kind === "failed" ? (
-          <>
-            <Button tone="quiet" size="xl" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button tone="sage" size="xl" icon="retry" onClick={() => { setPhase({ kind: "starting" }); setAttempt((n) => n + 1); }}>
-              Try again
-            </Button>
-          </>
+          <Button tone="sage" size="lg" icon="retry" onClick={() => { setPhase({ kind: "starting" }); setAttempt((n) => n + 1); }}>
+            Try again
+          </Button>
         ) : (
-          <>
-            <Button tone="quiet" size="xl" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button tone="fill" size="xl" icon="camera" disabled={phase.kind !== "live"} onClick={shoot}>
-              Take photo
-            </Button>
-          </>
+          <Button tone="fill" size="lg" icon="camera" disabled={phase.kind !== "live"} onClick={shoot}>
+            Take photo
+          </Button>
         )}
       </ButtonGroup>
-    </Modal>
+    </Popover>
   );
 }

@@ -11,7 +11,7 @@ import { TooltipBubble } from "../../shared/overlay/Tooltip";
 import { Icon, ICON_NAMES } from "../../shared/ui/Icon";
 import { Card } from "../../shared/ui/Card";
 import { Expandable } from "../../shared/ui/Expandable";
-import { CameraModal } from "../../shared/components/Thread/CameraModal";
+import { Camera } from "../../shared/components/Thread/Camera";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
 import { menuActions } from "../../features/web/viewer/viewerActions";
@@ -336,6 +336,6 @@ function paintedCamera(): Promise<MediaStream> {
   return Promise.resolve(canvas.captureStream(10));
 }
 
-CASES["camera.modal"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={paintedCamera} />;
-CASES["camera.modal.denied"] = () => <CameraModal open onUse={() => undefined} onClose={() => undefined} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />;
+CASES["camera.modal"] = () => <Camera from={new DOMRect(380, 620, 32, 32)} onUse={() => undefined} onClose={() => undefined} openStream={paintedCamera} />;
+CASES["camera.modal.denied"] = () => <Camera from={new DOMRect(380, 620, 32, 32)} onUse={() => undefined} onClose={() => undefined} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />;
 

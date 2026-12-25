@@ -64,7 +64,7 @@ import { logLine } from "../../shared/lib/log";
 import { hydrateHistory } from "../../shared/hooks/useEvents";
 import { reportSendFailure } from "./sendFailure";
 import { Composer } from "../../shared/components/Thread/Composer";
-import { CameraModal } from "../../shared/components/Thread/CameraModal";
+import { Camera } from "../../shared/components/Thread/Camera";
 import { THREAD_HEADER_PX, ThreadHeader } from "../../shared/components/Thread/ThreadHeader";
 import {
   COMPOSER_GAP,
@@ -143,7 +143,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const dockTextareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   /** The camera's modal is open, for a photo for whichever draft is showing. */
-  const [cameraOpen, setCameraOpen] = useState(false);
+  const [camera, setCamera] = useState<DOMRect | null>(null);
   const stickToBottomRef = useRef(true);
   /** The reader has scrolled the thread themselves (wheel, keys, the scroll bar) since it opened: only that brings Newest. */
   const readerScrolledRef = useRef(false);
@@ -772,7 +772,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
                 fieldMaxPx={TEXTAREA_MAX_PX}
                 textareaRef={textareaRef}
                 fileInputRef={fileInputRef}
-                onCamera={() => setCameraOpen(true)}
+                onCamera={setCamera}
                 attachments={draftAttachments}
                 onRemoveAttachment={removeDraftAttachment}
                 onPickFiles={onPickFiles}
@@ -811,7 +811,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
             onRemoveAttachment={removeDraftAttachment}
             onPickFiles={onPickFiles}
             onUpload={pickFiles}
-            onCamera={() => setCameraOpen(true)}
+            onCamera={setCamera}
             onOpen={() => setDockOpen(true)}
             onClose={() => setDockOpen(false)}
             onSend={() => void sendDadi(draft)}
@@ -822,7 +822,7 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
       </AnimatePresence>
       <AgentPopover agentId={details === null ? null : details.id} anchor={details === null ? null : details.anchor} onSelect={(id) => setDetails((current) => (current === null ? null : { id, anchor: current.anchor }))} onClose={() => setDetails(null)} />
       <Splitter split={rail} label="Resize conversation list" />
-      <CameraModal open={cameraOpen} onUse={(photo) => onPickFiles([photo])} onClose={() => setCameraOpen(false)} />
+      <Camera from={camera} onUse={(photo) => onPickFiles([photo])} onClose={() => setCamera(null)} />
 
     </aside>
   );

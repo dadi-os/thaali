@@ -29,7 +29,8 @@ export type DockProps = {
   onPickFiles: (files: FileList | File[]) => void;
   /** The + menu's sources: the device's file picker, its camera, and the box's files to link from. */
   onUpload: () => void;
-  onCamera: () => void;
+  /** The camera was chosen from the attach menu; `from` is the attach button, which the camera hangs from. */
+  onCamera: (from: DOMRect) => void;
   onOpen: () => void;
   onClose: () => void;
   /** Send the draft to the router. */
@@ -177,7 +178,7 @@ export function Dock({
             aria-expanded={plusAnchor !== null}
             onClick={(e) => setPlusAnchor(plusAnchor === null ? e.currentTarget.getBoundingClientRect() : null)}
           />
-          <AnchoredMenu actions={attachActions({ onCamera, onUpload })} anchor={plusAnchor} onClose={() => setPlusAnchor(null)} width={210} />
+          <AnchoredMenu actions={attachActions({ onCamera: () => plusAnchor !== null && onCamera(plusAnchor), onUpload })} anchor={plusAnchor} onClose={() => setPlusAnchor(null)} width={210} />
           <textarea
             ref={textareaRef}
             className="dta"

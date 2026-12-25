@@ -36,7 +36,8 @@ export type ComposerProps = {
   onPickFiles: (files: FileList | File[] | null) => void;
   /** Open the box's files to pick files and folders to link into the draft. */
   /** Open the device's camera to take a photo for the draft. */
-  onCamera: () => void;
+  /** The camera was chosen from the attach menu; `from` is the attach button, which the camera hangs from. */
+  onCamera: (from: DOMRect) => void;
   onSubmit: (e: FormEvent) => void;
   onKeyDown: (e: KeyboardEvent<HTMLTextAreaElement>) => void;
   /** Focus the field once this composer mounts (Talk to Dadi). */
@@ -99,7 +100,7 @@ export function Composer({
   const link = useLinkMenu(draft, setDraft, textareaRef);
   const dragging = useLinkDrag();
   const [carried, setCarried] = useState(false);
-  const plusActions = attachActions({ onCamera, onUpload: () => fileInputRef.current?.click() });
+  const plusActions = attachActions({ onCamera: () => attachAnchor !== null && onCamera(attachAnchor), onUpload: () => fileInputRef.current?.click() });
 
   return (
     <motion.div ref={rootRef} {...RISE} className="pointer-events-none absolute inset-x-0 bottom-0 z-20 pb-[0.65rem]">

@@ -782,8 +782,7 @@
 
   /* The camera's modal: the live view (or the shot) at 16:9 over the buttons, as roomy as the window allows. */
   .camera-panel {
-    width: min(720px, calc(100% - 64px));
-    gap: 14px;
+    gap: 12px;
     padding: 14px;
   }
 
@@ -794,7 +793,7 @@
     justify-content: center;
     aspect-ratio: 16 / 9;
     max-height: calc(100vh - 200px);
-    border-radius: 14px;
+    border-radius: 10px;
     overflow: hidden;
     background: #1d201b;
   }

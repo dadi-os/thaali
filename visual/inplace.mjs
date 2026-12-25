@@ -220,6 +220,22 @@ export function inPlaceJobs() {
       `${ORIGIN}/ghar?fixtures=normal`,
     ),
     job(
+      "chat-camera",
+      [
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("Talk to Dadi"))?.click(); 0` },
+        { wait: 900 },
+        { eval: `[...document.querySelectorAll("button[aria-label=Add]")].at(-1)?.click(); 0` },
+        { wait: 500 },
+        { eval: `[...document.querySelectorAll("[role=menuitem]")].find((b) => b.textContent.includes("Take a photo"))?.click(); 0` },
+        { wait: 140 },
+        shot("chat-camera-opening"),
+        { wait: 1100 },
+        shot("chat-camera"),
+        { eval: `JSON.stringify({ panel: document.querySelector(".camera-panel")?.getBoundingClientRect() ?? null, add: [...document.querySelectorAll("button[aria-label=Add]")].at(-1)?.getBoundingClientRect() ?? null })` },
+      ],
+      `${ORIGIN}/?fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },

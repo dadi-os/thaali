@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { MotionGlobalConfig } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CameraModal, photoName } from "./CameraModal";
+import { Camera, photoName } from "./Camera";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 MotionGlobalConfig.skipAnimations = true;
@@ -34,10 +34,10 @@ function fakeStream() {
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
 
-describe("CameraModal", () => {
+describe("Camera", () => {
   it("stops the camera when it closes", async () => {
     const { stream, stop } = fakeStream();
-    const render = (open: boolean) => act(() => root.render(<CameraModal open={open} onUse={vi.fn()} onClose={vi.fn()} openStream={() => Promise.resolve(stream)} />));
+    const render = (open: boolean) => act(() => root.render(<Camera from={open ? new DOMRect(40, 600, 32, 32) : null} onUse={vi.fn()} onClose={vi.fn()} openStream={() => Promise.resolve(stream)} />));
     render(true);
     await settle();
     expect(stop).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ describe("CameraModal", () => {
 
   it("says a refused camera in plain words, offers Try again, and never hands back a photo", async () => {
     const onUse = vi.fn();
-    act(() => root.render(<CameraModal open onUse={onUse} onClose={vi.fn()} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />));
+    act(() => root.render(<Camera from={new DOMRect(40, 600, 32, 32)} onUse={onUse} onClose={vi.fn()} openStream={() => Promise.reject(new DOMException("denied", "NotAllowedError"))} />));
     await settle();
     expect(document.body.textContent).toContain("Camera permission denied");
     expect([...document.querySelectorAll("button")].some((b) => b.textContent === "Try again")).toBe(true);
