@@ -1,8 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { nas } from "../../../shared/api";
 import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/fileLink";
-import { Dialog } from "../../../shared/overlay/Dialog";
+import { useDismiss } from "../../../shared/interaction/dismiss";
+import { SHEET } from "../../../shared/motion";
 import { Button, ButtonGroup } from "../../../shared/ui/Button";
 import { TextField } from "../../../shared/ui/Field";
 import { Icon } from "../../../shared/ui/Icon";
@@ -11,8 +13,56 @@ import type { NasFileEntry, NasWebFileChooserPayload, NasWebPrompt } from "../..
 import { dismissAnswer, type AnswerState } from "./promptAnswer";
 import { usePromptAnswer } from "./usePromptAnswer";
 
-/** The width of a prompt's dialog, narrower than the app's default so it reads as the page asking. */
+/** The width of a prompt's sheet, narrower than the page so it reads as the page asking. */
 const WIDTH = 400;
+
+/**
+ * Where a page's question is asked: a sheet hanging from the top of the page, just under its toolbar, centred, with the page
+ * still in view below and no scrim. It drops down from the toolbar and goes back up it. It takes the keyboard as it opens (its
+ * own autofocus first) and gives it back as it goes; Escape answers it the way that refuses, through the dismiss stack, unless
+ * a reply is in flight. Every prompt is answerable from the keyboard: its fields, Enter for the default, Escape for the refusal.
+ */
+function PageSheet({ title, subtitle, mark, children, footer, width = WIDTH, locked = false, onClose }: { title: string; subtitle?: string; mark?: ReactNode; children: ReactNode; footer?: ReactNode; width?: number; locked?: boolean; onClose: () => void }) {
+  const panel = useRef<HTMLDivElement>(null);
+  useDismiss({ open: !locked, onDismiss: onClose, surface: panel });
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = requestAnimationFrame(() => {
+      if (panel.current !== null && !panel.current.contains(document.activeElement)) {
+        panel.current.focus({ preventScroll: true });
+      }
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      if (opener?.isConnected === true && (document.activeElement === null || document.activeElement === document.body)) {
+        opener.focus({ preventScroll: true });
+      }
+    };
+  }, []);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center px-4">
+      <motion.div
+        ref={panel}
+        role="dialog"
+        aria-label={title}
+        tabIndex={-1}
+        {...SHEET}
+        className="page-sheet pointer-events-auto flex flex-col gap-3.5 outline-none"
+        style={{ width, maxWidth: "100%" }}
+      >
+        <div className="flex items-start gap-3">
+          {mark === undefined ? null : <span className="mt-0.5 flex flex-none text-ink-muted">{mark}</span>}
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="text-[15px] font-semibold">{title}</span>
+            {subtitle ? <Truncate text={subtitle} className="min-w-0 text-[13px] text-ink-muted" /> : null}
+          </div>
+        </div>
+        {children}
+        {footer ? <div className="flex items-center gap-2">{footer}</div> : null}
+      </motion.div>
+    </div>
+  );
+}
 
 /** What every prompt's body shares: the reason the last reply failed, kept on the dialog. */
 function Failure({ state }: { state: AnswerState }) {
@@ -48,7 +98,7 @@ function DialogPrompt({ tab, prompt, payload }: { tab: string; prompt: Extract<N
   const sending = state.phase === "sending";
   const title = payload.type === "alert" ? "The page says" : "The page asks";
   return (
-    <Dialog open scoped onClose={() => void answer(dismissAnswer("dialog", payload.type))} title={title} width={WIDTH} locked={sending}>
+    <PageSheet onClose={() => void answer(dismissAnswer("dialog", payload.type))} title={title} locked={sending}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -61,16 +111,16 @@ function DialogPrompt({ tab, prompt, payload }: { tab: string; prompt: Extract<N
         <Failure state={state} />
         <ButtonGroup justify="flex-end">
           {payload.type === "alert" ? null : (
-            <Button tone="quiet" size="xl" disabled={sending} onClick={() => void answer({ accept: false })}>
+            <Button tone="quiet" size="lg" disabled={sending} onClick={() => void answer({ accept: false })}>
               Cancel
             </Button>
           )}
-          <Button type="submit" tone="fill" size="xl" disabled={sending} autoFocus={payload.type !== "prompt"}>
+          <Button type="submit" tone="fill" size="lg" disabled={sending} autoFocus={payload.type !== "prompt"}>
             OK
           </Button>
         </ButtonGroup>
       </form>
-    </Dialog>
+    </PageSheet>
   );
 }
 
@@ -78,21 +128,18 @@ function BeforeUnloadPrompt({ tab, prompt, message }: { tab: string; prompt: Nas
   const { state, answer } = usePromptAnswer(tab, prompt);
   const sending = state.phase === "sending";
   return (
-    <Dialog
-      open
-      scoped
+    <PageSheet
       onClose={() => void answer({ accept: false })}
       title="Leave this page?"
       subtitle="Changes you made may not be saved"
       mark={<Icon name="alert" size={18} />}
-      width={WIDTH}
       locked={sending}
       footer={
         <ButtonGroup justify="flex-end">
-          <Button tone="fill" size="xl" disabled={sending} autoFocus onClick={() => void answer({ accept: false })}>
+          <Button tone="fill" size="lg" disabled={sending} autoFocus onClick={() => void answer({ accept: false })}>
             Stay
           </Button>
-          <Button tone="danger" size="xl" disabled={sending} onClick={() => void answer({ accept: true })}>
+          <Button tone="danger" size="lg" disabled={sending} onClick={() => void answer({ accept: true })}>
             Leave this page
           </Button>
         </ButtonGroup>
@@ -102,7 +149,7 @@ function BeforeUnloadPrompt({ tab, prompt, message }: { tab: string; prompt: Nas
         {message === "" || message === "Changes you made may not be saved." ? null : <PageText>{message}</PageText>}
         <Failure state={state} />
       </div>
-    </Dialog>
+    </PageSheet>
   );
 }
 
@@ -112,7 +159,7 @@ function AuthPrompt({ tab, prompt, payload }: { tab: string; prompt: Extract<Nas
   const [password, setPassword] = useState("");
   const sending = state.phase === "sending";
   return (
-    <Dialog open scoped onClose={() => void answer({ cancel: true })} title="Sign in" subtitle={payload.proxy ? "The proxy asks for a password" : undefined} width={WIDTH} locked={sending}>
+    <PageSheet onClose={() => void answer({ cancel: true })} title="Sign in" subtitle={payload.proxy ? "The proxy asks for a password" : undefined} locked={sending}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
@@ -132,15 +179,15 @@ function AuthPrompt({ tab, prompt, payload }: { tab: string; prompt: Extract<Nas
         <TextField label="Password" type="password" value={password} onChange={setPassword} autoComplete="off" disabled={sending} />
         <Failure state={state} />
         <ButtonGroup justify="flex-end">
-          <Button tone="quiet" size="xl" disabled={sending} onClick={() => void answer({ cancel: true })}>
+          <Button tone="quiet" size="lg" disabled={sending} onClick={() => void answer({ cancel: true })}>
             Cancel
           </Button>
-          <Button type="submit" tone="fill" size="xl" disabled={sending || username === ""}>
+          <Button type="submit" tone="fill" size="lg" disabled={sending || username === ""}>
             Sign in
           </Button>
         </ButtonGroup>
       </form>
-    </Dialog>
+    </PageSheet>
   );
 }
 
@@ -170,9 +217,7 @@ function FileChooserPrompt({ tab, prompt, payload }: { tab: string; prompt: Extr
   const toggle = (path: string) => setChosen((held) => (held.includes(path) ? held.filter((other) => other !== path) : payload.multiple ? [...held, path] : [path]));
   const entries = list.data?.entries ?? [];
   return (
-    <Dialog
-      open
-      scoped
+    <PageSheet
       onClose={() => void answer({ cancel: true })}
       title="Choose files"
       subtitle={payload.accept.length === 0 ? "From the box" : `From the box · ${payload.accept.join(", ")}`}
@@ -180,10 +225,10 @@ function FileChooserPrompt({ tab, prompt, payload }: { tab: string; prompt: Extr
       locked={sending}
       footer={
         <ButtonGroup justify="flex-end">
-          <Button tone="quiet" size="xl" disabled={sending} onClick={() => void answer({ cancel: true })}>
+          <Button tone="quiet" size="lg" disabled={sending} onClick={() => void answer({ cancel: true })}>
             Cancel
           </Button>
-          <Button tone="fill" size="xl" disabled={sending || chosen.length === 0} onClick={() => void answer({ paths: chosen })}>
+          <Button tone="fill" size="lg" disabled={sending || chosen.length === 0} onClick={() => void answer({ paths: chosen })}>
             {chosen.length > 1 ? `Attach ${chosen.length} files` : "Attach"}
           </Button>
         </ButtonGroup>
@@ -223,7 +268,7 @@ function FileChooserPrompt({ tab, prompt, payload }: { tab: string; prompt: Extr
         </div>
         <Failure state={state} />
       </div>
-    </Dialog>
+    </PageSheet>
   );
 }
 
@@ -239,22 +284,19 @@ function PasskeyPrompt({ tab, prompt, payload }: { tab: string; prompt: Extract<
     await answer({ action: "use", item: chosen });
   };
   return (
-    <Dialog
-      open
-      scoped
+    <PageSheet
       onClose={() => void answer({ action: "cancel" })}
       title={creating ? "Create a passkey?" : "Sign in with a passkey"}
       subtitle={payload.rp_id}
       mark={<Icon name="key" size={18} />}
-      width={WIDTH}
       locked={sending}
       footer={
         <ButtonGroup justify="flex-end">
-          <Button tone="quiet" size="xl" disabled={sending} onClick={() => void answer({ action: creating ? "cancel" : "password" })}>
+          <Button tone="quiet" size="lg" disabled={sending} onClick={() => void answer({ action: creating ? "cancel" : "password" })}>
             {creating ? "Not now" : "Use a password"}
           </Button>
           {creating ? null : (
-            <Button tone="fill" size="xl" icon="key" disabled={sending || chosen === null} autoFocus onClick={() => void use()}>
+            <Button tone="fill" size="lg" icon="key" disabled={sending || chosen === null} autoFocus onClick={() => void use()}>
               Use passkey
             </Button>
           )}
@@ -280,14 +322,14 @@ function PasskeyPrompt({ tab, prompt, payload }: { tab: string; prompt: Extract<
         )}
         <Failure state={state} />
       </div>
-    </Dialog>
+    </PageSheet>
   );
 }
 
 /**
- * The prompt a tab is waiting on, drawn by Thaali over the page: a JavaScript dialog, "Leave this page?", a sign-in, a file chooser or a passkey. It centres over the
- * viewport, so the page stays visible beneath and takes no input; Escape and a press outside answer it the way that refuses (stay, cancel), through the dismiss
- * stack, so a menu opened over it closes first. A reply that fails stays on the dialog with its reason.
+ * The prompt a tab is waiting on, asked by Thaali in a sheet under the page's toolbar ({@link PageSheet}): a JavaScript dialog, "Leave this page?", a sign-in, a
+ * file chooser or a passkey. The page stays visible beneath and takes no input; Escape answers it the way that refuses (stay, cancel), through the dismiss stack, so
+ * a menu opened over it closes first. A reply that fails stays on the sheet with its reason.
  */
 export function PromptSurface({ tab, prompt }: { tab: string; prompt: NasWebPrompt }) {
   switch (prompt.kind) {

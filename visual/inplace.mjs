@@ -128,6 +128,7 @@ export function inPlaceJobs() {
       { eval: `JSON.stringify({ undoRow: !!document.querySelector("[data-undo-row]"), back: !!document.querySelector('${treeRow("/tsconfig.json")}') })` },
     ]),
     ...sidebarJobs(job, shot),
+    ...promptJobs(job, shot),
     job(
       "chaavi-new-folder",
       [
@@ -345,5 +346,23 @@ function sidebarJobs(job, shot) {
       ],
       url,
     ),
+  ];
+}
+
+/** A page's questions (`web-viewer`, tab Lab 4): each asked in the sheet under the toolbar, caught as it drops and settled. */
+function promptJobs(job, shot) {
+  const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
+  const open = { eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("Lab 4"))?.click(); 0` };
+  const ask = (kind, payload) => ({ eval: `window.__fixtures.emit("nas", "/events?v=4", ${JSON.stringify({ type: "tab_prompt", tab: "t4", prompt: { id: `p-${kind}`, kind, created_at: "2026-12-24T12:00:00Z", payload } })}); 0` });
+  const one = (name, kind, payload) =>
+    job(
+      `prompt-${name}`,
+      [open, { wait: 1500 }, ask(kind, payload), { wait: 110 }, shot(`prompt-${name}-dropping`), { wait: 700 }, shot(`prompt-${name}`), { eval: `JSON.stringify({ sheet: document.querySelector(".page-sheet")?.getBoundingClientRect() ?? null, focused: document.activeElement?.tagName + ":" + (document.activeElement?.textContent ?? "").slice(0, 20) })` }],
+      `${ORIGIN}/?fixtures=web-viewer`,
+    );
+  return [
+    one("confirm", "dialog", { type: "confirm", message: "Delete this draft?" }),
+    one("auth", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }),
+    one("files", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }),
   ];
 }

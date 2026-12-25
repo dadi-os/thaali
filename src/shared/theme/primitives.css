@@ -821,6 +821,18 @@
     color: #c9d1c1;
   }
 
+  /* A page's question hanging from the top of the page, under its toolbar: flush with that edge, rounded below, lifted by its shadow only. */
+  .page-sheet {
+    padding: 16px 18px 18px;
+    border: 1px solid var(--glass-border);
+    border-top: none;
+    border-radius: 0 0 18px 18px;
+    background: var(--bone);
+    box-shadow:
+      0 2px 6px rgba(44, 48, 42, 0.08),
+      0 18px 48px rgba(44, 48, 42, 0.18);
+  }
+
   .dialog-panel {
     display: flex;
     flex-direction: column;

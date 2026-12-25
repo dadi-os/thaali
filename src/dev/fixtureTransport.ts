@@ -83,7 +83,7 @@ export class FixtureTransport implements Transport {
     window.__fixtures = {
       endWork: (agentId) => this.fixtures.endWork(agentId),
       failFiles: (status) => this.fixtures.failFiles(status),
-      writeAs: (path, content, by) => window.__fixtures!.emit("nas", "/events", this.fixtures.writeAs(path, content, by)),
+      writeAs: (path, content, by) => window.__fixtures!.emit("nas", "/events?v=4", this.fixtures.writeAs(path, content, by)),
       emit: (host, path, data) => {
         for (const stream of this.streams) {
           if (stream.host === host && stream.path === path) {

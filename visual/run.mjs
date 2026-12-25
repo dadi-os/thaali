@@ -904,7 +904,7 @@ function viewerJobs() {
   /** The harness window is hidden, which stops a viewer's session by design; these captures show live pages, so the page is told its window shows. */
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
   const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
-  const emit = (event) => ({ eval: `window.__fixtures.emit("nas", "/events", ${JSON.stringify(event)}); 0` });
+  const emit = (event) => ({ eval: `window.__fixtures.emit("nas", "/events?v=4", ${JSON.stringify(event)}); 0` });
   const prompt = (tab, kind, payload) => emit({ type: "tab_prompt", tab, prompt: { id: `p-${kind}`, kind, created_at: new Date().toISOString(), payload } });
   const WIDTHS = [1280, 1440, 1920];
   const job = (name, scenario, width, steps, extra = {}) => ({ name: `flow-viewer-${name}-${width}`, url: home(scenario), width, height: width === 1920 ? 1080 : 900, settleMs: 4000, steps: [...steps, { shot: `flow-viewer-${name}-${width}.png` }], ...extra });
@@ -931,10 +931,10 @@ function viewerJobs() {
     ...each("prompt-auth", "web-viewer", [open("Lab 4"), settle, prompt("t4", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }), { wait: 600 }]),
     ...each("prompt-files", "web-viewer", [open("Lab 4"), settle, prompt("t4", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }), { wait: 900 }]),
     ...each("prompt-passkey", "web-viewer", [open("Lab 4"), settle, prompt("t4", "passkey", { op: "get", rp_id: "canvas.example.edu", origin: "https://canvas.example.edu", candidates: [{ item: "pk1", username: "ankur@example.com", created: new Date(Date.now() - 20 * 86400000).toISOString() }] }), { wait: 600 }]),
-    ...each("fill-one", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "single", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 700 }]),
-    ...each("fill-many", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "many", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
-    ...each("fill-card", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "pay", field: "password", rect: window.__mock.field(), gesture: true, kind: "payment" }); 0` }, { wait: 900 }]),
-    ...each("fill-none", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events", { type: "tab_field_focus", tab: "t4", form: "none", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
+    ...each("fill-one", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "single", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 700 }]),
+    ...each("fill-many", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "many", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
+    ...each("fill-card", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "pay", field: "password", rect: window.__mock.field(), gesture: true, kind: "payment" }); 0` }, { wait: 900 }]),
+    ...each("fill-none", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "none", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
   ];
 }
 
@@ -958,7 +958,7 @@ function webJobs() {
   const click = (selector, text) => ({ eval: `${row(selector, text)}?.click(); 0` });
   return [
     ...["normal", "loading", "offline", "web-empty", "web-fresh", "web-down", "web-unsupported", "errors", "web-stale", "web-states", "web-many", "web-agents", "web-no-agents"].flatMap((scenario) => [1280, 1440, 1920].map((width) => state(scenario, width, width === 1920 ? 1080 : 900))),
-    { name: "flow-web-stale-after", url: home("web-stale"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'window.__fixtures.emit("nas", "/events", { type: "web_changed", rev: 99 }); 0' }, { wait: 1500 }, { shot: "flow-web-stale-after.png" }] },
+    { name: "flow-web-stale-after", url: home("web-stale"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'window.__fixtures.emit("nas", "/events?v=4", { type: "web_changed", rev: 99 }); 0' }, { wait: 1500 }, { shot: "flow-web-stale-after.png" }] },
     menu("tab", "[role=listitem]", "Lab 4"),
     menu("workspace", "button[aria-label]", "Literature"),
     { name: "flow-web-delete-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("School")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' }, { wait: 600 }, { shot: "flow-web-delete-workspace.png" }, { checks: "dialog" }] },

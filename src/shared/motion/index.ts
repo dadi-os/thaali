@@ -171,6 +171,14 @@ export const MENU = {
   transition: { duration: 0.2, ease: EASE },
 } as const;
 
+/** A sheet hanging from the edge it belongs to (a page's question under its toolbar): it drops down from that edge and goes back up it. */
+export const SHEET = {
+  initial: { opacity: 0, y: -18 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -12, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: SLOW_S * 0.85, ease: EASE },
+} as const;
+
 /** A toast entering from the corner it is anchored to and leaving sideways. */
 export const TOAST = {
   initial: { opacity: 0, y: 12 },
