@@ -83,7 +83,7 @@ export function Search({ session, onClose }: SearchProps) {
             }
             nav.onKeyDown(event);
           }}
-          placeholder="Search in files"
+          placeholder="Search text in files"
           className="sfi h-7 rounded-[8px] border border-rule bg-transparent px-2 text-[13px] text-ink outline-none placeholder:text-ink-faint focus:border-sage-line"
         />
         <div className="flex items-center gap-3 text-[11.5px] text-ink-faint">

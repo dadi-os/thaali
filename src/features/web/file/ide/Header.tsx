@@ -20,12 +20,10 @@ export type HeaderProps = {
   path: string;
   /** The entry, for the actions menu; null while it is not known (loading, gone). */
   entry: NasFileEntry | null;
-  /** What the file is doing now: Editing, Saving, who changed it. Shown first among the facts. */
+  /** What the file is doing now: Editing, Saving, who changed it. Shown at the end of the bar, in the hint's place. */
   status?: ReactNode;
-  /** The quiet facts of what is shown: a folder's item count, a file's kind and size. */
+  /** The quiet facts of what is shown: a folder's item count, a file's size. */
   facts?: ReactNode;
-  /** More about the facts, said on hover (a text file's line count). */
-  factsTip?: string;
   /** The shown document's own entries of the ellipsis menu, above the common ones. */
   extra?: ActionList;
 };
@@ -70,7 +68,7 @@ export function branchWords(git: GitIndex): { short: string; tip: string } {
  * shown, the branch, copy path and the ellipsis menu. Only the facts change from a folder to a file. In a narrow tab the
  * facts give way first, then the branch, then the bar's hint.
  */
-export function Header({ path, entry, status, facts, factsTip, extra = [] }: HeaderProps) {
+export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) {
   const { session, railOpen, toggleRail, actionsFor, naming, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const openBox = useOpenFile();
@@ -100,15 +98,15 @@ export function Header({ path, entry, status, facts, factsTip, extra = [] }: Hea
     watch.observe(node);
     return () => watch.disconnect();
   }, []);
-  useLayoutEffect(() => setSkip(0), [path, room]);
+  useLayoutEffect(() => setSkip(0), [path, room, status]);
   useLayoutEffect(() => {
     const node = trail.current;
     if (node !== null && node.scrollWidth > node.clientWidth + 1 && skip < parts.length - 1) {
       setSkip(skip + 1);
     }
-    // The hint only takes the room the address leaves, and goes when that is too little to read.
+    // The hint is read whole or not at all: it takes the room the address leaves, and goes when that is too little for it.
     const hint = bar.current?.querySelector<HTMLElement>(".file-address__hint");
-    if (hint) hint.style.visibility = hint.clientWidth < 96 ? "hidden" : "";
+    if (hint) hint.style.visibility = hint.scrollWidth > hint.clientWidth ? "hidden" : "";
   });
   const [under, setUnder] = useState({ left: 0, width: 0 });
   useLayoutEffect(() => {
@@ -204,13 +202,12 @@ export function Header({ path, entry, status, facts, factsTip, extra = [] }: Hea
                     ),
                   )}
               </nav>
-              <span aria-hidden className="file-address__hint">Search files and folders</span>
+              {status === undefined ? <span aria-hidden className="file-address__hint">Search files and folders</span> : <span className="file-address__status">{status}</span>}
               <span aria-hidden className="dkbd file-address__key">⌘O</span>
             </>
           )}
         </div>
-        <span className="file-head__facts" title={factsTip}>
-          {status === undefined ? null : <span className="text-ink-muted">{status}</span>}
+        <span className="file-head__facts">
           {facts}
         </span>
         {branch === null ? null : (

@@ -2,7 +2,6 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { nas } from "../../../../shared/api";
 import { pushToast } from "../../../../contexts/toasts";
-import { attachmentSizeLabel } from "../../../../shared/lib/content/attachments";
 import { fileHref, parentPath } from "../../../../shared/lib/content/fileLink";
 import { failureProps } from "../../../../shared/lib/ux/moduleState";
 import { failureFacts } from "../../../../shared/states/failure";
@@ -30,7 +29,7 @@ function Other({ entry, surface, tooLarge }: { entry: NasFileEntry; surface: Exc
   const info = tooLarge || surface.body === "info";
   return (
     <>
-      <Header path={entry.path} entry={entry} facts={attachmentSizeLabel(entry.media_type, entry.size)} />
+      <Header path={entry.path} entry={entry} facts={bytesLabel(entry.size)} />
       {info ? (
         <Notice
           title={tooLarge ? "Too large to open here" : "Nothing here can show this file"}

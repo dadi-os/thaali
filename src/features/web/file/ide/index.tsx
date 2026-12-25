@@ -243,8 +243,8 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
             </button>
           </Tooltip>
         )}
-        <button type="button" aria-pressed={view === "search"} onClick={() => setView(view === "search" ? "files" : "search")} className="ui-trans text-[12px] text-ink-faint hover:text-ink-muted aria-pressed:font-semibold aria-pressed:text-ink">
-          Search
+        <button type="button" title="Search the text inside files (⌥⌘F)" aria-pressed={view === "search"} onClick={() => setView(view === "search" ? "files" : "search")} className="ui-trans text-[12px] text-ink-faint hover:text-ink-muted aria-pressed:font-semibold aria-pressed:text-ink">
+          Search text
         </button>
       </div>
       {view === "search" ? <Search session={session} onClose={() => setView("files")} /> : <Tree session={session} hidden={hidden} actionsFor={treeActions} onOpenInTab={(entry) => void openBox(entry.path, entry.kind === "folder", { background: true })} />}

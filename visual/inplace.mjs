@@ -451,8 +451,9 @@ function addressJobs(job, shot, project, treeRow) {
   const open = (suffix) => ({ eval: `document.querySelector(${JSON.stringify(treeRow(suffix))})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const i = document.querySelector("input[aria-label='Find a file or folder']"); if (!i) return "no field"; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event("input", { bubbles: true })); return 0; })()` });
   const rows = { eval: `JSON.stringify([...document.querySelectorAll("#place-finder [role=option], #place-finder [role=status]")].slice(0, 6).map((r) => r.textContent.trim()))` };
-  const head = { eval: `JSON.stringify((() => { const h = document.querySelector(".file-head header"); const bar = document.querySelector(".file-address").getBoundingClientRect(); return { bar: [Math.round(bar.left), Math.round(bar.width)], facts: document.querySelector(".file-head__facts")?.textContent ?? null, branch: document.querySelector(".file-head__branch")?.textContent ?? null, tip: document.querySelector(".file-head__branch")?.title ?? null, height: h.getBoundingClientRect().height }; })())` };
+  const head = { eval: `JSON.stringify((() => { const h = document.querySelector(".file-head header"); const bar = document.querySelector(".file-address").getBoundingClientRect(); return { bar: [Math.round(bar.left), Math.round(bar.width)], hint: (() => { const h = document.querySelector(".file-address__hint"); return h === null ? "none" : getComputedStyle(h).visibility + " " + h.scrollWidth + "/" + h.clientWidth; })(), facts: document.querySelector(".file-head__facts")?.textContent ?? null, branch: document.querySelector(".file-head__branch")?.textContent ?? null, tip: document.querySelector(".file-head__branch")?.title ?? null, height: h.getBoundingClientRect().height }; })())` };
   const views = (suffix) => [
+    { wait: 2500 },
     ...project,
     open("/src"),
     { wait: 2600 },
