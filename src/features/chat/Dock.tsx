@@ -7,6 +7,7 @@ import { RISE } from "../../shared/motion";
 import { IconButton } from "../../shared/ui/Button";
 import { Icon } from "../../shared/ui/Icon";
 import { LinkMenu, useLinkMenu } from "../../shared/components/LinkMenu";
+import { ErrorBoundary } from "../../shared/states/ErrorBoundary";
 import { LINK_DRAG_TYPE } from "../../shared/interaction/linkDrag";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../shared/lib/content/attachments";
 
@@ -163,7 +164,9 @@ export function Dock({
             }
           }}
         >
-          <LinkMenu menu={link} />
+          <ErrorBoundary label="The link menu" compact>
+            <LinkMenu menu={link} />
+          </ErrorBoundary>
           <IconButton
             icon="plus"
             label="Add"

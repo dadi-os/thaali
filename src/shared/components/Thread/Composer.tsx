@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../lib/content/attachments";
 import { attachActions } from "./actions";
 import { LinkMenu, useLinkMenu } from "../LinkMenu";
+import { ErrorBoundary } from "../../states/ErrorBoundary";
 import { LINK_DRAG_TYPE, LINK_DROP_ATTR, useLinkDrag } from "../../interaction/linkDrag";
 import { DragGhost } from "../../ui/DragGhost";
 import { AnchoredMenu } from "../../overlay/AnchoredMenu";
@@ -113,7 +114,9 @@ export function Composer({
           ) : null}
         </AnimatePresence>
         <div className="relative">
-        <LinkMenu menu={link} />
+        <ErrorBoundary label="The link menu" compact>
+          <LinkMenu menu={link} />
+        </ErrorBoundary>
           <form
             onSubmit={onSubmit}
             onDragOver={(e) => {
