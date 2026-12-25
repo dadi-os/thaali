@@ -1027,6 +1027,23 @@
   }
 }
 
+/* A row that was just named, made or put back: a sage wash that glows in and settles, the one emphasis a success gets. */
+@keyframes landed {
+  0% {
+    background-color: transparent;
+  }
+  18% {
+    background-color: var(--sage-active);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.landed {
+  animation: landed 1.1s var(--ease);
+}
+
 /* A message the reader was taken to: a sage wash that fades out. */
 @keyframes message-flash {
   from {

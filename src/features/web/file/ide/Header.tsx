@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { InlineName } from "../../../../shared/ui/InlineName";
 import { baseName } from "../../../../shared/lib/content/fileLink";
 import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
 import { runMenuAction } from "../../../../shared/desktop/menu";
@@ -36,11 +37,13 @@ export function crumbs(root: string, path: string): Array<{ name: string; path: 
 
 /** The stage's one line of heading, drawn like the browser tab's toolbar: the file tree toggle and Go to File as icon buttons, the path from the root as links (folders muted, the shown name in ink), what the file is doing, then copy path and the ellipsis menu. `extra` is the shown document's own part of that menu. */
 export function Header({ path, entry, status, controls, extra = [] }: HeaderProps) {
-  const { session, railOpen, toggleRail, actionsFor, git } = useIde();
+  const { session, railOpen, toggleRail, actionsFor, naming, git } = useIde();
+  useSyncExternalStore(session.subscribe, session.snapshot);
+  const renaming = session.naming?.kind === "rename" && session.naming.at === "header" && session.naming.entry.path === path ? session.naming.entry : null;
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const parts = crumbs(session.root, path);
   const duplicated = new Set(["file.open", "file.copy-link", "file.copy-path"]);
-  const rest = entry === null ? [] : actionsFor(entry).filter((one) => one === "separator" || !duplicated.has(one.id));
+  const rest = entry === null ? [] : actionsFor(entry, "header").filter((one) => one === "separator" || !duplicated.has(one.id));
   const actions: ActionList = [
     ...extra,
     ...(extra.length > 0 ? ["separator" as const] : []),
@@ -57,8 +60,12 @@ export function Header({ path, entry, status, controls, extra = [] }: HeaderProp
       <nav aria-label="Path" className="mx-2 flex min-w-0 flex-1 items-baseline gap-2 text-[13px]">
         <span className="flex min-w-0 items-baseline overflow-hidden">
           {parts.map((part, index) =>
-            index === parts.length - 1 ? (
-              <span key={part.path} data-selectable className="font-semibold whitespace-nowrap text-ink" title={part.path}>
+            index === parts.length - 1 && renaming !== null ? (
+              <span key={part.path} className="flex w-[min(320px,40vw)] min-w-0 flex-none items-center self-center" style={{ height: 26 }}>
+                <InlineName value={renaming.name} label={renaming.kind === "folder" ? "Folder name" : "File name"} select={renaming.kind === "folder" ? "all" : "stem"} validate={(typed) => (typed.includes("/") ? "A name can’t contain a slash." : null)} onSubmit={naming.submit} onCancel={naming.cancel} className="font-semibold" />
+              </span>
+            ) : index === parts.length - 1 ? (
+              <span key={part.path} data-selectable className={`font-semibold whitespace-nowrap text-ink ${session.landed === path ? "landed rounded-[6px] px-1 -mx-1" : ""}`} title={part.path}>
                 {part.name}
               </span>
             ) : (

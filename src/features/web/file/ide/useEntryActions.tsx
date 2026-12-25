@@ -9,22 +9,20 @@ import { childPath, parentPath } from "../../../../shared/lib/content/fileLink";
 import { ConfirmDialog } from "../../../../shared/overlay/ConfirmDialog";
 import { failureFacts } from "../../../../shared/states/failure";
 import type { NasFileEntry } from "../../../../types/nas";
-import { FieldDialog, type FieldAsk } from "../../sidebar/dialogs";
 import { MovePicker } from "../explorer";
 import { useRefreshFiles } from "../explorer/useFolder";
 import { createFolder, fileActions, moveEntries, putBack, renameEntry, trashEntries, type Moved } from "../fileActions";
 import { useOpenFile } from "../useOpenFile";
-import type { Session } from "./session";
+import type { Naming, Session } from "./session";
 
 /**
- * The actions on the entries of an IDE tab and the dialogs they ask through: new file and folder, rename, move, trash with Cmd-Z, copy link or path, download, open with the default app, open in a tab of its own.
+ * The actions on the entries of an IDE tab: new file and folder (made at once under a default name, typed over in place, Cmd-Z takes them back), rename in place, move, trash with Cmd-Z, copy link or path, download, open with the default app, open in a tab of its own.
  * What the tab shows follows its files: a renamed or moved file keeps its edits and its place, and a trashed one that was on show gives way to its folder.
- * @returns `actionsFor`, the menu for an entry (null is the root's own space), and `dialogs`, to be drawn once.
+ * @returns `actionsFor`, the menu for an entry (null is the root's own space), `naming`, which keeps or leaves the name typed in place, and `dialogs`, to be drawn once.
  */
-export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null) => ActionList; dialogs: ReactNode } {
+export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header") => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; dialogs: ReactNode } {
   const openBox = useOpenFile();
   const refresh = useRefreshFiles();
-  const [field, setField] = useState<FieldAsk | null>(null);
   const [moving, setMoving] = useState<NasFileEntry[] | null>(null);
   const [trashing, setTrashing] = useState<NasFileEntry[] | null>(null);
   const [pending, setPending] = useState(false);
@@ -49,45 +47,59 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     }
   };
   const folderOf = (entry: NasFileEntry | null) => (entry === null ? session.root : entry.kind === "folder" ? entry.path : parentPath(entry.path));
-  const ask = (title: string, folder: string, make: (path: string) => Promise<string>, shown: boolean) =>
-    setField({
-      title,
-      label: "Name",
-      initial: "",
-      confirm: "Create",
-      placeholder: shown ? "name" : "src/name.ts",
-      submit: async (value) => {
-        const name = value.trim();
-        if (name === "" || name.startsWith("/")) {
-          throw new Error("Give it a name inside this folder.");
-        }
-        const path = await make(childPath(folder, name));
-        session.toggle(folder, true);
-        session.show(path);
-        await refresh();
-      },
+  const make = async (naming: Extract<Naming, { kind: "create" }>, name: string) => {
+    const path = childPath(naming.folder, name);
+    if (naming.type === "folder") {
+      await createFolder(naming.folder, name);
+    } else {
+      await nas.writeFile(path, "");
+    }
+    recordUndo({
+      label: `make ${name}`,
+      undo: () =>
+        nas
+          .trashFile(path)
+          .then(() => {
+            if (session.current === path || session.current.startsWith(`${path}/`)) {
+              session.show(naming.folder);
+            }
+            session.forget(path);
+          })
+          .finally(refresh),
     });
+    await refresh();
+    session.name(null);
+    session.land(path);
+    session.show(path);
+  };
+  const rename = async (entry: NasFileEntry, name: string) => {
+    const moved = await renameEntry(entry, name);
+    session.moved(entry.path, moved);
+    undoable(`rename ${entry.name}`, [{ from: entry.path, to: moved }]);
+    await refresh();
+    session.name(null);
+    session.land(moved);
+  };
+  const naming = {
+    submit: async (name: string) => {
+      const now = session.naming;
+      if (now?.kind === "create") {
+        await make(now, name);
+      } else if (now?.kind === "rename") {
+        await rename(now.entry, name);
+      }
+    },
+    cancel: () => session.name(null),
+  };
 
-  const actionsFor = (entry: NasFileEntry | null): ActionList => {
+  const actionsFor = (entry: NasFileEntry | null, at: "tree" | "header" = "tree"): ActionList => {
     const folder = folderOf(entry);
     return [
-      { id: "ide.new-file", label: "New file…", icon: "plus", run: () => ask("New file", folder, async (path) => (await nas.writeFile(path, "")).bytes === 0 ? path : path, false) },
+      { id: "ide.new-file", label: "New file", icon: "plus", run: () => session.name({ kind: "create", folder, type: "file" }) },
       ...fileActions(entry === null ? [] : [entry], {
-        onNewFolder: () => ask("New folder", folder, (path) => createFolder(parentPath(path), path.slice(parentPath(path).length + 1)), true),
+        onNewFolder: () => session.name({ kind: "create", folder, type: "folder" }),
         onOpen: entry === null ? undefined : (one) => session.show(one.path),
-        onRename: (one) =>
-          setField({
-            title: `Rename ${one.kind === "folder" ? "folder" : "file"}`,
-            label: "Name",
-            initial: one.name,
-            confirm: "Rename",
-            submit: async (value) => {
-              const moved = await renameEntry(one, value);
-              session.moved(one.path, moved);
-              undoable(`rename ${one.name}`, [{ from: one.path, to: moved }]);
-              await refresh();
-            },
-          }),
+        onRename: (one) => session.name({ kind: "rename", entry: one, at }),
         onMove: (entries) => {
           setError(null);
           setMoving(entries);
@@ -110,7 +122,6 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
   const first = moving?.[0] ?? trashing?.[0];
   const dialogs = (
     <>
-      <FieldDialog ask={field} onClose={() => setField(null)} />
       <MovePicker
         key={moving === null ? "closed" : "open"}
         entries={moving}
@@ -165,5 +176,5 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
       />
     </>
   );
-  return { actionsFor, dialogs };
+  return { actionsFor, naming, dialogs };
 }

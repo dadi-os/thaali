@@ -7,13 +7,14 @@ import { Icon } from "../../../../shared/ui/Icon";
 import type { ActionList } from "../../../../shared/interaction/actions";
 import { useContextActions } from "../../../../shared/interaction/contextMenu";
 import { pressLink } from "../../../../shared/interaction/linkDrag";
-import { fileMarkdownLink } from "../../../../shared/lib/content/fileLink";
+import { fileMarkdownLink, parentPath } from "../../../../shared/lib/content/fileLink";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import { listKey } from "../explorer/useFolder";
 import { Loading, Notice } from "../Notice";
-import { flatten, type Listing } from "./model";
+import { InlineName } from "../../../../shared/ui/InlineName";
+import { flatten, freeName, type Listing } from "./model";
 import type { Session } from "./session";
 import { useIde } from "./context";
 import { GitMarkView } from "../git/GitMarkView";
@@ -21,6 +22,9 @@ import { withGhosts } from "../git/status";
 
 /** One row's height: the tree is condensed, names with only indentation to set them apart. */
 export const ROW = 24;
+
+/** The id of the row something new is named in. */
+const DRAFT = "draft:new";
 
 /** Props of {@link Tree}. */
 export type TreeProps = {
@@ -39,7 +43,7 @@ export type TreeProps = {
  * and opens it in place; Cmd-click opens it in a tab of its own; the right button offers the file actions.
  */
 export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
-  const { git } = useIde();
+  const { git, naming: name } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const { state: connection } = useConnection();
   const folders = [session.root, ...[...session.expanded].filter((path) => path.startsWith(`${session.root}/`))];
@@ -52,7 +56,16 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [stamp, folders.join(), git],
   );
-  const rows = useMemo(() => flatten(session.root, session.expanded, listings), [session.root, session.snapshot(), listings]);
+  const naming = session.naming;
+  const draftIn = naming?.kind === "create" ? naming.folder : null;
+  const rows = useMemo(() => flatten(session.root, session.expanded, listings, draftIn), [session.root, session.snapshot(), listings, draftIn]);
+  const namesIn = (folder: string) => {
+    const listing = listings.get(folder);
+    return new Set(listing?.state === "ready" ? listing.entries.map((one) => one.name) : []);
+  };
+  /** Why a name cannot be kept in `folder` (`self` is the entry being renamed, whose own name is free), said before the box is asked. */
+  const refusal = (folder: string, self: string | null) => (typed: string) =>
+    typed.includes("/") ? "A name can’t contain a slash." : typed !== self && namesIn(folder).has(typed) ? `There is already something named “${typed}” here.` : null;
   const byId = useMemo(() => new Map(rows.map((row) => [row.kind === "entry" ? row.path : `${row.kind}:${row.path}`, row])), [rows]);
   const treeData = useMemo<TreeRowData[]>(
     () =>
@@ -61,10 +74,15 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
           const folder = row.entry.kind === "folder";
           const mark = folder ? git?.folders.get(row.path) : git?.files.get(row.path);
           const unsaved = session.docs.get(row.path)?.dirty === true;
+          const renaming = naming?.kind === "rename" && naming.at === "tree" && naming.entry.path === row.path;
           return {
             id: row.path,
             depth: row.depth,
-            label: row.entry.name,
+            label: renaming ? (
+              <InlineName key={row.path} value={row.entry.name} label={folder ? "Folder name" : "File name"} select={folder ? "all" : "stem"} validate={refusal(parentPath(row.path), row.entry.name)} onSubmit={name.submit} onCancel={name.cancel} />
+            ) : (
+              row.entry.name
+            ),
             icon: <Icon name={folder ? (row.open ? "folderOpen" : "folder") : "doc"} size={14} />,
             expandable: folder,
             open: row.open,
@@ -78,10 +96,19 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
               ),
           };
         }
-        return { id: `${row.kind}:${row.path}`, depth: row.depth, kind: row.kind, onRetry: row.kind === "error" ? () => void refetchOf(row.path) : undefined };
+        if (row.kind === "draft" && naming?.kind === "create") {
+          const folder = naming.type === "folder";
+          return {
+            id: DRAFT,
+            depth: row.depth,
+            icon: <Icon name={folder ? "folder" : "doc"} size={14} />,
+            label: <InlineName create value={freeName(folder ? "New folder" : "untitled", namesIn(row.path))} label={folder ? "New folder’s name" : "New file’s name"} validate={refusal(row.path, null)} onSubmit={name.submit} onCancel={name.cancel} />,
+          };
+        }
+        return { id: `${row.kind}:${row.path}`, depth: row.depth, kind: row.kind === "draft" ? "empty" : row.kind, onRetry: row.kind === "error" ? () => void refetchOf(row.path) : undefined };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [rows, git, session.snapshot()],
+    [rows, git, session.snapshot(), listings],
   );
   const refetchOf = (path: string) => results[folders.indexOf(path)]?.refetch();
   const context = useContextActions((target) => {
@@ -129,7 +156,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
       label="Files"
       rowHeight={ROW}
       rows={treeData}
-      activeId={session.current}
+      activeId={draftIn !== null ? DRAFT : naming?.kind === "rename" && naming.at === "tree" ? naming.entry.path : session.current}
       containerProps={context}
       onActivate={press}
       onToggle={(id, open) => session.toggle(id, open)}
@@ -138,6 +165,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
         return entry?.kind === "entry"
           ? {
               "data-path": entry.path,
+              className: session.landed === entry.path ? "landed" : undefined,
               onPointerDown: (event) => pressLink(event, { label: entry.entry.name, markdown: fileMarkdownLink(entry.path, entry.entry.kind === "folder") }),
               onAuxClick: (event) => event.button === 1 && onOpenInTab(entry.entry),
             }

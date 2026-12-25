@@ -72,7 +72,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   const railOpen = pref.open ?? !compact;
   const width = Math.min(RAIL.max, Math.max(RAIL.min, pref.width ?? RAIL.initial));
   const treeFocus = useRef<HTMLDivElement>(null);
-  const { actionsFor, dialogs } = useEntryActions(session);
+  const { actionsFor, naming, dialogs } = useEntryActions(session);
   const git = useGit(session.root);
 
   useEffect(() => {
@@ -127,6 +127,15 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     // What the tab has open is sent with the rest of its view state, so another device opens the same files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [resume]);
+  const namingInTree = session.naming !== null && !(session.naming.kind === "rename" && session.naming.at === "header");
+  useEffect(() => {
+    if (namingInTree && !railOpen) {
+      remember({ ...pref, open: true });
+      setView("files");
+    }
+    // Something named in the tree needs the tree on show.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [namingInTree]);
   useEffect(() => {
     if (following === null) {
       return;
@@ -209,6 +218,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     hidden,
     toggleRail,
     actionsFor,
+    naming,
     saveView,
     initialView,
     git,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NasFileEntry } from "../../../../types/nas";
 import { BOX_HOME } from "../../../../shared/lib/content/fileLink";
-import { flatten, opensFor, patternOf, resultRows, rootOf, windowOf, type Listing } from "./model";
+import { flatten, freeName, opensFor, patternOf, resultRows, rootOf, windowOf, type Listing } from "./model";
 
 const R = `${BOX_HOME}/projects/app`;
 const entry = (path: string, kind: "file" | "folder"): NasFileEntry => ({ name: path.slice(path.lastIndexOf("/") + 1), path, kind, size: 1, modified: "2026-12-24T00:00:00Z" }) as NasFileEntry;
@@ -28,6 +28,18 @@ describe("flatten", () => {
     expect(flatten(R, new Set(), new Map()).map((row) => row.kind)).toEqual(["loading"]);
     expect(flatten(R, new Set(), new Map([[R, ready()]])).map((row) => row.kind)).toEqual(["empty"]);
     expect(flatten(R, new Set(), new Map([[R, { state: "error", message: "no" } as Listing]])).map((row) => row.kind)).toEqual(["error"]);
+  });
+
+  it("stands something new at the top of the folder it is named in, in place of Empty", () => {
+    expect(flatten(R, new Set([src.path]), listings, src.path).map((row) => `${row.kind}:${row.depth}`)).toEqual(["entry:0", "draft:1", "entry:1", "entry:0"]);
+    expect(flatten(R, new Set(), new Map([[R, ready()]]), R).map((row) => row.kind)).toEqual(["draft"]);
+  });
+});
+
+describe("freeName", () => {
+  it("numbers a default name past the ones taken", () => {
+    expect(freeName("New folder", new Set(["a"]))).toBe("New folder");
+    expect(freeName("New folder", new Set(["New folder", "New folder 2"]))).toBe("New folder 3");
   });
 });
 

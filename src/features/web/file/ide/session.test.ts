@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { BOX_HOME } from "../../../../shared/lib/content/fileLink";
 import { Session } from "./session";
 
@@ -39,5 +39,17 @@ describe("Session", () => {
     expect(session.reveal).toMatchObject({ line: 40, endLine: 52 });
     session.show("/r/a", { line: 3 });
     expect(session.reveal?.endLine).toBeUndefined();
+  });
+
+  it("opens the folder something new is named in, and lets a landed row glow for a moment", () => {
+    vi.useFakeTimers();
+    const session = new Session(R, `${R}/a`);
+    session.name({ kind: "create", folder: `${R}/src`, type: "folder" });
+    expect(session.expanded.has(`${R}/src`)).toBe(true);
+    session.land(`${R}/src/New folder`);
+    expect(session.landed).toBe(`${R}/src/New folder`);
+    vi.advanceTimersByTime(2_000);
+    expect(session.landed).toBeNull();
+    vi.useRealTimers();
   });
 });

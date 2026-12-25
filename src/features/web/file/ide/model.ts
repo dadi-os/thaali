@@ -16,13 +16,21 @@ export type TreeRow =
   | { kind: "entry"; path: string; entry: NasFileEntry; depth: number; open: boolean }
   | { kind: "loading"; path: string; depth: number }
   | { kind: "empty"; path: string; depth: number }
-  | { kind: "error"; path: string; depth: number; message: string };
+  | { kind: "error"; path: string; depth: number; message: string }
+  /** Something new being named at the top of the folder `path`. */
+  | { kind: "draft"; path: string; depth: number };
 
-/** The rows under `root` in reading order: each expanded folder is followed by its entries, as many levels down as are open. */
-export function flatten(root: string, expanded: ReadonlySet<string>, listings: ReadonlyMap<string, Listing>): TreeRow[] {
+/** The rows under `root` in reading order: each expanded folder is followed by its entries, as many levels down as are open. `draft` is a folder something new is being named in: its row leads that folder's entries (in place of Empty). */
+export function flatten(root: string, expanded: ReadonlySet<string>, listings: ReadonlyMap<string, Listing>, draft: string | null = null): TreeRow[] {
   const rows: TreeRow[] = [];
   const walk = (folder: string, depth: number) => {
     const listing = listings.get(folder);
+    if (folder === draft) {
+      rows.push({ kind: "draft", path: folder, depth });
+    }
+    if (folder === draft && listing?.state === "ready" && listing.entries.length === 0) {
+      return;
+    }
     if (listing === undefined || listing.state === "loading") {
       rows.push({ kind: "loading", path: folder, depth });
     } else if (listing.state === "error") {
@@ -44,6 +52,18 @@ export function flatten(root: string, expanded: ReadonlySet<string>, listings: R
 }
 
 export { windowOf } from "../../../../shared/components/Tree/model";
+
+/** `base`, or `base 2`, `base 3`… : the first that no name in `taken` already is, compared as the box's file system does (case matters). */
+export function freeName(base: string, taken: ReadonlySet<string>): string {
+  if (!taken.has(base)) {
+    return base;
+  }
+  let n = 2;
+  while (taken.has(`${base} ${n}`)) {
+    n += 1;
+  }
+  return `${base} ${n}`;
+}
 
 /** The folders from `root` down to `path`'s parent, outermost first: what must be open for `path` to show in the tree. */
 export function opensFor(root: string, path: string): string[] {

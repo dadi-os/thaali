@@ -179,6 +179,25 @@ export const TOAST = {
   transition: { duration: SLOW_S, ease: EASE },
 } as const;
 
+/** A name turning into its field in place: the wash behind the text grows out from its start while the text holds still. Spread on the wash, with `transform-origin` at its left. */
+export const NAME_WASH = {
+  initial: { opacity: 0, scaleX: 0.94 },
+  animate: { opacity: 1, scaleX: 1 },
+  exit: { opacity: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: FAST_S, ease: EASE },
+} as const;
+
+/** A refusal felt in the hand: a short, damped side-to-side shake (reduced motion keeps it still and lets the tint say it). */
+export const SHAKE = { x: [0, -5, 5, -3, 3, -1, 0], transition: { duration: 0.32, ease: "easeOut" } } as const;
+
+/** A short line that rises under a field or row and goes: an error under a name being typed, an Undo under a row that went. */
+export const HINT = {
+  initial: { opacity: 0, y: -3, scale: 0.98 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -2, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: FAST_S, ease: EASE },
+} as const;
+
 /** Delay in seconds between the entries of a list that arrives together, capped so a long list does not drag. */
 export function stagger(index: number, step = 0.03, max = 0.3): number {
   return Math.min(index * step, max);

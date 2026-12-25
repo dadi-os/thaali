@@ -12,7 +12,10 @@ export type Ide = {
   /** Whether dotfiles are listed, in the tree and in folders. */
   hidden: boolean;
   toggleRail: () => void;
-  actionsFor: (entry: NasFileEntry | null) => ActionList;
+  /** The actions on an entry (null is the tree's own space); `at` is where they were asked from, which is where a rename is typed. */
+  actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header") => ActionList;
+  /** Keeps the name typed for {@link Session.naming} (it rejects with the reason the box gave), or leaves it. */
+  naming: { submit: (name: string) => Promise<void>; cancel: () => void };
   /** Remembers where the tab's own file was left, once the view has been quiet for a moment. */
   saveView: (change: Partial<NasWebViewState>) => void;
   /** The tab's own view state, read when it opened. */

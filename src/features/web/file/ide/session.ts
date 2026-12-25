@@ -1,7 +1,14 @@
 import type { EditorState } from "@codemirror/state";
 import { stepDoc, type Doc, type DocEvent } from "../doc";
 import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
+import type { NasFileEntry } from "../../../../types/nas";
 import { opensFor } from "./model";
+
+/** A name being typed in place: an entry renamed where it was asked (its tree row, or the stage's heading), or something new standing at the top of its folder under a default name until it is named. */
+export type Naming = { kind: "rename"; entry: NasFileEntry; at: "tree" | "header" } | { kind: "create"; folder: string; type: "file" | "folder" };
+
+/** How long a row that was just named or made keeps its emphasis, in ms (the `landed` wash is a little shorter). */
+const LANDED_MS = 1_200;
 
 /** Where a request to show a place in a file lands: the line, and the column when the request knows it. `nonce` makes a repeated request to the same place count again. */
 export type Reveal = { path: string; line: number; col: number; nonce: number; /** The last line of a range (`#L40-L52`); absent for a single place. */ endLine?: number };
@@ -21,6 +28,10 @@ export class Session {
   readonly editors = new Map<string, EditorState>();
   readonly modes = new Map<string, "view" | "edit" | "diff">();
   reveal: Reveal | null = null;
+  /** The name being typed in place, if one is. */
+  naming: Naming | null = null;
+  /** The path that was just named, made or put back, for a moment: its row glows once. */
+  landed: string | null = null;
   /** Saves what the file on show holds unsaved, now; set by the document on show and awaited before the tab is hidden. */
   flusher: (() => Promise<void>) | null = null;
   private trail: string[];
@@ -101,6 +112,27 @@ export class Session {
       this.expanded.delete(path);
     }
     this.changed();
+  }
+
+  /** Starts typing a name in place, or stops (null). Something new opens its folder first, so it stands where it will be. */
+  name(naming: Naming | null): void {
+    this.naming = naming;
+    if (naming?.kind === "create" && naming.folder !== this.root) {
+      this.expanded.add(naming.folder);
+    }
+    this.changed();
+  }
+
+  /** Gives `path` its moment of emphasis. */
+  land(path: string): void {
+    this.landed = path;
+    this.changed();
+    setTimeout(() => {
+      if (this.landed === path) {
+        this.landed = null;
+        this.changed();
+      }
+    }, LANDED_MS);
   }
 
   /** Roots the tree at `root`: the folder above, or the one the tab opened at. The place on show stays. */

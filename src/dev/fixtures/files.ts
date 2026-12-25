@@ -214,10 +214,14 @@ export class FixtureFiles {
   }
 
   /**
-   * `POST /fs/write`: replaces a text file. With `ifMatch` that no longer names the file the box answers 409 `file_conflict`, as Nas does, and nothing is written.
+   * `POST /fs/write`: replaces a text file, or makes it when its folder holds none by that name, as Nas does. With `ifMatch` that no longer names the file the box answers 409 `file_conflict`, as Nas does, and nothing is written.
    * `outside` is the writer the file's `fs_changed` event names; the page's own save is `user`.
    */
   write(path: string, content: string, ifMatch: string | undefined): { bytes: number; etag: string } {
+    if (!this.nodes.has(path) && ifMatch === undefined) {
+      this.node(parentOf(path));
+      this.addFile(path, "text/plain", 0, new Uint8Array(0));
+    }
     const node = this.node(path);
     if (ifMatch !== undefined && ifMatch !== node.entry.etag) {
       throw new ApiError(`HTTP 409: {"error":{"type":"file_conflict","message":"${path} changed: now ${node.entry.etag}"}}`, "http://nas.dadi", FIXTURE_REQUEST_ID, 409);
