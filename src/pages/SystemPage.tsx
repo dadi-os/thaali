@@ -20,7 +20,7 @@ import { formatAge, formatRelative } from "../shared/lib/ux/time";
 import { LogsCard } from "../features/logs/LogsCard";
 import { errorFocus } from "../features/logs/errorCards";
 import type { LogFocus } from "../features/logs/logLines";
-import { capitalize, formatGb, formatUptime, loadTone } from "../features/system/format";
+import { capitalize, formatGb, loadTone } from "../features/system/format";
 import { ErrorsBlock } from "../features/system/ErrorsBlock";
 import { diskName, HealthCard } from "../features/system/HealthCard";
 import { SectionLabel } from "../features/system/SectionLabel";
@@ -226,7 +226,7 @@ export function SystemPage() {
         const stack = room.width < STACK_BELOW;
         return (
           <>
-            <PageHeader title="System" meta={status === null ? undefined : `Up ${formatUptime(status.uptime_seconds)}`} />
+            <PageHeader title="System" />
             <div className="flex min-h-0 min-w-0 flex-1 items-stretch gap-4">
               <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                 <div className="scroll min-h-0 min-w-0 flex-1 pr-1" data-vp="1">

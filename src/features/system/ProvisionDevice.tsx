@@ -40,7 +40,7 @@ export function ProvisionDevice() {
   return (
     <div className="flex min-h-0 flex-col gap-5">
       <form onSubmit={onSubmit} className="flex flex-col gap-3">
-        <TextField label="Node name" placeholder="phone" value={nodeName} onChange={setNodeName} disabled={mint.isPending} />
+        <TextField label="Name" placeholder="phone" value={nodeName} onChange={setNodeName} disabled={mint.isPending} />
         <Button type="submit" tone="fill" size="xl" disabled={mint.isPending || !nodeName.trim()}>
           {mint.isPending ? "Creating…" : "Create setup code"}
         </Button>
