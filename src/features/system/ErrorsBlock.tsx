@@ -5,7 +5,6 @@ import { isMeshOnline, nas } from "../../shared/api";
 import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
 import { StateView } from "../../shared/states/ModuleState";
-import { Skeleton } from "../../shared/ui/Skeleton";
 import { Clamp, Truncate } from "../../shared/ui/Truncate";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { useModuleState } from "../../shared/hooks/useModuleState";
@@ -66,58 +65,21 @@ export function ErrorsBlock({ onOpen }: ErrorsBlockProps) {
   });
   const state = useModuleState(query, (answer) => answer.entries.length === 0);
   const cards = state.kind === "ready" ? state.data.entries.map(errorCard) : [];
-  const grid = "grid grid-cols-2 gap-2.5";
-  let body;
-  switch (state.kind) {
-    case "loading":
-      body = (
-        <div className={grid}>
-          {Array.from({ length: 4 }, (_, i) => (
-            <div key={i} className="flex min-w-0 flex-col gap-2 rounded-2xl border border-glass-border bg-glass-veil px-4 py-3.5 shadow-widget">
-              <div className="flex items-center gap-2">
-                <Skeleton width={8} height={8} radius={4} />
-                <Skeleton width={70} height={14} />
-                <Skeleton width={40} height={12} style={{ marginLeft: "auto" }} />
-              </div>
-              <Skeleton width="90%" height={14} />
-              <Skeleton width="60%" height={12} />
-            </div>
-          ))}
-        </div>
-      );
-      break;
-    case "offline":
-      body = (
-        <Card style={{ borderRadius: 16 }}>
-          <StateView kind="offline" title="dadi is unreachable" detail="Waiting for the mesh to reconnect" />
-        </Card>
-      );
-      break;
-    case "module-offline":
-    case "error":
-      body = (
-        <Card style={{ borderRadius: 16 }}>
-          <StateView kind="error" title="Couldn’t load the errors" {...failureProps(state.error)} detail="GET /logs failed; the rest of this page is current." onRetry={() => void query.refetch()} />
-        </Card>
-      );
-      break;
-    case "empty":
-      body = (
-        <Card style={{ borderRadius: 16 }}>
-          <div className="px-4 py-5 text-[14px] text-ink-muted">No errors in the last hour.</div>
-        </Card>
-      );
-      break;
-    case "ready":
-      body = (
-        <div className={grid}>
-          {cards.map((card) => (
-            <ErrorItem key={card.key} card={card} onOpen={() => onOpen(card)} />
-          ))}
-        </div>
-      );
-      break;
+  if (state.kind !== "ready" && state.kind !== "error" && state.kind !== "module-offline") {
+    return null;
   }
+  const body =
+    state.kind === "ready" ? (
+      <div className="grid grid-cols-2 gap-2.5">
+        {cards.map((card) => (
+          <ErrorItem key={card.key} card={card} onOpen={() => onOpen(card)} />
+        ))}
+      </div>
+    ) : (
+      <Card style={{ borderRadius: 16 }}>
+        <StateView kind="error" title="Couldn’t load the errors" {...failureProps(state.error)} detail="GET /logs failed; the rest of this page is current." onRetry={() => void query.refetch()} />
+      </Card>
+    );
   return (
     <>
       <SectionLabel right={state.kind === "ready" ? <span className="text-[13px] text-ink-muted">{`${cards.length} · last hour`}</span> : null}>Errors</SectionLabel>

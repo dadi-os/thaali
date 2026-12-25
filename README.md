@@ -448,8 +448,7 @@ The cause is read from the block's first entry only, and Ankur's message wins ov
 | Services | Service chips (Healthy / Offline); click filters the logs to that service | `src/pages/SystemPage.tsx` | Nas GET /status | L |
 | Drives | Each volume with usage | `src/pages/SystemPage.tsx` | Nas GET /status | L |
 | Devices on dadi | Nodes with online / waiting / offline state | `src/pages/SystemPage.tsx` | Nas GET /clients (polled) | L O X |
-| Helper tasks | Every browser and terminal task with filter chips, asking first; click opens the helper's tab | `src/features/system/TasksBlock.tsx`, `src/features/system/taskList.ts` | Nas GET /tasks (+ SSE) | L E X |
-| Recent errors | Last hour's error lines as cards (service, status, cause, request) that open the line in the logs | `src/features/system/ErrorsBlock.tsx`, `src/features/logs/errorCards.ts` | Nas GET /logs | L E X |
+| Recent errors | Only when the last hour has error lines (or the read failed): them as cards (service, status, cause, request) that open the line in the logs | `src/features/system/ErrorsBlock.tsx`, `src/features/logs/errorCards.ts` | Nas GET /logs | X |
 | Log explorer | Time range 1h/6h/24h, message filter, service menu, severity pills with counts, lines open to the whole record, right-click copy line / request id / filter to service; URL service, q, at | `src/features/logs/LogsCard.tsx`, `src/features/logs/logLines.ts`, `src/features/logs/actions.ts` | Nas GET /logs, /logs/services; Hath GET /agents/:id/logs/:log_id | L E O X |
 
 ### Notifications / overlays

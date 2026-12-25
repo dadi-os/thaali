@@ -24,7 +24,6 @@ import { capitalize, formatGb, formatUptime, loadTone } from "../features/system
 import { ErrorsBlock } from "../features/system/ErrorsBlock";
 import { diskName, HealthCard } from "../features/system/HealthCard";
 import { SectionLabel } from "../features/system/SectionLabel";
-import { TasksBlock } from "../features/system/TasksBlock";
 
 /** The logs column's widest width, and the share of the page it takes before that. */
 const LOGS_MAX = 460;
@@ -159,7 +158,7 @@ function Devices() {
 }
 
 /**
- * Split system view: the health card, services, drives, devices and helper tasks in one column, the log explorer in a
+ * Split system view: the health card, services, drives, devices and any errors in one column, the log explorer in a
  * card beside it, or under the cards when the page is narrow. `?service=&q=&at=` (from an error toast) focuses the logs
  * on that line, and a service chip focuses them on that service.
  */
@@ -199,7 +198,6 @@ export function SystemPage() {
                           <Services status={status} onPick={pick} />
                           <Drives status={status} />
                           <Devices />
-                          <TasksBlock />
                           <ErrorsBlock onOpen={(card) => setChip(errorFocus(card, crypto.randomUUID()))} />
                         </motion.div>
                       ) : (
