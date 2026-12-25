@@ -1,7 +1,7 @@
 import { draftFromItem, emptyDraft, retype } from "../../features/chaavi/draft";
 import { FolderPane } from "../../features/chaavi/FolderPane";
 import { DragGhost, ItemList } from "../../features/chaavi/ItemList";
-import { ItemModal } from "../../features/chaavi/ItemModal";
+import { ItemForm } from "../../features/chaavi/ItemForm";
 import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
 import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
 import { folders, items } from "../fixtures/chaavi";
@@ -13,13 +13,18 @@ const noop = () => undefined;
 
 /** A window the overlay covers, as the page the overlay sits in would be. */
 function Window({ children }: { children: React.ReactNode }) {
-  return <div style={{ position: "relative", width: 1440, height: 900, background: "var(--bone)" }}>{children}</div>;
+  return <div style={{ position: "relative", display: "flex", width: 1440, height: 900, background: "var(--bone)" }}>{children}</div>;
+}
+
+/** The item form at the detail pane's size. */
+function Pane({ children }: { children: React.ReactNode }) {
+  return <div style={{ display: "flex", width: 620, height: 820, padding: 24, background: "var(--bone)" }}>{children}</div>;
 }
 
 CASES["chaavi.sheet.login"] = () => (
-  <Window>
-    <ItemModal scoped open mode="create" initial={emptyDraft("login", null)} itemId={null} folders={folders("normal")} pending={false} onClose={noop} onSubmit={noop} />
-  </Window>
+  <Pane>
+    <ItemForm mode="create" initial={emptyDraft("login", null)} itemId={null} folders={folders("normal")} pending={false} onClose={noop} onSubmit={noop} />
+  </Pane>
 );
 
 CASES["chaavi.dialog.delete"] = () => (
@@ -31,9 +36,9 @@ CASES["chaavi.dialog.delete"] = () => (
 /** A new item of `type` in the sheet, as it opens. */
 function createSheet(type: ChaaviItemType) {
   CASES[`chaavi.sheet.${type}`] = () => (
-    <Window>
-      <ItemModal scoped open mode="create" initial={retype(emptyDraft("login", null), type)} itemId={null} folders={folders("normal")} pending={false} onClose={noop} onSubmit={noop} />
-    </Window>
+    <Pane>
+      <ItemForm mode="create" initial={retype(emptyDraft("login", null), type)} itemId={null} folders={folders("normal")} pending={false} onClose={noop} onSubmit={noop} />
+    </Pane>
   );
 }
 for (const type of ["card", "identity", "sshKey", "bankAccount", "driversLicense", "passport"] as const) {
@@ -68,9 +73,9 @@ const FULL_LOGIN: ChaaviItem = {
 };
 
 CASES["chaavi.sheet.edit.login"] = () => (
-  <Window>
-    <ItemModal scoped open mode="edit" initial={draftFromItem(FULL_LOGIN)} itemId={FULL_LOGIN.id} folders={folders("normal")} pending={false} onClose={noop} onSubmit={noop} />
-  </Window>
+  <Pane>
+    <ItemForm mode="edit" initial={draftFromItem(FULL_LOGIN)} itemId={FULL_LOGIN.id} folders={folders("normal")} pending={false} onClose={noop} onSubmit={noop} />
+  </Pane>
 );
 
 /** The pane and the list while an item is dragged over `hot`, its ghost at the pointer. */

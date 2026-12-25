@@ -272,6 +272,19 @@ export function inPlaceJobs() {
       `${ORIGIN}/planner?view=week&clock=11:00&fixtures=normal`,
     ),
     job(
+      "chaavi-item-form",
+      [
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New item")?.click(); 0` },
+        { wait: 1000 },
+        shot("chaavi-new-item"),
+        { eval: `JSON.stringify({ form: document.querySelector("[role=form]")?.getAttribute("aria-label") ?? null, dialogs: document.querySelectorAll("[role=dialog]").length, focused: document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.tagName })` },
+        { eval: `document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` },
+        { wait: 700 },
+        { eval: `document.querySelector("[role=form]") === null ? "left" : "still open"` },
+      ],
+      `${ORIGIN}/chaavi?fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },

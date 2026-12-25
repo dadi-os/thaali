@@ -1,9 +1,10 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { chaavi } from "../../shared/api";
 import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
 import { Field, FieldGroup, FIELD_INPUT, SelectField, TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
-import { PreviewModal } from "../../shared/overlay/PreviewModal";
+import { useDismiss } from "../../shared/interaction/dismiss";
+import { Card } from "../../shared/ui/Card";
 import { confirmOwner } from "../../shared/desktop/owner";
 import { pushToast } from "../../contexts/toasts";
 import type { ChaaviFolder, ChaaviItemType, ChaaviReveal } from "../../types/chaavi";
@@ -103,7 +104,7 @@ function fieldsFor(type: ChaaviItemType): FormField[] {
   return [];
 }
 
-export type ItemModalProps = {
+export type ItemFormProps = {
   /** `create` lets the kind change; `edit` keeps it. */
   mode: "create" | "edit";
   /** The starting draft: empty for create, the item's public values for edit. */
@@ -113,16 +114,10 @@ export type ItemModalProps = {
   folders: ChaaviFolder[];
   /** A save is in flight. */
   pending: boolean;
-  /** Whether the modal is showing; closing plays its exit. */
-  open: boolean;
+  /** Leave the form: Cancel or Escape (not while a save is in flight). */
   onClose: () => void;
   onSubmit: (draft: ItemDraft) => void;
-  /** Draw over the nearest positioned ancestor instead of the window, so the design gallery can frame it. */
-  scoped?: boolean;
 };
-
-/** The modal's panel: a form's width, as tall as its fields up to what the window allows, then the fields scroll. */
-const PANEL = "max-h-[min(780px,calc(100%-96px))] w-[min(560px,calc(100%-48px))]";
 
 /** The order the kind select lists kinds in. */
 const KINDS: ChaaviItemType[] = ["login", "note", "card", "bankAccount", "identity", "sshKey", "driversLicense", "passport"];
@@ -141,11 +136,13 @@ function Eye({ name, editing, loaded, shown, onClick }: EyeProps) {
 }
 
 /**
- * The item form in a centred {@link PreviewModal}, holding the item's kind (a new item picks one), its name, its fields, its notes, its
+ * The item form, in the page's detail pane where the item shows (a new item takes the pane until it is made or left), holding the item's kind (a new item picks one), its name, its fields, its notes, its
  * custom fields and its folder. A stored secret starts blank and untouched, so a blank one keeps its value; the eye reads it in after the computer's owner check,
  * and typing replaces it. What stops a save is told in a toast.
  */
-export function ItemModal({ mode, initial, itemId, folders, pending, open, onClose, onSubmit, scoped = false }: ItemModalProps) {
+export function ItemForm({ mode, initial, itemId, folders, pending, onClose, onSubmit }: ItemFormProps) {
+  const pane = useRef<HTMLDivElement>(null);
+  useDismiss({ open: !pending, onDismiss: onClose, surface: pane });
   const [draft, setDraft] = useState<ItemDraft>(initial);
   const [shown, setShown] = useState<Set<string>>(new Set());
   const editing = mode === "edit";
@@ -354,8 +351,9 @@ export function ItemModal({ mode, initial, itemId, folders, pending, open, onClo
   };
 
   return (
-    <PreviewModal scoped={scoped} open={open} onClose={onClose} label={title} locked={pending} panelClassName={PANEL} title={<span className="text-[17px] leading-6 font-semibold tracking-[-0.015em] text-ink">{title}</span>}>
+    <Card ref={pane} role="form" aria-label={title} style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+        <span className="text-[17px] leading-6 font-semibold tracking-[-0.015em] text-ink">{title}</span>
         {editing ? null : <SelectField label="Kind" value={draft.type} options={KINDS.map((type): [string, string] => [type, TYPE_META[type].one])} onChange={(value) => setDraft((current) => retype(current, value as ChaaviItemType))} />}
         <div className="scroll -m-0.5 flex min-h-0 flex-1 flex-col gap-4 p-0.5">
           <TextField label="Name" autoFocus value={draft.name} onChange={(value) => update((next) => void (next.name = value))} />
@@ -374,14 +372,14 @@ export function ItemModal({ mode, initial, itemId, folders, pending, open, onClo
           <SelectField label="Folder" value={draft.folderId ?? ""} options={[["", "No folder"], ...folders.map((folder): [string, string] => [folder.id, folder.name])]} onChange={(value) => update((next) => void (next.folderId = value === "" ? null : value))} />
         </div>
         <ButtonGroup justify="flex-end">
-          <Button tone="quiet" size="xl" disabled={pending} onClick={onClose}>
+          <Button tone="quiet" size="lg" disabled={pending} onClick={onClose}>
             Cancel
           </Button>
-          <Button tone="fill" size="xl" disabled={pending} onClick={submit}>
+          <Button tone="fill" size="lg" disabled={pending} onClick={submit}>
             {editing ? "Save" : "Create"}
           </Button>
         </ButtonGroup>
       </div>
-    </PreviewModal>
+    </Card>
   );
 }

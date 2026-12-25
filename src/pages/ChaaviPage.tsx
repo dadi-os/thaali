@@ -11,7 +11,7 @@ import { isWithin, subtreeRenames } from "../features/chaavi/folders";
 import { ItemDetail } from "../features/chaavi/ItemDetail";
 import { DragGhost, ItemList } from "../features/chaavi/ItemList";
 import { orderItems } from "../features/chaavi/usage";
-import { ItemModal } from "../features/chaavi/ItemModal";
+import { ItemForm } from "../features/chaavi/ItemForm";
 import { chaavi, isMeshOnline } from "../shared/api";
 import { CHAAVI_FOLDERS_KEY, CHAAVI_HEALTH_KEY, CHAAVI_ITEMS_KEY } from "../shared/api/chaavi";
 import { Button } from "../shared/ui/Button";
@@ -20,7 +20,6 @@ import { StaleBanner, StateView } from "../shared/states/ModuleState";
 import { Skeleton } from "../shared/ui/Skeleton";
 import { useConnection } from "../shared/hooks/useConnection";
 import { useModuleState } from "../shared/hooks/useModuleState";
-import { useRetained } from "../shared/hooks/useRetained";
 import { Page } from "../shared/layout/Page";
 import { failureProps } from "../shared/lib/ux/moduleState";
 import { formatRelative } from "../shared/lib/ux/time";
@@ -103,7 +102,7 @@ function Loading({ narrow, wide }: { narrow: boolean; wide: boolean }) {
 /**
  * The Chaavi page: the vault as a folder pane, a searchable list of items and the open item. Chaavi is the vault (a Vaultwarden fork that
  * also serves /v1); the Bitwarden extension fills the browser. `?item=` names the item to open on. A new or edited item is a sheet from
- * the right edge and a delete is asked in a dialog; a failure of either toasts through the app's mutation cache. Secrets are asked for only when shown or copied.
+ * the right edge and a delete asks twice in place; a failure of either toasts through the app's mutation cache. Secrets are asked for only when shown or copied.
  */
 export function ChaaviPage() {
   const { state: connection } = useConnection();
@@ -145,7 +144,6 @@ export function ChaaviPage() {
   const invalidate = () => Promise.all([queryClient.invalidateQueries({ queryKey: CHAAVI_ITEMS_KEY }), queryClient.invalidateQueries({ queryKey: CHAAVI_FOLDERS_KEY })]);
 
   const close = () => setOverlay(null);
-  const shown = useRetained(overlay);
 
   const patch = useMutation({
     mutationFn: (input: { id: string; body: ChaaviUpdateItem }) => chaavi.updateItem(input.id, input.body),
@@ -229,6 +227,21 @@ export function ChaaviPage() {
   const ready = state.kind === "ready";
   const canAdd = ready || state.kind === "empty";
 
+  // A new or edited item takes the detail pane until it is saved or left.
+  const form =
+    overlay?.kind === "create" || overlay?.kind === "edit" ? (
+      <ItemForm
+        key={overlay.kind === "edit" ? `edit-${overlay.item.id}` : "create"}
+        mode={overlay.kind}
+        initial={overlay.kind === "create" ? overlay.draft : draftFromItem(overlay.item)}
+        itemId={overlay.kind === "edit" ? overlay.item.id : null}
+        folders={folders}
+        pending={save.isPending}
+        onClose={close}
+        onSubmit={(draft) => save.mutate(overlay.kind === "create" ? { mode: "create", draft } : { mode: "edit", item: overlay.item, draft })}
+      />
+    ) : null;
+
   const itemMenu = (item: ChaaviItem) =>
     itemActions(item, {
       open: () => setPickedId(item.id),
@@ -268,7 +281,7 @@ export function ChaaviPage() {
         </Card>
       );
     } else if (state.kind === "empty") {
-      body = (
+      body = form ?? (
         <Card style={{ flex: 1, minWidth: 0 }}>
           <StateView kind="empty" title="The vault is empty" detail="Create your first login or secure note." />
         </Card>
@@ -276,7 +289,7 @@ export function ChaaviPage() {
     } else {
       const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} width={narrow ? 300 : wideList ? 400 : 340} />;
       const detail =
-        selected === null ? (
+        form ?? (selected === null ? (
           <Card style={{ flex: 1, minWidth: 0 }}>
             <StateView kind="empty" title="No item open" detail="Nothing in the list to open." />
           </Card>
@@ -292,7 +305,7 @@ export function ChaaviPage() {
             onScope={setScope}
             now={now}
           />
-        );
+        ));
       body = narrow ? (
         <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 12, minHeight: 0 }}>
           {list}
@@ -349,18 +362,6 @@ export function ChaaviPage() {
           />
           {ready && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Chaavi reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={retry} /> : null}
           {renderBody(room.width)}
-          {shown?.kind === "create" || shown?.kind === "edit" ? (
-            <ItemModal
-              open={overlay !== null}
-              mode={shown.kind}
-              initial={shown.kind === "create" ? shown.draft : draftFromItem(shown.item)}
-              itemId={shown.kind === "edit" ? shown.item.id : null}
-              folders={folders}
-              pending={save.isPending}
-              onClose={close}
-              onSubmit={(draft) => save.mutate(shown.kind === "create" ? { mode: "create", draft } : { mode: "edit", item: shown.item, draft })}
-            />
-          ) : null}
           {drag.ghost === null ? null : <DragGhost name={drag.ghost.item.name} type={drag.ghost.item.type} x={drag.ghost.x} y={drag.ghost.y} />}
         </>
       )}
