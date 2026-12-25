@@ -140,7 +140,16 @@ describe("useWebActions", () => {
     expect(createTab).toHaveBeenLastCalledWith("other-workspace", { url: "https://news.example/story" });
   });
 
-  it("does not move a tab optimistically and throws so the dialog shows why", async () => {
+  it("moves a tab to another workspace as a temporary tab, and Undo puts it back pinned in its folder", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [{ ...tab("a", true, 0), folder_id: "f1" }, tab("b", false, 1)] });
+    moveTab.mockResolvedValue({ tab: { ...tab("a2", false, 0), workspace_id: "other" }, reopened: true, previous_id: "a" });
+    await actions.moveTab("a", "other");
+    expect(moveTab).toHaveBeenCalledWith("a", { workspace_id: "other", pinned: false });
+    await undoLast();
+    expect(moveTab).toHaveBeenLastCalledWith("a2", { workspace_id: "w", pinned: true, folder_id: "f1" });
+  });
+
+  it("does not move a tab optimistically and throws so the caller can say why", async () => {
     moveTab.mockRejectedValue(new Error("busy"));
     await expect(actions.moveTab("a", "other")).rejects.toThrow("busy");
     expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.map((t) => t.id)).toEqual(["a", "b"]);

@@ -4,7 +4,7 @@ import { webTree } from "../../dev/fixtures/web";
 import { folderActions, tabActions, workspaceActions, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { rename: noop, remove: noop, moveTab: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop, renameTab: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
+const handlers = { rename: noop, remove: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop, renameTab: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 const has = (list: ReturnType<typeof tabActions>, id: string) => list.some((a) => a !== "separator" && a.id === id);
 
@@ -16,7 +16,7 @@ describe("action lists", () => {
     expect(find(list, "pin").run).toBeDefined();
     expect(has(list, "move-up")).toBe(false);
     expect(find(list, "move-down").run).toBeDefined();
-    expect(find(list, "move-workspace").detail).toContain("signed out");
+    expect(has(list, "move-workspace")).toBe(false);
     expect(find(tabActions(tree, tree.tabs.find((t) => t.id === "t1")!, handlers), "unpin")).toBeDefined();
   });
   it("has no favorite action: pinning is the only tier above temporary", () => {
@@ -29,8 +29,6 @@ describe("action lists", () => {
     expect(has(workspaceActions(tree, tree.workspaces[4]!, handlers), "move-down")).toBe(false);
     expect(has(workspaceActions(tree, tree.workspaces[0]!, handlers), "move-up")).toBe(false);
     expect(workspaceActions(tree, tree.workspaces[0]!, handlers).some((a) => a !== "separator" && a.id.includes("group"))).toBe(false);
-    const lone = { ...tree, workspaces: tree.workspaces.filter((w) => w.owner !== undefined || w.id === "w-bio") };
-    expect(has(tabActions(lone, lone.tabs.find((t) => t.id === "t3")!, handlers), "move-workspace")).toBe(false);
   });
   it("asks once in the row before what cannot be taken back: a workspace's tabs and sign-ins, a shell that runs something", () => {
     const workspace = tree.workspaces[0]!;
@@ -82,7 +80,7 @@ describe("action lists", () => {
       expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell keeps running" });
       expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", detail: "Ends its shell", destructive: true });
       const page = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers);
-      expect(ids(page)).toEqual(expect.arrayContaining(["move-folder:f-00000001", "move-folder:f-00000002", "move-workspace", "copy-url"]));
+      expect(ids(page)).toEqual(expect.arrayContaining(["move-folder:f-00000001", "move-folder:f-00000002", "copy-url"]));
       expect(has(page, "move-root")).toBe(false);
     });
     it("offers no Unpin for a tab in a folder, and Pin for a temporary root tab pins it at the end of the pinned tier", () => {

@@ -31,6 +31,8 @@ export type RowDrag = {
   onPointerDown: (event: React.PointerEvent<HTMLElement>, id: string, label: string) => void;
   /** The mark this row gets from the drag, or none. */
   markOf: (kind: DropKind, id: string) => RowMark;
+  /** A tab is being carried and this row would take it (another workspace of the user's). */
+  targets: (kind: DropKind, id: string) => boolean;
   wasDragged: () => boolean;
 };
 
@@ -49,6 +51,7 @@ export const dragAttrs = (drag: RowDrag, kind: DropKind, id: string, label: stri
   "data-drop": dropKey(kind, id),
   "data-edge": drag.markOf(kind, id).edge,
   "data-hot": drag.markOf(kind, id).hot === true ? "" : undefined,
+  "data-target": drag.targets(kind, id) ? "" : undefined,
   "data-lifted": drag.ghost?.id === dropKey(kind, id) ? "" : undefined,
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => drag.onPointerDown(event, dropKey(kind, id), label),
 });

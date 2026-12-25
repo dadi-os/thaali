@@ -310,16 +310,33 @@ function sidebarJobs(job, shot) {
       shells,
     ),
     job(
-      "side-move-panel",
+      "side-drag-move",
       [
-        { eval: `${row(".web-side [role=listitem]", "Mitochondria")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2700 / 2, clientY: 300 })); 0` },
-        { wait: 400 },
-        { eval: menu("Move to workspace") },
-        { wait: 120 },
-        shot("side-move-opening"),
-        { wait: 600 },
-        shot("side-move-open"),
-        { eval: read("[role=dialog]") },
+        {
+          eval: `(() => {
+            const from = ${row(".web-side [role=listitem]", "Gradebook")};
+            const to = ${row(".web-side .web-section button.web-row", "Literature")};
+            const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+            const at = (x, y) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, isPrimary: true, pointerType: "mouse" });
+            from.dispatchEvent(new PointerEvent("pointerdown", at(a.left + 40, a.top + a.height / 2)));
+            const steps = 12;
+            for (let i = 1; i <= steps; i++) window.dispatchEvent(new PointerEvent("pointermove", at(a.left + 40, a.top + a.height / 2 + ((b.top + b.height / 2 - a.top - a.height / 2) * i) / steps)));
+            window.__drop = () => window.dispatchEvent(new PointerEvent("pointerup", at(b.left + 40, b.top + b.height / 2)));
+            return 0;
+          })()`,
+        },
+        { wait: 1600 },
+        shot("side-drag-carrying-early"),
+        { wait: 1500 },
+        shot("side-drag-carrying"),
+        { eval: `JSON.stringify({ targets: [...document.querySelectorAll(".web-side [data-target]")].map((el) => el.textContent.trim().slice(0, 14)), hot: [...document.querySelectorAll(".web-side [data-hot]")].map((el) => el.textContent.trim().slice(0, 14)), agentsInert: document.querySelector("[data-agent-folder]")?.hasAttribute("data-inert") ?? null })` },
+        { eval: `window.__drop(); 0` },
+        { wait: 900 },
+        shot("side-drag-dropped"),
+        { eval: `${row(".web-side .web-section button.web-row", "Literature")}.click(); 0` },
+        { wait: 900 },
+        shot("side-drag-arrived"),
+        { eval: `JSON.stringify([...document.querySelectorAll(".web-side [role=listitem]")].map((el) => el.textContent.trim().slice(0, 24)))` },
       ],
       url,
     ),

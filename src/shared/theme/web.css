@@ -246,6 +246,23 @@
     opacity: 0.4;
   }
 
+  /* While a page tab is carried: every workspace that can take it shows a faint sage ring, the one under the pointer washes
+     fully (data-hot), and the Agents folder fades back and takes nothing. */
+  .web-row[data-target]:not([data-hot]) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sage-deep) 30%, transparent);
+    transition: box-shadow var(--dur-fast, 120ms) ease;
+  }
+
+  .web-side [data-agent-folder] > * {
+    transition: opacity 160ms ease;
+  }
+
+  /* On its children: the folder's own opacity is its enter and exit. */
+  .web-side [data-agent-folder][data-inert] > * {
+    opacity: 0.3;
+    pointer-events: none;
+  }
+
   /* An agent's workspace or tab: the agent's, not the user's. Grayed and quiet until the pointer or the keyboard is on it. */
   .web-side [data-agent] > :not(.web-close) {
     opacity: 0.62;

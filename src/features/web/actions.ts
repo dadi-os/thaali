@@ -35,7 +35,6 @@ export function copyTabLink(tabId: string): Promise<void> {
 export type WebActionHandlers = {
   rename: (workspace: NasWebWorkspace) => void;
   remove: (workspace: NasWebWorkspace) => void;
-  moveTab: (tab: NasWebTab) => void;
   closeTab: (tab: NasWebTab) => void;
   /** Asks for a new name for a file or terminal tab. */
   renameTab: (tab: NasWebTab) => void;
@@ -98,7 +97,6 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
   const folder = folderIdOf(tab);
   const section = sectionOf(tree, tab.workspace_id, folder, tier);
   const at = section.indexOf(tab.id);
-  const alone = workspacesOf(tree).length < 2;
   const web = tab.kind === "web";
   const folders = foldersOf(tree, tab.workspace_id);
   const home = folder === null ? undefined : folders.find((candidate) => candidate.id === folder);
@@ -112,7 +110,6 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
     ...folders.filter((target) => target.id !== folder).map((target) => ({ id: `move-folder:${target.id}`, label: `Move to ${target.name}`, icon: "folder" as const, run: () => handlers.placeTab(tab.id, "pinned", sectionOf(tree, tab.workspace_id, target.id, "pinned").length, target.id) })),
     { id: "move-root", label: home === undefined ? "Move out of its folder" : `Move out of ${home.name}`, disabledReason: folder === null ? "It is not in a folder" : tab.kind === "session" ? "A helper session stays in a folder" : undefined, run: () => handlers.placeTab(tab.id, "pinned", sectionOf(tree, tab.workspace_id, null, "pinned").length, null) },
-    { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: !web ? "Only a page can move to another workspace" : alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
     "separator",
     ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),
     ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: "Unloads the page; the tab stays where it was left", icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),

@@ -372,12 +372,13 @@ export function useWebActions() {
         },
       });
     }),
-    /** Reopens a tab in another workspace; resolves with the tab's new id. */
+    /** Reopens a tab in another workspace as a temporary tab there (out of any folder, unpinned, whatever it was); resolves with the tab's new id. Undo puts it back as it was. */
     moveTab: async (id: string, workspace: string) => {
-      const from = held()?.tabs.find((tab) => tab.id === id)?.workspace_id;
-      const moved = await waited(() => nas.web.moveTab(id, { workspace_id: workspace }));
-      if (from !== undefined && from !== workspace) {
-        recordUndo({ label: "move the tab", undo: () => waited(() => nas.web.moveTab(moved.tab.id, { workspace_id: from })) });
+      const was = held()?.tabs.find((tab) => tab.id === id);
+      const moved = await waited(() => nas.web.moveTab(id, { workspace_id: workspace, pinned: false }));
+      if (was !== undefined && was.workspace_id !== workspace) {
+        const folder = folderIdOf(was);
+        recordUndo({ label: "move the tab", undo: () => waited(() => nas.web.moveTab(moved.tab.id, { workspace_id: was.workspace_id, pinned: was.pinned, ...(folder === null ? {} : { folder_id: folder }) })) });
       }
       return moved;
     },

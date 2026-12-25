@@ -120,7 +120,10 @@ export class FixtureWeb {
       }
       if (typeof input.workspace_id === "string") {
         owned(input.workspace_id);
-        const moved = { ...tab, id: `t${this.next++}`, workspace_id: input.workspace_id, state: "live" as const };
+        // As Nas: the tab leaves its folder unless one is given, and keeps its pin unless `pinned` says otherwise.
+        const folder = typeof input.folder_id === "string" ? input.folder_id : "";
+        const pinned = folder !== "" || ((input.pinned as boolean | undefined) ?? tab.pinned);
+        const moved = { ...tab, id: `t${this.next++}`, workspace_id: input.workspace_id, state: "live" as const, pinned, folder_id: folder === "" ? undefined : folder };
         bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved] });
         return { tab: moved, reopened: true, previous_id: tab.id };
       }

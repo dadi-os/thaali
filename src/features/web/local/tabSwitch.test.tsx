@@ -83,7 +83,7 @@ const a = local("t-a", 0, "https://a.example/");
 const b = local("t-b", 1, "https://b.example/");
 const c = local("t-c", 2, "https://c.example/");
 const blank = local("t-blank", 3, "");
-const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
+const drag = { wasDragged: () => false, markOf: () => ({}), targets: () => false } as unknown as RowDrag;
 
 let root: Root;
 let host: HTMLElement;

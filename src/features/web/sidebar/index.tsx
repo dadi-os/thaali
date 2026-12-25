@@ -31,7 +31,6 @@ import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
-import { MovePanel, type MoveAsk } from "./MovePanel";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
@@ -93,7 +92,7 @@ export { markPlan, type MarkPlan, type TypeGlyph } from "./tabMark";
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
  * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a menu or key path; deleting
- * asks once in its own row when it cannot be taken back (a workspace, a running shell), and moving across profiles says what it costs. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
+ * asks once in its own row when it cannot be taken back (a workspace, a running shell), and a page tab moves to another workspace only by dragging it onto that workspace's row, where it lands as a temporary tab. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
 export function WebSidebar() {
@@ -110,7 +109,6 @@ export function WebSidebar() {
   const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end" });
   const [bodyRef, body] = useSize<HTMLDivElement>();
   const [now, setNow] = useState(() => Date.now());
-  const [moving, setMoving] = useState<MoveAsk | null>(null);
   const [agentsOpen, setAgentsOpen] = useState(false);
   const openFolders = useOpenFolders();
   /** The row whose name is being typed over in place: a folder (a new one is made under "New folder" and named here), a workspace or a tab. */
@@ -179,7 +177,7 @@ export function WebSidebar() {
     if (plan.kind === "tab-place") {
       void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
       if (plan.folder !== null) openFolders.set(plan.folder, true);
-    } else if (plan.kind === "tab-move") setMoving({ tab: tree.tabs.find((tab) => tab.id === plan.tab)!, to: plan.workspace });
+    } else if (plan.kind === "tab-move") void web.moveTab(plan.tab, plan.workspace).catch(failed("Couldn’t move the tab"));
     else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.index);
     else void web.placeWorkspace(plan.workspace, plan.index);
   };
@@ -195,11 +193,15 @@ export function WebSidebar() {
   });
   const ghost = dragging.ghost;
   const plan = ghost === null || ghost.target === null ? null : planFor(ghost.id, ghost.target, ghost.edge ?? "after");
+  // A page tab in hand can go to another workspace: those rows light up as targets and the Agents folder goes inert.
+  const carried = ghost === null ? null : parseDrop(ghost.id);
+  const carrying = carried?.kind === "tab" && tree.tabs.find((tab) => tab.id === carried.id)?.kind === "web";
   const drag: RowDrag = {
     ghost,
     onPointerDown: dragging.onPointerDown,
     wasDragged: dragging.wasDragged,
     markOf: (kind, id) => markOf(ghost?.over ?? null, ghost?.edge ?? null, plan, kind, id),
+    targets: (kind, id) => carrying && kind === "workspace" && planFor(ghost!.id, { kind: "workspace", id }, "after")?.kind === "tab-move",
   };
 
   const hovered = ghost?.over?.kind === "folder" && parseDrop(ghost.id)?.kind === "tab" ? ghost.over.id : null;
@@ -238,7 +240,6 @@ export function WebSidebar() {
   const handlers: WebActionHandlers = {
     rename: (target) => setRenaming({ kind: "workspace", id: target.id }),
     remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
-    moveTab: (tab) => setMoving({ tab }),
     closeTab: (tab) =>
       tab.kind !== "web"
         ? (places.hide(tab.id), leave(tab))
@@ -263,15 +264,6 @@ export function WebSidebar() {
 
   const dialogs = (
     <>
-      <MovePanel
-        tree={tree}
-        ask={moving}
-        onClose={() => setMoving(null)}
-        onMove={async (tab, to) => {
-          await web.moveTab(tab.id, to);
-          choices.choose(to);
-        }}
-      />
     </>
   );
 
@@ -474,7 +466,7 @@ export function WebSidebar() {
                 <AnimatePresence initial={false}>{mine.map(workspaceRow)}</AnimatePresence>
                 <AnimatePresence initial={false}>
                   {groups.length === 0 ? null : (
-                    <motion.div key="agents" {...SECTION} data-agent-folder="" className="flex flex-none flex-col overflow-hidden">
+                    <motion.div key="agents" {...SECTION} data-agent-folder="" data-inert={carrying ? "" : undefined} aria-disabled={carrying || undefined} className="flex flex-none flex-col overflow-hidden">
                       <Tree
                         animated
                         chevrons={false}
