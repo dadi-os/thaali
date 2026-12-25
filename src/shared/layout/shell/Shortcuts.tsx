@@ -1,5 +1,5 @@
 import { MENU_ITEMS } from "../../desktop/menu";
-import { Dialog } from "../../overlay/Dialog";
+import { Sheet } from "../../overlay/Sheet";
 
 const MAC = typeof navigator !== "undefined" && navigator.platform.startsWith("Mac");
 
@@ -13,12 +13,12 @@ export function chordLabel(accel: string): string {
   return parts.map((part) => glyph[part] ?? part).join("");
 }
 
-/** Every shortcut of the menu bar, from the same table the menu is built from. */
-export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Every shortcut of the menu bar, from the same table the menu is built from, in a sheet under the title bar; Escape or a press outside puts it away. */
+export function Shortcuts({ onClose }: { onClose: () => void }) {
   const rows = MENU_ITEMS.flatMap((def) => (def.id !== undefined && "text" in def && typeof def.accel === "string" ? [{ id: def.id, text: (def as { text: string }).text, accel: def.accel }] : []));
   return (
-    <Dialog open={open} onClose={onClose} title="Keyboard shortcuts" width={400}>
-      <div className="scroll flex flex-col gap-1 text-[13px]" style={{ maxHeight: "min(70vh, 32rem)" }}>
+    <Sheet onClose={onClose} title="Keyboard shortcuts" width={400} outside>
+      <div className="scroll flex flex-col gap-1 text-[13px]" style={{ maxHeight: "min(64vh, 30rem)" }}>
         {rows.map((row) => (
           <div key={row.id} className="flex justify-between gap-6 py-0.5">
             <span className="text-ink">{row.text}</span>
@@ -26,6 +26,6 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
           </div>
         ))}
       </div>
-    </Dialog>
+    </Sheet>
   );
 }

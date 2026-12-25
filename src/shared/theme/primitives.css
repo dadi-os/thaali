@@ -821,8 +821,8 @@
     color: #c9d1c1;
   }
 
-  /* A page's question hanging from the top of the page, under its toolbar: flush with that edge, rounded below, lifted by its shadow only. */
-  .page-sheet {
+  /* The shared Sheet: hanging from the top edge of its surface (a page under its toolbar, the window under its title bar), flush with it, rounded below, lifted by its shadow only. */
+  .sheet {
     padding: 16px 18px 18px;
     border: 1px solid var(--glass-border);
     border-top: none;

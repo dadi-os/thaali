@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
@@ -7,7 +7,7 @@ import { isMeshOnline, nas } from "../shared/api";
 import type { NasStatus } from "../shared/api/nas";
 import { Badge } from "../shared/ui/Badge";
 import { Page } from "../shared/layout/Page";
-import { FADE, RISE } from "../shared/motion";
+import { FADE, RISE, SECTION } from "../shared/motion";
 import { Card } from "../shared/ui/Card";
 import { StateView, StaleBanner } from "../shared/states/ModuleState";
 import { Skeleton } from "../shared/ui/Skeleton";
@@ -25,6 +25,8 @@ import { ErrorsBlock } from "../features/system/ErrorsBlock";
 import { diskName, HealthCard } from "../features/system/HealthCard";
 import { SectionLabel } from "../features/system/SectionLabel";
 import { ForgetDeviceButton } from "../features/onboarding/ForgetDevice";
+import { ProvisionDevice } from "../features/system/ProvisionDevice";
+import { Button } from "../shared/ui/Button";
 
 /** The logs column's widest width, and the share of the page it takes before that. */
 const LOGS_MAX = 460;
@@ -109,8 +111,16 @@ function Drives({ status }: { status: NasStatus | null }) {
 }
 
 /** The devices on dadi, one row each with its address and whether it is online, was seen lately or is waiting to join. */
-function Devices({ forget }: { /** Forget This Device… in the app menu brought the page up: the forget button arrives armed. */ forget: number }) {
+function Devices({ forget, provision }: { /** Forget This Device… in the app menu brought the page up: the forget button arrives armed. */ forget: number; /** Provision Client… in the app menu brought the page up: Add a device arrives open. */ provision: number }) {
   const { state: connection } = useConnection();
+  const [adding, setAdding] = useState(false);
+  const addRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (provision > 0) {
+      setAdding(true);
+      requestAnimationFrame(() => addRef.current?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
+    }
+  }, [provision]);
   const query = useQuery({ queryKey: ["nas", "clients"], queryFn: () => nas.listClients(), enabled: isMeshOnline(connection), refetchInterval: POLL_MS });
   const state = useModuleState(query, (answer) => answer.clients.length === 0);
   const clients = state.kind === "ready" ? state.data.clients : [];
@@ -152,8 +162,29 @@ function Devices({ forget }: { /** Forget This Device… in the app menu brought
   }
   return (
     <>
-      <SectionLabel right={state.kind === "ready" ? <span className="text-[13px] text-ink-muted">{`${clients.filter((client) => client.online).length} online`}</span> : null}>Devices on dadi</SectionLabel>
+      <SectionLabel
+        right={
+          <span className="flex items-center gap-3">
+            {state.kind === "ready" ? <span className="text-[13px] text-ink-muted">{`${clients.filter((client) => client.online).length} online`}</span> : null}
+            <Button tone="quiet" size="sm" icon="plus" aria-expanded={adding} onClick={() => setAdding(!adding)} className={adding ? "hl-on" : ""}>
+              Add a device
+            </Button>
+          </span>
+        }
+      >
+        Devices on dadi
+      </SectionLabel>
       <Card style={{ padding: "4px 16px", borderRadius: 16 }}>
+        <AnimatePresence initial={false}>
+          {adding ? (
+            <motion.div key="add" ref={addRef} {...SECTION} className="overflow-hidden" aria-label="Add a device" role="region">
+              <div className="flex flex-col gap-2 border-b border-rule py-3">
+                <span className="text-[13px] text-ink-muted">Name the new device, then scan or paste its setup code on it.</span>
+                <ProvisionDevice />
+              </div>
+            </motion.div>
+          ) : null}
+        </AnimatePresence>
         {body}
         <div className="flex min-h-12 items-center gap-3 border-t border-rule py-2">
           <span className="flex min-w-0 flex-1 flex-col">
@@ -207,7 +238,7 @@ export function SystemPage() {
                           <HealthCard status={status} />
                           <Services status={status} onPick={pick} />
                           <Drives status={status} />
-                          <Devices forget={(location.state as { forget?: number } | null)?.forget ?? 0} />
+                          <Devices forget={(location.state as { forget?: number } | null)?.forget ?? 0} provision={(location.state as { provision?: number } | null)?.provision ?? 0} />
                           <ErrorsBlock onOpen={(card) => setChip(errorFocus(card, crypto.randomUUID()))} />
                         </motion.div>
                       ) : (

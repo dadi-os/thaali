@@ -195,6 +195,18 @@ export function inPlaceJobs() {
       `${ORIGIN}/system?fixtures=normal`,
     ),
     job(
+      "system-add-device",
+      [
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add a device")?.click(); 0` },
+        { wait: 120 },
+        shot("system-add-device-opening"),
+        { wait: 700 },
+        shot("system-add-device-open"),
+        { eval: read("[role=region][aria-label='Add a device']") },
+      ],
+      `${ORIGIN}/system?fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },
@@ -357,7 +369,7 @@ function promptJobs(job, shot) {
   const one = (name, kind, payload) =>
     job(
       `prompt-${name}`,
-      [open, { wait: 1500 }, ask(kind, payload), { wait: 110 }, shot(`prompt-${name}-dropping`), { wait: 700 }, shot(`prompt-${name}`), { eval: `JSON.stringify({ sheet: document.querySelector(".page-sheet")?.getBoundingClientRect() ?? null, focused: document.activeElement?.tagName + ":" + (document.activeElement?.textContent ?? "").slice(0, 20) })` }],
+      [open, { wait: 1500 }, ask(kind, payload), { wait: 110 }, shot(`prompt-${name}-dropping`), { wait: 700 }, shot(`prompt-${name}`), { eval: `JSON.stringify({ sheet: document.querySelector(".sheet")?.getBoundingClientRect() ?? null, focused: document.activeElement?.tagName + ":" + (document.activeElement?.textContent ?? "").slice(0, 20) })` }],
       `${ORIGIN}/?fixtures=web-viewer`,
     );
   return [

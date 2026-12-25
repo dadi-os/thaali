@@ -8,7 +8,6 @@ import { FileHost } from "../../../features/web/file";
 import { dispatchDesktopShell } from "../../../contexts/desktopShell";
 import { StatusLights } from "./StatusLights";
 import { Onboarding, type BootState } from "../../../features/onboarding";
-import { ProvisionOverlay } from "../../../features/onboarding/ProvisionOverlay";
 import { FieldBloom } from "../FieldBloom";
 import { PowerButton } from "./PowerButton";
 import { TitleBar } from "./TitleBar";
@@ -24,7 +23,7 @@ import { startLayered } from "../../desktop/layered";
 import { watchLayers } from "../../desktop/layers";
 import { useDesktopMenu } from "../../desktop/useDesktopMenu";
 import { SkewBanner } from "./SkewBanner";
-import { ShortcutsDialog } from "./ShortcutsDialog";
+import { Shortcuts } from "./Shortcuts";
 import { useEvents } from "../../hooks/useEvents";
 import { useLiveQueries } from "../../hooks/useLiveQueries";
 import { useDeviceRemote } from "../../desktop/useDeviceRemote";
@@ -47,7 +46,6 @@ export function AppShell() {
   const location = useLocation();
   const outlet = useOutlet();
   const navigate = useNavigate();
-  const [provisionOpen, setProvisionOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const needsProvisioning = useNeedsProvisioning();
   const [boot, setBoot] = useState<BootState>({ status: usingMesh ? "pending" : "ready" });
@@ -63,9 +61,8 @@ export function AppShell() {
   }, []);
   useDesktopMenu({
     onShortcuts: () => setShortcutsOpen(true),
-    onProvision: () => {
-      setProvisionOpen(true);
-    },
+    // Provisioning is a part of System's devices: the menu opens it there, expanded.
+    onProvision: () => navigate("/system", { state: { provision: Date.now() } }),
     // The menu command is the first press of Forget this device: onboarding's button arms itself, or the System page opens with it armed.
     onForget: () => (showOnboarding ? dispatchDesktopShell({ type: "forget_device" }) : navigate("/system", { state: { forget: Date.now() } })),
   });
@@ -114,17 +111,13 @@ export function AppShell() {
             <Onboarding key="onboarding" boot={boot} />
           ) : null}
         </AnimatePresence>
+        <AnimatePresence>{shortcutsOpen ? <Shortcuts key="shortcuts" onClose={() => setShortcutsOpen(false)} /> : null}</AnimatePresence>
       </div>
       <FileHost />
       <Toaster />
       <PromptHost />
       <ContextMenuHost />
       <TooltipHost />
-      <ProvisionOverlay
-        open={provisionOpen}
-        onClose={() => setProvisionOpen(false)}
-      />
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
     </div>
   );
 }
