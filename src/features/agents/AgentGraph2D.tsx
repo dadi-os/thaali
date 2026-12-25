@@ -169,6 +169,7 @@ export function AgentGraph2D({ agents, stateOf, activityOf, width, height, label
   const { nodes, links, unit } = view;
   const hoveredNode = hovered === null ? undefined : nodes.find((n) => n.agent.id === hovered.id);
   const group = hoveredNode === undefined ? new Map<ForestNode, GraphLabel>() : view.focus([hoveredNode, ...childrenOf(links, hoveredNode)]);
+  const covered = view.covered(group);
   /** A subagent whose name is already written where the hover would put it needs no second copy. */
   const written = (n: ForestNode) => n !== hoveredNode && view.shown.has(n) && group.get(n) !== undefined && group.get(n)!.right === view.names.get(n)!.right && group.get(n)!.dy === view.names.get(n)!.dy;
   const moved = (n: ForestNode) => group.has(n) && n !== hoveredNode && !written(n);
@@ -224,7 +225,7 @@ export function AgentGraph2D({ agents, stateOf, activityOf, width, height, label
       </g>
       <g>
         {nodes.map((n) => (
-          <NodeName key={n.agent.id} node={n} view={view} nodeScale={nodeScale} visible={view.shown.has(n) && !moved(n)} faint={dimmed?.has(n.agent.id) ?? false} />
+          <NodeName key={n.agent.id} node={n} view={view} nodeScale={nodeScale} visible={view.shown.has(n) && !moved(n) && !covered.has(n) && n !== hoveredNode} faint={dimmed?.has(n.agent.id) ?? false} />
         ))}
       </g>
       <g>

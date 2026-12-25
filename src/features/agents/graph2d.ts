@@ -79,7 +79,7 @@ export type GraphView = {
   unit: (px: number) => number;
   /** Where every node's name goes, shown or not: it is what a hover reveals. */
   names: Map<ForestNode, GraphLabel>;
-  /** The nodes whose name is written now: every one `labels` picks, since every node has a place. */
+  /** The nodes whose name is written now: those `labels` picks, less any that would cover the name of an agent that matters more (working before waiting before at rest, then nearer the root). */
   shown: Set<ForestNode>;
   /**
    * Where the names of a hovered group go, the first node of `group` being the hovered one: each keeps its own place when
@@ -87,6 +87,8 @@ export type GraphView = {
    * claiming room before the written names of nodes outside it.
    */
   focus: (group: ForestNode[]) => Map<ForestNode, GraphLabel>;
+  /** The written names a placed group covers, which give way while it shows. */
+  covered: (group: Map<ForestNode, GraphLabel>) => Set<ForestNode>;
 };
 
 export type ViewOptions = {
@@ -125,7 +127,7 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 &
  * names that stick out (twice over, since the names change the scale that changes the names), then places each name
  * beside its node on the side it faces, the other side, then lifted or dropped by a line or two on either side, taking the
  * first spot that stays in the box and covers no node and no earlier name; when none is clear it takes the one that
- * collides least, so no name is ever dropped. The
+ * collides least. Names written together never overlap: the one that matters less is left out. The
  * positions, the box and every placement depend on the forest and `reserve` alone, never on which agents are live;
  * `labels` only picks which of the placed names are written.
  */
@@ -234,17 +236,30 @@ export function viewForest(forest: { nodes: ForestNode[]; links: ForestLink[] },
     place(n, (other) => other.depth === 1);
   }
   const wanted = (n: ForestNode) => labels === "all" || (labels === "live" && (n.state === "working" || n.state === "waiting")) || (labels === "roots" && n.depth === 1);
+  const rank = (n: ForestNode) => (n.state === "working" ? 0 : n.state === "waiting" ? 10 : 20) + n.depth;
+  const nameBox = (n: ForestNode, at: GraphLabel = names.get(n)!) => boxOf(n, at.right, at.dy);
+  const shown = new Set<ForestNode>();
+  for (const n of nodes.filter(wanted).sort((a, b) => rank(a) - rank(b))) {
+    if (![...shown].some((other) => overlaps(nameBox(n), nameBox(other)))) {
+      shown.add(n);
+    }
+  }
+  const covered = (group: Map<ForestNode, GraphLabel>) => new Set([...shown].filter((n) => !group.has(n) && [...group].some(([other, at]) => overlaps(nameBox(n), nameBox(other, at)))));
   const focus = (group: ForestNode[]): Map<ForestNode, GraphLabel> => {
     const members = new Set(group);
-    const claimed = nodes.filter((n) => wanted(n) && !members.has(n)).map((n) => boxOf(n, names.get(n)!.right, names.get(n)!.dy));
+    const claimed = [...shown].filter((n) => !members.has(n)).map((n) => boxOf(n, names.get(n)!.right, names.get(n)!.dy));
     const placed = new Map<ForestNode, GraphLabel>();
     for (const n of group) {
       const own = names.get(n)!;
       const best = choose(n, optionsOf(n, own), () => true, claimed);
-      claimed.push(boxOf(n, best.right, best.dy));
-      placed.set(n, { ...own, right: best.right, dy: best.dy });
+      const label = { ...own, right: best.right, dy: best.dy };
+      if ([...placed].some(([other, at]) => overlaps(nameBox(n, label), nameBox(other, at)))) {
+        continue;
+      }
+      claimed.push(nameBox(n, label));
+      placed.set(n, label);
     }
     return placed;
   };
-  return { nodes, links, viewBox, unit, names, shown: new Set(nodes.filter(wanted)), focus };
+  return { nodes, links, viewBox, unit, names, shown, focus, covered };
 }

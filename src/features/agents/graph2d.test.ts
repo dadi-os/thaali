@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { agents } from "../../dev/fixtures/hath";
 import type { AgentRecord } from "../../types/hath";
-import { childrenOf, graphName, layoutForest, viewForest } from "./graph2d";
+import { childrenOf, graphName, layoutForest, viewForest, nodeRadius } from "./graph2d";
 import type { AgentState } from "./agentState";
 
 const record = (id: string, parent: string | null): AgentRecord => ({ ...agents("normal")[0]!, id, name: id, parent_agent_id: parent });
@@ -79,6 +79,21 @@ describe("viewForest", () => {
     };
     const [one, two] = shown.map(box) as [ReturnType<typeof box>, ReturnType<typeof box>];
     expect(one.x0 < two.x1 && one.x1 > two.x0 && one.y0 < two.y1 && one.y1 > two.y0).toBe(false);
+  });
+
+  it("never writes two names over each other, dropping the one that matters less", () => {
+    const all = agents("many").filter((agent) => agent.active);
+    const view = viewForest(layoutForest(all, (agent) => (agent.id === all[3]!.id ? "working" : "waiting")), { labels: "live", reserve: "roots", width: 340, height: 150, nodeScale: 0.7 });
+    const boxes = [...view.shown].map((n) => {
+      const label = view.names.get(n)!;
+      const wide = label.name.length * label.size * 0.6;
+      const edge = view.unit(nodeRadius(n.depth, 0.7) + 7);
+      const x0 = label.right ? n.x + edge : n.x - edge - wide;
+      return { x0, x1: x0 + wide, y0: n.y + label.dy - label.size * 0.75, y1: n.y + label.dy + label.size * 0.45 };
+    });
+    expect(boxes.length).toBeLessThan(all.length);
+    expect([...view.shown].some((n) => n.agent.id === all[3]!.id)).toBe(true);
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0).toBe(false)));
   });
 
   it("gives every node a place for its name so a hover can show it", () => {
