@@ -20,7 +20,7 @@ vi.mock("../../../shared/api", async (original) => ({ ...(await original<typeof 
 vi.mock("../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: {} }) }));
 vi.mock("../../../contexts/chat", () => ({ openAgent }));
 vi.mock("@tanstack/react-query", async (original) => ({ ...(await original<typeof import("@tanstack/react-query")>()), useQuery: () => ({ data: [{ id: "ag1", name: "application-manager", active: true, description: "" }] }) }));
-vi.mock("../../../shared/components/Files", () => ({ useBoxEntries: () => ({ entries: [{ path: "/var/home/dadi/projects/Card.tsx", is_dir: false }, { path: "/var/home/dadi/projects", is_dir: true }], truncated: false, status: "ready", error: null }) }));
+vi.mock("../../../shared/components/Files", () => ({ useBoxEntries: () => ({ entries: [{ path: "/var/home/ankur/projects/Card.tsx", is_dir: false }, { path: "/var/home/ankur/projects", is_dir: true }], truncated: false, status: "ready", error: null }) }));
 
 import { NewTab } from ".";
 
@@ -93,7 +93,7 @@ describe("the new tab page", () => {
     expect(rows()[0]).toContain("Card.tsx");
     expect(host.textContent).toContain("↵ Open Card.tsx");
     await press("Enter");
-    expect(openFile).toHaveBeenCalledWith("/var/home/dadi/projects/Card.tsx", false);
+    expect(openFile).toHaveBeenCalledWith("/var/home/ankur/projects/Card.tsx", false);
     expect(web.deleteTab).toHaveBeenCalledWith(blank);
     expect(getOpenTab()).toBe("file-tab");
   });
@@ -102,7 +102,7 @@ describe("the new tab page", () => {
     type("projects");
     expect(rows()[0]).toContain("projects/");
     await press("Enter");
-    expect(openFile).toHaveBeenLastCalledWith("/var/home/dadi/projects", true);
+    expect(openFile).toHaveBeenLastCalledWith("/var/home/ankur/projects", true);
     type(":term");
     await press("Enter");
     expect(newTerminal).toHaveBeenCalled();
@@ -117,12 +117,12 @@ describe("the new tab page", () => {
     type("~/projects/notes.md");
     expect(host.textContent).toContain("↵ Create ~/projects/notes.md and open it");
     await press("Enter");
-    expect(nas.writeFile).toHaveBeenCalledWith("/var/home/dadi/projects/notes.md", "");
-    expect(openFile).toHaveBeenLastCalledWith("/var/home/dadi/projects/notes.md", false);
+    expect(nas.writeFile).toHaveBeenCalledWith("/var/home/ankur/projects/notes.md", "");
+    expect(openFile).toHaveBeenLastCalledWith("/var/home/ankur/projects/notes.md", false);
     type(":mkdir ~/projects/fresh");
     await press("Enter");
-    expect(nas.makeFolder).toHaveBeenCalledWith("/var/home/dadi/projects/fresh");
-    expect(openFile).toHaveBeenLastCalledWith("/var/home/dadi/projects/fresh", true);
+    expect(nas.makeFolder).toHaveBeenCalledWith("/var/home/ankur/projects/fresh");
+    expect(openFile).toHaveBeenLastCalledWith("/var/home/ankur/projects/fresh", true);
   });
 
   it("completes a command that needs a path instead of running it", async () => {

@@ -20,7 +20,7 @@ function treeWith(pins: number): NasWebTree {
       ...pinned,
       { ...fixtureTab("r1", "w", 1, false, "Thaali release checklist · Notion", "https://notion.example/thaali-release"), last_used_at: "2026-12-24T09:00:00Z" },
       { ...fixtureTab("r2", "w", 2, false, "Course schedule", "https://msu.example/cse-431/schedule"), last_used_at: "2026-12-24T08:00:00Z" },
-      { ...fixtureTab("f1", "w", 3, false, "notes.md", "", { kind: "file", path: "file:///var/home/dadi/projects/thaali/docs/notes.md" }), last_used_at: "2026-12-24T07:30:00Z" },
+      { ...fixtureTab("f1", "w", 3, false, "notes.md", "", { kind: "file", path: "file:///var/home/ankur/projects/thaali/docs/notes.md" }), last_used_at: "2026-12-24T07:30:00Z" },
       { ...fixtureTab("t1", "w", 4, false, "Terminal", "", { kind: "terminal" }), last_used_at: "2026-12-24T07:00:00Z" },
     ],
   };

@@ -10,7 +10,7 @@ afterEach(() => openUrl.mockClear());
 
 describe("the desktop opener", () => {
   it("never receives a file:// link, which names a file on the box and not on this computer", async () => {
-    await expect(openExternal("file:///var/home/dadi/msu/hw3.pdf")).rejects.toThrow(/box/);
+    await expect(openExternal("file:///var/home/ankur/msu/hw3.pdf")).rejects.toThrow(/box/);
     expect(openUrl).not.toHaveBeenCalled();
   });
 

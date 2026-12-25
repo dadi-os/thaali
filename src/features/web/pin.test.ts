@@ -75,8 +75,8 @@ describe("pinned tab as a bookmark", () => {
 });
 
 describe("pinned file and terminal tabs as bookmarks", () => {
-  const file = (extra: Partial<NasWebTab> = {}): NasWebTab => ({ ...fixtureTab("f1", "w", 0, true, "src", "", { state: "frozen", where: "box" }), kind: "file", path: "file:///var/home/dadi/projects/thaali/", pinned_path: "file:///var/home/dadi/projects/thaali/", ...extra });
-  const shell = (extra: Partial<NasWebTab> = {}): NasWebTab => ({ ...fixtureTab("s1", "w", 0, true, "build", "", { state: "frozen", where: "box" }), kind: "terminal", pinned_cwd: "/var/home/dadi/projects", terminal: { alive: true, busy: false, cwd: "/var/home/dadi/projects" }, ...extra });
+  const file = (extra: Partial<NasWebTab> = {}): NasWebTab => ({ ...fixtureTab("f1", "w", 0, true, "src", "", { state: "frozen", where: "box" }), kind: "file", path: "file:///var/home/ankur/projects/thaali/", pinned_path: "file:///var/home/ankur/projects/thaali/", ...extra });
+  const shell = (extra: Partial<NasWebTab> = {}): NasWebTab => ({ ...fixtureTab("s1", "w", 0, true, "build", "", { state: "frozen", where: "box" }), kind: "terminal", pinned_cwd: "/var/home/ankur/projects", terminal: { alive: true, busy: false, cwd: "/var/home/ankur/projects" }, ...extra });
 
   beforeEach(() => {
     resetToasts();
@@ -85,24 +85,24 @@ describe("pinned file and terminal tabs as bookmarks", () => {
   });
 
   it("reads the home from the field of the tab's kind, and none from an unpinned tab", () => {
-    expect(homeOf(file())).toBe("file:///var/home/dadi/projects/thaali/");
-    expect(homeOf(shell())).toBe("/var/home/dadi/projects");
+    expect(homeOf(file())).toBe("file:///var/home/ankur/projects/thaali/");
+    expect(homeOf(shell())).toBe("/var/home/ankur/projects");
     expect(homeOf(file({ pinned: false }))).toBe("");
   });
 
   it("is away when the IDE shows another place, or the shell is in another directory", () => {
     expect(isAway(file())).toBe(false);
-    expect(isAway(file(), { file: "file:///var/home/dadi/projects/thaali/src/main.tsx" })).toBe(true);
-    expect(placeOf(file(), {})).toBe("file:///var/home/dadi/projects/thaali/");
+    expect(isAway(file(), { file: "file:///var/home/ankur/projects/thaali/src/main.tsx" })).toBe(true);
+    expect(placeOf(file(), {})).toBe("file:///var/home/ankur/projects/thaali/");
     expect(isAway(shell())).toBe(false);
-    expect(isAway(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/dadi/Inbox" } }))).toBe(true);
+    expect(isAway(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/ankur/Inbox" } }))).toBe(true);
   });
 
   it("names a pinned tab by its home at home and by the file, folder or directory it is at when away", () => {
     expect(tabName(file())).toBe("thaali");
-    expect(tabName(file(), { file: "file:///var/home/dadi/projects/thaali/src/My%20file.ts" })).toBe("My file.ts");
+    expect(tabName(file(), { file: "file:///var/home/ankur/projects/thaali/src/My%20file.ts" })).toBe("My file.ts");
     expect(tabName(shell())).toBe("projects");
-    expect(tabName(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/dadi/Inbox" } }))).toBe("Inbox");
+    expect(tabName(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/ankur/Inbox" } }))).toBe("Inbox");
   });
 
   it("makes the place the home with Cmd-Z to put the old one back, and does nothing at home", async () => {
@@ -110,9 +110,9 @@ describe("pinned file and terminal tabs as bookmarks", () => {
     const deps = { setHome, failure: String };
     await updatePinnedHome(file(), {}, deps);
     expect(setHome).not.toHaveBeenCalled();
-    await updatePinnedHome(file(), { file: "file:///var/home/dadi/projects/thaali/src/" }, deps);
-    expect(setHome).toHaveBeenCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/dadi/projects/thaali/src/");
+    await updatePinnedHome(file(), { file: "file:///var/home/ankur/projects/thaali/src/" }, deps);
+    expect(setHome).toHaveBeenCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/ankur/projects/thaali/src/");
     await undoLast();
-    expect(setHome).toHaveBeenLastCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/dadi/projects/thaali/");
+    expect(setHome).toHaveBeenLastCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/ankur/projects/thaali/");
   });
 });

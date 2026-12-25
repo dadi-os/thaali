@@ -45,7 +45,7 @@ CASES["thread.header.narrow"] = header("finance-specialist", 260);
 
 const PILL_PRESENCE = { state: "working" as const, activity: "Reading gradescope.com", waiting_on: [], since: new Date().toISOString() };
 
-const HOME = "/var/home/dadi";
+const HOME = "/var/home/ankur";
 /** A tool as the stack cases draw it: last steered `min` minutes ago. */
 const tool = (kind: "browser" | "terminal", id: string, name: string, detail: string, active: boolean, min: number, status: AgentTool["status"] = active ? "working" : "idle"): AgentTool => ({
   key: kind === "browser" ? `tab:${id}` : `task/terminal/${id}`,
@@ -156,7 +156,7 @@ const LINKED_BLOCK: WorkBlock = {
     ]),
     turn(3, "Both charges are real. The summary goes in the box and career-manager gets the total.", [
       { name: "write_file", input: { path: `${HOME}/Documents/Finance/october-summary.md`, content: "# October\n\nTotal 2,184.20" }, result: "written" },
-      { name: "send_message", input: { to: "career-manager", content: "October total: 2,184.20. Summary: [october-summary.md](file:///var/home/dadi/Documents/Finance/october-summary.md)" }, result: "sent" },
+      { name: "send_message", input: { to: "career-manager", content: "October total: 2,184.20. Summary: [october-summary.md](file:///var/home/ankur/Documents/Finance/october-summary.md)" }, result: "sent" },
       { name: "recall_memory", input: { query: "gym membership monthly charge" }, result: "Gym 38.00 monthly" },
     ]),
   ],

@@ -29,13 +29,13 @@ describe("callLink", () => {
   });
 
   it("opens a file or folder under the dadi home, and nothing outside it", () => {
-    expect(link("read_file", { path: "/var/home/dadi/Documents/a b.md" })).toEqual({ kind: "file", path: "/var/home/dadi/Documents/a b.md" });
-    expect(link("write_file", { path: "/var/home/dadi/Projects/x/", content: "" })).toEqual({ kind: "file", path: "/var/home/dadi/Projects/x" });
-    expect(link("edit_file", { file_path: "/var/home/dadi/notes.md" })).toEqual({ kind: "file", path: "/var/home/dadi/notes.md" });
+    expect(link("read_file", { path: "/var/home/ankur/Documents/a b.md" })).toEqual({ kind: "file", path: "/var/home/ankur/Documents/a b.md" });
+    expect(link("write_file", { path: "/var/home/ankur/Projects/x/", content: "" })).toEqual({ kind: "file", path: "/var/home/ankur/Projects/x" });
+    expect(link("edit_file", { file_path: "/var/home/ankur/notes.md" })).toEqual({ kind: "file", path: "/var/home/ankur/notes.md" });
     expect(link("read_file", { path: "/etc/passwd" })).toBeNull();
-    expect(link("read_file", { path: "/var/home/dadi/../root/x" })).toBeNull();
+    expect(link("read_file", { path: "/var/home/ankur/../root/x" })).toBeNull();
     expect(link("read_file", { path: "~/finance/budget.md" })).toBeNull();
-    expect(link("read_file", { path: "/var/home/dadipole/x" })).toBeNull();
+    expect(link("read_file", { path: "/var/home/ankurpole/x" })).toBeNull();
   });
 
   it("opens the thread of another agent it addresses, never its own, Ankur's or an unknown one", () => {

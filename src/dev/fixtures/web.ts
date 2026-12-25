@@ -97,7 +97,7 @@ function terminals(): NasWebTree {
   const base = folders();
   const here = "w-bio";
   const shell = (id: string, workspace: string, order: number, title: string, extra: Partial<NasWebTab> & { terminal: NonNullable<NasWebTab["terminal"]> }): NasWebTab => ({ ...fixtureTab(id, workspace, order, false, title, "", { where: "box", ...extra }), kind: "terminal", terminal_id: `${id}-tmux`, expires_at: undefined });
-  const cwd = "/var/home/dadi/projects/thaali";
+  const cwd = "/var/home/ankur/projects/thaali";
   const helper = (id: string, workspace: string, agent: string, title: string, state: NonNullable<NonNullable<NasWebTab["terminal"]>["helper"]>, order = 1) =>
     shell(id, workspace, order, title, { ...agentTab(2, agent, state === "working" ? { task: `task/terminal/${id.slice(2)}`, instruction: title } : undefined), terminal: { alive: true, busy: state === "working", cwd, helper: state } });
   return {
@@ -108,7 +108,7 @@ function terminals(): NasWebTree {
       ...base.tabs.filter((t) => t.id !== "c3" && t.workspace_id !== "w-appmgr"),
       shell("pt-live", here, 20, "thaali", { terminal: { alive: true, busy: false, cwd } }),
       shell("pt-busy", here, 21, "build", { terminal: { alive: true, busy: true, cwd } }),
-      shell("pt-long", here, 22, "logs", { terminal: { alive: true, busy: true, cwd: "/var/home/dadi" } }),
+      shell("pt-long", here, 22, "logs", { terminal: { alive: true, busy: true, cwd: "/var/home/ankur" } }),
       shell("pt-reconnect", here, 23, "flaky link", { terminal: { alive: true, busy: false, cwd } }),
       shell("pt-gone", here, 24, "old shell", { state: "gone", terminal: { alive: false, busy: false } }),
       shell("pt-ended", here, 25, "short-lived", { terminal: { alive: true, busy: false, cwd } }),
@@ -128,7 +128,7 @@ function files(): NasWebTree {
   const base = folders();
   const here = "w-bio";
   const file = (id: string, order: number, path: string, title: string): NasWebTab => ({ ...fixtureTab(id, here, order, false, title, "", { state: "frozen", where: "box" }), kind: "file", path });
-  const home = "file:///var/home/dadi";
+  const home = "file:///var/home/ankur";
   return {
     ...base,
     tabs: [
@@ -173,11 +173,11 @@ function folders(): NasWebTree {
     tabs: [
       ...base.tabs.filter((t) => t.id !== "t4" && t.id !== "t5"),
       { ...web, folder_id: "f-b0000001", order: 0 },
-      inFolder("c2", "f-b0000001", 1, "file", "notes.md", { path: "file:///var/home/dadi/School/Biology 201/notes.md", pinned_path: "file:///var/home/dadi/School/Biology 201/notes.md" }),
-      inFolder("c3", "f-b0000001", 2, "terminal", "build", { state: "live", terminal_id: "term-1", pinned_cwd: "/var/home/dadi/School" }),
+      inFolder("c2", "f-b0000001", 1, "file", "notes.md", { path: "file:///var/home/ankur/School/Biology 201/notes.md", pinned_path: "file:///var/home/ankur/School/Biology 201/notes.md" }),
+      inFolder("c3", "f-b0000001", 2, "terminal", "build", { state: "live", terminal_id: "term-1", pinned_cwd: "/var/home/ankur/School" }),
       inFolder("c4", "f-b0000001", 3, "session", "Research helper", { state: "live", task_kind: "browser", task_id: "task-42", driving: { task: "task/browser/c4", since: ago(MIN), instruction: "Find the lab schedule" } }),
       inFolder("c5", "f-b0000003", 0, "unsupported", "From the future"),
-      inFolder("c6", "f-b0000003", 1, "file", "A file whose name is far longer than the room this sidebar gives it.md", { path: "file:///var/home/dadi/School/long.md", pinned_path: "file:///var/home/dadi/School/long.md" }),
+      inFolder("c6", "f-b0000003", 1, "file", "A file whose name is far longer than the room this sidebar gives it.md", { path: "file:///var/home/ankur/School/long.md", pinned_path: "file:///var/home/ankur/School/long.md" }),
       tab("c7", here, 1, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen", snapshot_version: 3 }),
     ],
   };

@@ -33,9 +33,9 @@ CASES["files.link.message"] = () => (
     >
       <MarkdownBody
         content={[
-          "I filed the answers in [hw3.zip](file:///var/home/dadi/msu/semester-5/cse-431/submissions/hw3.zip) and the notes are in the",
-          "[materials folder](file:///var/home/dadi/msu/semester-5/cse-431/materials/). The earlier draft,",
-          "[hw2.pdf](file:///var/home/dadi/msu/semester-5/cse-431/submissions/hw2.pdf), was removed.",
+          "I filed the answers in [hw3.zip](file:///var/home/ankur/msu/semester-5/cse-431/submissions/hw3.zip) and the notes are in the",
+          "[materials folder](file:///var/home/ankur/msu/semester-5/cse-431/materials/). The earlier draft,",
+          "[hw2.pdf](file:///var/home/ankur/msu/semester-5/cse-431/submissions/hw2.pdf), was removed.",
         ].join(" ")}
       />
     </div>
@@ -204,16 +204,16 @@ CASES["web.tabmarks"] = () => {
     ["Page with its icon", { state: "live", favicon_url: "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%23d9822b'/%3E%3C/svg%3E" }],
     ["Page, no icon yet", { state: "live" }],
     ["Page, unloaded", { state: "frozen" }],
-    ["Markdown file", { kind: "file", path: "file:///var/home/dadi/notes.md" }],
-    ["Code file", { kind: "file", path: "file:///var/home/dadi/app.ts" }],
-    ["Image", { kind: "file", path: "file:///var/home/dadi/photo.png" }],
-    ["PDF", { kind: "file", path: "file:///var/home/dadi/paper.pdf" }],
-    ["Spreadsheet", { kind: "file", path: "file:///var/home/dadi/grades.csv" }],
-    ["Archive", { kind: "file", path: "file:///var/home/dadi/backup.zip" }],
-    ["Audio or video", { kind: "file", path: "file:///var/home/dadi/talk.mp4" }],
-    ["Config", { kind: "file", path: "file:///var/home/dadi/app.yaml" }],
-    ["Unknown type", { kind: "file", path: "file:///var/home/dadi/Makefile" }],
-    ["Folder", { kind: "file", path: "file:///var/home/dadi/projects/" }],
+    ["Markdown file", { kind: "file", path: "file:///var/home/ankur/notes.md" }],
+    ["Code file", { kind: "file", path: "file:///var/home/ankur/app.ts" }],
+    ["Image", { kind: "file", path: "file:///var/home/ankur/photo.png" }],
+    ["PDF", { kind: "file", path: "file:///var/home/ankur/paper.pdf" }],
+    ["Spreadsheet", { kind: "file", path: "file:///var/home/ankur/grades.csv" }],
+    ["Archive", { kind: "file", path: "file:///var/home/ankur/backup.zip" }],
+    ["Audio or video", { kind: "file", path: "file:///var/home/ankur/talk.mp4" }],
+    ["Config", { kind: "file", path: "file:///var/home/ankur/app.yaml" }],
+    ["Unknown type", { kind: "file", path: "file:///var/home/ankur/Makefile" }],
+    ["Folder", { kind: "file", path: "file:///var/home/ankur/projects/" }],
     ["Shell running something", { kind: "terminal", terminal: { alive: true, busy: true } }],
     ["Shell at a prompt", { kind: "terminal", terminal: { alive: true, busy: false } }],
     ["Shell, gone", { kind: "terminal", terminal: { alive: false, busy: false } }],

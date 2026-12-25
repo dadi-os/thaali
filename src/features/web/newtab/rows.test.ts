@@ -4,7 +4,7 @@ import type { AgentRecord } from "../../../types/hath";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { boxPath, markOf, restingRows, searchRows } from "./rows";
 
-const HOME = "/var/home/dadi";
+const HOME = "/var/home/ankur";
 const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
 const page = (id: string, pinned: boolean, title: string, url: string, last = "2026-12-24T08:00:00Z"): NasWebTab => ({ ...fixtureTab(id, "w", 1, pinned, title, url), last_used_at: last });
 const tree = (tabs: NasWebTab[]): NasWebTree => ({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), fixtureWorkspace("v", "V", 1)], folders: [], tabs: [blank, ...tabs] });
@@ -20,7 +20,7 @@ const keys = (rows: Array<{ key: string }>) => rows.map((row) => row.key);
 describe("restingRows", () => {
   it("lists pinned tabs, then recent ones newest first without the blank tab or another blank page, then what it can make", () => {
     const rows = restingRows(
-      tree([page("p", true, "GitHub", "https://github.com/"), page("old", false, "Old", "https://old.example/", "2026-12-01T00:00:00Z"), page("new", false, "New", "https://new.example/", "2026-12-24T09:00:00Z"), page("empty", false, "", "about:blank"), file("f", "file:///var/home/dadi/a/notes.md")]),
+      tree([page("p", true, "GitHub", "https://github.com/"), page("old", false, "Old", "https://old.example/", "2026-12-01T00:00:00Z"), page("new", false, "New", "https://new.example/", "2026-12-24T09:00:00Z"), page("empty", false, "", "about:blank"), file("f", "file:///var/home/ankur/a/notes.md")]),
       blank,
     );
     expect(keys(rows)).toEqual(["tab:p", "tab:new", "tab:f", "tab:old", "command:term", "command:e", "command:mkdir"]);
@@ -36,8 +36,8 @@ describe("restingRows", () => {
 describe("markOf", () => {
   it("marks each kind of tab, a folder tab apart from a file tab, and leaves out the kinds the page cannot open", () => {
     expect(markOf(page("a", false, "A", "https://a.example/"))).toBe("web");
-    expect(markOf(file("f", "file:///var/home/dadi/a/"))).toBe("folder");
-    expect(markOf(file("f", "file:///var/home/dadi/a/b.md"))).toBe("file");
+    expect(markOf(file("f", "file:///var/home/ankur/a/"))).toBe("folder");
+    expect(markOf(file("f", "file:///var/home/ankur/a/b.md"))).toBe("file");
     expect(markOf({ ...page("t", false, "", ""), kind: "terminal" })).toBe("terminal");
     expect(markOf({ ...page("s", false, "", ""), kind: "session" })).toBeNull();
   });

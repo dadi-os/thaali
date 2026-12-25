@@ -16,8 +16,8 @@ import { MarkdownBody } from "../Markdown";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const PATH = "/var/home/dadi/msu/semester-5/cse-431/submissions/hw 3 (final).pdf";
-const LINK = `[hw3.pdf](file:///var/home/dadi/msu/semester-5/cse-431/submissions/hw%203%20%28final%29.pdf)`;
+const PATH = "/var/home/ankur/msu/semester-5/cse-431/submissions/hw 3 (final).pdf";
+const LINK = `[hw3.pdf](file:///var/home/ankur/msu/semester-5/cse-431/submissions/hw%203%20%28final%29.pdf)`;
 
 /** A scroll watcher that reports every element in view as soon as it is watched. */
 class InView {
@@ -107,7 +107,7 @@ describe("a file link in Markdown", () => {
   });
 
   it("renders a file:// target that is not an absolute path as plain text, never an anchor", async () => {
-    await render("[a](file://host/share/x) [b](file:///var/home/dadi/../../etc/passwd) [c](javascript:alert(1))");
+    await render("[a](file://host/share/x) [b](file:///var/home/ankur/../../etc/passwd) [c](javascript:alert(1))");
     expect(host.querySelector("a")).toBeNull();
     expect(host.querySelector("button")).toBeNull();
     expect(host.textContent).toContain("a");
@@ -119,12 +119,12 @@ describe("a file link in Markdown", () => {
   });
 
   it("opens a folder link at the folder", async () => {
-    nas.statFile.mockResolvedValue({ name: "cse-431", path: "/var/home/dadi/msu/cse-431", kind: "folder", size: 0, modified: "", media_type: "" });
-    await render("[class](file:///var/home/dadi/msu/cse-431/)");
+    nas.statFile.mockResolvedValue({ name: "cse-431", path: "/var/home/ankur/msu/cse-431", kind: "folder", size: 0, modified: "", media_type: "" });
+    await render("[class](file:///var/home/ankur/msu/cse-431/)");
     await act(async () => {
       host.querySelector("button")!.click();
     });
-    expect(requests).toEqual([{ path: "/var/home/dadi/msu/cse-431", folder: true, background: false }]);
+    expect(requests).toEqual([{ path: "/var/home/ankur/msu/cse-431", folder: true, background: false }]);
   });
 
   it("draws a path Nas says is gone struck through with File removed, and still opens", async () => {

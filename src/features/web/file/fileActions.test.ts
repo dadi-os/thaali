@@ -17,7 +17,7 @@ vi.mock("../../../shared/desktop/download", () => ({ saveFile }));
 
 import { copyLinks, createFolder, fileActions, moveEntries, renameEntry, trashEntries, uploadFiles } from "./fileActions";
 
-const HOME = "/var/home/dadi";
+const HOME = "/var/home/ankur";
 const file: NasFileEntry = { name: "hw 3 (final).pdf", path: `${HOME}/msu/hw 3 (final).pdf`, kind: "file", size: 10, modified: "2026-11-01T00:00:00Z", media_type: "application/pdf" };
 const folder: NasFileEntry = { name: "work", path: `${HOME}/msu/work`, kind: "folder", size: 0, modified: "2026-11-01T00:00:00Z", media_type: "" };
 
@@ -41,7 +41,7 @@ beforeEach(() => {
 describe("the file actions", () => {
   it("copies the link as a markdown-free file:// URL, with a slash for a folder, and the path as it is", async () => {
     await find("file.copy-link", [file, folder], {}).run();
-    expect(copyText).toHaveBeenLastCalledWith("file:///var/home/dadi/msu/hw%203%20%28final%29.pdf\nfile:///var/home/dadi/msu/work/");
+    expect(copyText).toHaveBeenLastCalledWith("file:///var/home/ankur/msu/hw%203%20%28final%29.pdf\nfile:///var/home/ankur/msu/work/");
     await find("file.copy-path", [file], {}).run();
     expect(copyText).toHaveBeenLastCalledWith(file.path);
   });
@@ -141,6 +141,6 @@ describe("the writes the actions lead to", () => {
 
   it("copies links through the same function the shortcut uses", async () => {
     await copyLinks([folder]);
-    expect(copyText).toHaveBeenCalledWith("file:///var/home/dadi/msu/work/");
+    expect(copyText).toHaveBeenCalledWith("file:///var/home/ankur/msu/work/");
   });
 });

@@ -37,7 +37,7 @@ describe("uploadDrafts", () => {
   it("builds the link from the path Nas returned when the name was taken", async () => {
     const upload = vi.fn(async (folder: string) => ({ path: `${folder}/hw3 (2).pdf`, name: "hw3 (2).pdf", size: 1 }));
     const paths = await uploadDrafts([draft("hw3.pdf")], NOW, upload, vi.fn());
-    expect(messageWithLinks(paths, "")).toBe("[hw3 (2).pdf](file:///var/home/dadi/Inbox/2026-11/hw3%20%282%29.pdf)");
+    expect(messageWithLinks(paths, "")).toBe("[hw3 (2).pdf](file:///var/home/ankur/Inbox/2026-11/hw3%20%282%29.pdf)");
   });
 
   it("reports uploading then uploaded for each file", async () => {

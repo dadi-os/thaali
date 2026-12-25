@@ -1,5 +1,5 @@
 /** The dadi home on the box: the root of the explorer and of every `file://` link. */
-export const BOX_HOME = "/var/home/dadi";
+export const BOX_HOME = "/var/home/ankur";
 
 /** The scheme a link to a file or folder on the box carries. */
 export const FILE_SCHEME = "file://";

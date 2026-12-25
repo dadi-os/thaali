@@ -2,13 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { NasFileEntry } from "../../../../types/nas";
 import { folderOf, pathBefore, pathOptions } from "./paths";
 
-const entry = (name: string, kind: "file" | "folder"): NasFileEntry => ({ name, path: `/var/home/dadi/${name}`, kind, size: 0, modified: "", media_type: "" });
+const entry = (name: string, kind: "file" | "folder"): NasFileEntry => ({ name, path: `/var/home/ankur/${name}`, kind, size: 0, modified: "", media_type: "" });
 
 describe("pathBefore", () => {
   it("finds a relative path being typed inside a string or import", () => {
     expect(pathBefore(`import { x } from "./comp`, false)).toEqual({ from: 21, folder: "./", partial: "comp" });
     expect(pathBefore(`const a = require('../lib/ut`, false)).toEqual({ from: 26, folder: "../lib/", partial: "ut" });
-    expect(pathBefore("open(`/var/home/dadi/", false)).toEqual({ from: 21, folder: "/var/home/dadi/", partial: "" });
+    expect(pathBefore("open(`/var/home/ankur/", false)).toEqual({ from: 22, folder: "/var/home/ankur/", partial: "" });
   });
 
   it("ignores strings that are not paths, and code outside strings", () => {
@@ -25,18 +25,18 @@ describe("pathBefore", () => {
 });
 
 describe("folderOf", () => {
-  const file = "/var/home/dadi/projects/app/src/main.ts";
+  const file = "/var/home/ankur/projects/app/src/main.ts";
   it("resolves from the file's folder, the box home, and up", () => {
-    expect(folderOf(file, "./")).toBe("/var/home/dadi/projects/app/src");
-    expect(folderOf(file, "../lib/")).toBe("/var/home/dadi/projects/app/lib");
-    expect(folderOf(file, "/projects/")).toBe("/var/home/dadi/projects");
-    expect(folderOf(file, "~/Inbox/")).toBe("/var/home/dadi/Inbox");
-    expect(folderOf(file, "")).toBe("/var/home/dadi/projects/app/src");
+    expect(folderOf(file, "./")).toBe("/var/home/ankur/projects/app/src");
+    expect(folderOf(file, "../lib/")).toBe("/var/home/ankur/projects/app/lib");
+    expect(folderOf(file, "/projects/")).toBe("/var/home/ankur/projects");
+    expect(folderOf(file, "~/Inbox/")).toBe("/var/home/ankur/Inbox");
+    expect(folderOf(file, "")).toBe("/var/home/ankur/projects/app/src");
   });
 
   it("refuses to climb out of the box", () => {
-    expect(folderOf("/var/home/dadi/a.md", "../../")).toBeNull();
-    expect(folderOf("/var/home/dadi/a.md", "/../x/")).toBeNull();
+    expect(folderOf("/var/home/ankur/a.md", "../../")).toBeNull();
+    expect(folderOf("/var/home/ankur/a.md", "/../x/")).toBeNull();
   });
 });
 

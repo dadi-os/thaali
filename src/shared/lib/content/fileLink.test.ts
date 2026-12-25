@@ -17,14 +17,14 @@ describe("box links", () => {
   });
 
   it("writes the scheme with an empty host so the path stays absolute", () => {
-    expect(fileHref(`${BOX_HOME}/x.md`, false)).toBe("file:///var/home/dadi/x.md");
+    expect(fileHref(`${BOX_HOME}/x.md`, false)).toBe("file:///var/home/ankur/x.md");
   });
 
   it("refuses anything that is not an absolute box path or that climbs out of it", () => {
     expect(parseFileHref("https://example.com/a")).toBeNull();
     expect(parseFileHref("file://relative/path")).toBeNull();
-    expect(parseFileHref("file:///var/home/dadi/../../etc/passwd")).toBeNull();
-    expect(parseFileHref("file:///var/home/dadi/%2E%2E/x")).toBeNull();
+    expect(parseFileHref("file:///var/home/ankur/../../etc/passwd")).toBeNull();
+    expect(parseFileHref("file:///var/home/ankur/%2E%2E/x")).toBeNull();
     expect(parseFileHref("file:///bad%zzescape")).toBeNull();
   });
 
@@ -52,15 +52,15 @@ describe("line anchors", () => {
   it("carries the range through a file link and its Markdown form", () => {
     const path = `${BOX_HOME}/projects/a b/Card (2).tsx`;
     const href = fileHref(path, false, { from: 40, to: 52 });
-    expect(href).toBe("file:///var/home/dadi/projects/a%20b/Card%20%282%29.tsx#L40-L52");
+    expect(href).toBe("file:///var/home/ankur/projects/a%20b/Card%20%282%29.tsx#L40-L52");
     expect(parseFileHref(href)).toEqual({ path, folder: false, line: { from: 40, to: 52 } });
-    expect(fileMarkdownLink(path, false, { from: 7, to: 7 })).toBe("[Card (2).tsx:7](file:///var/home/dadi/projects/a%20b/Card%20%282%29.tsx#L7)");
+    expect(fileMarkdownLink(path, false, { from: 7, to: 7 })).toBe("[Card (2).tsx:7](file:///var/home/ankur/projects/a%20b/Card%20%282%29.tsx#L7)");
     expect(fileMarkdownLink(path, false, { from: 40, to: 52 })).toContain("[Card (2).tsx:40-52]");
   });
 
   it("ignores a bad anchor, and a folder never carries one", () => {
-    expect(parseFileHref("file:///var/home/dadi/a.ts#top")).toEqual({ path: "/var/home/dadi/a.ts", folder: false });
-    expect(fileHref(`${BOX_HOME}/a`, true, { from: 1, to: 2 })).toBe("file:///var/home/dadi/a/");
-    expect(parseFileHref("file:///var/home/dadi/a/#L3")).toEqual({ path: "/var/home/dadi/a", folder: true });
+    expect(parseFileHref("file:///var/home/ankur/a.ts#top")).toEqual({ path: "/var/home/ankur/a.ts", folder: false });
+    expect(fileHref(`${BOX_HOME}/a`, true, { from: 1, to: 2 })).toBe("file:///var/home/ankur/a/");
+    expect(parseFileHref("file:///var/home/ankur/a/#L3")).toEqual({ path: "/var/home/ankur/a", folder: true });
   });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { finderQuery, rankPlaces } from "./ranking";
 
-const root = "/var/home/dadi/projects/thaali";
+const root = "/var/home/ankur/projects/thaali";
 const at = (rel: string) => `${root}/${rel}`;
 const order = (paths: string[], typed: string, scope = root) => rankPlaces(paths, typed, root, scope).map((found) => found.path.slice(root.length + 1));
 

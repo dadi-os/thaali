@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { SENT_KEPT, flushed, follows, idle, navigated } from "./sync";
 
-const A = "file:///var/home/dadi/a/";
-const B = "file:///var/home/dadi/b/";
-const C = "file:///var/home/dadi/c.ts";
+const A = "file:///var/home/ankur/a/";
+const B = "file:///var/home/ankur/b/";
+const C = "file:///var/home/ankur/c.ts";
 
 describe("live place sync", () => {
   it("follows a place another device chose", () => {

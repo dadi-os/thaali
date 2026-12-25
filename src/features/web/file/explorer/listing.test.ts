@@ -3,7 +3,7 @@ import type { NasFileEntry } from "../../../../types/nas";
 import { arrange, nextSort } from "./listing";
 
 function entry(name: string, kind: NasFileEntry["kind"], size: number, modified: string): NasFileEntry {
-  return { name, path: `/var/home/dadi/${name}`, kind, size, modified, media_type: "" };
+  return { name, path: `/var/home/ankur/${name}`, kind, size, modified, media_type: "" };
 }
 
 const ENTRIES = [

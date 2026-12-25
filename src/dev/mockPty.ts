@@ -39,7 +39,7 @@ function replayOf(tab: string): string {
     `${green("✓")} 1874 modules transformed.`,
     `dist/assets/index-DxK2.js   ${yellow("1,204.51 kB")} ${faint("│ gzip: 372.18 kB")}`,
     `${red("error")} src/dev/fixtures/hath.ts(88,14): Type 'string' is not assignable to type 'TaskStatus'.`,
-    `  see https://example.com/docs/errors#TS2322 or /var/home/dadi/projects/thaali/src/dev/fixtures/hath.ts:88:14`,
+    `  see https://example.com/docs/errors#TS2322 or /var/home/ankur/projects/thaali/src/dev/fixtures/hath.ts:88:14`,
     ``,
   ];
   const long = Array.from({ length: 1200 }, (_, i) => `${faint(String(i + 1).padStart(5, " "))}  ${i % 50 === 49 ? red("ERROR") : green("info ")} worker-${i % 8} handled request ${(i * 7919) % 100000} in ${(i * 13) % 97} ms`);

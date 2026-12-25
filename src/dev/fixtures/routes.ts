@@ -390,7 +390,7 @@ export class Fixtures {
 }
 
 
-const GIT_ROOT = "/var/home/dadi/projects/thaali";
+const GIT_ROOT = "/var/home/ankur/projects/thaali";
 
 /** The fixture repository: the project folder, with a changed, a new and a deleted file. */
 function gitStatusOf(path: string): unknown {

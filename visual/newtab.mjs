@@ -155,7 +155,7 @@ export function dragJobs() {
       draft,
     ]),
     job("landing", [
-      { eval: typeInto("[data-link-drop] textarea", "[Card.tsx:2-4](file:///var/home/dadi/projects/thaali/src/components/Card.tsx#L2-L4)") },
+      { eval: typeInto("[data-link-drop] textarea", "[Card.tsx:2-4](file:///var/home/ankur/projects/thaali/src/components/Card.tsx#L2-L4)") },
       { wait: 300 },
       { eval: press("[data-link-drop] textarea", "Enter") },
       { wait: 1500 },

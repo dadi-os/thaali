@@ -992,7 +992,7 @@ function fileTabJobs() {
   const save = key("s", { metaKey: true });
   const field = (selector, value) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
   const helper = (path, text) => ({ eval: `window.__fixtures.writeAs(${JSON.stringify(path)}, ${JSON.stringify(text)}, "helper:b-1"); 0` });
-  const SCHEDULE = "/var/home/dadi/projects/thaali/src/schedule.ts";
+  const SCHEDULE = "/var/home/ankur/projects/thaali/src/schedule.ts";
   const wait = { wait: 1400 };
   const project = [open("thaali"), wait];
   const inSrc = [...project, row("/src"), { wait: 500 }, row("/src/App.tsx"), wait];

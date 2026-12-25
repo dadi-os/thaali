@@ -2,7 +2,7 @@ import { ApiError } from "../../shared/api/errors";
 import type { NasFileEntry, NasFileList, NasFilePath, NasGlob, NasGrep, NasGrepMatch, NasUploaded } from "../../types/nas";
 import { ago, DAY } from "./time";
 
-const HOME = "/var/home/dadi";
+const HOME = "/var/home/ankur";
 
 const FIXTURE_REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 

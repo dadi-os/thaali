@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { NasFileEntry } from "../../../../types/nas";
 
-const HOME = "/var/home/dadi";
+const HOME = "/var/home/ankur";
 const nas = vi.hoisted(() => ({ listFiles: vi.fn() }));
 vi.mock("../../../../shared/api", async (importOriginal) => ({ ...(await importOriginal<typeof import("../../../../shared/api")>()), nas }));
 

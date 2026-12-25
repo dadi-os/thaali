@@ -14,20 +14,20 @@ describe("findLinks", () => {
   });
 
   it("opens a path under the box home as a file and drops the line suffix", () => {
-    expect(at("error in /var/home/dadi/projects/a.ts:12:3: bad")).toEqual([["/var/home/dadi/projects/a.ts:12:3", { kind: "file", path: "/var/home/dadi/projects/a.ts" }]]);
-    expect(at("cd /var/home/dadi/Inbox/")[0]![1]).toEqual({ kind: "file", path: "/var/home/dadi/Inbox" });
+    expect(at("error in /var/home/ankur/projects/a.ts:12:3: bad")).toEqual([["/var/home/ankur/projects/a.ts:12:3", { kind: "file", path: "/var/home/ankur/projects/a.ts" }]]);
+    expect(at("cd /var/home/ankur/Inbox/")[0]![1]).toEqual({ kind: "file", path: "/var/home/ankur/Inbox" });
   });
 
   it("does not link a path outside the home, a relative path or a path inside a word", () => {
-    expect(at("cat /etc/hosts && ls ./src and a/var/home/dadi/x")).toEqual([]);
+    expect(at("cat /etc/hosts && ls ./src and a/var/home/ankur/x")).toEqual([]);
   });
 
   it("reads file:// and tab:// links", () => {
-    expect(at("file:///var/home/dadi/a%20b.txt")).toEqual([["file:///var/home/dadi/a%20b.txt", { kind: "file", path: "/var/home/dadi/a b.txt" }]]);
+    expect(at("file:///var/home/ankur/a%20b.txt")).toEqual([["file:///var/home/ankur/a%20b.txt", { kind: "file", path: "/var/home/ankur/a b.txt" }]]);
     expect(at("tab://t-f68e203d.")).toEqual([["tab://t-f68e203d", { kind: "tab", id: "t-f68e203d" }]]);
   });
 
   it("finds several in order", () => {
-    expect(findLinks("a https://x.dev b /var/home/dadi/c").map((match) => match.start)).toEqual([2, 18]);
+    expect(findLinks("a https://x.dev b /var/home/ankur/c").map((match) => match.start)).toEqual([2, 18]);
   });
 });

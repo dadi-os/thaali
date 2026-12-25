@@ -68,7 +68,7 @@ describe("a tab link in Markdown", () => {
   });
 
   it("opens a tab of any kind: a local file tab and a terminal are not closed, and show their own glyph", async () => {
-    nas.web.tree.mockResolvedValue({ rev: 1, workspaces: [], tabs: [{ id: "f1", where: "local", kind: "file", state: "frozen", url: "", path: "file:///var/home/dadi/a/" }, { id: "t1", where: "box", kind: "terminal", state: "live", url: "" }] });
+    nas.web.tree.mockResolvedValue({ rev: 1, workspaces: [], tabs: [{ id: "f1", where: "local", kind: "file", state: "frozen", url: "", path: "file:///var/home/ankur/a/" }, { id: "t1", where: "box", kind: "terminal", state: "live", url: "" }] });
     await render("[Folder](tab://f1) and [Shell](tab://t1)");
     const [folder, shell] = [...host.querySelectorAll("button")];
     expect(host.textContent).not.toContain("Tab closed");

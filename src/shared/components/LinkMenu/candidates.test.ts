@@ -5,7 +5,7 @@ import { linkCandidates, type LinkSources } from "./candidates";
 
 const agent = (id: string, name: string, active = true) => ({ id, name, active, description: null }) as AgentRecord;
 const page = (id: string, title: string, url: string, last: string) => ({ ...fixtureTab(id, "w", 0, false, title, url), last_used_at: last });
-const HOME = "/var/home/dadi";
+const HOME = "/var/home/ankur";
 
 const sources: LinkSources = {
   agents: [agent("schedule-specialist", "schedule-specialist"), agent("finance-specialist", "finance-specialist"), agent("old-one", "old-one", false)],
@@ -49,9 +49,9 @@ describe("linkCandidates", () => {
     const by = (query: string, key: string) => linkCandidates(query, sources).find((candidate) => candidate.key === key)!.markdown;
     expect(by("fin", "agent:finance-specialist")).toBe("[finance-specialist](agent://finance-specialist)");
     expect(by("linear", "tab:t2")).toBe("[Linear](tab://t2)");
-    expect(by("card", `path:${HOME}/projects/thaali/src/components/Card.tsx`)).toBe("[Card.tsx](file:///var/home/dadi/projects/thaali/src/components/Card.tsx)");
-    expect(by("thaali", `path:${HOME}/projects/thaali`)).toBe("[thaali](file:///var/home/dadi/projects/thaali/)");
-    expect(by("hw", `path:${HOME}/msu/semester-5/cse-431/hw (1).pdf`)).toBe("[hw (1).pdf](file:///var/home/dadi/msu/semester-5/cse-431/hw%20%281%29.pdf)");
+    expect(by("card", `path:${HOME}/projects/thaali/src/components/Card.tsx`)).toBe("[Card.tsx](file:///var/home/ankur/projects/thaali/src/components/Card.tsx)");
+    expect(by("thaali", `path:${HOME}/projects/thaali`)).toBe("[thaali](file:///var/home/ankur/projects/thaali/)");
+    expect(by("hw", `path:${HOME}/msu/semester-5/cse-431/hw (1).pdf`)).toBe("[hw (1).pdf](file:///var/home/ankur/msu/semester-5/cse-431/hw%20%281%29.pdf)");
   });
 
   it("offers a pasted web address as a website first, with parentheses kept from ending the link", () => {

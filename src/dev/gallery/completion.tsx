@@ -31,26 +31,26 @@ function EditorCase({ path, ext, text, line, col, endLine }: { path: string; ext
 
 CASES["completion.code"] = () => (
   <Connected>
-    <EditorCase path="/var/home/dadi/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={9} col={15} />
+    <EditorCase path="/var/home/ankur/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={9} col={15} />
   </Connected>
 );
 CASES["completion.path"] = () => (
   <Connected>
-    <EditorCase path="/var/home/dadi/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={2} col={29} />
+    <EditorCase path="/var/home/ankur/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={2} col={29} />
   </Connected>
 );
 CASES["completion.markdown"] = () => (
   <Connected>
-    <EditorCase path="/var/home/dadi/projects/thaali/NOTES.md" ext="md" text={NOTES} line={3} col={33} />
+    <EditorCase path="/var/home/ankur/projects/thaali/NOTES.md" ext="md" text={NOTES} line={3} col={33} />
   </Connected>
 );
 CASES["completion.latex"] = () => (
   <Connected>
-    <EditorCase path="/var/home/dadi/projects/thaali/paper.tex" ext="tex" text={LATEX} line={3} col={18} />
+    <EditorCase path="/var/home/ankur/projects/thaali/paper.tex" ext="tex" text={LATEX} line={3} col={18} />
   </Connected>
 );
 CASES["files.reveal.range"] = () => (
   <Connected>
-    <EditorCase path="/var/home/dadi/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={4} col={1} endLine={7} />
+    <EditorCase path="/var/home/ankur/projects/thaali/src/App.tsx" ext="tsx" text={SOURCE} line={4} col={1} endLine={7} />
   </Connected>
 );
