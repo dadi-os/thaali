@@ -184,29 +184,14 @@ export function useThreadSearch(pane: RefObject<HTMLElement | null>, query: stri
     if (root === null || !open) {
       return undefined;
     }
-    // WebKit does not repaint when a highlight's ranges change; a one-pixel scroll and back repaints the pane, and the move to
-    // the current match waits for the frame after it so the nudge never cuts the smooth scroll short.
-    const nudge = root.scrollTop > 0 ? -1 : 1;
-    root.scrollTop += nudge;
-    let back = false;
-    const frame = requestAnimationFrame(() => {
-      root.scrollTop -= nudge;
-      back = true;
-      if (!scrollNext.current || on === undefined) {
-        return;
-      }
-      scrollNext.current = false;
-      const box = on.getBoundingClientRect();
-      const view = root.getBoundingClientRect();
-      root.scrollTo({ top: root.scrollTop + box.top - view.top - root.clientHeight / 2 + box.height / 2, behavior: reduced ? "auto" : "smooth" });
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      if (!back) {
-        root.scrollTop -= nudge;
-      }
-    };
-  }, [pane, ranges, index, open, reduced]);
+    if (root === null || !scrollNext.current || on === undefined) {
+      return;
+    }
+    scrollNext.current = false;
+    const box = on.getBoundingClientRect();
+    const view = root.getBoundingClientRect();
+    root.scrollTo({ top: root.scrollTop + box.top - view.top - root.clientHeight / 2 + box.height / 2, behavior: reduced ? "auto" : "smooth" });
+  }, [pane, ranges, index, reduced]);
 
   return {
     count: ranges.length,

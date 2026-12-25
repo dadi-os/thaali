@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type RefObject, type UIEvent } from "react";
+import { useLayoutEffect, useRef, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { FADE } from "../../../shared/motion";
 import type { AgentRecord } from "../../../types/hath";
@@ -16,11 +16,12 @@ import { WorkButton } from "../work/WorkButton";
 import { blocksOf, isPartial, oldestSeq } from "../work/history";
 import { threadItems } from "../work/thread";
 import type { ThreadHistory } from "../work/useThread";
-import { distanceFromBottom, FOLLOW_PX, followBehavior, revealBy } from "./follow";
+import type { ThreadScroll } from "./scroll";
 
 export interface ThreadViewProps {
   scrollRef: RefObject<HTMLDivElement | null>;
-  onScroll: (e: UIEvent<HTMLDivElement>) => void;
+  /** Owns the pane's scroll position (see `scroll.ts`). */
+  scroll: ThreadScroll;
   onDismissKeyboard: () => void;
   /** Measured space under the floating composer, so the last line clears it. */
   composerPad: number;
@@ -42,8 +43,6 @@ export interface ThreadViewProps {
   ready: boolean;
   /** Fill the composer with an empty-state starter prompt. */
   onSuggest: (text: string) => void;
-  /** True while the reader is at the bottom: the pane follows what grows there (a running block), and nothing moves otherwise. */
-  stickRef: RefObject<boolean>;
   /** The agent's thread as Hath serves it (`useThread`): the pages held, with each finished work block drawn after the message it follows, and "View more" at the top while an older page exists. */
   work: ThreadHistory;
   /** The block the live status pill carries now (running, or the one a waiting agent ended with): the thread draws it only once the pill lets it go. */
@@ -81,12 +80,6 @@ function flashMessage(pane: HTMLElement | null, key: string): void {
 /** A message right after a work button: the button stands between them, so no fading line and the even gap. */
 const AFTER_WORK = { separated: false, tight: false };
 
-/** How long a row the reader opened or closed holds its place: its open or close, with room to spare; then what it opened is brought into view if it ends below the fold. */
-const TOGGLE_HOLD_MS = 620;
-
-/** Whether the reader asked for less motion. */
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
-
 /**
  * Open thread scroll pane: the agent's history as Hath serves it (docs/thread-api.md): its messages with Ankur, and after each
  * the "Worked for" pill of what the agent did before the next one, inset and opening in place. Older history is read with
@@ -94,7 +87,7 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
  */
 export function ThreadView({
   scrollRef,
-  onScroll,
+  scroll,
   onDismissKeyboard,
   composerPad,
   headerPad,
@@ -108,59 +101,9 @@ export function ThreadView({
   onSuggest,
   work,
   liveBlockId,
-  stickRef,
 }: ThreadViewProps) {
   const listRef = useRef<HTMLDivElement>(null);
-  const toggledRef = useRef<{ row: Element; top: number; until: number } | null>(null);
-  // The thread's growth follows the rules in `follow.ts`: while the reader is at the bottom, anything that grows (a message, a
-  // live thought, a tool call) keeps the newest in view, one scroll per frame; scrolled up, nothing moves under them. A row the
-  // reader opens or closes stays where it was while it moves, even at the bottom; then, opened, it is brought into view if it
-  // ends below the fold, and the pane follows the bottom afterwards only if it ends there.
-  useEffect(() => {
-    const pane = scrollRef.current;
-    const list = listRef.current;
-    if (pane === null || list === null) {
-      return undefined;
-    }
-    let frame = 0;
-    const follow = () => {
-      frame = 0;
-      const distance = distanceFromBottom(pane);
-      if (distance >= 1) {
-        pane.scrollTo({ top: pane.scrollHeight, behavior: followBehavior(distance, pane.clientHeight, reducedMotion()) });
-      }
-    };
-    const observer = new ResizeObserver(() => {
-      const toggled = toggledRef.current;
-      if (toggled !== null && performance.now() < toggled.until && toggled.row.isConnected) {
-        pane.scrollTop += toggled.row.getBoundingClientRect().top - toggled.top;
-        stickRef.current = distanceFromBottom(pane) <= FOLLOW_PX;
-        return;
-      }
-      toggledRef.current = null;
-      if (stickRef.current && frame === 0) {
-        frame = requestAnimationFrame(follow);
-      }
-    });
-    observer.observe(list);
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-    };
-  }, [scrollRef, stickRef]);
-  /** Brings a row the reader opened into view once it has opened, if what it opened ends below the fold. */
-  const reveal = (row: Element) => {
-    const pane = scrollRef.current;
-    if (pane === null || !row.isConnected) {
-      return;
-    }
-    const box = pane.getBoundingClientRect();
-    const block = row.getBoundingClientRect();
-    const by = revealBy({ blockTop: block.top, blockBottom: block.bottom, visibleTop: box.top + headerPad + 8, visibleBottom: box.bottom - composerPad - STRIP_REACH_PX });
-    if (by > 0) {
-      pane.scrollBy({ top: by, behavior: reducedMotion() ? "auto" : "smooth" });
-    }
-  };
+  useLayoutEffect(() => scroll.attach(scrollRef.current!, listRef.current!), [scroll, scrollRef]);
   const knownRef = useRef<Set<string>>(new Set());
   const liveRef = useRef<Set<string>>(new Set());
   const seededRef = useRef(false);
@@ -171,14 +114,6 @@ export function ThreadView({
     !seededRef.current,
   );
   seededRef.current = true;
-
-  useEffect(() => {
-    const el = scrollRef.current;
-    if (!el) {
-      return;
-    }
-    el.scrollTop = el.scrollHeight;
-  }, [scrollRef, ready]);
 
   // The messages drawn are those of the pages held (a read that lost track of older pages leaves their messages in the store, undrawn),
   // and every finished block of those pages; the running block is the status pill's until it stops.
@@ -195,37 +130,9 @@ export function ThreadView({
   // block follows a message), and there is no "View more" for history that has nothing to show.
   const isEmpty = messages.length === 0;
   const items = isEmpty ? [] : threadItems(drawn, blocks, history !== undefined && !hasOlder);
-  // "View more" keeps the reader's place: the height the older page adds above is taken off the scroll once it is drawn.
-  const anchorRef = useRef<{ height: number; top: number; first: string | undefined } | null>(null);
-  const firstKey = items[0]?.kind === "work" ? items[0].block.id : items[0] === undefined ? undefined : messageKey(items[0].message);
-  useLayoutEffect(() => {
-    const anchor = anchorRef.current;
-    const pane = scrollRef.current;
-    if (anchor === null || pane === null || firstKey === anchor.first) {
-      return;
-    }
-    anchorRef.current = null;
-    pane.scrollTop = anchor.top + (pane.scrollHeight - anchor.height);
-  }, [firstKey, scrollRef]);
-  useEffect(() => {
-    if (work.olderError !== null) {
-      anchorRef.current = null;
-    }
-  }, [work.olderError]);
-  const viewMore = () => {
-    const pane = scrollRef.current;
-    if (pane !== null) {
-      anchorRef.current = { height: pane.scrollHeight, top: pane.scrollTop, first: firstKey };
-    }
-    void loadOlder();
-  };
-  // A block whose earlier entries sit on an older page reads them in when it is opened, in the reader's place; the page may carry older messages too.
-  const loadEarlier = () => {
-    viewMore();
-    window.setTimeout(() => {
-      anchorRef.current = null;
-    }, 1500);
-  };
+  const first = items[0];
+  const firstKey = first === undefined ? undefined : first.kind === "work" ? first.block.id : messageKey(first.message);
+  useLayoutEffect(() => scroll.prepended(), [scroll, firstKey]);
 
   return (
     <div className="absolute inset-0">
@@ -254,7 +161,6 @@ export function ThreadView({
       </AnimatePresence>
       <div
         ref={scrollRef}
-        onScroll={onScroll}
         onClick={onDismissKeyboard}
         data-edge-fade="off"
         className="scroll h-full overflow-y-auto overscroll-contain px-3.5 pb-4"
@@ -263,21 +169,16 @@ export function ThreadView({
         <motion.div
           ref={listRef}
           onClickCapture={(event) => {
-            const button = (event.target as Element).closest("[data-work] button[aria-expanded]");
-            const row = button?.closest("[data-work]");
-            if (!button || !row) {
-              return;
-            }
-            toggledRef.current = { row, top: row.getBoundingClientRect().top, until: performance.now() + TOGGLE_HOLD_MS };
-            if (button.getAttribute("aria-expanded") === "false") {
-              const opened = button.classList.contains("work-pill__head") ? row : (button.closest("[data-disclosure]")?.parentElement ?? row);
-              window.setTimeout(() => reveal(opened), TOGGLE_HOLD_MS);
+            const button = (event.target as Element).closest("[data-work] button[aria-expanded='false']");
+            if (button) {
+              scroll.open(button.closest("[data-disclosure]")?.parentElement ?? button.closest("[data-work]")!);
             }
           }}
-          className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
+          // Every message may hold the reader's place: an agent bubble opts itself out (Message.tsx), which leaves nothing to hold by where only they are in view.
+          className="thread-list flex flex-col [&>[data-message-key]]:[overflow-anchor:auto]" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
           {!ready || !hasOlder || isEmpty ? null : (
-            <div className="flex flex-col items-center gap-1 pb-2">
-              <button type="button" disabled={work.loadingOlder} className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={viewMore}>
+            <div className="flex flex-col items-center gap-1 pb-2 [overflow-anchor:none]">
+              <button type="button" disabled={work.loadingOlder} className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={() => void loadOlder()}>
                 {work.loadingOlder ? "Loading…" : "View more"}
               </button>
               {work.olderError === null ? null : (
@@ -298,7 +199,7 @@ export function ThreadView({
                         {cause}
                       </div>
                     )}
-                    <WorkButton agentId={agent.id} block={item.block} earlier={{ partial: isPartial(item.block, hasOlder), loading: work.loadingOlder, failed: work.olderError !== null, load: loadEarlier }} />
+                    <WorkButton agentId={agent.id} block={item.block} earlier={{ partial: isPartial(item.block, hasOlder), loading: work.loadingOlder, failed: work.olderError !== null, load: () => void loadOlder() }} />
                   </motion.div>
                 );
               }

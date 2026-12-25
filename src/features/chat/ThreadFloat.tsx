@@ -20,7 +20,7 @@ export type ThreadFloatProps = {
   afterUser?: boolean;
   /** The open agent's browser tabs and terminals, most recently steered first; the chip stacks an icon for each. */
   tools?: AgentTool[];
-  /** The newest message is more than a screen below and the reader scrolled there: the Newest button shows. */
+  /** The newest message is more than a screen below the reader: the Newest button shows. */
   showsNewest: boolean;
   /** Scrolls to the newest message. */
   onNewest: () => void;
@@ -28,15 +28,6 @@ export type ThreadFloatProps = {
 
 /** The Newest button's diameter, in px: the chip's height, so the two stay level. */
 export const NEWEST_PX = 32;
-
-/**
- * Whether Newest shows, as Khisso decides it: only after the reader scrolled the thread themselves (never on opening it, a
- * search or a quote jump), once the newest message is more than one screen (`viewport` px) below; once shown it stays until
- * it is under 0.9 of a screen, so it does not flicker at the edge.
- */
-export function newestShows(shown: boolean, distance: number, viewport: number, readerScrolled: boolean): boolean {
-  return readerScrolled && distance > viewport * (shown ? 0.9 : 1);
-}
 
 /**
  * What floats just above the thread's composer, as Khisso's ThreadFloat: the activity chip and the Newest button side by side
