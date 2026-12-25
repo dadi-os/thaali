@@ -1027,6 +1027,32 @@
   }
 }
 
+/* In the components layer, so the type a caller gives (a Tailwind utility) wins over these. */
+@layer components {
+  /* An in-place name: the label's own type, a sage caret, and a hairline under exactly the typed text (the error tone when refused). */
+  .inline-name {
+    caret-color: var(--sage-deep);
+  }
+
+  .inline-name[aria-invalid] {
+    color: var(--error);
+    caret-color: var(--error);
+  }
+
+  .inline-name::selection {
+    background: color-mix(in srgb, var(--sage-deep) 30%, transparent);
+  }
+
+  .inline-name-line {
+    text-decoration: underline 1px color-mix(in srgb, var(--sage-deep) 55%, transparent);
+    text-underline-offset: 3px;
+  }
+
+  .inline-name-line--error {
+    text-decoration: underline 1px var(--error);
+  }
+}
+
 /* The Undo row's hairline running down its time; it waits full while the pointer rests on the row (the timer restarts). */
 .undo-drain {
   animation: drain 6s linear both;

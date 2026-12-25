@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
 import { focusApp } from "../desktop/browser";
-import { HINT, NAME_WASH, SHAKE } from "../motion";
+import { HINT, NAME_LINE, SHAKE } from "../motion";
 import { failureFacts } from "../states/failure";
 
 /** What can take the keyboard back from a field that has gone: a row of a keyboard list, a tree, a button. */
@@ -27,7 +27,7 @@ export type InlineNameProps = {
   select?: "all" | "stem";
   /** A reason the name cannot be kept, said before anything is sent ("There is already a file named …"); null when it can. */
   validate?: (name: string) => string | null;
-  /** The type of the text it stands in for (size, weight), so the name does not move when it turns into the field. */
+  /** The type of the text it stands in for (size, weight, line height, tracking), so the name does not move by a pixel when it becomes editable. */
   className?: string;
   maxLength?: number;
   /** Hears each change of the text, for a caller that shows the name elsewhere as it is typed (the sidebar's heading). */
@@ -40,10 +40,12 @@ export type InlineNameProps = {
 };
 
 /**
- * A name edited where it stands: the text becomes a field without moving, a soft wash grows behind it, and typing replaces
- * what was chosen. Enter or leaving the field keeps the name; Escape keeps the old one (or the default of something new).
- * A name that is refused shakes once, tints, and says why in a line under the field, which stays open until it is right.
- * The field keeps its keys and presses to itself, so the row or tree around it does not navigate, activate or drag.
+ * A name edited where it stands: the label itself becomes editable, with no box, fill or border; the same type in the same
+ * place, the name (or its stem) chosen, a caret, and a hairline drawn under the text as the one cue. A press anywhere on the
+ * row it sits in places the caret (before the name when left of it, after it otherwise) rather than activating the row.
+ * Enter or leaving keeps the name; Escape keeps the old one (or the default of something new). A refused name shakes once,
+ * turns the text and its line the error tone, and says why under it; it stays editable until it is right. Its keys and
+ * presses stay with it, so the row or tree around it does not navigate, activate or drag.
  */
 export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255, onType, away }: InlineNameProps) {
   const input = useRef<HTMLInputElement>(null);
@@ -51,6 +53,7 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
+  const [text, setText] = useState(value);
   const settled = useRef(false);
   const latest = useRef<(typed: string | null) => Promise<void>>(async () => undefined);
 
@@ -71,9 +74,35 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
         }),
       );
     const stop = away?.(() => void latest.current(input.current?.value ?? null));
+    // The row around the name is part of it while it is editable: a press there places the caret instead of choosing, opening or dragging the row.
+    const row = scope.current?.parentElement ?? null;
+    const place = (event: PointerEvent) => {
+      const field = input.current;
+      if (field === null || event.target === field || !(event.target instanceof Node) || !row?.contains(event.target)) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      field.focus({ preventScroll: true });
+      const at = event.clientX < field.getBoundingClientRect().left ? 0 : field.value.length;
+      field.setSelectionRange(at, at);
+    };
+    const swallow = (event: Event) => {
+      if (event.target !== input.current) {
+        event.stopPropagation();
+      }
+    };
+    row?.addEventListener("pointerdown", place, true);
+    row?.addEventListener("mousedown", place as EventListener, true);
+    row?.addEventListener("click", swallow, true);
+    row?.addEventListener("dblclick", swallow, true);
     return () => {
       current = false;
       stop?.();
+      row?.removeEventListener("pointerdown", place, true);
+      row?.removeEventListener("mousedown", place as EventListener, true);
+      row?.removeEventListener("click", swallow, true);
+      row?.removeEventListener("dblclick", swallow, true);
     };
     // The field opens once; a new value while it is open is the caller's draft, not a reason to reselect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,12 +177,7 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
   }, []);
 
   return (
-    <span ref={scope} className="relative -mx-1 flex min-w-0 flex-1 items-center self-stretch">
-      <motion.span
-        aria-hidden
-        {...NAME_WASH}
-        className={`pointer-events-none absolute inset-x-0 top-[max(2px,calc(50%-12px))] bottom-[max(2px,calc(50%-12px))] origin-left rounded-[6px] ${busy ? "skeleton" : error === null ? "bg-[var(--hl-press)] shadow-[inset_0_0_0_1px_var(--sage-line)]" : "bg-[var(--error-fill)] shadow-[inset_0_0_0_1px_var(--error-line)]"}`}
-      />
+    <span ref={scope} className="relative flex min-w-0 flex-1 items-center self-stretch">
       <input
         ref={input}
         type="text"
@@ -174,6 +198,7 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
         onDragStart={(event) => event.preventDefault()}
         onChange={(event) => {
           setError(null);
+          setText(event.currentTarget.value);
           onType?.(event.currentTarget.value);
         }}
         onBlur={(event) => {
@@ -192,8 +217,14 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
             void settle(null);
           }
         }}
-        className={`relative min-w-0 flex-1 bg-transparent px-1 text-ink outline-none ${busy ? "opacity-60" : ""} ${className}`}
+        className={`inline-name min-w-0 flex-1 border-0 bg-transparent p-0 outline-none ${busy ? "dot-pulse" : ""} ${className}`}
       />
+      {/* The one cue that the name is editable: its own underline, drawn under exactly the typed text (a transparent copy in the same type). */}
+      <span aria-hidden className={`pointer-events-none absolute inset-y-0 left-0 flex max-w-full items-center overflow-x-clip whitespace-pre text-transparent ${className}`}>
+        <motion.span {...NAME_LINE} className={`inline-name-line origin-left ${error === null ? "" : "inline-name-line--error"}`}>
+          {text === "" ? "\u00a0" : text}
+        </motion.span>
+      </span>
       {createPortal(
         <AnimatePresence>
           {error !== null && place !== null ? (

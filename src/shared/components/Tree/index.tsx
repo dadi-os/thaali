@@ -273,7 +273,7 @@ export function Tree({ rows, label, rowHeight = 28, glyph = GLYPH, text: textCla
       aria-activedescendant={!inert && !listed && placeId !== null ? domId(placeId) : undefined}
       tabIndex={inert || listed ? undefined : 0}
       onKeyDown={keys}
-      onFocus={() => setFocused(true)}
+      onFocus={(event) => setFocused(event.target === event.currentTarget)}
       onBlur={() => setFocused(false)}
       onScroll={virtual ? (event) => setTop(event.currentTarget.scrollTop) : undefined}
       className={`${virtual ? "scroll min-h-0 flex-1 overflow-auto" : "flex min-w-0 flex-col"} outline-none ${containerProps?.className ?? ""} ${className}`}

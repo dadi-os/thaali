@@ -179,12 +179,12 @@ export const TOAST = {
   transition: { duration: SLOW_S, ease: EASE },
 } as const;
 
-/** A name turning into its field in place: the wash behind the text grows out from its start while the text holds still. Spread on the wash, with `transform-origin` at its left. */
-export const NAME_WASH = {
-  initial: { opacity: 0, scaleX: 0.94 },
+/** A name that has become editable: the line under the text draws out from its start while the text holds still. Spread on the underline, with `transform-origin` at its left. */
+export const NAME_LINE = {
+  initial: { opacity: 0, scaleX: 0 },
   animate: { opacity: 1, scaleX: 1 },
   exit: { opacity: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
-  transition: { duration: FAST_S, ease: EASE },
+  transition: { duration: 0.22, ease: EASE },
 } as const;
 
 /** A refusal felt in the hand: a short, damped side-to-side shake (reduced motion keeps it still and lets the tint say it). */

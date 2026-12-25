@@ -12,6 +12,16 @@ const rightClick = (selector) =>
 const menu = (label) => `[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.trim().startsWith(${JSON.stringify(label)}))?.click(); 0`;
 const read = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map((r) => (r.value ?? "") + r.textContent.trim().replace(/\\s+/g, " ")).join(" | ") || "none"`;
 const field = "input[aria-label$='name']";
+/**
+ * Where a name's text stands and in what type: `"field"` reads the editable name (focused), `"label"` the shown text equal to
+ * `text`. Stored under `key`; `same` compares the two, to the pixel, so a name that moves as it becomes editable is caught.
+ */
+const measure = (key, kind, text = "", scope = "body") =>
+  `(() => { const m = (window.__m ??= {}); const at = (el, rect) => { const cs = getComputedStyle(el); return { x: Math.round(rect.left * 2) / 2, cy: Math.round((rect.top + rect.height / 2) * 2) / 2, font: [cs.fontSize, cs.fontWeight, cs.letterSpacing, cs.fontFamily.split(",")[0]].join(" ") }; };
+    if (${JSON.stringify(kind)} === "field") { const el = document.activeElement; const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); m[${JSON.stringify(key)}] = at(el, { left: r.left + parseFloat(cs.paddingLeft) + parseFloat(cs.borderLeftWidth), top: r.top, height: r.height }); }
+    else { let node = null; for (const root of document.querySelectorAll(${JSON.stringify(scope)})) { const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); while ((node = walk.nextNode())) { if (node.textContent.trim() === ${JSON.stringify(text)} && node.parentElement.getClientRects().length > 0 && !node.parentElement.closest("[role=menu],[role=alert],header")) break; } if (node) break; } if (!node) return "no label " + ${JSON.stringify(text)}; const range = document.createRange(); range.selectNodeContents(node); m[${JSON.stringify(key)}] = at(node.parentElement, range.getBoundingClientRect()); }
+    return JSON.stringify(m[${JSON.stringify(key)}]); })()`;
+const same = (a, b) => `(() => { const m = window.__m ?? {}; const p = m[${JSON.stringify(a)}], q = m[${JSON.stringify(b)}]; if (!p || !q) return "unmeasured"; return JSON.stringify({ dx: q.x - p.x, dy: q.cy - p.cy, font: p.font === q.font ? "same" : p.font + " vs " + q.font }); })()`;
 
 export function inPlaceJobs() {
   const job = (name, steps, url = `${ORIGIN}/?fixtures=web-files`) => ({ name: `flow-inplace-${name}`, url, width: 1440, height: 900, settleMs: 2500, steps });
@@ -31,12 +41,15 @@ export function inPlaceJobs() {
       { eval: read(field) },
       { eval: `[document.activeElement?.getAttribute("aria-label"), document.activeElement?.selectionStart, document.activeElement?.selectionEnd].join(" ")` },
       { eval: typeInto(field, "drafts") },
+      { eval: measure("edit", "field") },
       { eval: press(field, "Enter") },
       { wait: 260 },
       shot("ide-new-folder-landed"),
       { wait: 1400 },
       shot("ide-new-folder-settled"),
       { eval: read("[role=treeitem]") },
+      { eval: measure("shown", "label", "drafts", "aside[aria-label=Files]") },
+      { eval: same("edit", "shown") },
     ]),
     job("ide-new-file-escape", [
       ...project,
@@ -53,11 +66,17 @@ export function inPlaceJobs() {
     ]),
     job("ide-rename-refused", [
       ...project,
+      { eval: measure("shown", "label", "package.json", "aside[aria-label=Files]") },
       { eval: rightClick(treeRow("/package.json")) },
       { wait: 400 },
       { eval: menu("Rename") },
       { wait: 450 },
       shot("ide-rename-open"),
+      { wait: 600 },
+      shot("ide-rename-open-later"),
+      { eval: `[document.activeElement?.tagName, document.activeElement?.selectionStart, document.activeElement?.selectionEnd, document.hasFocus()].join(" ")` },
+      { eval: measure("edit", "field") },
+      { eval: same("shown", "edit") },
       { eval: `[document.activeElement?.selectionStart, document.activeElement?.selectionEnd].join("-")` },
       { eval: typeInto(field, "README.md") },
       { eval: press(field, "Enter") },
@@ -66,6 +85,7 @@ export function inPlaceJobs() {
       { wait: 500 },
       shot("ide-rename-refused"),
       { eval: read("[role=alert]") },
+      { eval: `JSON.stringify({ field: document.querySelector("${field.replace(/"/g, '\\"')}")?.getBoundingClientRect(), why: document.querySelector("[role=alert].tooltip-bubble")?.getBoundingClientRect(), line: (() => { const l = document.querySelector(".inline-name-line"); if (!l) return null; const cs = getComputedStyle(l); return { rect: l.getBoundingClientRect(), deco: cs.textDecoration, opacity: cs.opacity, transform: cs.transform, color: getComputedStyle(document.activeElement).color }; })() })` },
       { eval: typeInto(field, "package.jsonc") },
       { eval: press(field, "Enter") },
       { wait: 900 },
@@ -103,21 +123,27 @@ export function inPlaceJobs() {
         shot("chaavi-new-folder-refused"),
         { eval: read("[role=alert]") },
         { eval: typeInto(field, "Travel") },
+        { eval: measure("edit", "field") },
         { eval: press(field, "Enter") },
         { wait: 1200 },
         shot("chaavi-new-folder-kept"),
         { eval: read("[role=treeitem]") },
+        { eval: measure("shown", "label", "Travel", "[role=tree]") },
+        { eval: same("edit", "shown") },
       ],
       `${ORIGIN}/chaavi?fixtures=normal`,
     ),
     job(
       "ghar-tag-rename",
       [
+        { eval: measure("shown", "label", "all lights", ".ghar-row") },
         { eval: rightClick(".ghar-row") },
         { wait: 400 },
         { eval: menu("Rename") },
         { wait: 450 },
         shot("ghar-tag-rename-open"),
+        { eval: measure("edit", "field") },
+        { eval: same("shown", "edit") },
         { eval: read("input[aria-label='Tag name']") },
         { eval: press("input[aria-label='Tag name']", "Escape") },
         { wait: 500 },
@@ -195,9 +221,12 @@ function sidebarJobs(job, shot) {
         shot("side-tab-rename-open"),
         { eval: readSide },
         { eval: typeInto(sideField, "Build shell") },
+        { eval: measure("edit", "field") },
         { eval: press(sideField, "Enter") },
         { wait: 900 },
         shot("side-tab-rename-kept"),
+        { eval: measure("shown", "label", "Build shell", ".web-side") },
+        { eval: same("edit", "shown") },
         { eval: `JSON.stringify({ focused: document.activeElement?.getAttribute("aria-label"), rows: [...document.querySelectorAll(".web-side [role=listitem]")].map((r) => r.getAttribute("aria-label")).join(" | "), alerts: [...document.querySelectorAll("[role=alert]")].map((a) => a.textContent).join(" | ") })` },
       ],
       shells,
@@ -205,11 +234,14 @@ function sidebarJobs(job, shot) {
     job(
       "side-workspace-rename",
       [
+        { eval: measure("shown", "label", "School", ".web-side .web-ws") },
         { eval: `${row(".web-side .web-section button.web-row", "School")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 200, clientY: 700 })); 0` },
         { wait: 400 },
         { eval: menu("Rename") },
         { wait: 450 },
         shot("side-workspace-rename-open"),
+        { eval: measure("edit", "field") },
+        { eval: same("shown", "edit") },
         { eval: readSide },
         { eval: press(sideField, "Escape") },
         { wait: 600 },
@@ -226,6 +258,7 @@ function sidebarJobs(job, shot) {
         shot("side-new-workspace-opening"),
         { wait: 400 },
         shot("side-new-workspace-open"),
+        { eval: measure("edit", "field") },
         { eval: typeInto(sideField, "Taxes") },
         { wait: 200 },
         { eval: readSide },
@@ -233,6 +266,8 @@ function sidebarJobs(job, shot) {
         { wait: 1200 },
         shot("side-new-workspace-kept"),
         { eval: readSide },
+        { eval: measure("shown", "label", "New workspace", ".web-side .web-ws") },
+        { eval: same("edit", "shown") },
       ],
       url,
     ),
