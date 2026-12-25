@@ -116,3 +116,20 @@ describe("Tree", () => {
     expect(items().map((el) => el.textContent)).toEqual(["folder", "child"]);
   });
 });
+
+describe("Tree inside a list that owns the keyboard", () => {
+  it("draws listitem stops, toggles on Left and Right, and indents a caller's own rows under their parent", async () => {
+    const onToggle = vi.fn();
+    const rows: TreeRowData[] = [
+      { id: "f", depth: 0, label: "folder", expandable: true, open: true },
+      { id: "t", depth: 1, kind: "row", body: <button>tab</button> },
+    ];
+    await act(async () => root.render(<Tree label="R" semantics="rows" chevrons={false} rows={rows} onToggle={onToggle} />));
+    expect(host.querySelector("[role=tree]")).toBeNull();
+    const row = host.querySelector<HTMLElement>("[role=listitem]")!;
+    expect(row.getAttribute("data-nav")).toBe("");
+    expect(host.querySelectorAll(".tree-elbow").length).toBe(1);
+    await press(row, "ArrowLeft");
+    expect(onToggle).toHaveBeenCalledWith("f", false);
+  });
+});

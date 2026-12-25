@@ -216,9 +216,7 @@
 
   /* A drag over a row says where the item would land: a sage line along the row's top or bottom edge. */
   .web-row[data-edge="before"]::before,
-  .web-row[data-edge="after"]::after,
-  .web-side [data-disclosure="folder"][data-edge="before"]::before,
-  .web-side [data-disclosure="folder"][data-edge="after"]::after {
+  .web-row[data-edge="after"]::after {
     content: "";
     position: absolute;
     left: 8px;
@@ -229,13 +227,11 @@
     pointer-events: none;
   }
 
-  .web-row[data-edge="before"]::before,
-  .web-side [data-disclosure="folder"][data-edge="before"]::before {
+  .web-row[data-edge="before"]::before {
     top: -1px;
   }
 
-  .web-row[data-edge="after"]::after,
-  .web-side [data-disclosure="folder"][data-edge="after"]::after {
+  .web-row[data-edge="after"]::after {
     bottom: -1px;
   }
 
@@ -246,8 +242,7 @@
     box-shadow: 0 0 0 3px var(--sage-faint);
   }
 
-  .web-row[data-lifted],
-  .web-side [data-disclosure="folder"][data-lifted] {
+  .web-row[data-lifted] {
     opacity: 0.4;
   }
 

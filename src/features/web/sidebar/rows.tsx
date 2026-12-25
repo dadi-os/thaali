@@ -132,7 +132,6 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
   const closes = !parked;
   const away = isAway(tab, here);
   return (
-    <motion.div {...ROW}>
     <Tooltip content={tip} className="block w-full">
       <div
         role="listitem"
@@ -196,7 +195,6 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
         </button>
       </div>
     </Tooltip>
-    </motion.div>
   );
 }
 

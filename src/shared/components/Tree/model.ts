@@ -1,7 +1,7 @@
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 
-/** What a {@link TreeRowData} is: a real row, a stand-in for a folder still listing or empty or failed, or a caller's own content (a name field) laid out as a row. */
-export type TreeRowKind = "item" | "loading" | "empty" | "error" | "custom";
+/** What a {@link TreeRowData} is: a real row, a stand-in for a folder still listing or empty or failed, a caller's own content (a name field) laid out as a row (`custom`), or a caller's own finished row (a tab with its own controls) that the tree only indents and ties to its parent with guide lines (`row`). */
+export type TreeRowKind = "item" | "loading" | "empty" | "error" | "custom" | "row";
 
 /** One line of a {@link Tree}, already in reading order: the tree draws what it is given and asks the caller to change it. */
 export type TreeRowData = {
@@ -25,8 +25,10 @@ export type TreeRowData = {
   hot?: boolean;
   /** Quieter type, for a nested level in a static list. */
   muted?: boolean;
-  /** `custom`: the content of the row. */
+  /** `custom` and `row`: the content of the row. */
   body?: ReactNode;
+  /** Attributes for this row's element, besides the tree's `rowProps`: drag and drop marks, key handlers, a class. */
+  props?: HTMLAttributes<HTMLDivElement> & { [attribute: `data-${string}`]: string | undefined };
   /** `error`: what happens on Retry. */
   onRetry?: () => void;
 };

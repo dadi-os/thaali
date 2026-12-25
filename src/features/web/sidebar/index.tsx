@@ -11,6 +11,7 @@ import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
 import { useSize } from "../../../shared/hooks/useSize";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { formatAge } from "../../../shared/lib/ux/time";
+import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
@@ -31,15 +32,15 @@ import { tabCard, workspaceTip } from "../tips";
 import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
-import { Expandable } from "../../../shared/ui/Expandable";
+import { Tree, type TreeRowData } from "../../../shared/components/Tree";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
 import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
-import { AgentTabRow, AgentWorkspaceRow, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { AgentTabRow, AgentWorkspaceRow, dragAttrs, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useOpenFolders, useSidebarChoices } from "./state";
-import { FolderRow } from "./folderRow";
+import { FolderName } from "./FolderName";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], folders: [], tabs: [] };
 /** How long a dragged tab rests over a closed folder before it opens, in ms. */
@@ -369,34 +370,72 @@ export function WebSidebar() {
     const list = () => tabActions(tree, tab, handlers);
     return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
-  const folderRowOf = (member: NasWebFolder) => {
-    const rows = folderTabs(tree, member.workspace_id, member.id);
-    const list = () => folderActions(tree, member, handlers);
-    return (
-      <FolderRow
-        key={member.id}
-        folder={member}
-        count={rows.length}
-        open={openFolders.isOpen(member.id)}
-        holdsOpenTab={rows.some((row) => row.id === openId)}
-        renaming={namingFolder === member.id}
-        actions={list}
-        drag={drag}
-        onToggle={() => openFolders.toggle(member.id)}
-        onName={(name) => nameFolder(member, name)}
-        onRename={() => setNamingFolder(member.id)}
-        onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")}
-      >
-        {rows.length === 0 ? [<span key="empty" className="block px-3 py-1.5 text-[12.5px] text-ink-faint">Empty</span>] : rows.map(tabRow)}
-      </FolderRow>
-    );
-  };
-  const zoneMark = (zone: Tier) => (drag.markOf("zone", zone).hot === true ? "" : undefined);
-  const root = workspace === null ? { pinned: [], temporary: [] } : rootEntries(tree, workspace.id);
-  const entryRow = (entry: RootEntry) => (entry.kind === "tab" ? tabRow(entry.tab) : folderRowOf(entry.folder));
-  const emptyTabs = workspace !== null && root.pinned.length + root.temporary.length === 0;
+  const zoneMark = (tier: Tier) => (drag.markOf("zone", tier).hot === true ? "" : undefined);
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
   const keepRoom = dragsTab ? 32 : undefined;
+  const folderContext = useContextActions((target) => {
+    const id = target.closest("[data-folder]")?.getAttribute("data-folder");
+    const member = id === null || id === undefined ? undefined : tree.folders.find((candidate) => candidate.id === id);
+    return member === undefined ? null : folderActions(tree, member, handlers);
+  });
+  /** The folder as a row of the shared Tree, and its tabs under it while it is open: a row that does nothing a menu or key does not also offer. */
+  const folderRows = (member: NasWebFolder): TreeRowData[] => {
+    const members = folderTabs(tree, member.workspace_id, member.id);
+    const open = openFolders.isOpen(member.id);
+    const list = () => folderActions(tree, member, handlers);
+    const renaming = namingFolder === member.id;
+    const { onPointerDown, ...attrs } = dragAttrs(drag, "folder", member.id, member.name);
+    return [
+      {
+        id: `folder:${member.id}`,
+        depth: 0,
+        label: renaming ? <FolderName name={member.name} onName={(name) => nameFolder(member, name)} /> : <span dir="auto">{member.name}</span>,
+        icon: <Icon name={open ? "folderOpen" : "folder"} size={16} />,
+        trailing: members.length === 0 ? undefined : members.length,
+        expandable: true,
+        open,
+        selected: members.some((row) => row.id === openId) && !open,
+        props: {
+          ...attrs,
+          className: "web-row",
+          onPointerDown,
+          onKeyDown: (event) => {
+            if (renaming) {
+              return;
+            }
+            if (event.key === "F2") {
+              event.preventDefault();
+              setNamingFolder(member.id);
+            } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+              event.preventDefault();
+              runAction(list(), event.key === "ArrowUp" ? "move-up" : "move-down");
+            }
+          },
+          "data-folder": member.id,
+        },
+      },
+      ...(open ? (members.length === 0 ? [{ id: `empty:${member.id}`, depth: 1, kind: "empty" as const }] : members.map((tab) => ({ id: `tab:${tab.id}`, depth: 1, kind: "row" as const, body: tabRow(tab) }))) : []),
+    ];
+  };
+  const entryRows = (entries: RootEntry[]): TreeRowData[] => entries.flatMap((entry) => (entry.kind === "tab" ? [{ id: `tab:${entry.tab.id}`, depth: 0, kind: "row" as const, body: tabRow(entry.tab) }] : folderRows(entry.folder)));
+  /** A tier of the list: its tabs and folders as one ordered Tree, the zone a dragged row can be dropped on. */
+  const zone = (tier: Tier, entries: RootEntry[]) => (
+    <Tree
+      semantics="rows"
+      animated
+      chevrons={false}
+      label={tier === "pinned" ? "Pinned tabs" : "Tabs"}
+      rows={entryRows(entries)}
+      rowHeight="var(--web-row-h)"
+      glyph={16}
+      text="text-[13.5px]"
+      containerProps={{ ...folderContext, className: "web-zone flex-none", "data-drop": `zone:${tier}`, "data-hot": zoneMark(tier), style: { minHeight: keepRoom } }}
+      onActivate={(id) => id.startsWith("folder:") && !drag.wasDragged() && openFolders.toggle(id.slice("folder:".length))}
+      onToggle={(id) => openFolders.toggle(id.slice("folder:".length))}
+    />
+  );
+  const root = workspace === null ? { pinned: [], temporary: [] } : rootEntries(tree, workspace.id);
+  const emptyTabs = workspace !== null && root.pinned.length + root.temporary.length === 0;
   const workspaceRow = (member: NasWebWorkspace) => {
     if (isPendingWorkspace(member.id)) {
       const failedCreate = webOutbox.creatingWorkspaces().some((entry) => entry.workspace.id === member.id && entry.failed);
@@ -445,9 +484,7 @@ export function WebSidebar() {
                     </>
                   ) : (
                     <>
-                      <div className="web-zone flex flex-none flex-col" data-drop="zone:pinned" data-hot={zoneMark("pinned")} style={{ minHeight: keepRoom }}>
-                        <AnimatePresence initial={false}>{root.pinned.map(entryRow)}</AnimatePresence>
-                      </div>
+                      {zone("pinned", root.pinned)}
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
                       {making === null ? null : (
                         <button type="button" data-nav="" onClick={() => newTab(making)} title="New tab (⌘T)" className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
@@ -458,9 +495,7 @@ export function WebSidebar() {
                           <span className="flex-none text-[12px] text-ink-faint">⌘T</span>
                         </button>
                       )}
-                      <div className="web-zone flex flex-none flex-col" data-drop="zone:temporary" data-hot={zoneMark("temporary")} style={{ minHeight: keepRoom }}>
-                        <AnimatePresence initial={false}>{root.temporary.map(entryRow)}</AnimatePresence>
-                      </div>
+                      {zone("temporary", root.temporary)}
                       {emptyTabs ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No tabs open in this workspace</span> : null}
                     </>
                   )}
@@ -477,9 +512,20 @@ export function WebSidebar() {
                 <AnimatePresence initial={false}>
                   {groups.length === 0 ? null : (
                     <motion.div key="agents" {...SECTION} data-agent-folder="" className="flex flex-none flex-col overflow-hidden">
-                      <Expandable look="folder" title="Agents" trailing={groups.length} open={agentsOpen} onToggle={() => setAgentsOpen((held) => !held)}>
-                        {groups.map((group) => agentWorkspaceRow(group.workspace))}
-                      </Expandable>
+                      <Tree
+                        animated
+                        chevrons={false}
+                        label="Agents"
+                        rows={[
+                          { id: "agents", depth: 0, label: "Agents", icon: <Icon name={agentsOpen ? "folderOpen" : "folder"} size={16} />, trailing: groups.length, expandable: true, open: agentsOpen, props: { className: "web-row" } },
+                          ...(agentsOpen ? groups.map((group) => ({ id: `agent:${group.workspace.id}`, depth: 1, kind: "row" as const, body: agentWorkspaceRow(group.workspace) })) : []),
+                        ]}
+                        rowHeight="var(--web-row-h)"
+                        glyph={16}
+                        text="text-[13.5px]"
+                        onActivate={() => setAgentsOpen((held) => !held)}
+                        onToggle={() => setAgentsOpen((held) => !held)}
+                      />
                     </motion.div>
                   )}
                 </AnimatePresence>
