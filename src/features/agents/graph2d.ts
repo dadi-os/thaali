@@ -127,7 +127,7 @@ const overlaps = (a: Box, b: Box) => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 &
  * names that stick out (twice over, since the names change the scale that changes the names), then places each name
  * beside its node on the side it faces, the other side, then lifted or dropped by a line or two on either side, taking the
  * first spot that stays in the box and covers no node and no earlier name; when none is clear it takes the one that
- * collides least. Names written together never overlap: the one that matters less is left out. The
+ * collides least. Names written together never overlap: the one that matters less is left out, as is one the box would cut through. The
  * positions, the box and every placement depend on the forest and `reserve` alone, never on which agents are live;
  * `labels` only picks which of the placed names are written.
  */
@@ -238,9 +238,15 @@ export function viewForest(forest: { nodes: ForestNode[]; links: ForestLink[] },
   const wanted = (n: ForestNode) => labels === "all" || (labels === "live" && (n.state === "working" || n.state === "waiting")) || (labels === "roots" && n.depth === 1);
   const rank = (n: ForestNode) => (n.state === "working" ? 0 : n.state === "waiting" ? 10 : 20) + n.depth;
   const nameBox = (n: ForestNode, at: GraphLabel = names.get(n)!) => boxOf(n, at.right, at.dy);
+  /** What the SVG shows: the box, and what is left beside it when the container is a different shape. */
+  const midX = viewBox[0] + viewBox[2] / 2;
+  const midY = viewBox[1] + viewBox[3] / 2;
+  const seen: Box = { x0: midX - unit(width) / 2, x1: midX + unit(width) / 2, y0: midY - unit(height) / 2, y1: midY + unit(height) / 2 };
   const shown = new Set<ForestNode>();
   for (const n of nodes.filter(wanted).sort((a, b) => rank(a) - rank(b))) {
-    if (![...shown].some((other) => overlaps(nameBox(n), nameBox(other)))) {
+    const box = nameBox(n);
+    const cut = box.x0 < seen.x0 || box.x1 > seen.x1 || box.y0 < seen.y0 || box.y1 > seen.y1;
+    if (!cut && ![...shown].some((other) => overlaps(box, nameBox(other)))) {
       shown.add(n);
     }
   }
