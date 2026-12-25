@@ -227,7 +227,7 @@ export function ChaaviPage() {
   const ready = state.kind === "ready";
   const canAdd = ready || state.kind === "empty";
 
-  // A new or edited item takes the detail pane until it is saved or left.
+  // A new or edited item takes the page's body until it is saved or left.
   const form =
     overlay?.kind === "create" || overlay?.kind === "edit" ? (
       <ItemForm
@@ -253,7 +253,9 @@ export function ChaaviPage() {
     const narrow = width < FOLDER_PANE_FROM;
     const wideList = width >= WIDE_LIST_FROM;
     let body;
-    if (unconfigured) {
+    if (form !== null) {
+      body = form;
+    } else if (unconfigured) {
       body = (
         <Card style={{ flex: 1, minWidth: 0 }}>
           <StateView kind="empty" title="Vault unconfigured" detail="On the box, run dadi keys set CHAAVI_EMAIL and CHAAVI_PASSWORD" />
@@ -280,7 +282,7 @@ export function ChaaviPage() {
         </Card>
       );
     } else if (state.kind === "empty") {
-      body = form ?? (
+      body = (
         <Card style={{ flex: 1, minWidth: 0 }}>
           <StateView kind="empty" title="The vault is empty" detail="Create your first login or secure note." />
         </Card>
@@ -288,7 +290,7 @@ export function ChaaviPage() {
     } else {
       const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} width={narrow ? 300 : wideList ? 400 : 340} />;
       const detail =
-        form ?? (selected === null ? (
+        selected === null ? (
           <Card style={{ flex: 1, minWidth: 0 }}>
             <StateView kind="empty" title="No item open" detail="Nothing in the list to open." />
           </Card>
@@ -304,7 +306,7 @@ export function ChaaviPage() {
             onScope={setScope}
             now={now}
           />
-        ));
+        );
       body = narrow ? (
         <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 12, minHeight: 0 }}>
           {list}
@@ -352,7 +354,7 @@ export function ChaaviPage() {
             title="Chaavi"
             meta={ready ? `${items.length} items` : undefined}
             trailing={
-              canAdd ? (
+              canAdd && form === null ? (
                 <Button tone="fill" size="lg" icon="plus" onClick={() => setOverlay({ kind: "create", draft: emptyDraft("login", activeScope.kind === "folder" ? (folders.find((folder) => folder.name === activeScope.path)?.id ?? null) : null) })}>
                   New item
                 </Button>
