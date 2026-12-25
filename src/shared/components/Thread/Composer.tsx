@@ -141,9 +141,7 @@ export function Composer({
           >
             <AnimatePresence initial={false}>
               {(dragging === null && !carried) || !connected ? null : (
-                <motion.div key="drop" {...FADE} style={{ backgroundColor: "var(--bone)", backgroundImage: dragging?.over !== false ? "linear-gradient(var(--sage-fill), var(--sage-fill))" : "none" }} className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] text-[13px] transition-colors duration-slow ease-dadi ${dragging?.over !== false ? "text-ink" : "text-ink-faint"}`}>
-                  Drop to link
-                </motion.div>
+                <motion.div key="drop" {...FADE} style={{ backgroundColor: "var(--bone)", backgroundImage: dragging?.over !== false ? "linear-gradient(var(--sage-fill), var(--sage-fill))" : "none" }} className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] text-[13px] transition-colors duration-slow ease-dadi ${dragging?.over !== false ? "text-ink" : "text-ink-faint"}`} />
               )}
             </AnimatePresence>
             {dragging?.ghost ? <DragGhost label={dragging.label} x={dragging.x} y={dragging.y} blocked={!dragging.over} /> : null}

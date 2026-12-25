@@ -15,7 +15,7 @@ import { formatAge } from "../../../shared/lib/ux/time";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
-import { FADE, listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
+import { listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
 import { Button, IconButton } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { DragGhost } from "../../../shared/ui/DragGhost";
@@ -76,15 +76,6 @@ function navigate(event: KeyboardEvent<HTMLElement>): void {
 function tabFolder(tree: NasWebTree, id: string | null): string | null {
   const tab = id === null ? undefined : tree.tabs.find((candidate) => candidate.id === id);
   return tab === undefined ? null : folderIdOf(tab);
-}
-
-/** What a drag under way says about itself while it hovers: what release would do, or why it would not. */
-function dragHint(ghostId: string, plan: DropPlan | null): string {
-  if (plan !== null) {
-    return plan.hint;
-  }
-  const kind = parseDrop(ghostId)?.kind;
-  return kind === "tab" ? "Drop between tabs, on a folder, or on a workspace to move it" : kind === "folder" ? "Drop on another folder to put it there" : "Drop between workspaces";
 }
 
 /** The sidebar's one line of heading: the name of the workspace on show, and, while the pointer or the keyboard is on it, the plus that makes something new in it. */
@@ -491,12 +482,8 @@ export function WebSidebar() {
             </div>
             <div className="web-section relative flex flex-none flex-col border-t border-rule" style={{ maxHeight: workspacesMaxHeight(body.height) }}>
               <div className="flex h-8 flex-none items-center gap-1 pr-2 pl-4">
-                <AnimatePresence initial={false} mode="wait">
-                  <motion.span key={ghost === null ? "label" : "hint"} {...FADE} className={`min-w-0 flex-1 ${ghost === null ? "text-[12.5px] font-semibold text-ink-muted" : `line-clamp-2 text-[12px] leading-4 ${plan !== null && !isDroppable(plan) ? "text-[var(--due-ink)]" : "text-ink-muted"}`}`} aria-live="polite">
-                    {ghost === null ? "Workspaces" : dragHint(ghost.id, plan)}
-                  </motion.span>
-                </AnimatePresence>
-                {ghost === null ? <IconButton icon="plus" label="New workspace" size={24} iconSize={14} className="flex-none text-ink-muted" disabled={naming !== null} onClick={newWorkspace} /> : null}
+                <span className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink-muted">Workspaces</span>
+                <IconButton icon="plus" label="New workspace" size={24} iconSize={14} className="flex-none text-ink-muted" disabled={naming !== null} onClick={newWorkspace} />
               </div>
               <div className="scroll flex min-h-0 flex-col gap-1 px-2 pt-0.5 pb-2.5" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 <AnimatePresence initial={false}>{mine.map(workspaceRow)}</AnimatePresence>

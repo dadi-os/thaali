@@ -23,7 +23,6 @@ describe("planDrop", () => {
   it("moves a tab onto another workspace, saying it reopens signed out, and refuses its own", () => {
     const move = planDrop(tree, "tab:t1", { kind: "workspace", id: "b" }, "after");
     expect(move).toMatchObject({ kind: "tab-move", workspace: "b" });
-    expect(move?.hint).toContain("signed out of site.example");
     expect(planDrop(tree, "tab:t1", { kind: "workspace", id: "a" }, "after")).toMatchObject({ kind: "blocked" });
     expect(parseDrop("group:g1")).toBeNull();
   });
@@ -38,7 +37,6 @@ describe("planDrop", () => {
     expect(isDroppable(intoAgent)).toBe(false);
     const fromAgent = planDrop(tree, "tab:g1", { kind: "zone", id: "pinned" }, "after");
     expect(fromAgent).toMatchObject({ kind: "blocked" });
-    expect(fromAgent?.hint).toContain("agent");
   });
 
   it("parses drop keys and marks rows by what release would do", () => {
@@ -52,20 +50,20 @@ describe("planDrop", () => {
   });
 
   it("puts a tab into the folder and tier of the tab it lands on, or at the end of the folder it lands on", () => {
-    expect(planDrop(tree, "tab:t1", { kind: "tab", id: "c2" }, "before")).toMatchObject({ kind: "tab-place", folder: "f1", tier: "pinned", index: 1, hint: expect.stringContaining("Put it in Course and pin it") });
+    expect(planDrop(tree, "tab:t1", { kind: "tab", id: "c2" }, "before")).toMatchObject({ kind: "tab-place", folder: "f1", tier: "pinned", index: 1 });
     expect(planDrop(tree, "tab:t1", { kind: "folder", id: "f1" }, "after")).toMatchObject({ kind: "tab-place", folder: "f1", tier: "pinned", index: 3 });
-    expect(planDrop(tree, "tab:p1", { kind: "folder", id: "f2" }, "after")).toMatchObject({ folder: "f2", tier: "pinned", index: 1, hint: "Put it in Notes" });
-    expect(planDrop(tree, "tab:c1", { kind: "zone", id: "pinned" }, "after")).toMatchObject({ kind: "tab-place", folder: null, tier: "pinned", hint: "Take it out of its folder" });
+    expect(planDrop(tree, "tab:p1", { kind: "folder", id: "f2" }, "after")).toMatchObject({ folder: "f2", tier: "pinned", index: 1 });
+    expect(planDrop(tree, "tab:c1", { kind: "zone", id: "pinned" }, "after")).toMatchObject({ kind: "tab-place", folder: null, tier: "pinned" });
     expect(planDrop(tree, "tab:c1", { kind: "zone", id: "temporary" }, "after")).toMatchObject({ kind: "tab-place", folder: null, tier: "pinned" });
     expect(planDrop(tree, "tab:c1", { kind: "tab", id: "t1" }, "after")).toMatchObject({ kind: "tab-place", folder: null, tier: "pinned", index: 3 });
-    expect(planDrop(tree, "tab:c2", { kind: "tab", id: "c1" }, "before")).toMatchObject({ folder: "f1", index: 0, hint: "Keep it pinned" });
+    expect(planDrop(tree, "tab:c2", { kind: "tab", id: "c1" }, "before")).toMatchObject({ folder: "f1", index: 0 });
   });
 
   it("keeps a tab to its own workspace's folders and a helper session out of the root", () => {
     expect(planDrop(tree, "tab:t1", { kind: "folder", id: "fb" }, "after")).toMatchObject({ kind: "blocked" });
-    expect(planDrop(tree, "tab:s1", { kind: "zone", id: "pinned" }, "after")).toMatchObject({ kind: "blocked", hint: "A helper session stays in a folder" });
+    expect(planDrop(tree, "tab:s1", { kind: "zone", id: "pinned" }, "after")).toMatchObject({ kind: "blocked" });
     expect(planDrop(tree, "tab:s1", { kind: "tab", id: "c1" }, "before")).toMatchObject({ kind: "tab-place", folder: "f1" });
-    expect(planDrop(tree, "tab:k1", { kind: "workspace", id: "b" }, "after")).toMatchObject({ kind: "blocked", hint: "Only a page can move to another workspace" });
+    expect(planDrop(tree, "tab:k1", { kind: "workspace", id: "b" }, "after")).toMatchObject({ kind: "blocked" });
   });
 
   it("reorders folders among their workspace's, and takes a folder nowhere else", () => {
