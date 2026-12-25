@@ -11,10 +11,13 @@ import { PlannerPage } from "./pages/PlannerPage";
 import { YaadPage } from "./pages/YaadPage";
 import { failureTarget, pushToast } from "./contexts/toasts";
 
-/** Every failed action (a toggle, a save, a send through a mutation) toasts its real error, folded per message. */
+/** Every failed action (a toggle, a save, a send through a mutation) toasts its real error, folded per message, unless it says why in place (`meta: { inline: true }`: a name refused under its field). */
 const queryClient = new QueryClient({
   mutationCache: new MutationCache({
-    onError: (err) => {
+    onError: (err, _variables, _context, mutation) => {
+      if (mutation.meta?.inline === true) {
+        return;
+      }
       pushToast({
         key: `mutation:${err.message}`,
         tone: "error",

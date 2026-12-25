@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
+import { InlineName } from "../../shared/ui/InlineName";
 import { Truncate } from "../../shared/ui/Truncate";
 import { formatClock, formatRelative } from "../../shared/lib/ux/time";
 import type { GharCommand, GharDevice } from "../../types/ghar";
@@ -105,24 +106,8 @@ export function Inspector({ device, tags, width, renaming, onRenaming, disabled,
       <div style={{ display: "flex", alignItems: "flex-start", gap: 12, padding: "18px 18px 12px" }}>
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 4 }}>
           {renaming ? (
-            <div style={{ display: "flex", alignItems: "center", height: 32, padding: "0 10px", margin: "0 -10px", borderRadius: 10, border: "1px solid var(--sage-line)", background: "var(--bone)" }}>
-              <input
-                className="cinp"
-                aria-label="Device name"
-                defaultValue={device.name}
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-0.015em", color: "var(--ink)" }}
-                onBlur={(event) => rename(event.currentTarget.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.currentTarget.blur();
-                  } else if (event.key === "Escape") {
-                    onRenaming(false);
-                  }
-                }}
-              />
+            <div style={{ display: "flex", alignItems: "center", height: 26 }}>
+              <InlineName value={device.name} label="Device name" maxLength={60} onSubmit={rename} onCancel={() => onRenaming(false)} className="text-[20px] font-semibold tracking-[-0.015em]" />
             </div>
           ) : (
             <button type="button" title="Rename" disabled={disabled} onClick={() => onRenaming(true)} style={{ display: "block", minWidth: 0, textAlign: "left" }}>

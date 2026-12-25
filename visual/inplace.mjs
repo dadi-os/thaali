@@ -72,6 +72,43 @@ export function inPlaceJobs() {
       shot("ide-rename-kept"),
     ]),
     ...sidebarJobs(job, shot),
+    job(
+      "chaavi-new-folder",
+      [
+        { eval: `document.querySelector("button[aria-label='New folder']").click(); 0` },
+        { wait: 80 },
+        shot("chaavi-new-folder-opening"),
+        { wait: 400 },
+        shot("chaavi-new-folder-open"),
+        { eval: read(field) },
+        { eval: typeInto(field, "Banking") },
+        { eval: press(field, "Enter") },
+        { wait: 400 },
+        shot("chaavi-new-folder-refused"),
+        { eval: read("[role=alert]") },
+        { eval: typeInto(field, "Travel") },
+        { eval: press(field, "Enter") },
+        { wait: 1200 },
+        shot("chaavi-new-folder-kept"),
+        { eval: read("[role=treeitem]") },
+      ],
+      `${ORIGIN}/chaavi?fixtures=normal`,
+    ),
+    job(
+      "ghar-tag-rename",
+      [
+        { eval: rightClick(".ghar-row") },
+        { wait: 400 },
+        { eval: menu("Rename") },
+        { wait: 450 },
+        shot("ghar-tag-rename-open"),
+        { eval: read("input[aria-label='Tag name']") },
+        { eval: press("input[aria-label='Tag name']", "Escape") },
+        { wait: 500 },
+        shot("ghar-tag-rename-left"),
+      ],
+      `${ORIGIN}/ghar?fixtures=normal`,
+    ),
   ];
 }
 

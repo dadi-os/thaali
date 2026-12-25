@@ -8,6 +8,7 @@ import { Button, IconButton } from "../../shared/ui/Button";
 import { Caret } from "../../shared/ui/Caret";
 import { Icon } from "../../shared/ui/Icon";
 import { Switch } from "../../shared/ui/Switch";
+import { InlineName } from "../../shared/ui/InlineName";
 import { Truncate } from "../../shared/ui/Truncate";
 import type { GharDevice } from "../../types/ghar";
 import { Slider, useDraft } from "./controls";
@@ -111,33 +112,20 @@ export function TagGroup({ group, layout, open, onOpen, renaming, onRenaming, se
     <section aria-label={group.name} className="card ghar-card" data-layout={layout.mode}>
       <div {...context} className="ghar-row">
         <div className="ghar-row__lead">
-          {renaming ? (
-            <div style={{ display: "flex", alignItems: "center", height: 34, width: 240, maxWidth: "100%", padding: "0 12px", marginLeft: 6, borderRadius: 10, border: "1px solid var(--sage-line)", background: "var(--bone)" }}>
-              <input
-                className="cinp"
-                aria-label="Tag name"
-                defaultValue={group.name}
-                autoComplete="off"
-                spellCheck={false}
-                autoFocus
-                style={{ fontSize: 15, fontWeight: 600, color: "var(--ink)" }}
-                onBlur={(event) => {
-                  onRenaming(false);
-                  onRename(event.currentTarget.value);
-                }}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.currentTarget.blur();
-                  } else if (event.key === "Escape") {
-                    onRenaming(false);
-                  }
-                }}
-              />
-            </div>
-          ) : !listed ? (
+          {!listed ? (
             <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0, padding: "12px 0 8px" }}>
-              <Truncate text={group.name} style={{ fontSize: 17, fontWeight: 600, lineHeight: "22px" }} />
+              {renaming ? (
+                <span style={{ display: "flex", height: 22, width: 280, maxWidth: "100%" }}>
+                  <InlineName value={group.name} label="Tag name" maxLength={60} onSubmit={(name) => (onRenaming(false), onRename(name))} onCancel={() => onRenaming(false)} className="text-[17px] leading-[22px] font-semibold" />
+                </span>
+              ) : (
+                <Truncate text={group.name} style={{ fontSize: 17, fontWeight: 600, lineHeight: "22px" }} />
+              )}
               <div style={{ display: "flex", gap: 10, minWidth: 0, lineHeight: "18px" }}>{state}</div>
+            </div>
+          ) : renaming ? (
+            <div style={{ display: "flex", alignItems: "center", gap: 10, height: 40, width: 280, maxWidth: "100%", paddingLeft: 38 }}>
+              <InlineName value={group.name} label="Tag name" maxLength={60} onSubmit={(name) => (onRenaming(false), onRename(name))} onCancel={() => onRenaming(false)} className="text-[15px] font-semibold" />
             </div>
           ) : (
             <button

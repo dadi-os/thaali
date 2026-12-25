@@ -7,6 +7,7 @@ import type { QueryRequest } from "../../types/yaad";
 import type { AttendedRequest, RsvpRequest, PlansRequest, TaskDoneRequest, TasksRequest } from "../../types/planner";
 import type { Scenario } from "../scenario";
 import * as chaavi from "./chaavi";
+import type { ChaaviFolder } from "../../types/chaavi";
 import { FixtureFiles } from "./files";
 import * as ghar from "./ghar";
 import * as hath from "./hath";
@@ -82,7 +83,7 @@ export class Fixtures {
       case "ghar":
         return this.ghar(route, body);
       case "chaavi":
-        return this.chaavi(route);
+        return this.chaavi(route, body);
     }
   }
 
@@ -363,11 +364,25 @@ export class Fixtures {
     }
   }
 
-  private chaavi(route: string): unknown {
+  /** The vault's folders as this page has changed them: made, renamed and deleted, as Chaavi keeps them. */
+  private vaultFolders: ChaaviFolder[] | null = null;
+
+  private chaavi(route: string, body: unknown): unknown {
     const s = this.scenario;
+    const folders = (this.vaultFolders ??= chaavi.folders(s));
     if (route === "GET /health") return chaavi.health();
     if (route === "GET /v1/items") return { items: chaavi.items(s) };
-    if (route === "GET /v1/folders") return { folders: chaavi.folders(s) };
+    if (route === "GET /v1/folders") return { folders };
+    if (route === "POST /v1/folders") {
+      const made = { id: `f0000000-0000-4000-8000-${String(100 + folders.length).padStart(12, "0")}`, name: (body as { name: string }).name };
+      this.vaultFolders = [...folders, made];
+      return made;
+    }
+    const folder = /^(PATCH|DELETE) \/v1\/folders\/([^/]+)$/.exec(route);
+    if (folder !== null) {
+      this.vaultFolders = folder[1] === "DELETE" ? folders.filter((one) => one.id !== folder[2]) : folders.map((one) => (one.id === folder[2] ? { ...one, name: (body as { name: string }).name } : one));
+      return folder[1] === "DELETE" ? undefined : this.vaultFolders.find((one) => one.id === folder[2]);
+    }
     if (/^POST \/v1\/items\/[^/]+\/used$/.test(route)) return { at: new Date().toISOString(), by: "thaali", how: "copy" };
     if (/^POST \/v1\/items\/[^/]+\/totp$/.test(route)) return chaavi.totp();
     throw new Error(`fixtures: no route for chaavi ${route}`);

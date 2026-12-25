@@ -25,7 +25,9 @@ import { Page } from "../shared/layout/Page";
 import { ConfirmDialog } from "../shared/overlay/ConfirmDialog";
 import { failureProps } from "../shared/lib/ux/moduleState";
 import { formatRelative } from "../shared/lib/ux/time";
-import type { ChaaviItem, ChaaviUpdateItem } from "../types/chaavi";
+import { pushToast } from "../contexts/toasts";
+import { failureFacts } from "../shared/states/failure";
+import type { ChaaviFolder, ChaaviItem, ChaaviUpdateItem } from "../types/chaavi";
 
 /** The page is narrower than this before the folder pane goes and the list and the open item share it. */
 const FOLDER_PANE_FROM = 800;
@@ -182,6 +184,7 @@ export function ChaaviPage() {
   });
 
   const folderOp = useMutation({
+    meta: { inline: true },
     mutationFn: (input: { op: "create"; path: string } | { op: "rename"; from: string; to: string } | { op: "delete"; id: string }): Promise<unknown> => {
       if (input.op === "create") {
         return chaavi.createFolder(input.path);
@@ -191,7 +194,7 @@ export function ChaaviPage() {
       }
       return chaavi.deleteFolder(input.id);
     },
-    onSettled: () => void invalidate(),
+    onSettled: () => invalidate(),
   });
 
   /** Stars or files an item, taken back by Cmd+Z. */
@@ -305,16 +308,22 @@ export function ChaaviPage() {
             busy={folderOp.isPending}
             hot={drag.hot}
             onScope={setScope}
-            onCreate={(path) => folderOp.mutate({ op: "create", path })}
+            onCreate={async (path) => {
+              const made = (await folderOp.mutateAsync({ op: "create", path })) as ChaaviFolder;
+              recordUndo({ label: `make ${path}`, undo: () => chaavi.deleteFolder(made.id).finally(invalidate) });
+            }}
             onRename={(from, to) => {
               if (activeScope.kind === "folder" && isWithin(activeScope.path, from)) {
                 setScope({ kind: "folder", path: to + activeScope.path.slice(from.length) });
               }
               const names = subtreeRenames(folders, from, to).map(({ id }) => ({ id, name: folders.find((folder) => folder.id === id)!.name }));
               const forget = recordUndo({ label: "rename the folder", undo: () => Promise.all(names.map(({ id, name }) => chaavi.renameFolder(id, name))).finally(invalidate) });
-              folderOp.mutate({ op: "rename", from, to }, { onError: forget });
+              return folderOp.mutateAsync({ op: "rename", from, to }).catch((failure: unknown) => {
+                forget();
+                throw failure;
+              });
             }}
-            onDelete={(id) => folderOp.mutate({ op: "delete", id })}
+            onDelete={(id) => folderOp.mutateAsync({ op: "delete", id }).catch((failure: unknown) => pushToast({ key: `chaavi-folder-delete:${id}`, tone: "error", title: "Couldn’t delete the folder", body: failureFacts(failure).message }))}
           />
           {list}
           {detail}

@@ -1,8 +1,8 @@
-import { useState, type ReactElement } from "react";
+import { useEffect, useState, type ReactElement } from "react";
 import { useContextActions } from "../../shared/interaction/contextMenu";
 import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
-import { Field, FIELD_INPUT } from "../../shared/ui/Field";
+import { InlineName } from "../../shared/ui/InlineName";
 import { Tree, type TreeRowData } from "../../shared/components/Tree";
 import { Icon, type IconName } from "../../shared/ui/Icon";
 import { Truncate } from "../../shared/ui/Truncate";
@@ -10,6 +10,15 @@ import type { ChaaviFolder, ChaaviItem, ChaaviItemType } from "../../types/chaav
 import { ITEM_TYPES, TYPE_META, type VaultScope } from "./draft";
 import { folderActions } from "./actions";
 import { buildFolderTree, joinPath, parentPath, type FolderNode } from "./folders";
+
+/** "New folder", or "New folder 2", 3…: the first that no sibling is called. */
+function freeName(taken: readonly string[]): string {
+  let name = "New folder";
+  for (let n = 2; taken.includes(name); n += 1) {
+    name = `New folder ${n}`;
+  }
+  return name;
+}
 
 /** The washed background and halo of a row an item is dragged over, or has just landed on. */
 const HOT_STYLE = { background: "var(--sage-active)", boxShadow: "0 0 0 3px var(--sage-faint)" } as const;
@@ -58,48 +67,6 @@ function GroupLabel({ children }: { children: string }) {
   );
 }
 
-type NameRowProps = {
-  initial: string;
-  /** The accessible name of the save control. */
-  save: string;
-  onSubmit: (name: string) => void;
-  onCancel: () => void;
-};
-
-/** The inline name field of a new or renamed folder: Enter or the check saves, Escape or the cross leaves. */
-function NameRow({ initial, save, onSubmit, onCancel }: NameRowProps) {
-  const [name, setName] = useState(initial);
-  const submit = () => {
-    if (name.trim() !== "") {
-      onSubmit(name.trim());
-    }
-  };
-  return (
-    <div className="flex-none">
-      <Field extra={<><IconButton icon="check" label={save} size={32} iconSize={14} onClick={submit} /><IconButton icon="close" label="Cancel" size={32} iconSize={14} onClick={onCancel} /></>}>
-      <input
-        className={`${FIELD_INPUT} text-[14px]`}
-        type="text"
-        aria-label="Folder name"
-        placeholder="Folder name"
-        autoComplete="off"
-        spellCheck={false}
-        autoFocus
-        value={name}
-        onChange={(event) => setName(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            submit();
-          } else if (event.key === "Escape") {
-            onCancel();
-          }
-        }}
-      />
-      </Field>
-    </div>
-  );
-}
-
 export type FolderPaneProps = {
   /** Every item in the vault, which the counts are of. */
   items: ChaaviItem[];
@@ -110,21 +77,35 @@ export type FolderPaneProps = {
   /** The key of the drop target a dragged item is over. */
   hot: string | null;
   onScope: (scope: VaultScope) => void;
-  /** Create the folder at this full path. */
-  onCreate: (path: string) => void;
-  /** Move the folder at `from`, with the folders under it, to the path `to`. */
-  onRename: (from: string, to: string) => void;
+  /** Create the folder at this full path; a rejection is said under its name. */
+  onCreate: (path: string) => Promise<unknown>;
+  /** Move the folder at `from`, with the folders under it, to the path `to`; a rejection is said under its name. */
+  onRename: (from: string, to: string) => Promise<unknown>;
   /** Delete the vault folder with this id; folders under it stay. */
   onDelete: (id: string) => void;
 };
 
 /**
  * The pane that narrows the list: all items, the favorites, each kind of item, the folder tree (collapse; add a subfolder, rename and
- * delete from its right-click menu) and No folder, every row with its count. Favorites, each folder and No folder take a dragged item.
+ * delete from its right-click menu) and No folder, every row with its count. A new folder stands in the tree as "New folder" with its name
+ * chosen (Escape keeps it) and a rename types over the row, both through the shared InlineName. Favorites, each folder and No folder take a dragged item.
  */
 export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate, onRename, onDelete }: FolderPaneProps) {
   const [editing, setEditing] = useState<FolderEdit | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [landed, setLanded] = useState<string | null>(null);
+  useEffect(() => {
+    if (landed === null) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setLanded(null), 1_200);
+    return () => clearTimeout(timer);
+  }, [landed]);
+  /** The name is kept: the field goes and the row it became glows once. */
+  const named = (path: string) => {
+    setEditing(null);
+    setLanded(path);
+  };
   const kinds = new Map<ChaaviItemType, number>();
   for (const item of items) {
     kinds.set(item.type, (kinds.get(item.type) ?? 0) + 1);
@@ -136,28 +117,12 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
   };
 
   const nameRow = (id: string, depth: number, body: ReactElement): TreeRowData => ({ id, depth, kind: "custom", body });
+  /** Why a folder cannot be called `name` beside its siblings under `parent` (`self` is the one being renamed), before Chaavi is asked. */
+  const refusal = (parent: string | null, self: string | null) => (name: string) =>
+    name.includes("/") ? "A folder name can’t contain a slash; nest it inside another instead." : name !== self && siblingsOf(parent).includes(name) ? `There is already a folder named “${name}” here.` : null;
 
   const rowsOf = (nodes: FolderNode[], depth: number): TreeRowData[] =>
     nodes.flatMap((node): TreeRowData[] => {
-      if (editing?.mode === "rename" && editing.path === node.path) {
-        return [
-          nameRow(
-            `rename:${node.path}`,
-            depth,
-            <NameRow
-              initial={node.name}
-              save="Save folder name"
-              onSubmit={(name) => {
-                setEditing(null);
-                if (name !== node.name) {
-                  onRename(node.path, joinPath(parentPath(node.path), name));
-                }
-              }}
-              onCancel={() => setEditing(null)}
-            />,
-          ),
-        ];
-      }
       if (editing?.mode === "delete" && editing.path === node.path && node.id !== null) {
         return [
           nameRow(
@@ -195,7 +160,19 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
         {
           id: node.path,
           depth,
-          label: node.name,
+          label:
+            editing?.mode === "rename" && editing.path === node.path ? (
+              <InlineName
+                value={node.name}
+                label="Folder name"
+                validate={refusal(parentPath(node.path), node.name)}
+                onSubmit={(name) => onRename(node.path, joinPath(parentPath(node.path), name)).then(() => named(joinPath(parentPath(node.path), name)))}
+                onCancel={() => setEditing(null)}
+                className="text-[14px]"
+              />
+            ) : (
+              node.name
+            ),
           icon: <Icon name={open ? "folderOpen" : "folder"} size={16} />,
           trailing: node.count,
           expandable,
@@ -207,25 +184,31 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
       ];
     });
 
-  const createRow = (parent: string | null, depth: number) =>
-    nameRow(
-      `new:${parent ?? ""}`,
-      depth,
-      <NameRow
-        initial=""
-        save="Add folder"
-        onSubmit={(name) => {
-          setEditing(null);
-          onCreate(joinPath(parent, name));
-        }}
+  const createRow = (parent: string | null, depth: number): TreeRowData => ({
+    id: `new:${parent ?? ""}`,
+    depth,
+    icon: <Icon name="folder" size={16} />,
+    label: (
+      <InlineName
+        create
+        value={freeName(siblingsOf(parent))}
+        label="New folder’s name"
+        validate={refusal(parent, null)}
+        onSubmit={(name) => onCreate(joinPath(parent, name)).then(() => named(joinPath(parent, name)))}
         onCancel={() => setEditing(null)}
-      />,
-    );
+        className="text-[14px]"
+      />
+    ),
+  });
 
   const nodes = buildFolderTree(folders, items);
   const byPath = new Map<string, FolderNode>();
   const index = (list: FolderNode[]) => list.forEach((node) => (byPath.set(node.path, node), index(node.children)));
   index(nodes);
+  /** The names of the folders right under `parent` (null: the top level). */
+  function siblingsOf(parent: string | null): string[] {
+    return (parent === null ? nodes : (byPath.get(parent)?.children ?? [])).map((node) => node.name);
+  }
   const rows = [...(editing?.mode === "create" && editing.parent === null ? [createRow(null, 0)] : []), ...rowsOf(nodes, 0)];
   const context = useContextActions((target) => {
     const node = byPath.get(target.closest("[data-tree-id]")?.getAttribute("data-tree-id") ?? "");
@@ -250,8 +233,8 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           rows={rows}
           rowHeight={40}
           containerProps={context}
-          rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `folder:${byPath.get(row.id)!.id}` })}
-          onActivate={(id) => onScope({ kind: "folder", path: id })}
+          rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `folder:${byPath.get(row.id)!.id}`, className: row.id === landed ? "landed" : undefined })}
+          onActivate={(id) => byPath.has(id) && onScope({ kind: "folder", path: id })}
           onToggle={(id, open) => setCollapsed((current) => (open ? current.filter((path) => path !== id) : [...current, id]))}
         />
         <ScopeRow icon="folder" name="No folder" count={items.filter((item) => item.folderId === null).length} selected={scope.kind === "none"} drop="none" hot={hot === "none"} onClick={() => onScope({ kind: "none" })} />
