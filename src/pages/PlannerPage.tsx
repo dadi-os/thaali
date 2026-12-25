@@ -9,7 +9,7 @@ import { DayView } from "../features/planner/DayView";
 import { DayLoading, MonthLoading, WeekLoading } from "../features/planner/Loading";
 import { MonthView } from "../features/planner/MonthView";
 import { monthPlans, plansOn } from "../features/planner/plans";
-import { SomedayModal } from "../features/planner/Someday";
+import { SomedayBoard } from "../features/planner/Someday";
 import { PlanDetailsContext } from "../features/planner/PlanButton";
 import { dayBadge, dayTasksKey, groupTasks, monthBadge } from "../features/planner/tasks";
 import { daySummary, periodSummary } from "../features/planner/timeState";
@@ -22,7 +22,8 @@ import { Page } from "../shared/layout/Page";
 import { StaleBanner, StateView } from "../shared/states/ModuleState";
 import { Truncate } from "../shared/ui/Truncate";
 import { Segmented } from "../shared/ui/Segmented";
-import { EASE, LEAVE_S, SLOW_S } from "../shared/motion";
+import { EASE, FADE, LEAVE_S, SLOW_S } from "../shared/motion";
+import { useDismiss } from "../shared/interaction/dismiss";
 import { useConnection } from "../shared/hooks/useConnection";
 import { useModuleState } from "../shared/hooks/useModuleState";
 import { failureProps } from "../shared/lib/ux/moduleState";
@@ -117,6 +118,8 @@ export function PlannerPage() {
       return next;
     });
   };
+  // Someday stands in for the calendar; Escape gives the calendar back.
+  useDismiss({ open: somedayOpen, onDismiss: () => setSomeday(false) });
   const setSomeday = (open: boolean) =>
     setParams((current) => {
       const next = new URLSearchParams(current);
@@ -171,34 +174,43 @@ export function PlannerPage() {
               title="Planner"
               meta={state.kind === "ready" ? summary : undefined}
               trailing={
-                view === "Day" ? undefined : (
-                  <Button tone="quiet" size="sm" onClick={() => setSomeday(true)}>
+                view === "Day" && !somedayOpen ? undefined : (
+                  <Button tone="quiet" size="sm" aria-pressed={somedayOpen} className={somedayOpen ? "hl-on" : ""} onClick={() => setSomeday(!somedayOpen)}>
                     Someday
                   </Button>
                 )
               }
             />
-            <div style={{ display: "flex", alignItems: "center", gap: 14, flex: "none", flexWrap: "nowrap" }}>
-              <Truncate text={title} style={{ flex: "0 1 auto", minWidth: 0, fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em" }} />
-              <div style={{ flex: 1 }} />
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <IconButton icon="back" label="Previous" onClick={() => move(-1)} />
-                <Button pill onClick={() => navigate(view, startOfDay(now))} style={{ fontWeight: 600 }}>
-                  Today
-                </Button>
-                <IconButton icon="chevron" label="Next" onClick={() => move(1)} />
-              </div>
-              <Segmented options={OPTIONS} value={view} onChange={(next) => navigate(next, anchor)} />
-            </div>
-            {state.kind === "ready" && state.stale !== null ? <StaleBanner text={`Showing what Yaad reported ${formatRelative(new Date(state.stale.since).toISOString(), now.getTime())}`} onRetry={() => void query.refetch()} /> : null}
-            <div className="relative flex min-h-0 flex-1 flex-col">
-              <AnimatePresence initial={false} mode="popLayout" custom={direction}>
-                <motion.div key={`${view}:${dateKey(anchor)}`} custom={direction} variants={GLIDE} initial="enter" animate="center" exit="exit" className="flex min-h-0 flex-1 flex-col">
-                  {renderBody(room.width > WIDE_FROM)}
+            <AnimatePresence initial={false} mode="popLayout">
+              {somedayOpen ? (
+                <motion.div key="someday" {...FADE} className="flex min-h-0 flex-1 flex-col">
+                  <SomedayBoard now={now} onOpenPlan={open} onOpenTask={(task, element) => popover.showTask(task, element.getBoundingClientRect())} />
                 </motion.div>
-              </AnimatePresence>
-            </div>
-            <SomedayModal open={somedayOpen} now={now} onClose={() => setSomeday(false)} onOpenPlan={open} onOpenTask={(task, element) => popover.showTask(task, element.getBoundingClientRect())} />
+              ) : (
+                <motion.div key="calendar" {...FADE} className="flex min-h-0 flex-1 flex-col gap-3">
+                <div style={{ display: "flex", alignItems: "center", gap: 14, flex: "none", flexWrap: "nowrap" }}>
+                  <Truncate text={title} style={{ flex: "0 1 auto", minWidth: 0, fontSize: 28, fontWeight: 600, letterSpacing: "-0.02em" }} />
+                  <div style={{ flex: 1 }} />
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <IconButton icon="back" label="Previous" onClick={() => move(-1)} />
+                    <Button pill onClick={() => navigate(view, startOfDay(now))} style={{ fontWeight: 600 }}>
+                      Today
+                    </Button>
+                    <IconButton icon="chevron" label="Next" onClick={() => move(1)} />
+                  </div>
+                  <Segmented options={OPTIONS} value={view} onChange={(next) => navigate(next, anchor)} />
+                </div>
+                {state.kind === "ready" && state.stale !== null ? <StaleBanner text={`Showing what Yaad reported ${formatRelative(new Date(state.stale.since).toISOString(), now.getTime())}`} onRetry={() => void query.refetch()} /> : null}
+                <div className="relative flex min-h-0 flex-1 flex-col">
+                  <AnimatePresence initial={false} mode="popLayout" custom={direction}>
+                    <motion.div key={`${view}:${dateKey(anchor)}`} custom={direction} variants={GLIDE} initial="enter" animate="center" exit="exit" className="flex min-h-0 flex-1 flex-col">
+                      {renderBody(room.width > WIDE_FROM)}
+                    </motion.div>
+                  </AnimatePresence>
+                </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </>
         )}
       </Page>

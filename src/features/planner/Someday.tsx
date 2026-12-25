@@ -6,7 +6,6 @@ import { pushToast } from "../../contexts/toasts";
 import { hath, isMeshOnline, planner } from "../../shared/api";
 import { agentsQueryOptions } from "../../shared/hooks/useEvents";
 import { useConnection } from "../../shared/hooks/useConnection";
-import { PreviewModal } from "../../shared/overlay/PreviewModal";
 import { StateView } from "../../shared/states/ModuleState";
 import { failureProps } from "../../shared/lib/ux/moduleState";
 import { formatAge, formatClock, formatDay } from "../../shared/lib/ux/time";
@@ -15,6 +14,7 @@ import type { ActionList } from "../../shared/interaction/actions";
 import { CheckCircle } from "../../shared/ui/CheckCircle";
 import { Expandable } from "../../shared/ui/Expandable";
 import { FIELD_INPUT, Field } from "../../shared/ui/Field";
+import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
 import type { AgentRecord } from "../../types/hath";
@@ -181,30 +181,23 @@ function Run<T extends { id: string; title: string }>({ label, items, render, ex
   );
 }
 
-export type SomedayModalProps = {
-  /** Whether the modal is showing. */
-  open: boolean;
+export type SomedayBoardProps = {
   /** The ticking clock. */
   now: Date;
-  /** Closes the modal. */
-  onClose: () => void;
   /** Opens a loose plan's card beside the chosen card. */
   onOpenPlan: (plan: Plan, element: Element) => void;
   /** Opens a task's card beside the chosen card. */
   onOpenTask: (task: Task, element: Element) => void;
 };
 
-/** The modal's panel: wide enough for three cards across, as tall as the window allows. */
-const PANEL = "h-[min(820px,calc(100%-96px))] w-[min(960px,calc(100%-48px))]";
-
 /**
- * Everything with no time on it, in a {@link PreviewModal} of its own: a board of floating cards, the Someday tasks (repeats folded under one row
+ * Everything with no time on it, on the planner page in place of the calendar (`?someday=1`): a board of floating cards, the Someday tasks (repeats folded under one row
  * with their count) and the plans that have a day but no end, over a strip of the next seven days. The only way to give a task a day is to ask the agent
  * that keeps it, so a card dragged onto a tile (or armed with S or "Schedule", then a tile, 1 to 7 or a date) sends that agent `Please schedule "…" for Fri, Nov 27.` as Ankur
  * and waits, showing "Asked … to schedule", until the task gains a close date and leaves; a failed send puts the card back with Retry, and one drop sends once. A task nobody keeps cannot take a day. Ticking is optimistic with Undo, the card staying struck for a moment before it collapses. Arrow keys move
  * between cards, Space ticks, Enter opens; the search narrows tasks and plans by title and keeper.
  */
-export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: SomedayModalProps) {
+export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps) {
   const tick = useTaskTick();
   const { tasks, plans, count, online, loading, failure, retry } = useSomeday();
   const agents = useQuery({ ...agentsQueryOptions, enabled: false });
@@ -374,21 +367,18 @@ export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: Som
   };
 
   return (
-    <PreviewModal
-      open={open}
-      onClose={onClose}
-      label="Someday"
-      panelClassName={PANEL}
-      title={<span className="text-[17px] leading-6 font-semibold tracking-[-0.015em] text-ink">Someday</span>}
-      subtitle={count === 0 ? "Nothing waiting for a time" : `${count} ${count === 1 ? "thing" : "things"} with no time yet`}
-      actions={
+    <Card style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div className="flex flex-none items-center gap-3 px-5 pt-4">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <span className="text-[17px] leading-6 font-semibold tracking-[-0.015em] text-ink">Someday</span>
+          <span className="text-[13px] text-ink-muted">{count === 0 ? "Nothing waiting for a time" : `${count} ${count === 1 ? "thing" : "things"} with no time yet`}</span>
+        </div>
         <div className="w-56">
           <Field extra={<Icon name="search" size={15} />}>
             <input className={FIELD_INPUT} aria-label="Search Someday" placeholder="Search" value={query} onChange={(event) => setQuery(event.target.value)} />
           </Field>
         </div>
-      }
-    >
+      </div>
       <div className="flex min-h-0 flex-1 flex-col">
         <div ref={board} className="scroll flex min-h-0 flex-1 flex-col gap-6 p-5">
           {body()}
@@ -398,6 +388,6 @@ export function SomedayModal({ open, now, onClose, onOpenPlan, onOpenTask }: Som
         )}
       </div>
       {drag.ghost === null ? null : <DragGhost label={drag.ghost.label} x={drag.ghost.x} y={drag.ghost.y} blocked={ghostBlocked} />}
-    </PreviewModal>
+    </Card>
   );
 }

@@ -236,6 +236,21 @@ export function inPlaceJobs() {
       `${ORIGIN}/?fixtures=normal`,
     ),
     job(
+      "planner-someday",
+      [
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Someday")?.click(); 0` },
+        { wait: 140 },
+        shot("planner-someday-swapping"),
+        { wait: 1100 },
+        shot("planner-someday"),
+        { eval: `JSON.stringify({ dialogs: document.querySelectorAll("[role=dialog]").length, url: location.search, pressed: document.querySelector("button[aria-pressed=true]")?.textContent ?? null })` },
+        { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` },
+        { wait: 900 },
+        { eval: `location.search` },
+      ],
+      `${ORIGIN}/planner?view=week&clock=11:00&fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },
