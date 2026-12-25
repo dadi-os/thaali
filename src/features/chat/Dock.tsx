@@ -106,6 +106,13 @@ export function Dock({
   };
 
   return (
+    <>
+    {/* Beside the dock, not in it: the dock clips what it holds as it grows, and the menu stands over it. */}
+    <div className="absolute inset-x-[14px] z-30" style={{ bottom: 14 + height }}>
+      <ErrorBoundary label="The link menu" compact>
+        <LinkMenu menu={link} />
+      </ErrorBoundary>
+    </div>
     <div className={classes} style={{ "--dh": `${height}px` } as CSSProperties} data-dock>
       <button type="button" className="d-idle" aria-label="Talk to Dadi" onClick={onOpen}>
         <span className="dglyph">
@@ -165,9 +172,6 @@ export function Dock({
             }
           }}
         >
-          <ErrorBoundary label="The link menu" compact>
-            <LinkMenu menu={link} />
-          </ErrorBoundary>
           <IconButton
             icon="plus"
             label="Add"
@@ -222,5 +226,6 @@ export function Dock({
         </div>
       </div>
     </div>
+    </>
   );
 }

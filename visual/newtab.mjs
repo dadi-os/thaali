@@ -63,6 +63,24 @@ export function linkMenuJobs() {
     job("website", [type("read @https://example.com/docs(v2)")]),
     job("empty", [type("see @zzqx")]),
     job("escaped", [type("see @card"), { wait: 400 }, { eval: press(area, "Escape") }]),
+    ...["@", "@card", "@zzqx"].map((words, index) => ({
+      name: `flow-linkmenu-dock-${index}`,
+      url: `${ORIGIN}/?fixtures=normal`,
+      width: 1440,
+      height: 900,
+      settleMs: 2500,
+      steps: [
+        { eval: `document.querySelector("[data-dock] .d-idle").click(); 0` },
+        { wait: 600 },
+        { eval: typeInto("[data-dock] textarea", `ask ${words}`) },
+        { wait: 1800 },
+        { shot: `flow-linkmenu-dock-${index}.png` },
+        { eval: `(() => { const list = document.querySelector("#link-menu-list"); const row = list?.querySelector("[role=option]"); if (!list) return "no menu"; const r = (row ?? list.parentElement).getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return (list.parentElement.contains(hit) ? "PASS seen" : "FAIL covered or clipped") + ", rows " + list.children.length; })()` },
+        { eval: press("[data-dock] textarea", "Enter") },
+        { wait: 400 },
+        { eval: `document.querySelector("[data-dock] textarea").value` },
+      ],
+    })),
   ];
 }
 
