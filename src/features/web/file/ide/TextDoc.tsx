@@ -255,12 +255,12 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
   const previews = surface.renders !== "none";
   const extra: ActionList = [
     { id: "doc.find", label: "Find and replace", icon: "search", shortcut: "mod+f", run: () => void runMenuAction("find.open") },
-    { id: "doc.goto", label: "Go to line…", shortcut: "ctrl+g", run: () => editor.current?.goToLine() },
-    { id: "doc.wrap", label: "Soft wrap", selected: editor.current?.wrapped() ?? false, keepOpen: true, run: () => editor.current?.toggleWrap() },
+    { id: "doc.goto", label: "Go to line…", icon: "target" as const, shortcut: "ctrl+g", run: () => editor.current?.goToLine() },
+    { id: "doc.wrap", label: "Soft wrap", icon: "wrap" as const, selected: editor.current?.wrapped() ?? false, keepOpen: true, run: () => editor.current?.toggleWrap() },
     ...(previews ? [{ id: "doc.preview", label: "Preview beside the text", icon: "eye" as const, selected: preview, run: () => (setSnapshot(editor.current?.text() ?? snapshot), setPreview(!preview)) }] : []),
     ...(doc.dirty ? [{ id: "doc.save", label: "Save now", icon: "check" as const, shortcut: "mod+s", run: () => void save() }] : []),
-    ...(comparison !== null && !diffing ? [{ id: "doc.changes", label: "Show changes", run: showChanges }] : []),
-    ...(changed !== undefined && changed !== "deleted" && head === null ? [{ id: "doc.head", label: "Show changes since the last commit", icon: "pulse" as const, run: () => void showHead() }] : []),
+    ...(comparison !== null && !diffing ? [{ id: "doc.changes", label: "Show changes", icon: "list" as const, run: showChanges }] : []),
+    ...(changed !== undefined && changed !== "deleted" && head === null ? [{ id: "doc.head", label: "Show uncommitted changes", icon: "pulse" as const, run: () => void showHead() }] : []),
   ];
   const source = useMemo(() => boxSource({ ...entry, modified: String(doc.base.etag) }), [entry, doc.base.etag]);
 

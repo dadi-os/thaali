@@ -133,7 +133,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
   const actionsFor = (entry: NasFileEntry | null, at: "tree" | "header" = "tree", clicks = false): ActionList => {
     const folder = folderOf(entry);
     return [
-      { id: "ide.new-file", label: "New file", icon: "plus", run: () => session.name({ kind: "create", folder, type: "file" }) },
+      { id: "ide.new-file", label: "New file", icon: "doc", run: () => session.name({ kind: "create", folder, type: "file" }) },
       ...fileActions(entry === null ? [] : [entry], {
         onNewFolder: () => session.name({ kind: "create", folder, type: "folder" }),
         onOpen: entry === null || clicks ? undefined : (one) => session.show(one.path),

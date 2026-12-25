@@ -6,7 +6,7 @@ import type { NasWebFillItem } from "../../types/nas";
 import { isTauriRuntime } from "./runtime";
 
 /** A menu row without its `run`: the overlay draws it and names the row chosen; the window that opened the menu runs it. */
-export type OverlayAction = { id: string; label: string; detail?: string; icon?: IconName; shortcut?: string; destructive?: boolean; disabledReason?: string; selected?: boolean; count?: number } | "separator";
+export type OverlayAction = { id: string; label: string; detail?: string; icon: IconName; shortcut?: string; destructive?: boolean; disabledReason?: string; selected?: boolean; count?: number } | "separator";
 
 /** What an overlay draws. */
 export type OverlaySurface =

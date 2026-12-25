@@ -115,10 +115,10 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
     () => [
       ...(mine ? [{ id: "rename", label: "Rename", icon: "pencil" as const, run: () => setRenaming(true) }] : []),
       { id: "find", label: "Find in scrollback", icon: "search" as const, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
-      { id: "clear", label: "Clear screen", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
+      { id: "clear", label: "Clear screen", icon: "eraser", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
       "separator" as const,
-      { id: "end", label: "End shell", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, run: close },
+      { id: "end", label: "End shell", icon: "power", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, run: close },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [mine, helper, task, tab.id, tab.title, phase.phase],

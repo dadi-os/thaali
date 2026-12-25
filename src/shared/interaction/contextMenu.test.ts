@@ -8,7 +8,7 @@ import { installContextMenu, useContextActions, type ContextRequest } from "./co
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function Row() {
-  const context = useContextActions(() => [{ id: "rename", label: "Rename", run: () => undefined }]);
+  const context = useContextActions(() => [{ id: "rename", label: "Rename", icon: "pencil", run: () => undefined }]);
   return createElement("div", context, createElement("button", { type: "button" }, "Folder"));
 }
 

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { tidyActions, type Action } from "./actions";
 import { matchesShortcut } from "./shortcuts";
 
-const action = (id: string): Action => ({ id, label: id, run: () => undefined });
+const action = (id: string): Action => ({ id, label: id, icon: "pencil", run: () => undefined });
 
 /** A key event with the modifiers a test sets. */
 function key(init: { key: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean }): KeyboardEvent {

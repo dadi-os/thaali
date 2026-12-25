@@ -33,6 +33,7 @@ const SHEET_WIDTH = 344;
 const KINDS = Object.keys(KIND_TOKEN) as NodeKind[];
 /** The name each kind goes by in the menu. */
 const KIND_CHIP = { person: "People", place: "Places", memory: "Memories", plan: "Plans", task: "Tasks" } as const satisfies Record<NodeKind, string>;
+const KIND_ICON = { person: "people", place: "map", memory: "brain", plan: "cal", task: "checklist" } as const satisfies Record<NodeKind, string>;
 /** The graph before Yaad has answered. */
 const EMPTY: GraphData = { nodes: [], edges: [] };
 
@@ -94,9 +95,9 @@ export function YaadPage() {
     return byKind;
   }, [graph.nodes]);
   const kindActions: ActionList = [
-    { id: "kind.all", label: "Everything", selected: kind === null, count: graph.nodes.length, run: () => setKind(null) },
+    { id: "kind.all", label: "Everything", icon: "graph", selected: kind === null, count: graph.nodes.length, run: () => setKind(null) },
     "separator",
-    ...KINDS.map((k) => ({ id: `kind.${k}`, label: KIND_CHIP[k], selected: kind === k, count: counts.get(k) ?? 0, run: () => setKind(k) })),
+    ...KINDS.map((k) => ({ id: `kind.${k}`, label: KIND_CHIP[k], icon: KIND_ICON[k], selected: kind === k, count: counts.get(k) ?? 0, run: () => setKind(k) })),
   ];
   const picked = matches?.size === 1 ? [...matches][0]! : (graph.nodes.find((n) => n.title.toLowerCase() === query.trim().toLowerCase())?.id ?? null);
 

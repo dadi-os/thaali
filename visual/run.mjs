@@ -1006,6 +1006,7 @@ function fileTabJobs() {
     job("git-ghost", [...inSrc, row("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),
+    job("file-menu", [...inSrc, { eval: `document.querySelector("button[aria-label='File menu']").click(); 0` }, { wait: 500 }]),
     job("enter-folder", [...project, { eval: `(() => { const el = document.querySelector('[role=treeitem][data-path$="/src"]'); for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); })(); 0` }, wait]),
     job("file-menu", [...inSrc, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
     job("folders-open", [...inSrc, row("/components"), { wait: 500 }, row("/src/components/Card.tsx"), wait]),
@@ -1047,6 +1048,7 @@ function terminalTabJobs() {
   const press = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   return [
     job("live", [open("thaali"), wait]),
+    job("more-menu", [open("thaali"), wait, { eval: `document.querySelector("button[aria-label='Terminal menu']").click(); 0` }, { wait: 500 }]),
     job("busy", [open("build"), wait]),
     job("long", [open("logs"), wait]),
     job("find", [open("thaali"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); 0` }, { wait: 500 }, { eval: `(() => { const el = document.querySelector("input[aria-label='Find in the terminal']"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "error"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),

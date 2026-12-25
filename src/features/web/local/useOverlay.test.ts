@@ -5,8 +5,8 @@ import { placeSurface } from "../../../overlay/Overlay";
 describe("describeActions", () => {
   it("strips run, tidies separators and runs a row by id", () => {
     const run = vi.fn();
-    const { rows, run: choose } = describeActions(["separator", { id: "a", label: "A", run }, "separator", "separator", { id: "b", label: "B", run: vi.fn() }]);
-    expect(rows).toEqual([{ id: "a", label: "A" }, "separator", { id: "b", label: "B" }]);
+    const { rows, run: choose } = describeActions(["separator", { id: "a", label: "A", icon: "pencil", run }, "separator", "separator", { id: "b", label: "B", icon: "pencil", run: vi.fn() }]);
+    expect(rows).toEqual([{ id: "a", label: "A", icon: "pencil" }, "separator", { id: "b", label: "B", icon: "pencil" }]);
     choose("a");
     expect(run).toHaveBeenCalledOnce();
   });

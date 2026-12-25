@@ -27,8 +27,8 @@ describe("MenuSurface", () => {
         <MenuSurface
           onChosen={vi.fn()}
           actions={[
-            { id: "all", label: "Everything", selected: true, count: 320, run: vi.fn() },
-            { id: "people", label: "People", count: 72, run: vi.fn() },
+            { id: "all", label: "Everything", icon: "graph", selected: true, count: 320, run: vi.fn() },
+            { id: "people", label: "People", icon: "people", count: 72, run: vi.fn() },
           ]}
         />,
       ),
@@ -47,8 +47,8 @@ describe("MenuSurface", () => {
         <MenuSurface
           onChosen={chosen}
           actions={[
-            { id: "rename", label: "Rename", run: vi.fn() },
-            { id: "delete", label: "Delete workspace", destructive: true, confirm: "Press again to erase it", run },
+            { id: "rename", label: "Rename", icon: "pencil", run: vi.fn() },
+            { id: "delete", label: "Delete workspace", icon: "trash", destructive: true, confirm: "Press again to erase it", run },
           ]}
         />,
       ),

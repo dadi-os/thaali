@@ -177,8 +177,8 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
       : [
           ...actionsFor(null),
           "separator" as const,
-          { id: "ide.hidden", label: "Show hidden files", selected: hidden, keepOpen: true, run: toggleHidden },
-          ...(session.above === null ? [] : [{ id: "ide.above", label: "Show the folder above", run: () => session.reroot(session.above!) }]),
+          { id: "ide.hidden", label: "Show hidden files", icon: "eye" as const, selected: hidden, keepOpen: true, run: toggleHidden },
+          ...(session.above === null ? [] : [{ id: "ide.above", label: "Show the folder above", icon: "folderOpen" as const, run: () => session.reroot(session.above!) }]),
         ];
   const files = (
     <div ref={treeFocus} className="flex min-h-0 flex-1 flex-col">

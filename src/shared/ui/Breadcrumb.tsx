@@ -107,7 +107,7 @@ export function Breadcrumb({ items, label = "Breadcrumb", className = "" }: Brea
         </Fragment>
       ))}
       <AnchoredMenu
-        actions={hidden.map((item, index) => ({ id: `crumb-${index}`, label: item.label, icon: item.icon, run: item.onSelect ?? (() => undefined), disabledReason: item.onSelect === undefined ? "Not a place to open" : undefined }))}
+        actions={hidden.map((item, index) => ({ id: `crumb-${index}`, label: item.label, icon: item.icon ?? "folder", run: item.onSelect ?? (() => undefined), disabledReason: item.onSelect === undefined ? "Not a place to open" : undefined }))}
         anchor={menu}
         onClose={() => setMenu(null)}
       />

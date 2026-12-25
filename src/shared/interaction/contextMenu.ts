@@ -107,7 +107,7 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ActionList
     "separator",
     {
       id: "select-all",
-      label: "Select all",
+      label: "Select all", icon: "checklist",
       shortcut: "mod+a",
       disabledReason: field.value === "" ? "Empty" : undefined,
       run: () => {

@@ -115,7 +115,7 @@ export async function trashEntries(entries: readonly NasFileEntry[], moved?: (on
  */
 export function fileActions(entries: readonly NasFileEntry[], deps: FileActionDeps): ActionList {
   if (entries.length === 0) {
-    return deps.onNewFolder === undefined ? [] : [{ id: "file.new-folder", label: "New folder", icon: "plus", run: () => deps.onNewFolder!() }];
+    return deps.onNewFolder === undefined ? [] : [{ id: "file.new-folder", label: "New folder", icon: "folderPlus", run: () => deps.onNewFolder!() }];
   }
   const one = entries.length === 1 ? entries[0]! : null;
   const many = entries.length > 1 ? "Select a single item" : undefined;
@@ -128,7 +128,7 @@ export function fileActions(entries: readonly NasFileEntry[], deps: FileActionDe
     ...(deps.onRename === undefined && deps.onMove === undefined && deps.onNewFolder === undefined ? [] : (["separator"] as const)),
     ...(deps.onRename === undefined ? [] : [{ id: "file.rename", label: "Rename", icon: "pencil" as const, disabledReason: many, run: () => deps.onRename!(one!) }]),
     ...(deps.onMove === undefined ? [] : [{ id: "file.move", label: "Move to…", icon: "folder" as const, run: () => deps.onMove!([...entries]) }]),
-    ...(deps.onNewFolder === undefined ? [] : [{ id: "file.new-folder", label: "New folder", icon: "plus" as const, run: () => deps.onNewFolder!() }]),
+    ...(deps.onNewFolder === undefined ? [] : [{ id: "file.new-folder", label: "New folder", icon: "folderPlus" as const, run: () => deps.onNewFolder!() }]),
     ...(deps.onTrash === undefined ? [] : (["separator"] as const)),
     ...(deps.onTrash === undefined ? [] : [{ id: "file.trash", label: "Move to trash", icon: "trash" as const, destructive: true, run: () => deps.onTrash!([...entries]) }]),
   ];

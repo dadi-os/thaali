@@ -8,8 +8,8 @@ export type Action = {
   label: string;
   /** One line that explains the row, shown as its tooltip. */
   detail?: string;
-  /** The row's icon. */
-  icon?: IconName;
+  /** The row's icon. Every row has one, so labels line up and a menu reads at a glance. */
+  icon: IconName;
   /** The key combination that runs it, such as "mod+k"; shown at the row's end. */
   shortcut?: string;
   /** Drawn in the error tone and kept apart from the safe actions. */

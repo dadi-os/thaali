@@ -46,9 +46,9 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
   return usable([
     ...pageActions(tab, deps),
     "separator" as const,
-    { id: "zoom-in", label: "Zoom in", shortcut: "mod+=", disabledReason: deps.zoomIn === undefined ? "Already as close as it goes" : undefined, run: () => deps.zoomIn?.() },
-    { id: "zoom-out", label: "Zoom out", shortcut: "mod+-", disabledReason: deps.zoomOut === undefined ? "Already fitted to the width" : undefined, run: () => deps.zoomOut?.() },
-    { id: "zoom-fit", label: "Fit to width", shortcut: "mod+0", disabledReason: deps.fit === undefined ? "Already fitted" : undefined, run: () => deps.fit?.() },
+    { id: "zoom-in", label: "Zoom in", icon: "zoomIn", shortcut: "mod+=", disabledReason: deps.zoomIn === undefined ? "Already as close as it goes" : undefined, run: () => deps.zoomIn?.() },
+    { id: "zoom-out", label: "Zoom out", icon: "zoomOut", shortcut: "mod+-", disabledReason: deps.zoomOut === undefined ? "Already fitted to the width" : undefined, run: () => deps.zoomOut?.() },
+    { id: "zoom-fit", label: "Fit to width", icon: "expand", shortcut: "mod+0", disabledReason: deps.fit === undefined ? "Already fitted" : undefined, run: () => deps.fit?.() },
     ...(deps.fullScreen === undefined ? [] : [{ id: "full-screen", label: deps.fullScreen.on ? "Exit full screen" : "Full screen", icon: deps.fullScreen.on ? ("restore" as const) : ("expand" as const), shortcut: "mod+shift+f", run: deps.fullScreen.toggle }]),
     ...(deps.pin === undefined || deps.close === undefined
       ? []
