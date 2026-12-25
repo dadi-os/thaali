@@ -245,6 +245,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         baseUrl,
         path: `/fs/list?path=${encodeURIComponent(path)}${hidden ? "&hidden=1" : ""}`,
         method: "GET",
+        headers: { "X-Dadi-By": "user" },
         signal,
       });
     },
@@ -295,6 +296,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         path: `/fs/raw?path=${encodeURIComponent(path)}`,
         method: "GET",
         responseType: "blob",
+        headers: { "X-Dadi-By": "user" },
       });
     },
 
@@ -305,6 +307,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         path: `/fs/raw?path=${encodeURIComponent(path)}`,
         method: "GET",
         responseType: "text",
+        headers: { "X-Dadi-By": "user" },
         signal,
       });
     },
@@ -321,7 +324,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
 
     /** POST /fs/grep — lines under `cwd` that match the ripgrep `pattern`, at most `limit`; `glob` narrows the files searched. */
     grepFiles(pattern: string, cwd: string, limit: number, signal?: AbortSignal): Promise<NasGrep> {
-      return transport.request({ baseUrl, path: "/fs/grep", method: "POST", body: { pattern, cwd, limit }, signal });
+      return transport.request({ baseUrl, path: "/fs/grep", method: "POST", body: { pattern, cwd, limit }, headers: { "X-Dadi-By": "user" }, signal });
     },
 
     /** POST /fs/upload — put `file` in `folder`; a taken name gets " (2)", so the answer's path is where it landed. */
@@ -329,7 +332,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
       const form = new FormData();
       form.append("path", folder);
       form.append("file", file, file.name);
-      return transport.request({ baseUrl, path: "/fs/upload", method: "POST", form });
+      return transport.request({ baseUrl, path: "/fs/upload", method: "POST", form, headers: { "X-Dadi-By": "user" } });
     },
 
     /** POST /fs/mkdir — make a folder. Sent as the user, whose folder it then is. */
@@ -339,12 +342,12 @@ export function createNasClient(transport: Transport, baseUrl: string) {
 
     /** POST /fs/move — move or rename; a 409 conflict when `to` exists. */
     moveFile(from: string, to: string): Promise<NasFilePath> {
-      return transport.request({ baseUrl, path: "/fs/move", method: "POST", body: { from, to } });
+      return transport.request({ baseUrl, path: "/fs/move", method: "POST", body: { from, to }, headers: { "X-Dadi-By": "user" } });
     },
 
     /** POST /fs/trash — move to ~/.trash/<date>/, swept after 14 days. */
     trashFile(path: string): Promise<NasFilePath> {
-      return transport.request({ baseUrl, path: "/fs/trash", method: "POST", body: { path } });
+      return transport.request({ baseUrl, path: "/fs/trash", method: "POST", body: { path }, headers: { "X-Dadi-By": "user" } });
     },
   };
 }
