@@ -19,7 +19,7 @@ import { copyTabLink } from "../actions";
 import { places } from "../file/places";
 import { Loading, Notice } from "../file/Notice";
 import { useInterrupt } from "../viewer/interrupt";
-import { FieldDialog, type FieldAsk } from "../sidebar/dialogs";
+import { InlineName } from "../../../shared/ui/InlineName";
 import { folderIdOf, isSystemOwned } from "../tree";
 import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
@@ -68,7 +68,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const started = useRef(false);
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
   const [menu, setMenu] = useState<DOMRect | null>(null);
-  const [field, setField] = useState<FieldAsk | null>(null);
+  const [renaming, setRenaming] = useState(false);
   const [ending, setEnding] = useState<"shell" | null>(null);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -126,7 +126,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
 
   const actions = useMemo<ActionList>(
     () => [
-      ...(mine ? [{ id: "rename", label: "Rename…", run: () => setField({ title: "Rename terminal", label: "Name", initial: tab.title, confirm: "Rename", submit: (value: string) => web.renameTab(tab.id, value) }) }] : []),
+      ...(mine ? [{ id: "rename", label: "Rename", icon: "pencil" as const, run: () => setRenaming(true) }] : []),
       { id: "find", label: "Find in scrollback", icon: "search" as const, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
       { id: "clear", label: "Clear screen", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
@@ -154,9 +154,15 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
     <div className="flex min-h-0 flex-1 flex-col" style={{ background: "var(--term-bg)" }}>
       <header data-web-toolbar="" className="flex h-11 flex-none items-center gap-0.5 border-b border-rule pr-2 pl-4">
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <span data-selectable className="truncate text-[13px] font-semibold text-ink">
-            {tab.title === "" ? "Terminal" : tab.title}
-          </span>
+          {renaming ? (
+            <span className="flex h-7 w-[min(280px,40vw)] min-w-0 flex-none items-center self-center">
+              <InlineName value={tab.title === "" ? "Terminal" : tab.title} label="Terminal name" maxLength={120} onSubmit={(name) => web.renameTab(tab.id, name).then(() => setRenaming(false))} onCancel={() => setRenaming(false)} className="text-[13px] font-semibold" />
+            </span>
+          ) : (
+            <span data-selectable className="truncate text-[13px] font-semibold text-ink">
+              {tab.title === "" ? "Terminal" : tab.title}
+            </span>
+          )}
           <span data-selectable title={tab.terminal?.cwd} className="truncate font-numeric text-[11.5px] text-ink-faint">
             {shortCwd(tab.terminal?.cwd)}
           </span>
@@ -261,7 +267,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
         ) : null}
       </div>
       <AnchoredMenu actions={actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
-      <FieldDialog ask={field} onClose={() => setField(null)} />
       <ConfirmDialog
         open={ending === "shell"}
         title="End this shell?"

@@ -13,6 +13,8 @@ import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { toggleMute } from "../local/audio";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
+import { InlineName } from "../../../shared/ui/InlineName";
+import { onPageDown } from "../local/store";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { homeOf, isAway, type Here } from "../pin";
 import { places } from "../file/places";
@@ -49,6 +51,17 @@ export const dragAttrs = (drag: RowDrag, kind: DropKind, id: string, label: stri
   "data-lifted": drag.ghost?.id === dropKey(kind, id) ? "" : undefined,
   onPointerDown: (event: React.PointerEvent<HTMLElement>) => drag.onPointerDown(event, dropKey(kind, id), label),
 });
+
+/** A row's name being typed over in place: what keeps it and what leaves it (see {@link InlineName}). */
+export type RowRename = { onSubmit: (name: string) => Promise<unknown> | void; onCancel: () => void };
+
+/** F2 on the focused row starts its rename, as in Finder and every file tree. */
+const renameOnKey = (onRename: (() => void) | undefined) => (event: React.KeyboardEvent<HTMLElement>) => {
+  if (onRename !== undefined && event.key === "F2" && event.target === event.currentTarget) {
+    event.preventDefault();
+    onRename();
+  }
+};
 
 /** The id of the tab open in the page region, so its row can be raised. */
 function useOpenTabId(): string | null {
@@ -119,7 +132,7 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, onRename, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; renaming?: RowRename | null; onRename?: () => void; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
   const context = useContextActions(actions);
   const name = tabName(tab, here);
@@ -148,6 +161,7 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
         onDoubleClick={() => tab.pinned && homeOf(tab) !== "" && onHome()}
         onKeyDown={(event) => {
           nudgeOnKey(onNudge)(event);
+          renameOnKey(onRename)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
             toggle();
           }
@@ -158,7 +172,11 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
         <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} parked={parked} />
         </span>
-        <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        {renaming === null ? (
+          <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+        ) : (
+          <InlineName value={tab.title === "" ? name : tab.title} label={tab.kind === "terminal" ? "Terminal name" : "Tab name"} maxLength={120} away={onPageDown} onSubmit={renaming.onSubmit} onCancel={renaming.onCancel} className={`text-[13.5px] ${open ? "font-medium" : ""}`} />
+        )}
 
         {tab.audio === undefined ? null : (
           <IconButton
@@ -207,9 +225,19 @@ export function WorkspaceMark({ workspace, size = 24 }: { workspace: NasWebWorks
   );
 }
 
-/** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place; it takes a dropped tab (which reopens there). */
-export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; live?: number; selected: boolean; actions: () => ActionList; drag: RowDrag; onChoose: () => void; onNudge: Nudge }) {
+/** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place; it takes a dropped tab (which reopens there). Its name is typed over in place (F2, or Rename in its menu). */
+export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag, renaming = null, onRename, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; live?: number; selected: boolean; actions: () => ActionList; drag: RowDrag; renaming?: RowRename | null; onRename?: () => void; onChoose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
+  if (renaming !== null) {
+    return (
+      <motion.div {...ROW} className="relative">
+        <div data-nav="" className={`web-row web-ws ${selected ? "hl-on" : ""}`} {...context}>
+          <WorkspaceMark workspace={workspace} />
+          <InlineName value={workspace.name} label="Workspace name" maxLength={80} away={onPageDown} onSubmit={renaming.onSubmit} onCancel={renaming.onCancel} className={`text-[13.5px] ${selected ? "font-medium" : ""}`} />
+        </div>
+      </motion.div>
+    );
+  }
   return (
     <motion.div {...ROW} className="relative">
       <Tooltip content={<TipBody lines={tip} />} className="block w-full">
@@ -219,7 +247,10 @@ export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag
           aria-current={selected ? "true" : undefined}
           aria-label={workspace.name}
           onClick={() => !drag.wasDragged() && onChoose()}
-          onKeyDown={nudgeOnKey(onNudge)}
+          onKeyDown={(event) => {
+            nudgeOnKey(onNudge)(event);
+            renameOnKey(onRename)(event);
+          }}
           className={`web-row web-ws ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}
           {...dragAttrs(drag, "workspace", workspace.id, workspace.name)}
           {...context}

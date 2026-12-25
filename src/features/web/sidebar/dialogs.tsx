@@ -1,62 +1,13 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState } from "react";
 import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { Dialog } from "../../../shared/overlay/Dialog";
 import { Button, ButtonGroup } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
-import { TextField } from "../../../shared/ui/Field";
 import { Truncate } from "../../../shared/ui/Truncate";
 import { failureWords } from "../data/useWebActions";
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { isPendingWorkspace } from "../data/newWorkspace";
 import { tabHost, workspacesOf } from "../tree";
-
-/** What the field dialog is asking for. */
-export type FieldAsk = { title: string; label: string; initial: string; confirm: string; submit: (value: string) => Promise<unknown>; placeholder?: string };
-
-/** One field, one verb: a rename or the address of a new tab. It stays open with the reason when Nas refuses. */
-export function FieldDialog({ ask, onClose }: { ask: FieldAsk | null; onClose: () => void }) {
-  const [value, setValue] = useState("");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    setValue(ask?.initial ?? "");
-    setPending(false);
-    setError(null);
-  }, [ask]);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (ask === null || pending) return;
-    setPending(true);
-    setError(null);
-    try {
-      await ask.submit(value.trim());
-      onClose();
-    } catch (failure) {
-      setError(failureWords(failure));
-      setPending(false);
-    }
-  };
-  return (
-    <Dialog scoped={false} open={ask !== null} onClose={onClose} title={ask?.title ?? ""} locked={pending}>
-      <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <TextField label={ask?.label} value={value} onChange={setValue} autoFocus placeholder={ask?.placeholder} invalid={error !== null} disabled={pending} data-selectable />
-        {error === null ? null : (
-          <span role="alert" data-selectable style={{ fontSize: 13, color: "var(--error)", lineHeight: "18px", overflowWrap: "anywhere" }}>
-            {error}
-          </span>
-        )}
-        <ButtonGroup justify="flex-end">
-          <Button tone="quiet" size="xl" disabled={pending} onClick={onClose}>
-            Cancel
-          </Button>
-          <Button tone="fill" size="xl" type="submit" disabled={pending || value.trim() === ""}>
-            {ask?.confirm ?? ""}
-          </Button>
-        </ButtonGroup>
-      </form>
-    </Dialog>
-  );
-}
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 

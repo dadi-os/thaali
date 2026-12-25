@@ -3,7 +3,7 @@ import { note } from "../../contexts/note";
 import { TAB_SCHEME } from "../../shared/lib/content/tabLink";
 import { tidyActions, type ActionList } from "../../shared/interaction/actions";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { pinUpdateCase } from "./pin";
+import { homeOf, pinUpdateCase } from "./pin";
 import { folderIdOf, foldersOf, isSystemOwned, sectionOf, tierOf, workspacesOf, type Tier } from "./tree";
 
 /** What the sidebar's actions ask of the sidebar: each opens a dialog or sends a change, so the lists stay plain data about one noun. */
@@ -95,7 +95,7 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     tier === "temporary"
       ? { id: "pin", label: "Pin", detail: web ? "A pinned tab never closes on its own" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sectionOf(tree, tab.workspace_id, null, "pinned").length) }
       : { id: "unpin", label: "Unpin", detail: web ? "It will close after 36 hours unused" : undefined, icon: "thumbtack", disabledReason: folder === null ? undefined : "A tab in a folder stays pinned; move it out first", run: () => handlers.placeTab(tab.id, "temporary", 0) },
-    ...(web ? [] : [{ id: "rename", label: "Rename…", icon: "pencil" as const, run: () => handlers.renameTab(tab) }]),
+    ...(web ? [] : [{ id: "rename", label: "Rename", shortcut: "F2", icon: "pencil" as const, disabledReason: tier === "pinned" && (tab.kind === "file" || tab.kind === "terminal") && homeOf(tab) !== "" ? "A pinned tab is named by its home" : undefined, run: () => handlers.renameTab(tab) }]),
     ...(tier === "pinned" && (web || tab.kind === "file" || tab.kind === "terminal") ? [{ id: "update-pinned", label: "Update pinned tab", detail: web ? "The page it is on becomes its bookmark" : "Where it is now becomes its home", icon: "thumbtack" as const, disabledReason: web && pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
@@ -115,7 +115,7 @@ export function folderActions(tree: NasWebTree, folder: NasWebFolder, handlers: 
   const siblings = sectionOf(tree, folder.workspace_id, null, "pinned");
   const at = siblings.indexOf(folder.id);
   return usable([
-    { id: "rename", label: "Rename…", shortcut: "F2", icon: "pencil", run: () => handlers.renameFolder(folder) },
+    { id: "rename", label: "Rename", shortcut: "F2", icon: "pencil", run: () => handlers.renameFolder(folder) },
     "separator",
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeFolder(folder.id, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeFolder(folder.id, at + 1) },
@@ -129,7 +129,7 @@ export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, h
   const siblings = workspacesOf(tree);
   const at = siblings.findIndex((other) => other.id === workspace.id);
   return usable([
-    { id: "rename", label: "Rename…", icon: "pencil", run: () => handlers.rename(workspace) },
+    { id: "rename", label: "Rename", shortcut: "F2", icon: "pencil", run: () => handlers.rename(workspace) },
     "separator",
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeWorkspace(workspace.id, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeWorkspace(workspace.id, at + 1) },

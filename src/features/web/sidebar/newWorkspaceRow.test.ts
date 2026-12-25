@@ -13,14 +13,8 @@ describe("the new workspace card", () => {
     expect(run([open, { type: "type", text: "   " }, { type: "submit" }]).create).toEqual({ id: "pending-1", name: DEFAULT_NAME });
     expect(run([open, { type: "submit" }]).create).toEqual({ id: "pending-1", name: DEFAULT_NAME });
   });
-  it("keeps what was typed when focus or a press leaves the card", () => {
-    expect(run([open, { type: "type", text: "Taxes" }, { type: "away" }])).toEqual({ row: IDLE, create: { id: "pending-1", name: "Taxes" } });
-  });
-  it("cancels on Escape alone and makes nothing", () => {
-    expect(run([open, { type: "type", text: "half" }, { type: "cancel" }])).toEqual({ row: IDLE, cancelled: true });
-  });
   it("ignores everything but opening while at rest, and a second open while naming", () => {
-    expect(run([{ type: "type", text: "x" }, { type: "submit" }, { type: "cancel" }, { type: "away" }])).toEqual({ row: IDLE });
+    expect(run([{ type: "type", text: "x" }, { type: "submit" }])).toEqual({ row: IDLE });
     expect(run([open, { type: "open", id: "pending-2" }]).row).toMatchObject({ id: "pending-1" });
   });
 });

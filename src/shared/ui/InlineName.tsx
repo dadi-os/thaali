@@ -1,8 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
+import { focusApp } from "../desktop/browser";
 import { HINT, NAME_WASH, SHAKE } from "../motion";
 import { failureFacts } from "../states/failure";
+
+/** What can take the keyboard back from a field that has gone: a row of a keyboard list, a tree, a button. */
+const FOCUSABLE = '[data-nav], [tabindex="0"], button:not(:disabled)';
 
 /** Props of {@link InlineName}. */
 export type InlineNameProps = {
@@ -26,6 +30,13 @@ export type InlineNameProps = {
   /** The type of the text it stands in for (size, weight), so the name does not move when it turns into the field. */
   className?: string;
   maxLength?: number;
+  /** Hears each change of the text, for a caller that shows the name elsewhere as it is typed (the sidebar's heading). */
+  onType?: (text: string) => void;
+  /**
+   * Subscribes to presses this document never sees (the native page view of a browser tab), which count as leaving the field;
+   * returns the unsubscribe. A press anywhere in the app is already a blur.
+   */
+  away?: (leave: () => void) => () => void;
 };
 
 /**
@@ -34,25 +45,36 @@ export type InlineNameProps = {
  * A name that is refused shakes once, tints, and says why in a line under the field, which stays open until it is right.
  * The field keeps its keys and presses to itself, so the row or tree around it does not navigate, activate or drag.
  */
-export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255 }: InlineNameProps) {
+export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255, onType, away }: InlineNameProps) {
   const input = useRef<HTMLInputElement>(null);
   const [scope, animate] = useAnimate<HTMLSpanElement>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [place, setPlace] = useState<{ left: number; top: number } | null>(null);
   const settled = useRef(false);
+  const latest = useRef<(typed: string | null) => Promise<void>>(async () => undefined);
 
+  // The app's webview takes the keyboard first (a native page view may hold it), then the field on the next frame.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => {
-      const field = input.current;
-      if (field === null) {
-        return;
-      }
-      field.focus({ preventScroll: true });
-      const dot = field.value.lastIndexOf(".");
-      field.setSelectionRange(0, select === "stem" && dot > 0 ? dot : field.value.length);
-    });
-    return () => cancelAnimationFrame(frame);
+    let current = true;
+    void focusApp()
+      .catch(() => undefined)
+      .then(() =>
+        requestAnimationFrame(() => {
+          const field = input.current;
+          if (!current || field === null) {
+            return;
+          }
+          field.focus({ preventScroll: true });
+          const dot = field.value.lastIndexOf(".");
+          field.setSelectionRange(0, select === "stem" && dot > 0 ? dot : field.value.length);
+        }),
+      );
+    const stop = away?.(() => void latest.current(input.current?.value ?? null));
+    return () => {
+      current = false;
+      stop?.();
+    };
     // The field opens once; a new value while it is open is the caller's draft, not a reason to reselect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -103,12 +125,34 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
     }
   };
 
+  latest.current = settle;
+
+  // When the field goes, the keyboard goes back to the row or list it stood in (the nearest of its ancestors still on screen that takes focus), not to the page.
+  useEffect(() => {
+    const chain: HTMLElement[] = [];
+    for (let at = scope.current?.parentElement ?? null; at !== null && chain.length < 8; at = at.parentElement) {
+      chain.push(at);
+    }
+    return () => {
+      requestAnimationFrame(() => {
+        if (document.activeElement !== null && document.activeElement !== document.body) {
+          return;
+        }
+        const kept = chain.filter((at) => at.isConnected);
+        const target = kept.find((at) => at.matches(FOCUSABLE)) ?? kept[0]?.querySelector<HTMLElement>(FOCUSABLE);
+        target?.focus({ preventScroll: true });
+      });
+    };
+    // The ancestors are read once, as the field opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   return (
     <span ref={scope} className="relative -mx-1 flex min-w-0 flex-1 items-center self-stretch">
       <motion.span
         aria-hidden
         {...NAME_WASH}
-        className={`pointer-events-none absolute inset-x-0 inset-y-[2px] origin-left rounded-[6px] ${busy ? "skeleton" : error === null ? "bg-[var(--hl-press)] shadow-[inset_0_0_0_1px_var(--sage-line)]" : "bg-[var(--error-fill)] shadow-[inset_0_0_0_1px_var(--error-line)]"}`}
+        className={`pointer-events-none absolute inset-x-0 top-[max(2px,calc(50%-12px))] bottom-[max(2px,calc(50%-12px))] origin-left rounded-[6px] ${busy ? "skeleton" : error === null ? "bg-[var(--hl-press)] shadow-[inset_0_0_0_1px_var(--sage-line)]" : "bg-[var(--error-fill)] shadow-[inset_0_0_0_1px_var(--error-line)]"}`}
       />
       <input
         ref={input}
@@ -128,7 +172,10 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
         onDragStart={(event) => event.preventDefault()}
-        onChange={() => error !== null && setError(null)}
+        onChange={(event) => {
+          setError(null);
+          onType?.(event.currentTarget.value);
+        }}
         onBlur={(event) => {
           // The window losing focus (another app, a native view) is not leaving the field: it settles on a real move away.
           if (document.hasFocus()) {

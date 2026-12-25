@@ -33,14 +33,15 @@ import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
-import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
+import { DeleteDialog, MoveDialog, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
 import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
 import { AgentTabRow, AgentWorkspaceRow, dragAttrs, TabRow, WorkspaceRow, type RowDrag } from "./rows";
 import { selectedWorkspace, useOpenFolders, useSidebarChoices } from "./state";
-import { FolderName } from "./FolderName";
+import { InlineName } from "../../../shared/ui/InlineName";
+import { onPageDown } from "../local/store";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], folders: [], tabs: [] };
 /** How long a dragged tab rests over a closed folder before it opens, in ms. */
@@ -111,16 +112,16 @@ export function WebSidebar() {
   const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end" });
   const [bodyRef, body] = useSize<HTMLDivElement>();
   const [now, setNow] = useState(() => Date.now());
-  const [field, setField] = useState<FieldAsk | null>(null);
   const [removal, setRemoval] = useState<NasWebWorkspace | null>(null);
   const [moving, setMoving] = useState<MoveAsk | null>(null);
   const [agentsOpen, setAgentsOpen] = useState(false);
   const openFolders = useOpenFolders();
-  const [namingFolder, setNamingFolder] = useState<string | null>(null);
+  /** The row whose name is being typed over in place: a folder (a new one is made under "New folder" and named here), a workspace or a tab. */
+  const [renaming, setRenaming] = useState<{ kind: "folder" | "workspace" | "tab"; id: string } | null>(null);
+  const renamingOf = (kind: "folder" | "workspace" | "tab", id: string, submit: (name: string) => Promise<unknown>) =>
+    renaming?.kind === kind && renaming.id === id ? { onSubmit: (name: string) => submit(name).then(() => setRenaming(null)), onCancel: () => setRenaming(null) } : null;
   const [newRow, setNewRow] = useState<NewRow>(IDLE);
-  /** The workspace that was on show when the plus was pressed, so Escape can put it back. */
-  const beforeNew = useRef<string | null>(null);
-  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a blank tab opens there. Escape takes the card away and returns to the workspace it came from. */
+  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a blank tab opens there. Escape keeps the default name (see stepNewRow). */
   const sendNewRow = (event: NewRowEvent) => {
     const step = stepNewRow(newRowRef.current, event);
     newRowRef.current = step.row;
@@ -139,9 +140,6 @@ export function WebSidebar() {
         },
         step.create.id,
       );
-    }
-    if (step.cancelled && beforeNew.current !== null) {
-      choices.choose(beforeNew.current);
     }
   };
 
@@ -229,16 +227,9 @@ export function WebSidebar() {
       .createFolder(target.id, uniqueName("New folder", foldersOf(tree, target.id).map((folder) => folder.name)))
       .then((folder) => {
         openFolders.set(folder.id, true);
-        setNamingFolder(folder.id);
+        setRenaming({ kind: "folder", id: folder.id });
       })
       .catch(failed("Couldn’t make the folder"));
-  const nameFolder = (folder: NasWebFolder, name: string | null) => {
-    setNamingFolder(null);
-    const trimmed = name?.trim() ?? "";
-    if (trimmed !== "" && trimmed !== folder.name) {
-      void web.renameFolder(folder.id, trimmed).catch(failed("Couldn’t rename the folder"));
-    }
-  };
   /** A tab that was open and is closed or deleted from the sidebar leaves the page region empty: closing never opens, let alone loads, another tab. */
   const leave = (tab: NasWebTab) => {
     if (getOpenTab() === tab.id) {
@@ -248,7 +239,7 @@ export function WebSidebar() {
   const reopenable = places.lastClosed(new Set(tree.tabs.filter((candidate) => candidate.workspace_id === workspaceId && candidate.kind !== "web").map((candidate) => candidate.id)));
   useMenuAction("tab.reopen", () => (places.show(reopenable!), setOpenTab(reopenable!)), reopenable !== undefined);
   const handlers: WebActionHandlers = {
-    rename: (target) => setField({ title: "Rename workspace", label: "Name", initial: target.name, confirm: "Rename", submit: (value) => web.renameWorkspace(target.id, value) }),
+    rename: (target) => setRenaming({ kind: "workspace", id: target.id }),
     remove: setRemoval,
     moveTab: (tab) => setMoving({ tab }),
     closeTab: (tab) =>
@@ -265,10 +256,10 @@ export function WebSidebar() {
             .deleteTab(tab)
             .then(() => leave(tab))
             .catch(failed("Couldn’t delete the tab")),
-    renameTab: (tab) => setField({ title: tab.kind === "terminal" ? "Rename terminal" : "Rename tab", label: "Name", initial: tab.title, confirm: "Rename", submit: (value) => web.renameTab(tab.id, value) }),
+    renameTab: (tab) => setRenaming({ kind: "tab", id: tab.id }),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index, folder) => void web.placeTab(id, tier, index, folder),
-    renameFolder: (folder) => setNamingFolder(folder.id),
+    renameFolder: (folder) => setRenaming({ kind: "folder", id: folder.id }),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
     placeFolder: (id, index) => void web.placeFolder(id, index),
     openTab: (tab) => setOpenTab(tab.id),
@@ -277,7 +268,6 @@ export function WebSidebar() {
 
   const dialogs = (
     <>
-      <FieldDialog ask={field} onClose={() => setField(null)} />
       <DeleteDialog
         tree={tree}
         ask={removal}
@@ -316,7 +306,6 @@ export function WebSidebar() {
   const newWorkspace = () => {
     if (newRowRef.current.mode !== "idle") return;
     const id = mintPendingWorkspaceId();
-    beforeNew.current = workspaceId;
     setOpenTab(null);
     sendNewRow({ type: "open", id });
     choices.choose(id);
@@ -368,7 +357,8 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
-    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    const renamable = list().some((action) => action !== "separator" && action.id === "rename" && action.disabledReason === undefined);
+    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} renaming={renamingOf("tab", tab.id, (name) => web.renameTab(tab.id, name))} onRename={renamable ? () => handlers.renameTab(tab) : undefined} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const zoneMark = (tier: Tier) => (drag.markOf("zone", tier).hot === true ? "" : undefined);
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
@@ -383,13 +373,13 @@ export function WebSidebar() {
     const members = folderTabs(tree, member.workspace_id, member.id);
     const open = openFolders.isOpen(member.id);
     const list = () => folderActions(tree, member, handlers);
-    const renaming = namingFolder === member.id;
+    const naming = renamingOf("folder", member.id, (name) => web.renameFolder(member.id, name));
     const { onPointerDown, ...attrs } = dragAttrs(drag, "folder", member.id, member.name);
     return [
       {
         id: `folder:${member.id}`,
         depth: 0,
-        label: renaming ? <FolderName name={member.name} onName={(name) => nameFolder(member, name)} /> : <span dir="auto">{member.name}</span>,
+        label: naming !== null ? <InlineName value={member.name} label="Folder name" maxLength={80} away={onPageDown} onSubmit={naming.onSubmit} onCancel={naming.onCancel} /> : <span dir="auto">{member.name}</span>,
         icon: <Icon name={open ? "folderOpen" : "folder"} size={16} />,
         trailing: members.length === 0 ? undefined : members.length,
         expandable: true,
@@ -400,12 +390,12 @@ export function WebSidebar() {
           className: "web-row",
           onPointerDown,
           onKeyDown: (event) => {
-            if (renaming) {
+            if (naming !== null) {
               return;
             }
             if (event.key === "F2") {
               event.preventDefault();
-              setNamingFolder(member.id);
+              setRenaming({ kind: "folder", id: member.id });
             } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
               event.preventDefault();
               runAction(list(), event.key === "ArrowUp" ? "move-up" : "move-down");
@@ -439,11 +429,11 @@ export function WebSidebar() {
   const workspaceRow = (member: NasWebWorkspace) => {
     if (isPendingWorkspace(member.id)) {
       const failedCreate = webOutbox.creatingWorkspaces().some((entry) => entry.workspace.id === member.id && entry.failed);
-      const asking = naming !== null && naming.id === member.id ? { text: naming.text, onType: (text: string) => sendNewRow({ type: "type", text }), onSubmit: () => sendNewRow({ type: "submit" }), onCancel: () => sendNewRow({ type: "cancel" }), onAway: () => sendNewRow({ type: "away" }) } : null;
+      const asking = naming !== null && naming.id === member.id ? { onType: (text: string) => sendNewRow({ type: "type", text }), onSubmit: (name: string) => (sendNewRow({ type: "type", text: name }), sendNewRow({ type: "submit" })) } : null;
       return <NewWorkspaceCard key={member.id} workspace={member} naming={asking} failed={failedCreate} selected={member.id === workspaceId} onChoose={() => choices.choose(member.id)} onRetry={() => webOutbox.retry()} onDiscard={() => webOutbox.discard(member.id)} />;
     }
     const memberList = () => workspaceActions(tree, member, handlers);
-    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
+    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} renaming={renamingOf("workspace", member.id, (name) => web.renameWorkspace(member.id, name))} onRename={() => handlers.rename(member)} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={cardOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;

@@ -164,7 +164,7 @@ export function useWebActions() {
     updatePinned: (tab: NasWebTab) => tab.kind === "file" || tab.kind === "terminal" ? updatePinnedHome(tab, { file: places.get(tab.id) }, { setHome: (one, home) => waited(() => nas.web.patchTab(one.id, one.kind === "file" ? { pinned_path: home } : { pinned_cwd: home })), failure: failureWords }) : updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     /**
      * Makes a workspace: the card is shown at once under a temporary id and the create goes to Nas through the retry queue. When the box answers, its workspace is put in the held
-     * tree and `onMade` hears the temporary and the real id, so the choice can follow. `id` is the temporary id a card on screen already carries. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
+     * tree and `onMade` hears the temporary and the real id, so the choice can follow; Cmd-Z takes it back while nothing has been opened in it. `id` is the temporary id a card on screen already carries. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
      */
     createWorkspace: (name: string, onMade?: (pendingId: string, id: string) => void, id?: string): NasWebWorkspace => {
       const workspace = pendingWorkspace(name, held() === undefined ? 0 : workspacesOf(held()!).length, id);
@@ -177,6 +177,18 @@ export function useWebActions() {
           if (made !== undefined) {
             queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined || tree.workspaces.some((other) => other.id === made.id) ? tree : { ...tree, workspaces: [...tree.workspaces, made] }));
             onMade?.(workspace.id, made.id);
+            // Taking back a workspace just made deletes it, but only while nothing has been opened in it: one in use is deleted from its menu, where what is lost is said.
+            recordUndo({
+              label: `make ${made.name}`,
+              undo: () => {
+                const used = (held()?.tabs ?? []).filter((tab) => tab.workspace_id === made.id && tab.url !== "" && tab.url !== "about:blank");
+                if (used.length > 0) {
+                  throw new Error("It has pages open now; delete it from its menu.");
+                }
+                forgetSnapshots((held()?.tabs ?? []).filter((tab) => tab.workspace_id === made.id).map((tab) => tab.id));
+                return waited(() => nas.web.deleteWorkspace(made.id));
+              },
+            });
           }
           void settle();
         },
@@ -269,7 +281,14 @@ export function useWebActions() {
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, path: link } : tab)) });
       webOutbox.enqueue({ kind: "patch", id, body: { path: link, device: deviceId() } }, "follow the file tab", undefined, () => void settle());
     },
-    renameTab: (id: string, title: string) => waited(() => nas.web.patchTab(id, { title })),
+    renameTab: async (id: string, title: string) => {
+      const was = held()?.tabs.find((tab) => tab.id === id)?.title;
+      const renamed = await waited(() => nas.web.patchTab(id, { title }));
+      if (was !== undefined && was !== title) {
+        recordUndo({ label: "rename the tab", undo: () => waited(() => nas.web.patchTab(id, { title: was })) });
+      }
+      return renamed;
+    },
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();

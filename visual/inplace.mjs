@@ -71,5 +71,71 @@ export function inPlaceJobs() {
       { wait: 900 },
       shot("ide-rename-kept"),
     ]),
+    ...sidebarJobs(job, shot),
+  ];
+}
+
+/** The browser sidebar: a terminal tab renamed by F2 in its row (`web-terminals`), and on `web-folders` a workspace renamed from its menu, a new workspace kept by Escape. */
+function sidebarJobs(job, shot) {
+  const url = `${ORIGIN}/?fixtures=web-folders`;
+  const shells = `${ORIGIN}/?fixtures=web-terminals`;
+  const row = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))`;
+  const opened = [{ eval: `${row("[data-folder]", "Course project")}?.click(); 0` }, { wait: 900 }];
+  const sideField = ".web-side input";
+  const focusedKey = (k) => `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); 0`;
+  const readSide = `JSON.stringify({ field: document.activeElement?.getAttribute("aria-label") ?? null, value: document.activeElement?.value ?? null, heading: document.querySelector(".web-side header")?.textContent?.trim() ?? null, workspaces: [...document.querySelectorAll(".web-side .web-section .web-title, .web-side .web-section input")].map((e) => e.value || e.textContent).join(" | ") })`;
+  return [
+    job(
+      "side-tab-rename",
+      [
+        { eval: `document.querySelector(".web-side [role=listitem][data-kind=terminal]").focus(); 0` },
+        { eval: focusedKey("F2") },
+        { wait: 70 },
+        shot("side-tab-rename-opening"),
+        { wait: 400 },
+        shot("side-tab-rename-open"),
+        { eval: readSide },
+        { eval: typeInto(sideField, "Build shell") },
+        { eval: press(sideField, "Enter") },
+        { wait: 900 },
+        shot("side-tab-rename-kept"),
+        { eval: `JSON.stringify({ focused: document.activeElement?.getAttribute("aria-label"), rows: [...document.querySelectorAll(".web-side [role=listitem]")].map((r) => r.getAttribute("aria-label")).join(" | "), alerts: [...document.querySelectorAll("[role=alert]")].map((a) => a.textContent).join(" | ") })` },
+      ],
+      shells,
+    ),
+    job(
+      "side-workspace-rename",
+      [
+        { eval: `${row(".web-side .web-section button.web-row", "School")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 200, clientY: 700 })); 0` },
+        { wait: 400 },
+        { eval: menu("Rename") },
+        { wait: 450 },
+        shot("side-workspace-rename-open"),
+        { eval: readSide },
+        { eval: press(sideField, "Escape") },
+        { wait: 600 },
+        shot("side-workspace-rename-left"),
+        { eval: readSide },
+      ],
+      url,
+    ),
+    job(
+      "side-new-workspace",
+      [
+        { eval: `document.querySelector(".web-side button[aria-label='New workspace']").click(); 0` },
+        { wait: 80 },
+        shot("side-new-workspace-opening"),
+        { wait: 400 },
+        shot("side-new-workspace-open"),
+        { eval: typeInto(sideField, "Taxes") },
+        { wait: 200 },
+        { eval: readSide },
+        { eval: press(sideField, "Escape") },
+        { wait: 1200 },
+        shot("side-new-workspace-kept"),
+        { eval: readSide },
+      ],
+      url,
+    ),
   ];
 }
