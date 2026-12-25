@@ -70,7 +70,7 @@ const rows = () => [...host.querySelectorAll("[role=option]")].map((row) => row.
 
 describe("the new tab page", () => {
   it("offers the pinned tabs and what it can make before anything is typed, with the first row ready and what Enter does said", () => {
-    expect(rows()).toEqual(["GitHubgithub.com", "New terminalA shell in the box home", "New file:e ~/folder/name.md", "New folder:mkdir ~/folder/name"]);
+    expect(rows()).toEqual(["GitHubgithub.com", "New terminalA shell in your home", "New file:e ~/folder/name.md", "New folder:mkdir ~/folder/name"]);
     expect(host.querySelector("[role=option][aria-selected=true]")?.textContent).toContain("GitHub");
     expect(host.textContent).toContain("↵ Switch to GitHub");
   });

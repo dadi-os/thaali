@@ -75,13 +75,13 @@ function tabFolder(tree: NasWebTree, id: string | null): string | null {
   return tab === undefined ? null : folderIdOf(tab);
 }
 
-/** The sidebar's one line of heading: the name of the workspace on show and, while the pointer or the keyboard is on it, the two things that add to it: a new tab (the plus) and a new folder (a folder with a plus). */
+/** The sidebar's one line of heading: the name of the workspace on show and, always, the two things that add to it: a new tab (the plus) and a new folder (a folder with a plus). */
 function Header({ title, onNewTab, onNewFolder }: { title: string; onNewTab?: () => void; onNewFolder?: () => void }) {
   return (
     <div className="web-section flex h-10 flex-none items-center gap-0.5 pr-2 pl-4">
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
-      {onNewFolder === undefined ? null : <IconButton icon="folderPlus" label="New folder" size={24} iconSize={15} className="web-quiet flex-none text-ink-muted" onClick={onNewFolder} />}
-      {onNewTab === undefined ? null : <IconButton icon="plus" label="New tab" size={24} iconSize={14} className="web-quiet flex-none text-ink-muted" onClick={onNewTab} />}
+      {onNewFolder === undefined ? null : <IconButton icon="folderPlus" label="New folder" title="New folder" size={24} iconSize={15} className="flex-none text-ink-muted hover:text-ink focus-visible:text-ink" onClick={onNewFolder} />}
+      {onNewTab === undefined ? null : <IconButton icon="plus" label="New tab" title="New tab (⌘T)" size={24} iconSize={14} className="flex-none text-ink-muted hover:text-ink focus-visible:text-ink" onClick={onNewTab} />}
     </div>
   );
 }

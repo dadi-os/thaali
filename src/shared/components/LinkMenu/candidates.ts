@@ -81,7 +81,7 @@ function linkableTabs(tabs: readonly NasWebTab[]): NasWebTab[] {
 }
 
 /**
- * What the `@` menu lists for `query`. Before anything is typed, a few active agents, open tabs and the box's newest files; then the best matches across all of them (agents and tabs by name and
+ * What the `@` menu lists for `query`. Before anything is typed, a few active agents, open tabs and your newest files; then the best matches across all of them (agents and tabs by name and
  * host, files by path), at most `shown` (nine in the menu), and a website row first when the text is a web address. Agents that are retired are never offered, nor are tabs that cannot be opened.
  */
 export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources, shown = SHOWN): LinkCandidate[] {

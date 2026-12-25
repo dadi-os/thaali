@@ -36,7 +36,7 @@ export type Row = {
   group?: "Pinned" | "Recent" | "Make";
 };
 
-/** What the page searches: the workspace's tabs, the agents and the box's files, the same sources as the `@` link menu. */
+/** What the page searches: the workspace's tabs, the agents and your files, the same sources as the `@` link menu. */
 export type NewTabSources = { tree: NasWebTree; tab: NasWebTab; agents: LinkSources["agents"]; entries: LinkSources["entries"]; engine: SearchEngine };
 
 const PINNED_MAX = 6;
@@ -80,7 +80,7 @@ function tabRow(tab: NasWebTab, group?: Row["group"]): Row {
 
 /** The commands, each also found by typing its name without a colon. `usage` is the argument a command waits for, if it has one. */
 const COMMANDS = [
-  { verb: "term", aliases: ["t", "terminal", "shell"], label: "New terminal", detail: "A shell in the box home", icon: "terminal", usage: null },
+  { verb: "term", aliases: ["t", "terminal", "shell"], label: "New terminal", detail: "A shell in your home", icon: "terminal", usage: null },
   { verb: "e", aliases: ["edit", "new", "file", "touch"], label: "New file", detail: "Create it and open it", icon: "doc", usage: "~/folder/name.md" },
   { verb: "mkdir", aliases: ["md", "folder"], label: "New folder", detail: "Create it and open it", icon: "folder", usage: "~/folder/name" },
 ] as const;
@@ -184,8 +184,8 @@ function colonRows(line: string, entries: LinkSources["entries"]): Row[] {
 
 /**
  * The list for typed text, best first, whose first row is what Enter does. The grammar is small:
- * plain text is searched across the workspace's tabs, the agents and the box's files (the `@` menu's sources), with commands found by name and the address bar's own answer (go to the address, or search the web) last, or first when the text is a web address or finds nothing;
- * `/` and `~/` name a place in the box, found by path and offered to create when nothing is there; `@name` finds an agent; `?words` searches the web; `:` is a command line (`:term`, `:e path`, `:mkdir path`).
+ * plain text is searched across the workspace's tabs, the agents and your files (the `@` menu's sources), with commands found by name and the address bar's own answer (go to the address, or search the web) last, or first when the text is a web address or finds nothing;
+ * `/` and `~/` name a place in your files, found by path and offered to create when nothing is there; `@name` finds an agent; `?words` searches the web; `:` is a command line (`:term`, `:e path`, `:mkdir path`).
  */
 export function searchRows(query: string, { tree, tab, agents, entries, engine }: NewTabSources): Row[] {
   const typed = query.trim();

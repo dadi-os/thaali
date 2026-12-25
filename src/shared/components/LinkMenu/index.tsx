@@ -96,7 +96,7 @@ export function useLinkMenu(draft: string, setDraft: (text: string) => void, tex
   const note =
     !open ? null
     : !online ? "dadi is unreachable: only what was loaded shows."
-    : box.status === "failed" ? "The box didn’t list its files."
+    : box.status === "failed" ? "Your files didn’t load."
     : items.length > 0 ? null
     : loading ? "Looking…"
     : `Nothing to link matches “${query}”.`;
@@ -142,7 +142,7 @@ export type LinkMenuProps = {
 };
 
 /**
- * The `@` link menu: a list of agents, open tabs, the box's files and folders and a pasted website, opening above its parent (position the parent `relative`) with the shared menu motion, the
+ * The `@` link menu: a list of agents, open tabs, your files and folders and a pasted website, opening above its parent (position the parent `relative`) with the shared menu motion, the
  * highlight gliding between rows and rows arriving in a light stagger. Each row is its mark, its name and where it lives.
  */
 export function LinkMenu({ menu }: LinkMenuProps) {

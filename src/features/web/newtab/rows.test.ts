@@ -44,7 +44,7 @@ describe("markOf", () => {
 });
 
 describe("boxPath", () => {
-  it("reads ~/x, /x and an absolute path under the home as places in the box, and anything else as not a path", () => {
+  it("reads ~/x, /x and an absolute path under the home as places in your files, and anything else as not a path", () => {
     expect(boxPath("~/projects/th")).toBe(`${HOME}/projects/th`);
     expect(boxPath(`${HOME}/Inbox`)).toBe(`${HOME}/Inbox`);
     expect(boxPath("/projects")).toBe(`${HOME}/projects`);

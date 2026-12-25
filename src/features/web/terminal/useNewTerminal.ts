@@ -8,7 +8,7 @@ import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { folderIdOf } from "../tree";
 
 /**
- * Makes a terminal in the box home and opens it. Without a place it goes where the person is: the workspace on show and the folder of the tab on show, else the workspace's root.
+ * Makes a terminal in your home and opens it. Without a place it goes where the person is: the workspace on show and the folder of the tab on show, else the workspace's root.
  * The tab appears at once (see `createTerminal`); a failure is a toast, since the menu or key that asked has no field to show it in.
  */
 export function useNewTerminal(): (place?: { workspace: string; folder: string | null }) => Promise<void> {

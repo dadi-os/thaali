@@ -33,7 +33,7 @@ export type NewTabProps = {
 
 /**
  * The page a new tab lands on, and the one way to make or reach anything: a single field whose first row is always what Enter does, shown in words under the list.
- * Plain text searches the workspace's tabs, the agents and the box's files together (the `@` menu's sources) and offers the web; `/` or `~/` names a place in the box (and offers to create
+ * Plain text searches the workspace's tabs, the agents and your files together (the `@` menu's sources) and offers the web; `/` or `~/` names a place in the box (and offers to create
  * it), `@` finds an agent, `?` searches the web, `:` is a command line (`:term`, `:e path`, `:mkdir path`). Enter makes the blank tab that thing: an address loads in it, a file, folder or
  * terminal replaces it, another tab is switched to (and the blank one goes); Cmd/Ctrl-Enter keeps the blank tab. Arrows and Tab move, Escape clears, then leaves.
  */
@@ -121,7 +121,7 @@ export function NewTab({ tree, tab, onAddress, editRequest = 0 }: NewTabProps) {
   const pathy = /^[~/]/.test(query.trim());
   const status =
     pathy && box.status === "offline" ? { text: "Files appear when dadi is reachable.", tone: "muted" }
-    : box.status === "failed" ? { text: `The box didn’t list its files. ${failureProps(box.error).detail}`, tone: "error" }
+    : box.status === "failed" ? { text: `Your files didn’t load. ${failureProps(box.error).detail}`, tone: "error" }
     : typed && box.status === "loading" && !query.trim().startsWith(":") ? { text: "Looking through files…", tone: "muted" }
     : null;
   const next = rows[nav.active];
