@@ -37,6 +37,8 @@ export type InlineNameProps = {
    * returns the unsubscribe. A press anywhere in the app is already a blur.
    */
   away?: (leave: () => void) => () => void;
+  /** Tab completes the text (a path's last folder name): resolves with the longer text, or null to leave it as typed. */
+  complete?: (text: string) => Promise<string | null>;
 };
 
 /**
@@ -47,7 +49,7 @@ export type InlineNameProps = {
  * turns the text and its line the error tone, and says why under it; it stays editable until it is right. Its keys and
  * presses stay with it, so the row or tree around it does not navigate, activate or drag.
  */
-export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255, onType, away }: InlineNameProps) {
+export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255, onType, away, complete }: InlineNameProps) {
   const input = useRef<HTMLInputElement>(null);
   const [scope, animate] = useAnimate<HTMLSpanElement>();
   const [busy, setBusy] = useState(false);
@@ -209,7 +211,19 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
         }}
         onKeyDown={(event) => {
           event.stopPropagation();
-          if (event.key === "Enter") {
+          if (event.key === "Tab" && complete !== undefined && !event.shiftKey) {
+            event.preventDefault();
+            const field = event.currentTarget;
+            void complete(field.value).then((longer) => {
+              if (longer !== null && longer !== field.value && field.isConnected) {
+                field.value = longer;
+                field.setSelectionRange(longer.length, longer.length);
+                setError(null);
+                setText(longer);
+                onType?.(longer);
+              }
+            });
+          } else if (event.key === "Enter") {
             event.preventDefault();
             void settle(event.currentTarget.value);
           } else if (event.key === "Escape") {
