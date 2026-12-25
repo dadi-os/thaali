@@ -92,6 +92,7 @@ wrap_with_args! {
     frame_navigation_state: crate::FrameNavigationState,
     popup_family: Weak<crate::popup::PopupFamily>,
     opener: Option<crate::popup::PopupRequest>,
+    held: Option<Arc<request_handler::HeldPopup<T>>>,
     render_handler: Option<cef::RenderHandler>,
     cursor_handler: Option<Arc<crate::CursorHandler>>,
     pub(crate) handlers: TauriCefBrowserClientHandlers<T>,
@@ -126,6 +127,8 @@ wrap_with_args! {
           drag_drop_event_target: self.drag_drop_event_target,
           drag_drop_handler_enabled: self.drag_drop_handler_enabled,
           drag_drop_state: self.drag_drop_state.clone(),
+          held: self.held.clone(),
+          new_window_handler: self.handlers.new_window_handler.clone(),
           web_content_process_terminate_handler:
             self.handlers.web_content_process_terminate_handler.clone(),
           certificate_errors: self.context.certificate_errors,
@@ -144,12 +147,11 @@ wrap_with_args! {
       // opener's allowances rather than being locked down harder than its opener.
       let allowed_chrome_commands = self.allowed_chrome_commands.clone();
       let target = self.drag_drop_event_target;
-      let navigation_handler = self.handlers.navigation_handler.clone();
       let new_window_handler = self.handlers.new_window_handler.clone();
       let download_handler = self.handlers.download_handler.clone();
       let permission_request_handler = self.handlers.permission_request_handler.clone();
       let family = self.popup_family.clone();
-      let create_popup: Arc<life_span::PopupClientFactory> = Arc::new(move |opener, state| {
+      let create_popup: Arc<life_span::PopupClientFactory<T>> = Arc::new(move |opener, state, held| {
         let events = state.clone();
         TauriCefBrowserClient::build(TauriCefBrowserClientArgs {
           context: context.clone(),
@@ -166,6 +168,7 @@ wrap_with_args! {
           frame_navigation_state: state,
           popup_family: family.clone(),
           opener: Some(opener),
+          held,
           render_handler: None,
           cursor_handler: None,
           handlers: TauriCefBrowserClientHandlers {
@@ -175,7 +178,11 @@ wrap_with_args! {
             // standing case — and every `FrameEvent` carries the full URL. An
             // app observes popups without their URLs through `Webview::popups`.
             frame_event_handler: Some(Arc::new(move |event| events.on_frame_event(&event))),
-            navigation_handler: navigation_handler.clone(),
+            // None: the opener's handler names the opener's tab, so a popup's
+            // navigations would be reported as the opener's own. A popup's
+            // main-frame navigations are limited to web schemes by the request
+            // handler instead.
+            navigation_handler: None,
             new_window_handler: new_window_handler.clone(),
             // CEF cancels every download of a client whose download handler is
             // NULL, so the popup keeps the opener's — as it did when it still
@@ -219,6 +226,7 @@ wrap_with_args! {
         frame_navigation_state: self.frame_navigation_state.clone(),
         popup_family: self.popup_family.clone(),
         opener: self.opener.clone(),
+        held: self.held.clone(),
         create_popup,
       }))
     }

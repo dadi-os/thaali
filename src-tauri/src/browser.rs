@@ -71,15 +71,19 @@ enum NewWindow {
     Popup,
     /// A tab beside the opener. `background`: no press asked for it, so it opens without taking the screen.
     Tab { background: bool },
+    /// A blank window with no size (`window.open("about:blank")`, the first step of a two-step open). The engine keeps it unseen and asks again, through
+    /// this same decision, when the page gives it its first real address.
+    Held,
     /// Not opened, and why.
     Deny(&'static str),
 }
 
 impl NewWindow {
-    /// The decision as the log tells it: `allow:popup`, `allow:tab`, `allow:background_tab` or `deny:<reason>`.
+    /// The decision as the log tells it: `allow:popup`, `allow:held`, `allow:tab`, `allow:background_tab` or `deny:<reason>`.
     fn words(self) -> String {
         match self {
             NewWindow::Popup => "allow:popup".into(),
+            NewWindow::Held => "allow:held".into(),
             NewWindow::Tab { background: false } => "allow:tab".into(),
             NewWindow::Tab { background: true } => "allow:background_tab".into(),
             NewWindow::Deny(reason) => format!("deny:{reason}"),
@@ -89,9 +93,12 @@ impl NewWindow {
 
 /// Decides a window-open request. A page's request always opens something, with two exceptions: the page is no tab's (a spare, which runs no site), and the
 /// request is a repeat of one that was just opened (`fresh` is false). A request no press asked for is not refused; it opens in the background.
-fn decide_new_window(opener_known: bool, sized: bool, pressed: bool, fresh: bool) -> NewWindow {
+/// A `blank` request has no address yet, so it is neither a repeat nor remembered (`fresh` does not apply): sized, it is a window of the engine's own; unsized, it is held.
+fn decide_new_window(opener_known: bool, blank: bool, sized: bool, pressed: bool, fresh: bool) -> NewWindow {
     if !opener_known {
         NewWindow::Deny("no_tab")
+    } else if blank {
+        if sized { NewWindow::Popup } else { NewWindow::Held }
     } else if !fresh {
         NewWindow::Deny("repeat")
     } else if sized {
@@ -646,11 +653,12 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
             // Every request is logged with what was decided, so a link that did not open is never a mystery.
             let opener = t_new.get().or_else(|| tab_of_view(&a_new.state::<BrowserState>().pages.lock().unwrap_or_else(|e| e.into_inner()), &view));
             let sized = features.size().is_some();
+            let blank = url.as_str() == "about:blank";
             let now = Instant::now();
-            // Only a request that is opened is remembered, so a repeat is refused only when the first one opened.
-            let fresh = opener.as_deref().is_some_and(|o| fresh_request(&mut RECENT_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()), o, url.as_str(), now));
+            // Only a request that is opened is remembered, so a repeat is refused only when the first one opened. A blank one has no address to repeat.
+            let fresh = blank || opener.as_deref().is_some_and(|o| fresh_request(&mut RECENT_REQUESTS.lock().unwrap_or_else(|e| e.into_inner()), o, url.as_str(), now));
             let pressed = opener.as_deref().is_some_and(|o| pressed_lately(&LAST_PRESS.lock().unwrap_or_else(|e| e.into_inner()), o, now));
-            let decision = decide_new_window(opener.is_some(), sized, pressed, fresh);
+            let decision = decide_new_window(opener.is_some(), blank, sized, pressed, fresh);
             logutil::emit_with(
                 "info",
                 &format!("window_open_request opener={} view={view} url={url} sized={sized} pressed={pressed} decision={}", opener.as_deref().unwrap_or("none"), decision.words()),
@@ -665,6 +673,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
                     logutil::emit_with("info", &format!("popup_created opener={opener} url={url}"), Some("popup_created"));
                     NewWindowResponse::Allow
                 }
+                NewWindow::Held => NewWindowResponse::Allow,
                 NewWindow::Tab { background } => {
                     // The engine's own window is refused because the app opens the address as a tab instead.
                     emit(&a_new, BrowserEvent::Popup { opener, url: url.to_string(), background });
@@ -1409,26 +1418,50 @@ mod tests {
     #[test]
     fn a_window_open_request_always_opens_unless_it_is_a_repeat_or_no_tabs() {
         use NewWindow::*;
-        // (opener known, given a size, pressed lately, fresh) -> decision
+        // (opener known, blank, given a size, pressed lately, fresh) -> decision
         let table = [
-            ((true, false, true, true), Tab { background: false }, "a clicked link or target=_blank"),
-            ((true, false, false, true), Tab { background: true }, "window.open with no press is not blocked"),
-            ((true, true, true, true), Popup, "a sign-in window"),
-            ((true, true, false, true), Popup, "a sign-in window opened by script"),
-            ((true, false, true, false), Deny("repeat"), "the engine asking twice"),
-            ((true, false, false, false), Deny("repeat"), "a script asking twice"),
-            ((true, true, true, false), Deny("repeat"), "one popup, not two"),
-            ((true, true, false, false), Deny("repeat"), "one popup, not two"),
-            ((false, false, true, true), Deny("no_tab"), "a page no tab shows"),
-            ((false, true, false, false), Deny("no_tab"), "a page no tab shows"),
+            ((true, false, false, true, true), Tab { background: false }, "a clicked link or target=_blank"),
+            ((true, false, false, false, true), Tab { background: true }, "window.open with no press is not blocked"),
+            ((true, false, true, true, true), Popup, "a sign-in window"),
+            ((true, false, true, false, true), Popup, "a sign-in window opened by script"),
+            ((true, false, false, true, false), Deny("repeat"), "the engine asking twice"),
+            ((true, false, false, false, false), Deny("repeat"), "a script asking twice"),
+            ((true, false, true, true, false), Deny("repeat"), "one popup, not two"),
+            ((true, false, true, false, false), Deny("repeat"), "one popup, not two"),
+            ((false, false, false, true, true), Deny("no_tab"), "a page no tab shows"),
+            ((false, false, true, false, false), Deny("no_tab"), "a page no tab shows"),
+            ((true, true, false, true, true), Held, "the first step of window.open(about:blank) after a click"),
+            ((true, true, false, false, true), Held, "the first step, with no press"),
+            ((true, true, true, true, true), Popup, "a sized blank window is a real window (the OAuth pattern)"),
+            ((true, true, true, false, true), Popup, "a sized blank window opened by script"),
+            ((true, true, false, true, false), Held, "a blank request is never a repeat"),
+            ((true, true, true, false, false), Popup, "a blank request is never a repeat"),
+            ((false, true, false, true, true), Deny("no_tab"), "a blank window for a page no tab shows"),
+            ((false, true, true, false, true), Deny("no_tab"), "a sized blank window for a page no tab shows"),
         ];
-        for ((known, sized, pressed, fresh), want, what) in table {
-            assert_eq!(decide_new_window(known, sized, pressed, fresh), want, "{what}");
+        for ((known, blank, sized, pressed, fresh), want, what) in table {
+            assert_eq!(decide_new_window(known, blank, sized, pressed, fresh), want, "{what}");
         }
         assert_eq!(Tab { background: true }.words(), "allow:background_tab");
         assert_eq!(Tab { background: false }.words(), "allow:tab");
         assert_eq!(Popup.words(), "allow:popup");
+        assert_eq!(Held.words(), "allow:held");
         assert_eq!(Deny("repeat").words(), "deny:repeat");
+    }
+
+    #[test]
+    fn a_blank_request_does_not_use_up_the_repeat_memory_of_the_address_that_follows() {
+        // The two steps of one open: the blank request is held without being remembered, then the address it is given is asked for and is fresh.
+        let t0 = Instant::now();
+        let mut seen = Vec::new();
+        let first = decide_new_window(true, true, false, true, true);
+        assert_eq!(first, NewWindow::Held);
+        assert!(seen.is_empty(), "a held request leaves nothing behind");
+        let address = "https://jobs.example/original-post";
+        let fresh = fresh_request(&mut seen, "t1", address, t0 + std::time::Duration::from_millis(40));
+        assert_eq!(decide_new_window(true, false, false, true, fresh), NewWindow::Tab { background: false });
+        let again = fresh_request(&mut seen, "t1", address, t0 + std::time::Duration::from_millis(80));
+        assert_eq!(decide_new_window(true, false, false, true, again), NewWindow::Deny("repeat"), "the address is remembered once it opened");
     }
 
     #[test]

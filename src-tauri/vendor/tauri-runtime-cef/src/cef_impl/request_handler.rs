@@ -144,6 +144,131 @@ fn inject_scripts_into_html_body(
   Some(serialize_doc(&document))
 }
 
+/// How long a held popup waits for an address before it is shown as it is.
+const HELD_POPUP_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+wrap_task! {
+  struct ShowPopupTask {
+    browser: Browser,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      show_popup(&self.browser);
+    }
+  }
+}
+
+/// Shows a held popup's window. A popup is a native window of CEF's own (it has no `BrowserView`), ordered front on macOS;
+/// elsewhere a popup that is a Views window is shown, and one that is not was never hidden.
+fn show_popup(browser: &Browser) {
+  if browser.is_valid() == 0 {
+    return;
+  }
+  let mut browser = browser.clone();
+  if let Some(window) = browser_view_get_for_browser(Some(&mut browser)).and_then(|view| view.window()) {
+    window.show();
+    return;
+  }
+  #[cfg(target_os = "macos")]
+  {
+    use objc2::rc::Retained;
+    use objc2_app_kit::NSView;
+    let shown = browser
+      .host()
+      .and_then(|host| unsafe { Retained::<NSView>::retain(host.window_handle().cast::<NSView>()) })
+      .and_then(|view| view.window())
+      .map(|window| window.makeKeyAndOrderFront(None))
+      .is_some();
+    if !shown {
+      log::warn!("a held popup has no native window to show");
+    }
+  }
+}
+
+wrap_task! {
+  struct ClosePopupTask {
+    browser: Browser,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      if self.browser.is_valid() != 0
+        && let Some(host) = self.browser.host()
+      {
+        host.close_browser(1);
+      }
+    }
+  }
+}
+
+fn post_to_ui(mut task: Task) {
+  cef::post_task(cef::sys::cef_thread_id_t::TID_UI.into(), Some(&mut task));
+}
+
+/// A popup the page opened blank and unsized (`window.open("about:blank")`), created unseen. That is the first step of a
+/// two-step open (`a.location = address` follows), so it is not a window yet: the first web address it navigates to is asked of
+/// the app's new-window handler as a request of its own, the navigation is cancelled and the popup closed. A handler that
+/// answers `Allow` makes it a window: it is shown and the navigation goes on. A popup that is given no address is shown as it is
+/// after [`HELD_POPUP_WAIT`] (a page that writes its own document into it, a print preview), so none stays unseen for ever; if it is
+/// given its first web address after that, the address is still asked of the handler and the window closed.
+pub(crate) struct HeldPopup<T: UserEvent> {
+  handler: Arc<tauri_runtime::webview::NewWindowHandler<T, crate::runtime::CefRuntime<T>>>,
+  source_url: Option<Url>,
+  settled: std::sync::atomic::AtomicBool,
+}
+
+impl<T: UserEvent> HeldPopup<T> {
+  pub(crate) fn new(
+    handler: Arc<tauri_runtime::webview::NewWindowHandler<T, crate::runtime::CefRuntime<T>>>,
+    source_url: Option<Url>,
+  ) -> Self {
+    Self { handler, source_url, settled: std::sync::atomic::AtomicBool::new(false) }
+  }
+
+  /// Whether this call is the one that settles the popup (it settles once).
+  fn settle(&self) -> bool {
+    !self.settled.swap(true, std::sync::atomic::Ordering::SeqCst)
+  }
+
+  /// Starts the wait for an address. Runs on a thread of its own, like the blank-page check in `life_span.rs`.
+  pub(crate) fn watch(self: &Arc<Self>, browser: Browser) {
+    let held = self.clone();
+    std::thread::spawn(move || {
+      std::thread::sleep(HELD_POPUP_WAIT);
+      // Showing does not settle it: an address that arrives later (a slow request) is still handed to the handler and the window closed.
+      if !held.settled.load(std::sync::atomic::Ordering::SeqCst) {
+        log::info!("a held popup was given no address in {HELD_POPUP_WAIT:?}; showing it as it is");
+        post_to_ui(ShowPopupTask::new(browser));
+      }
+    });
+  }
+
+  /// A main-frame navigation of the held popup to `url`. Returns whether it is cancelled. An address that is not http or https
+  /// (about:blank, a data document) is not asked about and does not settle the popup.
+  pub(crate) fn first_address(&self, context: &RuntimeContext<T>, browser: &Browser, url: &Url) -> bool {
+    if !matches!(url.scheme(), "http" | "https") || !self.settle() {
+      return false;
+    }
+    let features = tauri_runtime::webview::NewWindowFeatures::new(None, None, crate::runtime::NewWindowOpener::new(self.source_url.clone()));
+    match (self.handler)(url.clone(), features) {
+      tauri_runtime::webview::NewWindowResponse::Allow => {
+        post_to_ui(ShowPopupTask::new(browser.clone()));
+        false
+      }
+      tauri_runtime::webview::NewWindowResponse::Create { window_id } => {
+        let _ = context.send_message(crate::runtime::Message::NavigateFirstWebview { window_id, url: url.to_string() });
+        post_to_ui(ClosePopupTask::new(browser.clone()));
+        true
+      }
+      tauri_runtime::webview::NewWindowResponse::Deny => {
+        post_to_ui(ClosePopupTask::new(browser.clone()));
+        true
+      }
+    }
+  }
+}
+
 wrap_with_args! {
   wrap_request_handler => WebRequestHandlerArgs;
 
@@ -156,6 +281,8 @@ wrap_with_args! {
     drag_drop_event_target: DragDropEventTarget,
     drag_drop_handler_enabled: bool,
     drag_drop_state: Arc<Mutex<DragDropState>>,
+    held: Option<Arc<HeldPopup<T>>>,
+    new_window_handler: Option<Arc<tauri_runtime::webview::NewWindowHandler<T, crate::runtime::CefRuntime<T>>>>,
     web_content_process_terminate_handler: Option<Arc<tauri_runtime::webview::OnWebContentProcessTerminateHandler>>,
     certificate_errors: crate::CertificateErrorPolicy,
   }
@@ -212,6 +339,49 @@ wrap_with_args! {
       }
     }
 
+    /// A navigation the page asked to open as a new tab or window (a clicked `target=_blank` link, a middle-click, a form
+    /// with `target=_blank`) does not go through `on_before_popup`, and with no answer here CEF drops it. It is put to the
+    /// app's new-window handler like a `window.open`, and the engine's own handling is cancelled whatever the answer: the
+    /// engine has no tab to put it in. The handler cannot be told that the request is for a background tab (the
+    /// disposition has no place in `NewWindowFeatures`), so the app's own press rule decides that.
+    fn on_open_urlfrom_tab(
+      &self,
+      browser: Option<&mut Browser>,
+      _frame: Option<&mut Frame>,
+      target_url: Option<&CefString>,
+      target_disposition: WindowOpenDisposition,
+      _user_gesture: ::std::os::raw::c_int,
+    ) -> ::std::os::raw::c_int {
+      use cef::sys::cef_window_open_disposition_t as Wod;
+      let disposition: Wod = target_disposition.into();
+      if !matches!(
+        disposition,
+        Wod::CEF_WOD_NEW_FOREGROUND_TAB | Wod::CEF_WOD_NEW_BACKGROUND_TAB | Wod::CEF_WOD_NEW_POPUP | Wod::CEF_WOD_NEW_WINDOW
+      ) {
+        return 0;
+      }
+      let Some(handler) = &self.new_window_handler else { return 0; };
+      let target = target_url.map(ToString::to_string).unwrap_or_default();
+      log::info!("a page asked to open {target} in a new tab (disposition {disposition:?}); asking the app");
+      let Ok(url) = url::Url::parse(&target) else {
+        log::warn!("refusing a request to open {target:?} in a new tab: the address does not parse");
+        return 1;
+      };
+      let source_url = browser
+        .as_deref()
+        .and_then(|browser| browser.main_frame())
+        .and_then(|frame| url::Url::parse(&CefString::from(&frame.url()).to_string()).ok());
+      let features = tauri_runtime::webview::NewWindowFeatures::new(None, None, crate::runtime::NewWindowOpener::new(source_url));
+      match handler(url, features) {
+        tauri_runtime::webview::NewWindowResponse::Create { window_id } => {
+          let _ = self.context.send_message(crate::runtime::Message::NavigateFirstWebview { window_id, url: target });
+          1
+        }
+        // The engine can open nothing itself here, so an `Allow` is as good as a `Deny`: the app is told what it decided.
+        _ => 1,
+      }
+    }
+
     fn on_before_browse(
       &self,
       browser: Option<&mut Browser>,
@@ -239,9 +409,24 @@ wrap_with_args! {
         return 0;
       };
 
+      let popup = browser.as_ref().is_some_and(|browser| browser.is_popup() != 0);
+      if popup && frame.is_main() != 0 {
+        // A popup's navigations are its own, not its opener's (the app's navigation
+        // handler names the opener's tab), so they are limited to web schemes here.
+        if !matches!(url.scheme(), "http" | "https" | "about" | "data") {
+          log::warn!("blocking a popup from navigating to a {} address", url.scheme());
+          return 1;
+        }
+        if let (Some(held), Some(browser)) = (&self.held, browser.as_deref())
+          && held.first_address(&self.context, browser, &url)
+        {
+          return 1;
+        }
+      }
       // Preserve the portable main-frame policy. Native observers receive only
       // admitted navigations, so a denied navigation cannot strand their barrier.
-      if frame.is_main() != 0
+      if !popup
+        && frame.is_main() != 0
         && self.navigation_handler.as_ref().is_some_and(|handler| !handler(&url))
       {
         return 1;

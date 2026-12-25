@@ -33,6 +33,7 @@ tauri-plugin-single-instance = "=3.0.0-alpha.3"
 battery = "0.7"
 btleplug = "0.11"
 uuid = "1"
+log = "0.4"
 futures-util = "0.3"
 tokio = { version = "1", features = ["macros", "rt", "sync", "time", "net"] }
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
@@ -70,8 +71,8 @@ time = { version = "0.3", default-features = false, features = [
 
 # BRIDGE: tauri-runtime-cef alpha.8 pins cef =156.6.1 (CEF 156.0.30), but the codec CEF build
 # (magnetite-cef 156.0.31) is newer, and cef-dll-sys refuses an archive newer than its crate.
-# The vendored copy differs from the published crate only by the cef / cef-dll-sys pins
-# (=156.7.0, CEF 156.0.31). Delete this patch and vendor/ once an upstream release pins >= 156.7.0
+# The vendored copy differs from the published crate by the cef / cef-dll-sys pins
+# (=156.7.0, CEF 156.0.31) and the changes listed in vendor/README.md (the held blank popup is number 7). Delete this patch and vendor/ once an upstream release pins >= 156.7.0
 # or the codec build is rebuilt on the pinned version. See vendor/README.md.
 [patch.crates-io]
 tauri-runtime-cef = { path = "vendor/tauri-runtime-cef" }

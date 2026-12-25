@@ -74,6 +74,35 @@ pub fn ui_log(level: String, msg: String, code: Option<String>) {
     emit_with(level, &msg, code.as_deref());
 }
 
+/// Carries the engine runtime's own `log` lines (a refused window request, a held popup) into `thaali.log`; no other crate's lines are kept.
+struct EngineLog;
+
+impl log::Log for EngineLog {
+    fn enabled(&self, metadata: &log::Metadata) -> bool {
+        metadata.target().starts_with("tauri_runtime_cef")
+    }
+
+    fn log(&self, record: &log::Record) {
+        if self.enabled(record.metadata()) {
+            let level = match record.level() {
+                log::Level::Error => "error",
+                log::Level::Warn => "warn",
+                _ => "info",
+            };
+            emit_with(level, &format!("engine: {}", record.args()), Some("engine_log"));
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+/// Starts keeping the engine runtime's log lines; a logger already installed stays.
+pub fn capture_engine_logs() {
+    if log::set_logger(&EngineLog).is_ok() {
+        log::set_max_level(log::LevelFilter::Info);
+    }
+}
+
 /// Emit a JSON log line aligned with the nas contract
 /// (`time` RFC3339, `level`, `service`, `msg`; optional `code`).
 pub fn emit(level: &str, msg: impl AsRef<str>) {

@@ -3,7 +3,10 @@
 //
 // The port exists in a release build only when THAALI_CI_SMOKE=1 is set, which only this script sets.
 //
-//   node scripts/smoke/launch.mjs [--expect-file <path>]... -- <command> [args...]
+//   node scripts/smoke/launch.mjs [--expect-file <path>]... [--window-open-only] -- <command> [args...]
+//
+// --window-open-only stops after the warm-up and runs only the window-open probe (windowopen.mjs), failing on it. A debug build run next to an
+// installed Thaali needs THAALI_MULTI_INSTANCE=1 so it does not hand its launch to that one; its data folder is under a temporary HOME either way.
 import http from "node:http";
 import { spawn, execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -11,6 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { nativeOpLines, pageOpenProbe } from "./pageopen.mjs";
 import { fullscreenProbe } from "./fullscreen.mjs";
+import { windowOpenProbe } from "./windowopen.mjs";
 
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
@@ -22,7 +26,8 @@ if (split < 0 || command.length === 0) {
   process.exit(2);
 }
 
-const PORT = 9333;
+const windowOpenOnly = flags.includes("--window-open-only");
+const PORT = Number(process.env.THAALI_SMOKE_PORT ?? 9333);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (why) => {
   console.error(`SMOKE FAILED: ${why}`);
@@ -111,6 +116,17 @@ const warm = await until("the workspace to be warm", 60, async () => {
   return status?.engine.state === "ready" && status.sync.state !== "pending" ? status : null;
 });
 console.log(`ok: warm in ${Date.now() - warmStarted} ms, engine ${warm.engine.state}, sign-ins ${warm.sync.state}`);
+
+if (windowOpenOnly) {
+  try {
+    await windowOpenProbe({ call, targets, connect, evaluate, siteOrigins, home, sleep, pid: child.pid });
+  } catch (error) {
+    fail(`${error}`);
+  }
+  stop();
+  console.log("WINDOW-OPEN PROBE PASSED");
+  process.exit(0);
+}
 
 // A tab then opens at once, to a real page served from here.
 const site = http.createServer((_, res) => res.end("<!doctype html><title>smoke page</title><p id=hello>hello</p>")).listen(0, "127.0.0.1");
@@ -213,6 +229,14 @@ try {
   popupPage.close();
 } catch (error) {
   console.log(`note: popup scenario did not complete: ${error}`);
+}
+
+// Pages that open a window in two steps open it as a tab, with no stray window; see windowopen.mjs. Reported, not failed on, until it has run on every runner.
+try {
+  await windowOpenProbe({ call, targets, connect, evaluate, siteOrigins, home, sleep, pid: child.pid });
+  console.log("ok: two-step window opens became tabs, a sized blank window stayed a window, a written-into window was shown");
+} catch (error) {
+  console.log(`note: window-open probe did not pass: ${error}`);
 }
 
 // What opening and switching tabs looks like and costs (timing, screenshots, native operations): measured and printed, and the operation counts asserted; see pageopen.mjs.

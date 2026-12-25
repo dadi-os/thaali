@@ -778,6 +778,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         frame_navigation_state: frame_navigation_state.clone(),
         popup_family: Arc::downgrade(&popup_family),
         opener: None,
+        held: None,
         render_handler: offscreen
           .as_ref()
           .zip(pending.runtime_specific_attributes.offscreen.as_ref())

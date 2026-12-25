@@ -12,12 +12,16 @@ use tauri_runtime::{
 };
 
 use crate::{
+  cef_impl::request_handler::HeldPopup,
   macros::wrap_with_args,
   runtime::{CefRuntime, Message, NewWindowOpener, RuntimeContext},
 };
 
-pub(super) type PopupClientFactory =
-  dyn Fn(crate::popup::PopupRequest, crate::FrameNavigationState) -> Client;
+pub(super) type PopupClientFactory<T> = dyn Fn(
+  crate::popup::PopupRequest,
+  crate::FrameNavigationState,
+  Option<Arc<HeldPopup<T>>>,
+) -> Client;
 
 #[cfg(test)]
 mod tests {
@@ -77,6 +81,17 @@ fn check_and_reload_if_blank(browser: cef::Browser, initial_url: String) {
   });
 }
 
+/// Creates a held popup's window unseen. Only macOS does (`WindowInfo.hidden`, verified there); `HeldPopup` orders the native
+/// window front again. Elsewhere the popup is created in view and closed once it is asked about, so a blank window may flash.
+fn hide_window_info(window_info: &mut WindowInfo) {
+  #[cfg(target_os = "macos")]
+  {
+    window_info.hidden = 1;
+  }
+  #[cfg(not(target_os = "macos"))]
+  let _ = window_info;
+}
+
 wrap_with_args! {
   wrap_life_span_handler => TauriCefChildLifeSpanHandlerArgs;
 
@@ -90,7 +105,8 @@ wrap_with_args! {
     frame_navigation_state: crate::FrameNavigationState,
     popup_family: Weak<crate::popup::PopupFamily>,
     opener: Option<crate::popup::PopupRequest>,
-    create_popup: Arc<PopupClientFactory>,
+    held: Option<Arc<HeldPopup<T>>>,
+    create_popup: Arc<PopupClientFactory<T>>,
   }
 
   impl LifeSpanHandler {
@@ -100,6 +116,9 @@ wrap_with_args! {
           let _ = self.sender.send(Message::PopupCreated(opener.clone(), browser.identifier(), family.clone()));
           self.context.wake_event_loop();
           family.created(browser, opener, &self.frame_navigation_state);
+          if let Some(held) = &self.held {
+            held.watch(browser.clone());
+          }
         } else if let Some(host) = browser.host() {
           host.close_browser(1);
         }
@@ -129,14 +148,19 @@ wrap_with_args! {
       _extra_info: Option<&mut Option<DictionaryValue>>,
       _no_javascript_access: Option<&mut i32>,
     ) -> std::os::raw::c_int {
-      if let Some(window_info) = window_info {
+      let mut window_info = window_info;
+      if let Some(window_info) = window_info.as_deref_mut() {
         window_info.windowless_rendering_enabled = 0;
         window_info.shared_texture_enabled = 0;
         window_info.external_begin_frame_enabled = 0;
       }
-      let url_str = target_url.map(ToString::to_string).unwrap_or_default();
+      // A blank window's address arrives empty: it is about:blank, and the app's handler decides on it like any other.
+      let url_str = target_url.map(ToString::to_string).filter(|url| !url.is_empty()).unwrap_or_else(|| "about:blank".into());
       let response = if let Some(handler) = &self.new_window_handler {
-        let Ok(url) = url::Url::parse(&url_str) else { return 1; };
+        let Ok(url) = url::Url::parse(&url_str) else {
+          log::warn!("refusing a window-open request for an address that does not parse: {url_str:?}");
+          return 1;
+        };
         // window.open features are CSS pixels, which map to logical units.
         let size = popup_features.and_then(|features| {
           (features.width_set != 0 && features.height_set != 0)
@@ -154,17 +178,38 @@ wrap_with_args! {
       match response {
         tauri_runtime::webview::NewWindowResponse::Allow => {
           let (Some(browser), Some(client), Some(family)) =
-            (browser, client, self.popup_family.upgrade()) else { return 1; };
-          let Some(request) = family.reserve(&self.frame_navigation_state, browser.identifier(), popup_id) else { return 1; };
+            (browser, client, self.popup_family.upgrade()) else {
+            log::warn!("refusing a window-open request to {url_str}: its opener is gone");
+            return 1;
+          };
+          let Some(request) = family.reserve(&self.frame_navigation_state, browser.identifier(), popup_id) else {
+            log::warn!("refusing a window-open request to {url_str}: the popup family does not admit it");
+            return 1;
+          };
           if self.sender.send(Message::PopupPending(request.clone(), family.clone())).is_err() {
             family.abort(&self.frame_navigation_state, popup_id);
+            log::warn!("refusing a window-open request to {url_str}: the runtime is shutting down");
             return 1;
+          }
+          // A blank window with no size is the first step of a two-step open (`window.open("about:blank")`, then a
+          // location set from the opener): it is created unseen, and its first web address is asked of the handler
+          // as a request of its own (`HeldPopup`).
+          let blank_and_unsized = url_str == "about:blank"
+            && popup_features.is_none_or(|features| features.width_set == 0 || features.height_set == 0);
+          let held = self.new_window_handler.clone().filter(|_| blank_and_unsized).map(|handler| {
+            let source_url = browser.main_frame().and_then(|frame| url::Url::parse(&CefString::from(&frame.url()).to_string()).ok());
+            Arc::new(HeldPopup::new(handler, source_url))
+          });
+          if held.is_some() {
+            if let Some(window_info) = window_info.as_deref_mut() {
+              hide_window_info(window_info);
+            }
           }
           self.context.wake_event_loop();
           // Keep CEF's popup creation and JavaScript opener relationship. Only
           // its client changes: root IPC, load/title callbacks and close handling
           // cannot be inherited by a different native browser lifetime.
-          *client = Some((self.create_popup)(request, crate::FrameNavigationState::new()));
+          *client = Some((self.create_popup)(request, crate::FrameNavigationState::new(), held));
           0
         },
         tauri_runtime::webview::NewWindowResponse::Create { window_id } => {

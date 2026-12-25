@@ -97,12 +97,18 @@ fn cef_runtime() -> tauri_runtime_cef::Cef {
         .profile_preference("credentials_enable_service", false)
 }
 
+/// Opens the app's own `target="_blank"` links in the system browser, in the app's web view only (see `ui_links.js`).
+fn ui_links<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::<R>::new("ui-links").initialization_script(include_str!("ui_links.js")).build()
+}
+
 /// Counts hide and show changes so a pending recycle can tell it is stale.
 #[derive(Default)]
 struct HideCycle(AtomicU64);
 
 pub fn run() {
     logutil::start_file();
+    logutil::capture_engine_logs();
     logutil::emit("info", "thaali starting");
     let builder = tauri::Builder::default().runtime(cef_runtime());
     // Development builds can run next to an installed Thaali (THAALI_MULTI_INSTANCE=1), which the
@@ -118,7 +124,8 @@ pub fn run() {
     };
     builder
         .plugin(tauri_plugin_http::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::Builder::new().open_js_links_on_click(false).build())
+        .plugin(ui_links())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_notification::init())

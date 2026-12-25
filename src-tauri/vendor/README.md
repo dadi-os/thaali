@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with six changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all six.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with seven changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all seven.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -31,6 +31,20 @@
    acknowledges the close, and its host still returns the freed view's address. `layout_app_window` skips such a child
    and the macOS `try_nsview` returns None. A child whose native handle is already gone (X11 window id 0, no view) is skipped the same way, which the CI smoke's overlay rounds showed Linux needs too. Cause of the Thaali 0.0.371 and 0.0.381 SIGSEGV (a webview created while an
    overlay was closing laid out against the freed view). Report upstream.
+
+7. Blank popups, new-tab navigations and popup navigation (`cef_impl/client/life_span.rs`, `cef_impl/request_handler.rs`,
+   `cef_impl/client/mod.rs`, `webview.rs`).
+   - A blank, unsized `window.open` the app's new-window handler allows is a `HeldPopup`: created unseen (`WindowInfo.hidden`;
+     macOS only, tested there; Windows and Linux create it in view, so a blank window may flash), its first http(s) main-frame
+     navigation is asked of the handler as a request of its own, cancelled, and the popup closed. If it gets no address in 2 s it is
+     shown (a document written into it), and an address that comes later is still handed to the handler and the window closed.
+     The line that turns an empty target address into `about:blank` is an unproven guard: CEF 156 passes `about:blank` already.
+   - `RequestHandler::on_open_urlfrom_tab` (a clicked `target=_blank` link, a middle-click, a form with `target=_blank`) puts
+     new-tab, background-tab and new-window dispositions to the handler and cancels the engine's own handling; without it CEF
+     dropped them silently. The handler cannot be told the disposition, so a background tab is the app's press rule.
+   - A popup no longer calls the opener's navigation handler (the app's names the opener's tab, so a sign-in window's addresses were
+     reported as the opener's); its main-frame navigations are limited to http, https, about and data.
+   - A refused request logs through `log`. Report upstream.
 
 ## The CEF binary
 
