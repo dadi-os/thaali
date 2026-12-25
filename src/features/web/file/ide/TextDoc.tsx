@@ -20,6 +20,9 @@ import { GIT_KEY } from "../git/useGit";
 import { Peek } from "../git/Peek";
 import { useIde } from "./context";
 import { Header } from "./Header";
+import { languageLabel } from "../editor/languages";
+import { bytesLabel } from "../viewers/useBytes";
+import { extensionOf } from "../viewers/kinds";
 
 const NONE: readonly NasGitHunk[] = [];
 
@@ -265,7 +268,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
 
   return (
     <>
-      <Header path={path} entry={entry} status={status} extra={extra} />
+      <Header path={path} entry={entry} status={status} facts={`${languageLabel(extensionOf(entry.name))} · ${bytesLabel(entry.size)}`} factsTip={`${(doc.base.text.split("\n").length).toLocaleString()} lines when last saved`} extra={extra} />
       {banner}
       {diffing ? (
         <div className="flex flex-none items-center gap-3 border-b border-rule px-4 py-1.5 text-[12.5px] text-ink-muted">

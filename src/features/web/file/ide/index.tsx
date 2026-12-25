@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
-import { AnimatePresence, motion } from "motion/react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type PointerEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { setOpenTab } from "../../../../contexts/webTab";
 import { note } from "../../../../contexts/note";
@@ -7,15 +6,12 @@ import { copyText } from "../../../../shared/desktop/clipboard";
 import { useMenuAction } from "../../../../shared/desktop/menu";
 import { useSize } from "../../../../shared/hooks/useSize";
 import { fileHref, parseFileHref } from "../../../../shared/lib/content/fileLink";
-import { useDismiss } from "../../../../shared/interaction/dismiss";
-import { MENU } from "../../../../shared/motion";
 import { Tooltip } from "../../../../shared/overlay/Tooltip";
 import type { NasWebTab } from "../../../../types/nas";
 import { copyTabLink } from "../../actions";
 import { useWebActions } from "../../data/useWebActions";
 import { WEB_TREE_KEY } from "../../data/keys";
 import { homeOf } from "../../pin";
-import { PathPalette } from "../QuickOpen";
 import { targetOf } from "../target";
 import { useOpenFile } from "../useOpenFile";
 import { places } from "../places";
@@ -66,7 +62,6 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   const [pref, setPref] = useState<RailPref>(readRail);
   const [hidden, setHidden] = useState(() => localStorage.getItem(HIDDEN_KEY) === "1");
   const [view, setView] = useState<"files" | "search">("files");
-  const [going, setGoing] = useState(false);
   const [following, setFollowing] = useState<string | null>(null);
   const sync = useRef<Sync>(idle);
   const wrote = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -190,7 +185,6 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     remember({ ...pref, open: true });
     setView("search");
   });
-  useMenuAction("file.quickOpen", () => setGoing(true));
   useMenuAction("file.reveal", () => {
     remember({ ...pref, open: true });
     setView("files");
@@ -288,58 +282,9 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
             </div>
           )}
           <Stage />
-          <AnimatePresence>
-            {going ? (
-              <GoToFile
-                key="go"
-                onClose={() => setGoing(false)}
-                palette={
-                  <PathPalette
-                    root={session.root}
-                    recent={session.recent()}
-                    onChoose={(path, folder, background) => {
-                      if (background) {
-                        void openBox(path, folder, { background: true });
-                      } else {
-                        session.show(path);
-                        setGoing(false);
-                      }
-                    }}
-                    onClose={() => setGoing(false)}
-                  />
-                }
-              />
-            ) : null}
-          </AnimatePresence>
         </section>
       </div>
       {dialogs}
     </IdeContext.Provider>
-  );
-}
-
-/**
- * Go to File (Cmd-O) drops from the top of the file it is over, not a centred box over the app: the palette under the
- * heading, the file still in view below it. Escape or a press outside leaves it, and the keyboard goes back where it was.
- */
-function GoToFile({ palette, onClose }: { palette: ReactNode; onClose: () => void }) {
-  const surface = useRef<HTMLDivElement>(null);
-  useDismiss({ open: true, onDismiss: onClose, surface, outside: true });
-  useEffect(() => {
-    const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    return () => {
-      requestAnimationFrame(() => {
-        if (before?.isConnected === true) {
-          before.focus({ preventScroll: true });
-        }
-      });
-    };
-  }, []);
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex justify-center px-4 pt-2">
-      <motion.div ref={surface} role="dialog" aria-label="Go to a file" {...MENU} style={{ transformOrigin: "top center" }} className="popover-glass pointer-events-auto w-[620px] max-w-full overflow-hidden rounded-[16px]">
-        {palette}
-      </motion.div>
-    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closeMatch, fuzzyMatch, rank } from "./fuzzy";
+import { closeMatch, fuzzyMatch, pathMatch, rank } from "./fuzzy";
 
 describe("fuzzy", () => {
   it("needs the query's characters in order", () => {
@@ -32,5 +32,24 @@ describe("closeMatch", () => {
 
   it("scores a name that starts with the text above one that only holds it", () => {
     expect(closeMatch("card", "a/Card.tsx")!.score).toBeGreaterThan(closeMatch("card", "a/discard.ts")!.score);
+  });
+});
+
+describe("pathMatch", () => {
+  const paths = ["src/components", "src/components/Card.tsx", "src/lib/color.ts", "scripts/convert.sh", "docs/src-notes/code.md"];
+
+  it("matches a typed path one segment at a time, so src/co reaches src/components first", () => {
+    const order = rank(paths, "src/co", (path) => path).map((one) => one.item);
+    expect(order[0]).toBe("src/components");
+    expect(order).toContain("src/components/Card.tsx");
+  });
+
+  it("marks the characters it matched in each segment", () => {
+    expect(pathMatch("src/ca", "src/components/Card.tsx")!.at).toEqual([0, 1, 2, 15, 16]);
+  });
+
+  it("needs every part placed in order, and leaves a query with no slash to fuzzyMatch", () => {
+    expect(pathMatch("lib/src", "src/lib/color.ts")).toBeNull();
+    expect(pathMatch("card", "src/components/Card.tsx")).toEqual(fuzzyMatch("card", "src/components/Card.tsx"));
   });
 });

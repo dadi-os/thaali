@@ -23,7 +23,7 @@ const ROW = 32;
 const COLUMNS = "grid grid-cols-[minmax(0,1fr)_96px_80px] items-center gap-3 px-5";
 
 /**
- * A folder as the stage shows it: its entries in a list by name, modified or size, the rows in view only (a folder of thousands costs what one of ten does), a filter that narrows as you type.
+ * A folder as the stage shows it: its entries in a list by name, modified or size, the rows in view only (a folder of thousands costs what one of ten does) (finding is the address's, above it).
  * Enter or a double press opens a row (a folder shows in place, a file takes the stage), Backspace goes up a level, the right button offers the file actions.
  */
 export function Folder({ path, entry }: { path: string; entry: NasFileEntry | null }) {
@@ -32,7 +32,6 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
   const query = useQuery({ queryKey: [...listKey(path), hidden], queryFn: ({ signal }) => nas.listFiles(path, hidden, signal), enabled: isMeshOnline(connection) });
   const state = useModuleState(query, (list) => list.entries.length === 0);
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
-  const [filter, setFilter] = useState("");
   const [place, setPlace] = useState(0);
   const [scroller, size] = useSize<HTMLDivElement>();
   const [top, setTop] = useState(0);
@@ -42,7 +41,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
     const found = query.data?.entries.find((one) => one.path === row);
     return actionsFor(found ?? entry);
   });
-  const rows = useMemo(() => arrange(withGhosts(query.data?.entries ?? [], git?.ghosts.get(path)), sort, filter), [query.data, sort, filter, git, path]);
+  const rows = useMemo(() => arrange(withGhosts(query.data?.entries ?? [], git?.ghosts.get(path)), sort, ""), [query.data, sort, git, path]);
   const { from, to } = windowOf(top, size.height, ROW, rows.length);
   const open = (row: NasFileEntry) => session.show(row.path);
   const keys = (event: KeyboardEvent) => {
@@ -104,7 +103,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
             <div ref={scroller} onScroll={(event) => setTop(event.currentTarget.scrollTop)} className="scroll min-h-0 flex-1 overflow-auto">
               {rows.length === 0 ? (
                 <p role="status" className="px-5 py-8 text-center text-[13px] text-ink-muted">
-                  Nothing here is named “{filter}”
+                  This folder is empty
                 </p>
               ) : (
                 <div className="relative" style={{ height: rows.length * ROW }} role="listbox" aria-label="Contents">
@@ -150,20 +149,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
       <Header
         path={path}
         entry={entry}
-        status={state.kind === "ready" ? `${query.data!.entries.length.toLocaleString()} items` : undefined}
-        controls={
-          state.kind === "ready" ? (
-            <input
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-              onKeyDown={(event) => event.stopPropagation()}
-              placeholder="Filter"
-              aria-label="Filter this folder"
-              spellCheck={false}
-              className="sfi h-6 w-36 rounded-[8px] border border-rule bg-transparent px-2 text-[12.5px] text-ink outline-none placeholder:text-ink-faint focus:border-sage-line"
-            />
-          ) : undefined
-        }
+        facts={state.kind === "ready" ? `${query.data!.entries.length.toLocaleString()} ${query.data!.entries.length === 1 ? "item" : "items"}` : undefined}
       />
       {body}
     </div>

@@ -1,39 +1,30 @@
 import { describe, expect, it, vi } from "vitest";
+import type { GitIndex } from "../git/status";
 
-const listFolder = vi.fn();
-vi.mock("../completion/listing", () => ({ listFolder: (folder: string) => listFolder(folder) }));
 vi.mock("../../../../shared/api", () => ({ nas: {} }));
 
-const { completeTyped, pathText, typedPath } = await import("./Header");
+const { branchWords, crumbs, pathText } = await import("./Header");
 
 const root = "/var/home/ankur/Projects/thaali";
+const git = (change: Partial<GitIndex>): GitIndex => ({ root, branch: "main", detached: false, ahead: 0, behind: 0, files: new Map(), folders: new Map(), ghosts: new Map(), partial: false, ...change });
 
-describe("the header's typed path", () => {
-  it("reads as the root's name and the way down from it", () => {
+describe("the file tab's address", () => {
+  it("reads as the root's name and the way down from it, each folder a place to go", () => {
     expect(pathText(root, `${root}/src/App.tsx`)).toBe("thaali/src/App.tsx");
     expect(pathText(root, root)).toBe("thaali");
+    expect(crumbs(root, `${root}/src/App.tsx`).map((part) => part.path)).toEqual([root, `${root}/src`, `${root}/src/App.tsx`]);
+  });
+});
+
+describe("the header's branch", () => {
+  it("says the branch, and how far it is ahead or behind only when it is", () => {
+    expect(branchWords(git({})).short).toBe("main");
+    expect(branchWords(git({ ahead: 2, behind: 1 })).short).toBe("main ↑2 ↓1");
+    expect(branchWords(git({ detached: true })).short).toBe("detached");
   });
 
-  it("leads from the root's name, from the root, or from an absolute path under it, and never above it", () => {
-    expect(typedPath(root, "thaali/src/features")).toEqual({ path: `${root}/src/features` });
-    expect(typedPath(root, "src//features/")).toEqual({ path: `${root}/src/features` });
-    expect(typedPath(root, "thaali")).toEqual({ path: root });
-    expect(typedPath(root, `${root}/visual`)).toEqual({ path: `${root}/visual` });
-    expect(typedPath(root, "/etc/hosts")).toEqual({ reason: "Only places inside thaali" });
-    expect(typedPath(root, "thaali/../nas")).toEqual({ reason: "A path can’t step above thaali" });
-  });
-
-  it("completes the last part to the folders' shared start, with a slash once one is left", async () => {
-    listFolder.mockResolvedValue([
-      { name: "features", kind: "folder" },
-      { name: "fixtures", kind: "folder" },
-      { name: "file.ts", kind: "file" },
-      { name: "shared", kind: "folder" },
-    ]);
-    expect(await completeTyped(root, "thaali/src/sh")).toBe("thaali/src/shared/");
-    expect(listFolder).toHaveBeenLastCalledWith(`${root}/src`);
-    expect(await completeTyped(root, "thaali/src/f")).toBe("thaali/src/f");
-    expect(await completeTyped(root, "thaali/src/fe")).toBe("thaali/src/features/");
-    expect(await completeTyped(root, "thaali/src/zz")).toBeNull();
+  it("keeps the whole of it for the tooltip", () => {
+    expect(branchWords(git({ ahead: 1, files: new Map([[`${root}/a.ts`, "modified"]]) })).tip).toBe("On branch main · 1 commit ahead · 1 changed file");
+    expect(branchWords(git({})).tip).toBe("On branch main · No changes");
   });
 });

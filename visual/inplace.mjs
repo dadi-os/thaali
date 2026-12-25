@@ -102,36 +102,7 @@ export function inPlaceJobs() {
       shot("ide-move-open"),
       { eval: read("[role=dialog]") },
     ]),
-    job("ide-go-to-file", [
-      ...project,
-      { eval: `window.__dadiMenu?.("file.quickOpen") ?? document.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true, cancelable: true })); 0` },
-      { wait: 90 },
-      shot("ide-go-opening"),
-      { wait: 600 },
-      shot("ide-go-open"),
-      { eval: `JSON.stringify({ dialog: document.querySelector("[role=dialog][aria-label='Go to a file']")?.getBoundingClientRect() ?? null, focused: document.activeElement?.tagName })` },
-    ]),
-    job("ide-path-typing", [
-      ...project,
-      { eval: `document.querySelector(${JSON.stringify(treeRow("/src"))})?.click(); 0` },
-      { wait: 900 },
-      shot("ide-path-before"),
-      { eval: `[...document.querySelectorAll("nav[aria-label=Path] button")].at(-1)?.click(); 0` },
-      { wait: 400 },
-      shot("ide-path-typing"),
-      { eval: `(() => { const i = document.querySelector("input[aria-label='Go to path']"); if (!i) return "no field"; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, i.value + "/comp"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); return i.value; })()` },
-      { wait: 700 },
-      { eval: `document.querySelector("input[aria-label='Go to path']")?.value ?? "gone"` },
-      shot("ide-path-completed"),
-      { eval: `(() => { const i = document.querySelector("input[aria-label='Go to path']"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, i.value + "nowhere"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return 0; })()` },
-      { wait: 900 },
-      shot("ide-path-refused"),
-      { eval: `JSON.stringify({ invalid: document.querySelector("input[aria-label='Go to path']")?.getAttribute("aria-invalid") ?? null, why: document.querySelector(".tooltip-bubble[role=alert]")?.textContent ?? null })` },
-      { eval: `(() => { const i = document.querySelector("input[aria-label='Go to path']"); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set; set.call(i, "thaali/src/lib"); i.dispatchEvent(new Event("input", { bubbles: true })); i.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); return 0; })()` },
-      { wait: 1200 },
-      shot("ide-path-went"),
-      { eval: `document.querySelector("nav[aria-label=Path]")?.textContent ?? "none"` },
-    ]),
+    ...addressJobs(job, shot, project, treeRow),
     job("ide-trash-undo", [
       ...project,
       { eval: rightClick(treeRow("/tsconfig.json")) },
@@ -471,5 +442,67 @@ function promptJobs(job, shot) {
     one("confirm", "dialog", { type: "confirm", message: "Delete this draft?" }),
     one("auth", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }),
     one("files", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }),
+  ];
+}
+
+/** The file tab's address: its header in a folder, a text file and an image, then the finder opened from it (recents, a name, a path, nothing). */
+function addressJobs(job, shot, project, treeRow) {
+  const open = (suffix) => ({ eval: `document.querySelector(${JSON.stringify(treeRow(suffix))})?.click(); 0` });
+  const type = (text) => ({ eval: `(() => { const i = document.querySelector("input[aria-label='Find a file or folder']"); if (!i) return "no field"; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event("input", { bubbles: true })); return 0; })()` });
+  const rows = { eval: `JSON.stringify([...document.querySelectorAll("#place-finder [role=option], #place-finder [role=status]")].slice(0, 6).map((r) => r.textContent.trim()))` };
+  const head = { eval: `JSON.stringify((() => { const h = document.querySelector(".file-head header"); const bar = document.querySelector(".file-address").getBoundingClientRect(); return { bar: [Math.round(bar.left), Math.round(bar.width)], facts: document.querySelector(".file-head__facts")?.textContent ?? null, branch: document.querySelector(".file-head__branch")?.textContent ?? null, tip: document.querySelector(".file-head__branch")?.title ?? null, height: h.getBoundingClientRect().height }; })())` };
+  const views = (suffix) => [
+    ...project,
+    open("/src"),
+    { wait: 2600 },
+    shot(`address-folder${suffix}`),
+    head,
+    open("/src/App.tsx"),
+    { wait: 2600 },
+    shot(`address-text${suffix}`),
+    head,
+    open("/docs"),
+    { wait: 900 },
+    open("/docs/diagram.svg"),
+    { wait: 2600 },
+    shot(`address-image${suffix}`),
+    head,
+  ];
+  const go = (text) => [
+      { eval: `(document.querySelector(".file-address__hint") ?? document.querySelector(".file-address"))?.click(); 0` },
+      { wait: 400 },
+      type(text),
+      { wait: 500 },
+      { eval: `document.querySelector("input[aria-label='Find a file or folder']")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); 0` },
+      { wait: 2600 },
+    ];
+  const narrow = [...project, ...go("src/"), shot("address-folder-narrow"), head, ...go("App.tsx"), shot("address-text-narrow"), head, ...go("diagram.svg"), shot("address-image-narrow"), head];
+  return [
+    job("address-views", views("")),
+    { ...job("address-narrow", narrow), width: 900 },
+    job("address-finder", [
+      ...project,
+      open("/src"),
+      { wait: 1200 },
+      { eval: `document.querySelector(".file-address__hint")?.click(); 0` },
+      { wait: 900 },
+      shot("address-recents"),
+      rows,
+      type("card"),
+      { wait: 900 },
+      shot("address-matches"),
+      rows,
+      type("thaali/src/co"),
+      { wait: 900 },
+      shot("address-path-query"),
+      rows,
+      type("qqqzz"),
+      { wait: 900 },
+      shot("address-no-match"),
+      rows,
+      { eval: `document.querySelector("input[aria-label='Find a file or folder']")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` },
+      { wait: 600 },
+      { eval: `document.querySelector("nav[aria-label=Path]")?.textContent ?? "no address"` },
+    ]),
   ];
 }

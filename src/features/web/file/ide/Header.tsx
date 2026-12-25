@@ -1,15 +1,18 @@
-import { useState, useSyncExternalStore, type ReactNode } from "react";
-import { nas } from "../../../../shared/api";
-import { ApiError } from "../../../../shared/api/errors";
-import { listFolder } from "../completion/listing";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { InlineName } from "../../../../shared/ui/InlineName";
-import { baseName } from "../../../../shared/lib/content/fileLink";
+import { baseName, parentPath } from "../../../../shared/lib/content/fileLink";
 import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
-import { runMenuAction } from "../../../../shared/desktop/menu";
+import { runMenuAction, useMenuAction } from "../../../../shared/desktop/menu";
 import type { ActionList } from "../../../../shared/interaction/actions";
+import { MENU } from "../../../../shared/motion";
 import { IconButton } from "../../../../shared/ui/Button";
+import { Icon } from "../../../../shared/ui/Icon";
 import type { NasFileEntry } from "../../../../types/nas";
+import { useOpenFile } from "../useOpenFile";
+import type { GitIndex } from "../git/status";
 import { useIde } from "./context";
+import { usePlaceFinder } from "./Finder";
 
 /** Props of {@link Header}. */
 export type HeaderProps = {
@@ -17,15 +20,17 @@ export type HeaderProps = {
   path: string;
   /** The entry, for the actions menu; null while it is not known (loading, gone). */
   entry: NasFileEntry | null;
-  /** What the file is doing now: Unsaved, Saving, who changed it. */
+  /** What the file is doing now: Editing, Saving, who changed it. Shown first among the facts. */
   status?: ReactNode;
-  /** A control that sits before the buttons, such as a folder's filter. */
-  controls?: ReactNode;
+  /** The quiet facts of what is shown: a folder's item count, a file's kind and size. */
+  facts?: ReactNode;
+  /** More about the facts, said on hover (a text file's line count). */
+  factsTip?: string;
   /** The shown document's own entries of the ellipsis menu, above the common ones. */
   extra?: ActionList;
 };
 
-/** The folders from the root down to `path`, each with its path: the breadcrumb's links. */
+/** The folders from the root down to `path`, each with its path: the address's links. */
 export function crumbs(root: string, path: string): Array<{ name: string; path: string }> {
   const out = [{ name: baseName(root), path: root }];
   if (path !== root && path.startsWith(`${root}/`)) {
@@ -38,69 +43,94 @@ export function crumbs(root: string, path: string): Array<{ name: string; path: 
   return out;
 }
 
-/** The path as it is typed over: the root's name, then the way down from it (`thaali/src/App.tsx`). */
+/** The address as it is typed over: the root's name, then the way down from it (`thaali/src/App.tsx`). */
 export function pathText(root: string, path: string): string {
   return crumbs(root, path).map((part) => part.name).join("/");
 }
 
-/** Where typed text leads, as an absolute path under `root`, or why it cannot: it starts at the root's name or is relative to the root, an absolute path must lie under the root, and `..` never climbs. */
-export function typedPath(root: string, typed: string): { path: string } | { reason: string } {
-  const text = typed.trim();
-  const name = baseName(root);
-  if (text.startsWith("/")) {
-    const clean = `/${text.split("/").filter(Boolean).join("/")}`;
-    return clean === root || clean.startsWith(`${root}/`) ? { path: clean } : { reason: `Only places inside ${name}` };
-  }
-  const parts = text.split("/").filter((part) => part !== "" && part !== ".");
-  if (parts.includes("..")) {
-    return { reason: `A path can’t step above ${name}` };
-  }
-  const down = parts[0] === name ? parts.slice(1) : parts;
-  return { path: down.length === 0 ? root : `${root}/${down.join("/")}` };
+/** The branch as the header says it, and the whole of it for its tooltip. */
+export function branchWords(git: GitIndex): { short: string; tip: string } {
+  const moved = [git.ahead > 0 ? `↑${git.ahead}` : "", git.behind > 0 ? `↓${git.behind}` : ""].filter(Boolean).join(" ");
+  const changed = git.files.size;
+  const tip = [
+    git.detached ? "Detached HEAD" : `On branch ${git.branch}`,
+    git.ahead > 0 ? `${git.ahead} ${git.ahead === 1 ? "commit" : "commits"} ahead` : "",
+    git.behind > 0 ? `${git.behind} behind` : "",
+    changed === 0 ? "No changes" : `${changed} changed ${changed === 1 ? "file" : "files"}${git.partial ? " or more" : ""}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { short: [git.detached ? "detached" : git.branch, moved].filter(Boolean).join(" "), tip };
 }
 
-/** Tab on a typed path: the last part grows to the longest start the folders there share, with a slash once only one is left. */
-export async function completeTyped(root: string, typed: string): Promise<string | null> {
-  const cut = typed.lastIndexOf("/");
-  const head = cut < 0 ? "" : typed.slice(0, cut + 1);
-  const part = typed.slice(cut + 1);
-  const into = typedPath(root, head === "" ? "" : head);
-  if ("reason" in into || (head === "" && part === baseName(root))) {
-    return head === "" && part === baseName(root) ? `${part}/` : null;
-  }
-  const folders = (await listFolder(into.path)).filter((entry) => entry.kind === "folder" && entry.name.startsWith(part)).map((entry) => entry.name);
-  if (folders.length === 0) {
-    return null;
-  }
-  if (folders.length === 1) {
-    return `${head}${folders[0]}/`;
-  }
-  let shared = folders[0]!;
-  for (const name of folders) {
-    while (!name.startsWith(shared)) shared = shared.slice(0, -1);
-  }
-  return `${head}${shared}`;
-}
-
-/** The stage's one line of heading, drawn like the browser tab's toolbar: the file tree toggle and Go to File as icon buttons, the path from the root as links (folders muted, the shown name in ink; a folder goes there, the shown name or the empty end of the line turns the whole path into text typed over in place, Enter going where it leads), what the file is doing, then copy path and the ellipsis menu. `extra` is the shown document's own part of that menu. */
-export function Header({ path, entry, status, controls, extra = [] }: HeaderProps) {
+/**
+ * The file tab's heading, the same in a folder and in a file so nothing moves between them: the file tree toggle; the
+ * address, a search bar that reads as where you are (each folder in it goes there) and turns into the finder when pressed
+ * anywhere else or on ⌘O (typed over in place, matches hanging under it); then, at the right, the quiet facts of what is
+ * shown, the branch, copy path and the ellipsis menu. Only the facts change from a folder to a file. In a narrow tab the
+ * facts give way first, then the branch, then the bar's hint.
+ */
+export function Header({ path, entry, status, facts, factsTip, extra = [] }: HeaderProps) {
   const { session, railOpen, toggleRail, actionsFor, naming, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
+  const openBox = useOpenFile();
   const renaming = session.naming?.kind === "rename" && session.naming.at === "header" && session.naming.entry.path === path ? session.naming.entry : null;
   const [menu, setMenu] = useState<DOMRect | null>(null);
-  const [typing, setTyping] = useState(false);
-  const go = async (typed: string) => {
-    const to = typedPath(session.root, typed);
-    if ("reason" in to) {
-      throw new Error(to.reason);
-    }
-    await nas.statFile(to.path).catch((failure: unknown) => {
-      throw failure instanceof ApiError && failure.status === 404 ? new Error("Nothing is there") : failure;
-    });
-    setTyping(false);
-    session.show(to.path);
-  };
+  const [finding, setFinding] = useState(false);
+  const [query, setQuery] = useState("");
   const parts = crumbs(session.root, path);
+  const address = pathText(session.root, path);
+  const scope = entry?.kind === "folder" || entry === null ? path : parentPath(path);
+  const open = () => {
+    if (renaming === null) {
+      setQuery("");
+      setFinding(true);
+    }
+  };
+  const close = () => setFinding(false);
+  const bar = useRef<HTMLDivElement>(null);
+  const trail = useRef<HTMLElement>(null);
+  // The address is cut from the left: whole folders give way to an ellipsis, nearest the root first, until it fits.
+  const [skip, setSkip] = useState(0);
+  const [room, setRoom] = useState(0);
+  useEffect(() => {
+    const node = bar.current;
+    if (node === null) return undefined;
+    const watch = new ResizeObserver(() => setRoom(node.clientWidth));
+    watch.observe(node);
+    return () => watch.disconnect();
+  }, []);
+  useLayoutEffect(() => setSkip(0), [path, room]);
+  useLayoutEffect(() => {
+    const node = trail.current;
+    if (node !== null && node.scrollWidth > node.clientWidth + 1 && skip < parts.length - 1) {
+      setSkip(skip + 1);
+    }
+    // The hint only takes the room the address leaves, and goes when that is too little to read.
+    const hint = bar.current?.querySelector<HTMLElement>(".file-address__hint");
+    if (hint) hint.style.visibility = hint.clientWidth < 96 ? "hidden" : "";
+  });
+  const [under, setUnder] = useState({ left: 0, width: 0 });
+  useLayoutEffect(() => {
+    if (finding && bar.current !== null) {
+      setUnder({ left: bar.current.offsetLeft, width: bar.current.offsetWidth });
+    }
+  }, [finding]);
+  useMenuAction("file.quickOpen", open);
+  const finder = usePlaceFinder({
+    root: session.root,
+    scope: scope.startsWith(session.root) ? scope : session.root,
+    recent: session.recent(),
+    query: finding ? query : "",
+    onChoose: (to, folder, background) => {
+      if (background) {
+        void openBox(to, folder, { background: true });
+      } else {
+        close();
+        session.show(to);
+      }
+    },
+  });
   const duplicated = new Set(["file.open", "file.copy-link", "file.copy-path"]);
   const rest = entry === null ? [] : actionsFor(entry, "header").filter((one) => one === "separator" || !duplicated.has(one.id));
   const actions: ActionList = [
@@ -112,52 +142,94 @@ export function Header({ path, entry, status, controls, extra = [] }: HeaderProp
     "separator",
     ...rest,
   ];
+  const branch = git === null ? null : branchWords(git);
+  const dirty = git !== null && git.files.size > 0;
   return (
-    <header className="flex h-11 flex-none items-center gap-0.5 border-b border-rule px-2">
-      <IconButton icon="folder" label={railOpen ? "Hide file tree (⌘B)" : "Show file tree (⌘B)"} selected={railOpen} onClick={toggleRail} />
-      <IconButton icon="search" label="Go to file (⌘O)" onClick={() => void runMenuAction("file.quickOpen")} />
-      <nav
-        aria-label="Path"
-        className={`mx-2 flex min-w-0 flex-1 items-baseline gap-2 self-stretch text-[13px] ${typing || renaming !== null ? "" : "cursor-text"}`}
-        onClick={(event) => {
-          if (event.target === event.currentTarget && renaming === null) setTyping(true);
-        }}
-      >
-        {typing && renaming === null ? (
-          <span className="flex min-w-0 flex-1 items-center self-center" style={{ height: 26 }}>
-            <InlineName value={pathText(session.root, path)} label="Go to path" maxLength={4096} onSubmit={go} onCancel={() => setTyping(false)} complete={(typed) => completeTyped(session.root, typed).catch(() => null)} className="text-ink" />
-          </span>
-        ) : (
-        <span className="flex min-w-0 items-baseline self-center overflow-hidden">
-          {parts.map((part, index) =>
-            index === parts.length - 1 && renaming !== null ? (
-              <span key={part.path} className="flex w-[min(320px,40vw)] min-w-0 flex-none items-center self-center" style={{ height: 26 }}>
-                <InlineName value={renaming.name} label={renaming.kind === "folder" ? "Folder name" : "File name"} select={renaming.kind === "folder" ? "all" : "stem"} validate={(typed) => (typed.includes("/") ? "A name can’t contain a slash." : null)} onSubmit={naming.submit} onCancel={naming.cancel} className="font-semibold" />
-              </span>
-            ) : index === parts.length - 1 ? (
-              <button key={part.path} type="button" aria-label={`${part.name}: type a path`} onClick={() => setTyping(true)} className={`cursor-text font-semibold whitespace-nowrap text-ink ${session.landed === path ? "landed rounded-[6px] px-1 -mx-1" : ""}`} title={part.path}>
-                {part.name}
-              </button>
-            ) : (
-              <button key={part.path} type="button" onClick={() => session.show(part.path)} title={part.path} className="ui-trans flex-none whitespace-nowrap text-ink-faint hover:text-ink-muted focus-visible:text-ink-muted">
-                {part.name}
-                <span aria-hidden className="px-[3px] text-ink-ghost">/</span>
-              </button>
-            ),
+    <div className="file-head relative z-20 flex-none">
+      <header className="flex h-12 items-center gap-1.5 border-b border-rule px-2">
+        <IconButton icon="folder" label={railOpen ? "Hide file tree (⌘B)" : "Show file tree (⌘B)"} selected={railOpen} onClick={toggleRail} />
+        <div
+          ref={bar}
+          role="search"
+          aria-label="Find a file or folder"
+          data-open={finding ? "" : undefined}
+          className="search-field search-field--compact file-address"
+          onClick={(event) => {
+            if (!finding && (event.target as Element).closest("[data-crumb]") === null) open();
+          }}
+        >
+          <Icon name="search" size={14} />
+          {finding ? (
+            <InlineName
+              value={address}
+              label="Find a file or folder"
+              maxLength={4096}
+              onType={(text) => setQuery(text === address ? "" : text)}
+              onSubmit={close}
+              onCancel={close}
+              keys={finder.onKeyDown}
+              inputProps={{ role: "combobox", "aria-expanded": true, "aria-controls": "place-finder" }}
+              className="text-[13px] text-ink"
+            />
+          ) : renaming !== null ? (
+            <span className="flex min-w-0 flex-1 items-center gap-0 text-[13px]">
+              {parts.slice(0, -1).map((part) => (
+                <span key={part.path} className="flex-none whitespace-nowrap text-ink-faint">
+                  {part.name}
+                  <span aria-hidden className="px-[3px] text-ink-ghost">/</span>
+                </span>
+              ))}
+              <InlineName value={renaming.name} label={renaming.kind === "folder" ? "Folder name" : "File name"} select={renaming.kind === "folder" ? "all" : "stem"} validate={(typed) => (typed.includes("/") ? "A name can’t contain a slash." : null)} onSubmit={naming.submit} onCancel={naming.cancel} className="font-semibold" />
+            </span>
+          ) : (
+            <>
+              <nav ref={trail} aria-label="Path" className="file-address__path">
+                {skip > 0 ? (
+                  <span aria-hidden title={parts.slice(0, skip).map((part) => part.name).join("/")} className="text-ink-faint">
+                    …<span className="px-[3px] text-ink-ghost">/</span>
+                  </span>
+                ) : null}
+                  {parts.map((part, index) => index < skip ? null :
+                    index === parts.length - 1 ? (
+                      <span key={part.path} className={`font-semibold text-ink ${session.landed === path ? "landed rounded-[6px] px-1 -mx-1" : ""}`} title={part.path}>
+                        {part.name}
+                      </span>
+                    ) : (
+                      <span key={part.path}>
+                        <button type="button" data-crumb onClick={() => session.show(part.path)} title={part.path} className="ui-trans text-ink-faint hover:text-ink focus-visible:text-ink">
+                          {part.name}
+                        </button>
+                        <span aria-hidden className="px-[3px] text-ink-ghost">/</span>
+                      </span>
+                    ),
+                  )}
+              </nav>
+              <span aria-hidden className="file-address__hint">Search files and folders</span>
+              <span aria-hidden className="dkbd file-address__key">⌘O</span>
+            </>
           )}
+        </div>
+        <span className="file-head__facts" title={factsTip}>
+          {status === undefined ? null : <span className="text-ink-muted">{status}</span>}
+          {facts}
         </span>
-        )}
-        {typing || (status === undefined && git === null) ? null : (
-          <span className="flex-none self-center text-[12.5px] whitespace-nowrap text-ink-muted">
-            {status}
-            {git === null ? null : <span title={git.detached ? "Detached HEAD" : `On branch ${git.branch}`} className={status === undefined ? "text-ink-faint" : "ml-2 text-ink-faint"}>{git.detached ? "detached" : git.branch}</span>}
+        {branch === null ? null : (
+          <span className="file-head__branch" title={branch.tip}>
+            {dirty ? <span aria-hidden className="file-head__dirty" /> : null}
+            {branch.short}
           </span>
         )}
-      </nav>
-      {controls}
-      <IconButton icon="copy" label="Copy path (⇧⌘C)" onClick={() => void runMenuAction("tab.copyLink")} />
-      <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-      <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
-    </header>
+        <IconButton icon="copy" label="Copy path (⇧⌘C)" onClick={() => void runMenuAction("tab.copyLink")} />
+        <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
+        <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
+      </header>
+      <AnimatePresence>
+        {finding ? (
+          <motion.div key="finder" {...MENU} style={{ transformOrigin: "top left", left: under.left, width: under.width }} className="file-finder">
+            {finder.list}
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </div>
   );
 }

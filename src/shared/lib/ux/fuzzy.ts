@@ -28,14 +28,59 @@ export function fuzzyMatch(query: string, text: string): Match | null {
   return { score: prefix + score - at[0]! * 0.05 - text.length * 0.01, at };
 }
 
-/** The items that match `query`, best first; an empty query keeps them all in their own order. */
+/**
+ * Matches a query against a path, segment by segment once the query has a slash: each typed part (`src`, `co` of `src/co`)
+ * matches within one folder or name of the path, in order, so a typed path reaches the place it spells rather than any
+ * scatter of its letters. A path whose last segment the last part lands in (the place itself, not something under it)
+ * scores higher, the fewer segments left over the better. A query with no slash is {@link fuzzyMatch}.
+ * @returns null when the parts cannot all be placed in order
+ */
+export function pathMatch(query: string, text: string): Match | null {
+  const parts = query.split("/").filter((part) => part !== "");
+  if (!query.includes("/") || parts.length === 0) {
+    return parts.length === 0 && query.includes("/") ? { score: 0, at: [] } : fuzzyMatch(query, text);
+  }
+  const segments: Array<{ text: string; from: number }> = [];
+  let from = 0;
+  for (const segment of text.split("/")) {
+    segments.push({ text: segment, from });
+    from += segment.length + 1;
+  }
+  const at: number[] = [];
+  let score = 0;
+  let index = 0;
+  let last = -1;
+  for (const part of parts) {
+    let placed = false;
+    for (; index < segments.length; index += 1) {
+      const segment = segments[index]!;
+      const found = fuzzyMatch(part, segment.text);
+      if (found !== null) {
+        const whole = segment.text.toLowerCase().startsWith(part.toLowerCase()) ? 10 : 0;
+        score += found.score + whole - (index - last - 1) * 4;
+        at.push(...found.at.map((one) => one + segment.from));
+        last = index;
+        index += 1;
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      return null;
+    }
+  }
+  const left = segments.length - 1 - last;
+  return { score: score + (left === 0 ? 8 : 0) - left * 3 - text.length * 0.01, at };
+}
+
+/** The items that match `query` (a path-like one segment by segment, see {@link pathMatch}), best first; an empty query keeps them all in their own order. */
 export function rank<Item>(items: readonly Item[], query: string, textOf: (item: Item) => string): Array<{ item: Item; at: number[] }> {
   if (query.trim() === "") {
     return items.map((item) => ({ item, at: [] }));
   }
   const matched: Array<{ item: Item; at: number[]; score: number }> = [];
   for (const item of items) {
-    const found = fuzzyMatch(query.trim(), textOf(item));
+    const found = pathMatch(query.trim(), textOf(item));
     if (found !== null) {
       matched.push({ item, ...found });
     }

@@ -106,6 +106,7 @@ const PROJECT: Array<[string, string, string]> = [
   ["projects/thaali/src/lib/time.ts", "text/plain", 'export const MINUTE = 60_000;\nexport const HOUR = 60 * MINUTE;\n\nexport function startsIn(starts: string, now = Date.now()): number {\n  return Date.parse(starts) - now;\n}\n'],
   ["projects/thaali/src/styles.css", "text/css", ".card {\n  border: 1px solid #ddd;\n  border-radius: 8px;\n  padding: 12px;\n}\n\n.full {\n  color: #a33;\n}\n"],
   ["projects/thaali/scripts/build.sh", "text/x-shellscript", "#!/usr/bin/env bash\nset -euo pipefail\n\nnpm run build\necho \"built\"\n"],
+  ["projects/thaali/docs/diagram.svg", "image/svg+xml", '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" rx="16" fill="#5c6b52"/><circle cx="60" cy="60" r="28" fill="#e9eee4"/></svg>\n'],
   ["projects/thaali/docs/notes.md", "text/markdown", "# Notes\n\nRooms are booked a week ahead.\n"],
 ];
 

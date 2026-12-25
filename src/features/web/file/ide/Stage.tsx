@@ -30,7 +30,7 @@ function Other({ entry, surface, tooLarge }: { entry: NasFileEntry; surface: Exc
   const info = tooLarge || surface.body === "info";
   return (
     <>
-      <Header path={entry.path} entry={entry} status={attachmentSizeLabel(entry.media_type, entry.size)} />
+      <Header path={entry.path} entry={entry} facts={attachmentSizeLabel(entry.media_type, entry.size)} />
       {info ? (
         <Notice
           title={tooLarge ? "Too large to open here" : "Nothing here can show this file"}
