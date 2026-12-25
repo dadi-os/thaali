@@ -22,7 +22,7 @@ export type Action = {
   count?: number;
   /**
    * Something that cannot be taken back asks once, in its own row: the first press arms it (the row tints and says this),
-   * the second runs it. "Press again to erase School’s tabs and sign-ins".
+   * the second runs it. "Press again to delete", with `detail` under it saying what is lost.
    */
   confirm?: string;
   /** The menu stays open after the row is chosen, for a menu of toggles. */

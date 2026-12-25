@@ -319,9 +319,17 @@
   }
 
   .web-row:hover .web-close,
-  .web-row:focus-within .web-close {
+  .web-row:focus-within .web-close,
+  .web-row .web-close[data-armed] {
     opacity: 1;
     pointer-events: auto;
+  }
+
+  /* Armed by its first press, the X is the one solid thing in the row: the second press is the answer to the question the row now asks. */
+  .web-row .web-close[data-armed] {
+    background: var(--error);
+    color: var(--paper);
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
   }
 
   @media (prefers-reduced-motion: reduce) {

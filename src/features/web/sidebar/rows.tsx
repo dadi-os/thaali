@@ -8,7 +8,8 @@ import type { DragGhost } from "../../../shared/interaction/useDragReorder";
 import { useColorScheme } from "../../../shared/hooks/useThemeTokens";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { DOT, ROW } from "../../../shared/motion";
+import { ARM, DOT, ROW, SWAP } from "../../../shared/motion";
+import { useArm } from "../../../shared/interaction/useArm";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { toggleMute } from "../local/audio";
 import { Icon, type IconName } from "../../../shared/ui/Icon";
@@ -132,8 +133,9 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, onRename, onClose, onDelete, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; renaming?: RowRename | null; onRename?: () => void; onClose: () => void; onDelete: () => void; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, onRename, onClose, onDelete, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; renaming?: RowRename | null; onRename?: () => void; onClose: () => void; onDelete: () => void; /** Deleting cannot be taken back (a shell with work running): the row's delete asks this in the row on its first press. */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
+  const { armed, arm, disarm } = useArm<"delete">();
   const context = useContextActions(actions);
   const name = tabName(tab, here);
   const open = useOpenTabId() === tab.id;
@@ -157,9 +159,17 @@ export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, on
         data-live={live ? "" : undefined}
         data-away={away ? "" : undefined}
         className="web-row ui-trans ui-hover-fill outline-none"
+        data-armed={armed === null ? undefined : ""}
+        onPointerLeave={disarm}
+        onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && disarm()}
         onClick={() => !drag.wasDragged() && toggle()}
         onDoubleClick={() => tab.pinned && homeOf(tab) !== "" && onHome()}
         onKeyDown={(event) => {
+          if (event.key === "Escape" && armed !== null) {
+            event.preventDefault();
+            disarm();
+            return;
+          }
           nudgeOnKey(onNudge)(event);
           renameOnKey(onRename)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
@@ -172,7 +182,14 @@ export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, on
         <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} parked={parked} />
         </span>
-        {renaming === null ? (
+        <AnimatePresence>{armed === null ? null : <motion.span key="arm" aria-hidden {...ARM} className="pointer-events-none absolute inset-0 origin-right rounded-[inherit] bg-[var(--error-fill)]" />}</AnimatePresence>
+        {armed !== null ? (
+          <span className="relative grid min-w-0 flex-1">
+            <motion.span key="ask" {...SWAP} id={`${tab.id}-ask`} className="truncate text-[13px] font-semibold text-[var(--error)]" style={{ gridArea: "1 / 1" }}>
+              {deleteAsks}
+            </motion.span>
+          </span>
+        ) : renaming === null ? (
           <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
         ) : (
           <InlineName value={tab.title === "" ? name : tab.title} label={tab.kind === "terminal" ? "Terminal name" : "Tab name"} maxLength={120} away={onPageDown} onSubmit={renaming.onSubmit} onCancel={renaming.onCancel} className={`text-[13.5px] ${open ? "font-medium" : ""}`} />
@@ -197,11 +214,19 @@ export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, on
           type="button"
           className="web-close ui-trans ui-hover-fill"
           data-danger={parked ? "" : undefined}
-          aria-label={parked ? `Delete ${name}` : `Close ${name}`}
-          title={parked ? "Delete tab" : "Close tab"}
+          aria-label={armed !== null ? `${deleteAsks}: ${name}` : parked ? `Delete ${name}` : `Close ${name}`}
+          title={armed !== null ? undefined : parked ? "Delete tab" : "Close tab"}
+          data-armed={armed === null ? undefined : ""}
           onClick={(event) => {
             event.stopPropagation();
-            (closes ? onClose : onDelete)();
+            if (closes) {
+              onClose();
+            } else if (deleteAsks !== undefined && armed === null) {
+              arm("delete");
+            } else {
+              disarm();
+              onDelete();
+            }
           }}
           onDoubleClick={(event) => event.stopPropagation()}
           onPointerDown={(event) => event.stopPropagation()}

@@ -137,7 +137,53 @@ function sidebarJobs(job, shot) {
   const sideField = ".web-side input";
   const focusedKey = (k) => `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); 0`;
   const readSide = `JSON.stringify({ field: document.activeElement?.getAttribute("aria-label") ?? null, value: document.activeElement?.value ?? null, heading: document.querySelector(".web-side header")?.textContent?.trim() ?? null, workspaces: [...document.querySelectorAll(".web-side .web-section .web-title, .web-side .web-section input")].map((e) => e.value || e.textContent).join(" | ") })`;
+  const buildRow = `document.querySelector('.web-side [role=listitem][aria-label="build"]')`;
   return [
+    job(
+      "side-shell-end-asks",
+      [
+        { eval: `${buildRow}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })); 0` },
+        { eval: `JSON.stringify({ danger: ${buildRow}.querySelector(".web-close").hasAttribute("data-danger"), label: ${buildRow}.querySelector(".web-close").getAttribute("aria-label") })` },
+        { eval: `${buildRow}.querySelector(".web-close").click(); 0` },
+        { wait: 400 },
+        { eval: `${buildRow}.querySelector(".web-close").click(); 0` },
+        { wait: 90 },
+        shot("side-shell-end-arming"),
+        { wait: 400 },
+        shot("side-shell-end-armed"),
+        { eval: `JSON.stringify({ armed: ${buildRow}?.hasAttribute("data-armed"), text: ${buildRow}?.textContent, label: ${buildRow}?.querySelector(".web-close").getAttribute("aria-label") })` },
+        { eval: `${buildRow}.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` },
+        { wait: 400 },
+        { eval: `JSON.stringify({ armedAfterEscape: ${buildRow}?.hasAttribute("data-armed") })` },
+        { eval: `${buildRow}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2700 / 2, clientY: 400 })); 0` },
+        { wait: 400 },
+        { eval: menu("Delete tab") },
+        { wait: 120 },
+        shot("side-shell-menu-arming"),
+        { wait: 400 },
+        shot("side-shell-menu-armed"),
+        { eval: `JSON.stringify({ row: document.querySelector("[role=menuitem][data-armed]")?.textContent ?? null })` },
+      ],
+      shells,
+    ),
+    job(
+      "side-workspace-delete-asks",
+      [
+        { eval: `${row(".web-side .web-section button.web-row", "School")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2600 / 2, clientY: 700 })); 0` },
+        { wait: 400 },
+        { eval: menu("Delete workspace") },
+        { wait: 120 },
+        shot("side-workspace-delete-arming"),
+        { wait: 400 },
+        shot("side-workspace-delete-armed"),
+        { eval: `JSON.stringify({ row: document.querySelector("[role=menuitem][data-armed]")?.textContent ?? null })` },
+        { eval: `document.querySelector("[role=menuitem][data-armed]").click(); 0` },
+        { wait: 900 },
+        shot("side-workspace-deleted"),
+        { eval: readSide },
+      ],
+      url,
+    ),
     job(
       "side-tab-rename",
       [

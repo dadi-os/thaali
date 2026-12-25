@@ -1,62 +1,12 @@
 import { useEffect, useState } from "react";
-import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { Dialog } from "../../../shared/overlay/Dialog";
 import { Button, ButtonGroup } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
 import { Truncate } from "../../../shared/ui/Truncate";
 import { failureWords } from "../data/useWebActions";
-import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { isPendingWorkspace } from "../data/newWorkspace";
 import { tabHost, workspacesOf } from "../tree";
-
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
-
-/** What deleting a workspace names that is lost, from the tree as it stands: its tabs, its sign-ins and profile. */
-export function deleteWords(tree: NasWebTree, workspace: NasWebWorkspace): { title: string; detail: string; confirm: string } {
-  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
-  return {
-    title: `Delete ${workspace.name}?`,
-    detail: `${tabs === 0 ? "It has no tabs open" : `Its ${plural(tabs, "tab")} will close`}, and its cookies, sign-ins and saved profile are erased from the box. This cannot be undone.`,
-    confirm: "Delete workspace",
-  };
-}
-
-/** The destructive confirmation for a workspace: names what is lost, waits for Nas, and keeps the reason if Nas refuses. */
-export function DeleteDialog({ tree, ask, onClose, onDelete }: { tree: NasWebTree; ask: NasWebWorkspace | null; onClose: () => void; onDelete: (workspace: NasWebWorkspace) => Promise<unknown> }) {
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [kept, setKept] = useState(ask);
-  useEffect(() => {
-    if (ask !== null) setKept(ask);
-    setPending(false);
-    setError(null);
-  }, [ask]);
-  const words = kept === null ? { title: "", detail: "", confirm: "" } : deleteWords(tree, kept);
-  return (
-    <ConfirmDialog
-      scoped={false}
-      open={ask !== null}
-      title={words.title}
-      detail={words.detail}
-      confirmLabel={words.confirm}
-      pending={pending}
-      error={error}
-      onCancel={onClose}
-      onConfirm={async () => {
-        if (ask === null) return;
-        setPending(true);
-        setError(null);
-        try {
-          await onDelete(ask);
-          onClose();
-        } catch (failure) {
-          setError(failureWords(failure));
-          setPending(false);
-        }
-      }}
-    />
-  );
-}
 
 /** The tab being moved, and the workspace chosen so far. */
 export type MoveAsk = { tab: NasWebTab; to?: string };

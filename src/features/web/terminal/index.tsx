@@ -6,7 +6,6 @@ import { useMenuAction, runMenuAction } from "../../../shared/desktop/menu";
 import { BOX_HOME } from "../../../shared/lib/content/fileLink";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
-import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { FADE } from "../../../shared/motion";
 import { AgentName } from "../../../shared/ui/AgentName";
 import { Button, IconButton } from "../../../shared/ui/Button";
@@ -69,9 +68,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const [renaming, setRenaming] = useState(false);
-  const [ending, setEnding] = useState<"shell" | null>(null);
-  const [pending, setPending] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const mine = !isSystemOwned(tree, tab.workspace_id);
   const interrupt = useInterrupt(tab);
   const helper = helperOf(tab);
@@ -94,22 +90,12 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   }, [attachment, tab.state]);
 
   const failed = (title: string) => (error: unknown) => pushToast({ key: `terminal:${title}`, tone: "error", title, body: failureWords(error) });
-  const close = () => {
-    setProblem(null);
-    setEnding("shell");
-  };
-  const endShell = async () => {
-    setPending(true);
-    try {
-      await web.deleteTab(tab);
-      setOpenTab(null);
-      setEnding(null);
-    } catch (error) {
-      setProblem(failureWords(error));
-    } finally {
-      setPending(false);
-    }
-  };
+  /** Ends the shell and closes the tab. The menu row asks first in itself while the shell runs something; a gone shell just closes. */
+  const close = () =>
+    void web
+      .deleteTab(tab)
+      .then(() => setOpenTab(null))
+      .catch(failed("Couldn’t end the shell"));
   const startAnother = () => {
     void web
       .createTerminal(tab.workspace_id, folderIdOf(tab))
@@ -131,10 +117,10 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       { id: "clear", label: "Clear screen", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
       "separator" as const,
-      { id: "end", label: "End shell…", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, run: close },
+      { id: "end", label: "End shell", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, run: close },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mine, helper, task, tab.id, tab.title],
+    [mine, helper, task, tab.id, tab.title, phase.phase],
   );
 
   const band = (() => {
@@ -267,17 +253,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
         ) : null}
       </div>
       <AnchoredMenu actions={actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
-      <ConfirmDialog
-        open={ending === "shell"}
-        title="End this shell?"
-        detail={helper === null ? "Closing the tab ends its shell and everything running in it." : "Closing the tab ends the helper’s shell. The helper starts a new one at its next step."}
-        confirmLabel="End shell"
-        icon="close"
-        pending={pending}
-        error={problem}
-        onCancel={() => setEnding(null)}
-        onConfirm={() => void endShell()}
-      />
     </div>
   );
 }

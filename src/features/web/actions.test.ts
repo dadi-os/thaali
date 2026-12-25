@@ -32,6 +32,15 @@ describe("action lists", () => {
     const lone = { ...tree, workspaces: tree.workspaces.filter((w) => w.owner !== undefined || w.id === "w-bio") };
     expect(has(tabActions(lone, lone.tabs.find((t) => t.id === "t3")!, handlers), "move-workspace")).toBe(false);
   });
+  it("asks once in the row before what cannot be taken back: a workspace's tabs and sign-ins, a shell that runs something", () => {
+    const workspace = tree.workspaces[0]!;
+    const count = tree.tabs.filter((t) => t.workspace_id === workspace.id).length;
+    expect(find(workspaceActions(tree, workspace, handlers), "delete")).toMatchObject({ confirm: "Press again to delete", detail: `Erases ${count} tabs and sign-ins` });
+    const shell = { ...tree.tabs.find((t) => t.id === "t3")!, kind: "terminal" as const, url: "" };
+    expect(find(tabActions(tree, shell, handlers), "delete").confirm).toBeUndefined();
+    expect(find(tabActions(tree, { ...shell, terminal: { busy: true } } as typeof shell, handlers), "delete").confirm).toBe("Press again to end it");
+    expect(find(tabActions(tree, tree.tabs.find((t) => t.id === "t3")!, handlers), "delete").confirm).toBeUndefined();
+  });
   it("never leaves a separator at an end of a menu or doubled", () => {
     const list = tabActions(tree, tree.tabs.find((t) => t.id === "t3")!, handlers);
     expect(list[0]).not.toBe("separator");

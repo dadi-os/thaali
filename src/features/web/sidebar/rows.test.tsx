@@ -17,12 +17,12 @@ const css = readFileSync(join(__dirname, "../../../shared/theme/web.css"), "utf8
 const rule = (selector: string) => new RegExp(`${selector.replace(/[.[\]]/g, "\\$&")}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 
 describe("tab row close and delete", () => {
-  const render = (state: "live" | "frozen", onClose = vi.fn(), onDelete = vi.fn()) => {
+  const render = (state: "live" | "frozen", onClose = vi.fn(), onDelete = vi.fn(), deleteAsks?: string) => {
     const tab = { ...fixtureTab("t", "w", 0, false, "Page", "https://a.example/"), state, favicon_url: "icons/a.png" };
     const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
-    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={onClose} onDelete={onDelete} onHome={() => undefined} onNudge={() => undefined} />));
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={onClose} onDelete={onDelete} deleteAsks={deleteAsks} onHome={() => undefined} onNudge={() => undefined} />));
     return { button: host.querySelector<HTMLButtonElement>(".web-close")!, morph: host.querySelector(".web-morph")!, mark: host.querySelector(".web-mark")!, host };
   };
 
@@ -42,6 +42,21 @@ describe("tab row close and delete", () => {
     act(() => button.click());
     expect(onClose).toHaveBeenCalledOnce();
     expect(onDelete).not.toHaveBeenCalled();
+  });
+
+  it("asks in the row before a delete that cannot be taken back; Escape lets go", () => {
+    const onDelete = vi.fn();
+    const { button, host } = render("frozen", vi.fn(), onDelete, "Press again to end it");
+    const row = host.querySelector<HTMLElement>("[role=listitem]")!;
+    act(() => button.click());
+    expect(onDelete).not.toHaveBeenCalled();
+    expect(row.hasAttribute("data-armed")).toBe(true);
+    expect(row.textContent).toContain("Press again to end it");
+    act(() => void row.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(row.hasAttribute("data-armed")).toBe(false);
+    act(() => button.click());
+    act(() => button.click());
+    expect(onDelete).toHaveBeenCalledOnce();
   });
 
   it("deletes an unloaded tab with an X", () => {

@@ -71,8 +71,19 @@ function agentTabActions(tab: NasWebTab, handlers: WebActionHandlers): ActionLis
   return usable([
     { id: "open", label: "Open", icon: tab.kind === "terminal" ? "terminal" : "globe", run: () => handlers.openTab(tab) },
     { id: "copy-url", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) },
-    ...(tab.kind === "terminal" ? [{ id: "end-shell", label: "End shell…", detail: "The helper starts a new one at its next step", icon: "close" as const, destructive: true, run: () => handlers.deleteTab(tab) }] : []),
+    ...(tab.kind === "terminal" ? [{ id: "end-shell", label: "End shell", detail: "The helper starts a new one at its next step", icon: "close" as const, destructive: true, confirm: endsWork(tab), run: () => handlers.deleteTab(tab) }] : []),
   ]);
+}
+
+/** What deleting a terminal tab asks first, when its shell is running something: ending it cannot be taken back. Undefined when nothing is lost. */
+export function endsWork(tab: NasWebTab): string | undefined {
+  return tab.kind === "terminal" && tab.terminal?.busy === true ? "Press again to end it" : undefined;
+}
+
+/** What deleting a workspace erases for good, said under its armed row. */
+export function erases(tree: NasWebTree, workspace: NasWebWorkspace): string {
+  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
+  return tabs === 0 ? "Erases its sign-ins" : `Erases ${tabs === 1 ? "1 tab" : `${tabs} tabs`} and sign-ins`;
 }
 
 /** What closing a tab of each kind does, for its menu row. */
@@ -106,7 +117,7 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),
     ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: "Unloads the page; the tab stays where it was left", icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),
     ...(!web && (tab.kind === "file" || tab.kind === "terminal") ? [{ id: "close", label: "Close tab", detail: CLOSE_DETAIL[tab.kind], icon: "close" as const, run: () => handlers.closeTab(tab) }] : []),
-    { id: "delete", label: "Delete tab", detail: tab.kind === "terminal" ? "Ends its shell" : undefined, icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) },
+    { id: "delete", label: "Delete tab", detail: tab.kind === "terminal" ? "Ends its shell" : undefined, icon: "trash", destructive: true, confirm: endsWork(tab), run: () => handlers.deleteTab(tab) },
   ]);
 }
 
@@ -134,6 +145,6 @@ export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, h
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeWorkspace(workspace.id, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeWorkspace(workspace.id, at + 1) },
     "separator",
-    { id: "delete", label: "Delete workspace…", detail: "Erases its tabs, sign-ins and profile", icon: "trash", destructive: true, run: () => handlers.remove(workspace) },
+    { id: "delete", label: "Delete workspace", detail: erases(tree, workspace), icon: "trash", destructive: true, confirm: "Press again to delete", run: () => handlers.remove(workspace) },
   ]);
 }

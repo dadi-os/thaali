@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { pushToast } from "../../contexts/toasts";
 import { Icon } from "../ui/Icon";
 import { Truncate } from "../ui/Truncate";
 import { tidyActions, type Action, type ActionList } from "../interaction/actions";
-import { ARM, ARM_MS, MENU, SWAP } from "../motion";
+import { useArm } from "../interaction/useArm";
+import { ARM, MENU, SWAP } from "../motion";
 
 /** Turn a key combination such as "mod+shift+k" into what a menu row shows: ⌘⇧K on a Mac. */
 function shortcutLabel(shortcut: string): string {
@@ -55,14 +56,7 @@ export function MenuSurface({ actions, onChosen, origin = "top left", width = 22
   const ref = useRef<HTMLDivElement>(null);
   const rows = tidyActions(actions);
   /** The row that asks before it runs and has been pressed once. */
-  const [armed, setArmed] = useState<string | null>(null);
-  useEffect(() => {
-    if (armed === null) {
-      return undefined;
-    }
-    const timer = setTimeout(() => setArmed(null), ARM_MS);
-    return () => clearTimeout(timer);
-  }, [armed]);
+  const { armed, arm, disarm } = useArm();
 
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
@@ -103,12 +97,12 @@ export function MenuSurface({ actions, onChosen, origin = "top left", width = 22
             aria-describedby={armed === row.id ? `${row.id}-ask` : undefined}
             data-armed={armed === row.id ? "" : undefined}
             className={["menu-item", row.selected ? "hl-on" : "", "ui-trans", "ui-hover-fill"].join(" ")}
-            style={{ position: "relative", ...(row.destructive ? { color: "var(--error)" } : null) }}
-            onPointerEnter={() => armed !== null && armed !== row.id && setArmed(null)}
-            onFocus={() => armed !== null && armed !== row.id && setArmed(null)}
+            style={{ position: "relative", ...(row.destructive ? { color: "var(--error)" } : null), ...(row.confirm !== undefined && row.detail !== undefined ? { transition: "height var(--fast) var(--ease), background-color var(--fast) var(--ease)", height: armed === row.id ? 54 : undefined } : null) }}
+            onPointerEnter={() => armed !== null && armed !== row.id && disarm()}
+            onFocus={() => armed !== null && armed !== row.id && disarm()}
             onClick={() => {
               if (row.confirm !== undefined && armed !== row.id) {
-                setArmed(row.id);
+                arm(row.id);
                 return;
               }
               if (row.keepOpen !== true) {
@@ -121,9 +115,16 @@ export function MenuSurface({ actions, onChosen, origin = "top left", width = 22
             <span style={{ position: "relative", display: "flex", width: 15, color: row.destructive ? "var(--error)" : "var(--ink-muted)" }}>{row.icon ? <Icon name={row.icon} size={15} /> : null}</span>
             <span style={{ position: "relative", display: "grid", flex: 1, minWidth: 0 }}>
               <AnimatePresence initial={false} mode="popLayout">
-                <motion.span key={armed === row.id ? "ask" : "say"} id={armed === row.id ? `${row.id}-ask` : undefined} {...SWAP} style={{ gridArea: "1 / 1", minWidth: 0, fontWeight: armed === row.id ? 600 : undefined }}>
-                  <Truncate text={armed === row.id ? row.confirm! : row.label} style={{ minWidth: 0 }} />
-                </motion.span>
+                {armed === row.id ? (
+                  <motion.span key="ask" id={`${row.id}-ask`} {...SWAP} style={{ gridArea: "1 / 1", display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+                    <Truncate text={row.confirm!} style={{ minWidth: 0, fontWeight: 600 }} />
+                    {row.detail === undefined ? null : <Truncate text={row.detail} style={{ minWidth: 0, fontSize: 12, fontWeight: 400, color: "var(--ink-muted)" }} />}
+                  </motion.span>
+                ) : (
+                  <motion.span key="say" {...SWAP} style={{ gridArea: "1 / 1", minWidth: 0 }}>
+                    <Truncate text={row.label} style={{ minWidth: 0 }} />
+                  </motion.span>
+                )}
               </AnimatePresence>
             </span>
             {row.shortcut ? <span style={{ fontSize: 12, color: "var(--ink-faint)" }}>{shortcutLabel(row.shortcut)}</span> : null}

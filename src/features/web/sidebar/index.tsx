@@ -1,5 +1,3 @@
-import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
-import { helperOf } from "../terminal/helper";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
@@ -25,7 +23,7 @@ import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { isPendingWorkspace, mintPendingWorkspaceId } from "../data/newWorkspace";
 import { webOutbox } from "../data/webOutbox";
-import { folderActions, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
+import { endsWork, folderActions, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "../tips";
@@ -33,7 +31,7 @@ import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
-import { DeleteDialog, MoveDialog, type MoveAsk } from "./dialogs";
+import { MoveDialog, type MoveAsk } from "./dialogs";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
@@ -95,14 +93,13 @@ export { markPlan, type MarkPlan, type TypeGlyph } from "./tabMark";
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
  * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a menu or key path; deleting
- * and moving across profiles go through dialogs that say what they cost. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
+ * asks once in its own row when it cannot be taken back (a workspace, a running shell), and moving across profiles says what it costs. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
 export function WebSidebar() {
   useMountFlash("sidebar");
   const { query, state } = useWebTree();
   const web = useWebActions();
-  const [ending, setEnding] = useState<NasWebTab | null>(null);
   const choices = useSidebarChoices();
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
@@ -113,7 +110,6 @@ export function WebSidebar() {
   const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end" });
   const [bodyRef, body] = useSize<HTMLDivElement>();
   const [now, setNow] = useState(() => Date.now());
-  const [removal, setRemoval] = useState<NasWebWorkspace | null>(null);
   const [moving, setMoving] = useState<MoveAsk | null>(null);
   const [agentsOpen, setAgentsOpen] = useState(false);
   const openFolders = useOpenFolders();
@@ -241,7 +237,7 @@ export function WebSidebar() {
   useMenuAction("tab.reopen", () => (places.show(reopenable!), setOpenTab(reopenable!)), reopenable !== undefined);
   const handlers: WebActionHandlers = {
     rename: (target) => setRenaming({ kind: "workspace", id: target.id }),
-    remove: setRemoval,
+    remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
     moveTab: (tab) => setMoving({ tab }),
     closeTab: (tab) =>
       tab.kind !== "web"
@@ -251,12 +247,10 @@ export function WebSidebar() {
         .then((closed) => (closed ? leave(tab) : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
         .catch(failed("Couldn’t close the tab")),
     deleteTab: (tab) =>
-      tab.kind === "terminal" && tab.terminal?.busy === true
-        ? setEnding(tab)
-        : void web
-            .deleteTab(tab)
-            .then(() => leave(tab))
-            .catch(failed("Couldn’t delete the tab")),
+      void web
+        .deleteTab(tab)
+        .then(() => leave(tab))
+        .catch(failed(tab.kind === "terminal" ? "Couldn’t end the shell" : "Couldn’t delete the tab")),
     renameTab: (tab) => setRenaming({ kind: "tab", id: tab.id }),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index, folder) => void web.placeTab(id, tier, index, folder),
@@ -269,28 +263,6 @@ export function WebSidebar() {
 
   const dialogs = (
     <>
-      <DeleteDialog
-        tree={tree}
-        ask={removal}
-        onClose={() => setRemoval(null)}
-        onDelete={(target) => web.deleteWorkspace(target.id)}
-      />
-      <ConfirmDialog
-        open={ending !== null}
-        title="End this shell?"
-        detail={ending !== null && helperOf(ending) !== null ? "Ends the helper’s shell. The helper starts a new one at its next step." : "Closing the tab ends its shell and everything running in it."}
-        confirmLabel="End shell"
-        icon="close"
-        onCancel={() => setEnding(null)}
-        onConfirm={() => {
-          const tab = ending!;
-          setEnding(null);
-          void web
-            .deleteTab(tab)
-            .then(() => leave(tab))
-            .catch(failed("Couldn’t end the shell"));
-        }}
-      />
       <MoveDialog
         tree={tree}
         ask={moving}
@@ -359,7 +331,7 @@ export function WebSidebar() {
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers);
     const renamable = list().some((action) => action !== "separator" && action.id === "rename" && action.disabledReason === undefined);
-    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} renaming={renamingOf("tab", tab.id, (name) => web.renameTab(tab.id, name))} onRename={renamable ? () => handlers.renameTab(tab) : undefined} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} renaming={renamingOf("tab", tab.id, (name) => web.renameTab(tab.id, name))} onRename={renamable ? () => handlers.renameTab(tab) : undefined} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
   };
   const zoneMark = (tier: Tier) => (drag.markOf("zone", tier).hot === true ? "" : undefined);
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
