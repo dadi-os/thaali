@@ -85,10 +85,10 @@ describe("Expandable", () => {
   });
 });
 
-function Tree({ onSelect = vi.fn() }: { onSelect?: () => void }) {
+function Tree() {
   const [open, setOpen] = useState(false);
   return (
-    <Expandable look="folder" title="Gym" trailing={2} open={open} onToggle={() => setOpen(!open)} onSelect={onSelect}>
+    <Expandable look="folder" title="Gym" trailing={2} open={open} onToggle={() => setOpen(!open)}>
       <span>Monday</span>
       <span>Tuesday</span>
     </Expandable>
@@ -96,32 +96,25 @@ function Tree({ onSelect = vi.fn() }: { onSelect?: () => void }) {
 }
 
 describe("Expandable folder look", () => {
-  it("shows its title and count, opens its children under a connector with the chevron, and mounts them only while open", async () => {
+  it("shows its title and count, opens its children under a connector from the whole row with no chevron, and mounts them only while open", async () => {
     act(() => root.render(<Tree />));
     expect(host.textContent).toContain("Gym");
     expect(host.textContent).toContain("2");
     expect(host.textContent).not.toContain("Monday");
-    const chevron = host.querySelector("button[aria-label='Expand Gym']") as HTMLButtonElement;
-    expect(chevron.getAttribute("aria-expanded")).toBe("false");
-    act(() => chevron.click());
+    expect(host.querySelector("[data-caret]")).toBeNull();
+    const row = host.querySelector("button[aria-expanded]") as HTMLButtonElement;
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    act(() => row.click());
     expect(host.textContent).toContain("Monday");
     expect(host.textContent).toContain("Tuesday");
     expect(host.querySelector(".border-l")).not.toBeNull();
-    expect((host.querySelector("button[aria-label='Collapse Gym']") as HTMLButtonElement).getAttribute("aria-expanded")).toBe("true");
-    act(() => (host.querySelector("button[aria-label='Collapse Gym']") as HTMLButtonElement).click());
+    expect((host.querySelector("button[aria-expanded]") as HTMLButtonElement).getAttribute("aria-expanded")).toBe("true");
+    act(() => (host.querySelector("button[aria-expanded]") as HTMLButtonElement).click());
     await settle();
     expect(host.textContent).not.toContain("Monday");
   });
 
-  it("chooses the folder from its title and leaves the chevron to toggling", () => {
-    const onSelect = vi.fn();
-    act(() => root.render(<Tree onSelect={onSelect} />));
-    act(() => (host.querySelector("button[aria-current]") as HTMLButtonElement).click());
-    expect(onSelect).toHaveBeenCalledTimes(1);
-    expect(host.textContent).not.toContain("Monday");
-  });
-
-  it("toggles from the whole row when it has no select, and a leaf has no chevron", () => {
+  it("toggles from the whole row and a leaf does not toggle", () => {
     function Plain() {
       const [open, setOpen] = useState(false);
       return (
@@ -143,7 +136,7 @@ describe("Expandable folder look", () => {
   it("swaps its folder glyph for the open one with the row", () => {
     act(() => root.render(<Tree />));
     const before = host.querySelector("svg path")!.getAttribute("d");
-    act(() => (host.querySelector("button[aria-label='Expand Gym']") as HTMLButtonElement).click());
+    act(() => (host.querySelector("button[aria-expanded]") as HTMLButtonElement).click());
     const paths = [...host.querySelectorAll("svg path")].map((path) => path.getAttribute("d"));
     expect(paths.some((d) => d !== before && d?.includes("L5.4 11"))).toBe(true);
   });

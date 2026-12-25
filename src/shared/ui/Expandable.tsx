@@ -6,7 +6,7 @@ import { Icon, type IconName } from "./Icon";
 
 /**
  * How an {@link Expandable} sits.
- * - `folder`: a 40 px tree row, a folder glyph that opens, a title, a count and a chevron, its children under a connector line (Chaavi folders, Someday groups, the Done fold).
+ * - `folder`: a 40 px tree row, a glyph that opens (a folder's says open or closed, so there is no chevron), a title and a count, its children under a connector line (Chaavi folders, Someday groups, the Done fold).
  * - `card`: a summary row with a facts line that takes a hairline border and a raised fill while open (a run, a reminder, the charter).
  * - `row`: a bare compact line (a tool call, a thought).
  */
@@ -31,14 +31,9 @@ export type ExpandableProps = {
   selected?: boolean;
   /** `folder` look: something is dragged over the row or has just landed on it. */
   hot?: boolean;
-  /**
-   * `folder` look: given, the title is its own control (it chooses the folder) and only the chevron toggles; left out, the
-   * whole row toggles.
-   */
-  onSelect?: () => void;
   /** Attributes for the `folder` row itself: a drop target's `data-drop`, a tree's `data-tree-path`, a context menu's handlers. */
   rowProps?: HTMLAttributes<HTMLDivElement> & { [attribute: `data-${string}`]: string | undefined };
-  /** What opens, inline with the REVEAL preset, mounted only while open. In the `folder` look its children enter one after another. Left out, a `folder` row is a leaf: no chevron. */
+  /** What opens, inline with the REVEAL preset, mounted only while open. In the `folder` look its children enter one after another. Left out, a `folder` row is a leaf. */
   children?: ReactNode;
   /** `row` look: the open content starts on the row's own left edge, not under its title, for a flat list of disclosures. */
   flush?: boolean;
@@ -53,12 +48,12 @@ const STAGGER_S = 0.035;
  * The one expander family of the app. All looks share the behaviour: a real button underneath (Enter and Space work,
  * `aria-expanded`, the title as its name), hover and press washes, the focus ring, and content that eases open inline with the
  * REVEAL preset and is mounted only while open (motion's reduced-motion setting, on at the app root, makes it instant; the chevron turns on the fast ease). In the whole-row `folder` look Right opens and Left closes from the keyboard, and the row is a `data-nav` stop of lists that arrow between rows. The `folder` look adds a tree: a folder glyph that crossfades to its open form, a
- * count, and the children under a connector line with an elbow to each, entering one after another; a leaf `folder` row has no
- * chevron and lines up with its siblings. The `card` look is the run row: title over a facts line, a trailing outcome, and a
+ * count, and the children under a connector line with an elbow to each, entering one after another; a leaf `folder` row
+ * lines up with its siblings. The `card` look is the run row: title over a facts line, a trailing outcome, and a
  * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
  * radius (13 px inside the 14 px box), square at the bottom while open so the fill ends cleanly where the content begins.
  */
-export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, onSelect, rowProps, children, flush = false }: ExpandableProps) {
+export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, rowProps, children, flush = false }: ExpandableProps) {
   const id = useId();
   if (look === "folder") {
     const branch = children !== undefined;
@@ -69,11 +64,10 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
         <div
           {...rowProps}
           data-disclosure="folder"
-          className={`xrow ui-trans relative flex h-10 rounded-[12px] flex-none items-center gap-1 pr-2 pl-1 ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
+          className={`xrow ui-trans relative flex h-10 rounded-[12px] flex-none items-center gap-1 px-2 ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
           style={{ ...rowStyle, ...rowProps?.style }}
         >
-          {onSelect === undefined ? (
-            <button
+          <button
               type="button"
               data-nav=""
               aria-expanded={branch ? open : undefined}
@@ -86,47 +80,21 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
                   onToggle();
                 }
               }}
-              className={`absolute inset-0 rounded-[12px]`}
+              className="absolute inset-0 rounded-[12px]"
             />
-          ) : null}
-          {branch ? (
-            <button
-              type="button"
-              aria-label={onSelect === undefined ? undefined : `${open ? "Collapse" : "Expand"} ${typeof title === "string" ? title : "folder"}`}
-              aria-expanded={onSelect === undefined ? undefined : open}
-              tabIndex={onSelect === undefined ? -1 : 0}
-              onClick={onSelect === undefined ? undefined : onToggle}
-              className={`ui-trans relative flex size-7 flex-none items-center justify-center rounded-[8px] text-ink-muted ${onSelect === undefined ? "pointer-events-none" : "hover:text-ink"}`}
-            >
-              <Caret points={open ? "down" : "right"} line={look} />
-            </button>
-          ) : (
-            <span className={`size-7 flex-none`} />
-          )}
-          <div className={`relative flex min-w-0 flex-1 items-center ${onSelect === undefined ? "pointer-events-none" : ""}`}>
-            {(() => {
-              const content = (
-                <>
-                  <span className={`relative flex size-5 flex-none items-center justify-center ${selected ? "text-sage-text" : open ? "text-sage-text" : "text-ink-muted"} transition-colors duration-slow ease-dadi`}>
-                    <AnimatePresence initial={false} mode="popLayout">
-                      <motion.span key={glyph} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }} transition={{ duration: FAST_S, ease: EASE }} className="flex">
-                        <Icon name={glyph} size={16} />
-                      </motion.span>
-                    </AnimatePresence>
-                  </span>
-                  <span id={id} className={`min-w-0 flex-1 truncate text-[14px] ${selected ? "font-semibold" : "font-medium"} text-ink`}>
-                    {title}
-                  </span>
-                </>
-              );
-              return onSelect === undefined ? (
-                <div className={`flex min-w-0 flex-1 items-center gap-2.5`}>{content}</div>
-              ) : (
-                <button type="button" aria-current={selected ? "true" : "false"} onClick={onSelect} className={`ui-trans flex h-10 min-w-0 flex-1 items-center gap-2.5 text-left`}>
-                  {content}
-                </button>
-              );
-            })()}
+          <div className="pointer-events-none relative flex min-w-0 flex-1 items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className={`relative flex size-5 flex-none items-center justify-center ${selected ? "text-sage-text" : open ? "text-sage-text" : "text-ink-muted"} transition-colors duration-slow ease-dadi`}>
+                <AnimatePresence initial={false} mode="popLayout">
+                  <motion.span key={glyph} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }} transition={{ duration: FAST_S, ease: EASE }} className="flex">
+                    <Icon name={glyph} size={16} />
+                  </motion.span>
+                </AnimatePresence>
+              </span>
+              <span id={id} className={`min-w-0 flex-1 truncate text-[14px] ${selected ? "font-semibold" : "font-medium"} text-ink`}>
+                {title}
+              </span>
+            </div>
           </div>
           {trailing === undefined ? null : <span className="relative text-[13px] text-ink-muted tabular-nums">{trailing}</span>}
         </div>

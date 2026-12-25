@@ -11,7 +11,7 @@ export type SomedayDockProps = {
   /** The day (`YYYY-MM-DD`) a dragged card is over and can land on, or null. */
   hot: string | null;
   /** What the strip says above its tiles. */
-  hint: string;
+  hint: string | null;
   /** A task is waiting for a day: the tiles show the digit that picks them. */
   picking: boolean;
   /** The first date the picker allows: today. */
@@ -27,7 +27,7 @@ export type SomedayDockProps = {
 export function SomedayDock({ days, now, hot, hint, picking, minDate, onPick }: SomedayDockProps) {
   return (
     <div className="flex flex-none flex-col gap-3 border-t border-rule px-5 pt-3 pb-5" style={{ background: "var(--glass-sheet)" }}>
-      <span className="ui-label">{hint}</span>
+      {hint === null ? null : <span className="ui-label">{hint}</span>}
       <div className="grid gap-2" style={{ gridTemplateColumns: "repeat(7, minmax(0, 1fr))" }}>
         {days.map((day, index) => {
           const { name, date } = tileLabel(day, now);

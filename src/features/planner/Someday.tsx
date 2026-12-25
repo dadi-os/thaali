@@ -318,10 +318,10 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
     drag.ghost !== null
       ? ghostBlocked
         ? "No agent keeps this task, so it can’t be given a day"
-        : "Release on a day to ask its agent to schedule it"
+        : null
       : armed !== null
-        ? `Pick a day for “${armed.title}”, press 1 to 7, or choose a date`
-        : "Drag a task onto a day, or press S on one, to ask its agent to schedule it";
+        ? `A day for “${armed.title}”`
+        : null;
 
   const body = (): ReactNode => {
     if (loading) {

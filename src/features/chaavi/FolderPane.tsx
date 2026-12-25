@@ -202,13 +202,22 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           label="Folders"
           rows={rows}
           rowHeight={40}
+          chevrons={false}
           containerProps={context}
           rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `folder:${byPath.get(row.id)!.id}`, className: row.id === landed ? "landed" : undefined })}
-          onActivate={(id) => byPath.has(id) && onScope({ kind: "folder", path: id })}
+          onActivate={(id) => {
+            const node = byPath.get(id);
+            if (node === undefined) {
+              return;
+            }
+            // Choosing a folder opens it; pressing the chosen one again folds it, or opens it back.
+            const here = scope.kind === "folder" && scope.path === id;
+            setCollapsed((current) => (here && !current.includes(id) && node.children.length > 0 ? [...current, id] : current.filter((path) => path !== id)));
+            onScope({ kind: "folder", path: id });
+          }}
           onToggle={(id, open) => setCollapsed((current) => (open ? current.filter((path) => path !== id) : [...current, id]))}
         />
         <ScopeRow icon="folder" name="No folder" count={items.filter((item) => item.folderId === null).length} selected={scope.kind === "none"} drop="none" hot={hot === "none"} onClick={() => onScope({ kind: "none" })} />
-        <span className="flex-none px-3 pt-3 pb-1 text-[12px] leading-[17px] text-ink-muted">Drag an item onto a folder to move it, or onto Favorites to star it.</span>
       </div>
     </Card>
   );
