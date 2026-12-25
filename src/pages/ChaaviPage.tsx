@@ -6,6 +6,7 @@ import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { itemActions } from "../features/chaavi/actions";
 import { draftFromItem, emptyDraft, createBody, inScope, searchItems, updateBody, type ItemDraft, type VaultScope } from "../features/chaavi/draft";
 import { dropChange, useItemDrag, type DropTarget } from "../features/chaavi/drag";
+import { Columns } from "../features/chaavi/Columns";
 import { FolderPane } from "../features/chaavi/FolderPane";
 import { isWithin, subtreeRenames } from "../features/chaavi/folders";
 import { ItemDetail } from "../features/chaavi/ItemDetail";
@@ -27,24 +28,13 @@ import { pushToast } from "../contexts/toasts";
 import { failureFacts } from "../shared/states/failure";
 import type { ChaaviFolder, ChaaviItem, ChaaviUpdateItem } from "../types/chaavi";
 
-/** The page is narrower than this before the folder pane goes and the list and the open item share it. */
-const FOLDER_PANE_FROM = 800;
-
-/** The page is at least this wide before the list takes 400 px instead of 300. */
-const WIDE_LIST_FROM = 1500;
-
-/** The page is narrower than this before the list stands over the open item instead of beside it. */
-const SIDE_BY_SIDE_FROM = 640;
-
-/** How long a sheet or dialog takes to leave, in ms. */
-
 /** What is open over the page. */
 type Overlay = { kind: "create"; draft: ItemDraft } | { kind: "edit"; item: ChaaviItem };
 
 /** The page while the vault answers: cards of the loaded page's widths and row heights, so nothing shifts when it arrives. */
-function Loading({ narrow, wide }: { narrow: boolean; wide: boolean }) {
-  const list = (width: number) => (
-    <Card style={{ width, flex: "none", minHeight: 0 }}>
+function Loading({ width }: { width: number }) {
+  const list = (
+    <Card style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <div style={{ padding: "12px 12px 8px", flex: "none" }}>
         <Skeleton width="100%" height={40} radius={12} />
       </div>
@@ -77,35 +67,24 @@ function Loading({ narrow, wide }: { narrow: boolean; wide: boolean }) {
       </div>
     </Card>
   );
-  if (narrow) {
-    return (
-      <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 12, minHeight: 0 }}>
-        {list(300)}
-        {detail}
-      </div>
-    );
-  }
-  return (
-    <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 14, minHeight: 0 }}>
-      <Card style={{ width: 232, flex: "none", padding: 8, gap: 2, minHeight: 0 }}>
-        {Array.from({ length: 9 }, (_, i) => (
-          <div key={i} style={{ display: "flex", alignItems: "center", height: 38, padding: "0 12px", gap: 10 }}>
-            <Skeleton width={15} height={15} radius={4} />
-            <Skeleton width={`${40 + ((i * 17) % 30)}%`} height={14} />
-            <Skeleton width={14} height={13} style={{ marginLeft: "auto" }} />
-          </div>
-        ))}
-      </Card>
-      {list(wide ? 400 : 300)}
-      {detail}
-    </div>
+  const folders = (
+    <Card style={{ flex: 1, minWidth: 0, padding: 8, gap: 2, minHeight: 0 }}>
+      {Array.from({ length: 9 }, (_, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", height: 38, padding: "0 12px", gap: 10 }}>
+          <Skeleton width={15} height={15} radius={4} />
+          <Skeleton width={`${40 + ((i * 17) % 30)}%`} height={14} />
+          <Skeleton width={14} height={13} style={{ marginLeft: "auto" }} />
+        </div>
+      ))}
+    </Card>
   );
+  return <Columns width={width} folders={folders} list={list} detail={detail} />;
 }
 
 /**
  * The Chaavi page: the vault as a folder pane, a searchable list of items and the open item. Chaavi is the vault (a Vaultwarden fork that
- * also serves /v1); the Bitwarden extension fills the browser. `?item=` names the item to open on. A new or edited item is a sheet from
- * the right edge and a delete asks twice in place; a failure of either toasts through the app's mutation cache. Secrets are asked for only when shown or copied.
+ * also serves /v1); the Bitwarden extension fills the browser. `?item=` names the item to open on. The columns resize. A new or edited item is filled in
+ * where the open item shows, and a delete asks twice in place; a failure of either toasts through the app's mutation cache. Secrets are asked for only when shown or copied.
  */
 export function ChaaviPage() {
   const { state: connection } = useConnection();
@@ -230,7 +209,7 @@ export function ChaaviPage() {
   const ready = state.kind === "ready";
   const canAdd = ready || state.kind === "empty";
 
-  // A new or edited item takes the page's body until it is saved or left.
+  // A new or edited item takes the open item's place until it is saved or left.
   const form =
     overlay?.kind === "create" || overlay?.kind === "edit" ? (
       <ItemForm
@@ -253,20 +232,15 @@ export function ChaaviPage() {
     });
 
   const renderBody = (width: number) => {
-    const narrow = width < FOLDER_PANE_FROM;
-    const stacked = width < SIDE_BY_SIDE_FROM;
-    const wideList = width >= WIDE_LIST_FROM;
     let body;
-    if (form !== null) {
-      body = form;
-    } else if (unconfigured) {
+    if (unconfigured) {
       body = (
         <Card style={{ flex: 1, minWidth: 0 }}>
           <StateView kind="empty" title="Vault unconfigured" detail="On the box, run dadi keys set CHAAVI_EMAIL and CHAAVI_PASSWORD" />
         </Card>
       );
     } else if (state.kind === "loading" || (state.kind === "ready" && foldersState.kind === "loading")) {
-      body = <Loading narrow={narrow} wide={wideList} />;
+      body = <Loading width={width} />;
     } else if (state.kind === "offline") {
       body = (
         <Card style={{ flex: 1, minWidth: 0 }}>
@@ -286,15 +260,15 @@ export function ChaaviPage() {
         </Card>
       );
     } else if (state.kind === "empty") {
-      body = (
+      body = form ?? (
         <Card style={{ flex: 1, minWidth: 0 }}>
           <StateView kind="empty" title="The vault is empty" detail="Create your first login or secure note." />
         </Card>
       );
     } else {
-      const list = <ItemList items={listed} selectedId={selected?.id ?? null} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} width={stacked ? null : wideList ? 400 : 300} />;
+      const list = <ItemList items={listed} selectedId={overlay?.kind === "create" ? null : (selected?.id ?? null)} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} />;
       const detail =
-        selected === null ? (
+        form ?? (selected === null ? (
           <Card style={{ flex: 1, minWidth: 0 }}>
             <StateView kind="empty" title="No item open" detail="Nothing in the list to open." />
           </Card>
@@ -310,19 +284,13 @@ export function ChaaviPage() {
             onScope={setScope}
             now={now}
           />
-        );
-      body = stacked ? (
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          <div className="flex min-h-0 flex-[2_1_0]">{list}</div>
-          <div className="flex min-h-0 flex-[3_1_0]">{detail}</div>
-        </div>
-      ) : narrow ? (
-        <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 12, minHeight: 0 }}>
-          {list}
-          {detail}
-        </div>
-      ) : (
-        <div style={{ display: "flex", alignItems: "stretch", flex: 1, minWidth: 0, gap: 14, minHeight: 0 }}>
+        ));
+      body = (
+        <Columns
+          width={width}
+          list={list}
+          detail={detail}
+          folders={
           <FolderPane
             items={items}
             folders={folders}
@@ -347,9 +315,8 @@ export function ChaaviPage() {
             }}
             onDelete={(id) => folderOp.mutateAsync({ op: "delete", id }).catch((failure: unknown) => pushToast({ key: `chaavi-folder-delete:${id}`, tone: "error", title: "Couldn’t delete the folder", body: failureFacts(failure).message }))}
           />
-          {list}
-          {detail}
-        </div>
+          }
+        />
       );
     }
     return body;

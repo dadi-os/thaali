@@ -257,6 +257,21 @@ export function inPlaceJobs() {
       `${ORIGIN}/chaavi?fixtures=normal`,
     ),
     job(
+      "chaavi-columns",
+      [
+        shot("chaavi-columns-default"),
+        { eval: `(() => { const key = (label) => document.querySelector("[role=separator][aria-label='" + label + "']").dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true, cancelable: true })); key("Resize folders"); key("Resize items"); [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New item").click(); })(); 0` },
+        { wait: 700 },
+        shot("chaavi-columns-narrowed"),
+        { eval: `JSON.stringify({ folders: localStorage.getItem("thaali.chaaviFoldersWidth"), list: localStorage.getItem("thaali.chaaviListWidth"), form: Math.round(document.querySelector("[role=form]").getBoundingClientRect().width), chosen: [...document.querySelectorAll("[data-page=chaavi] [aria-current=true], main [aria-current=true]")].map((row) => row.textContent.slice(0, 20) + " " + getComputedStyle(row).backgroundColor) })` },
+        { eval: `(() => { for (const label of ["Resize folders", "Resize items"]) document.querySelector("[role=separator][aria-label='" + label + "']").dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true, cancelable: true })); })(); 0` },
+        { wait: 300 },
+        shot("chaavi-columns-widest"),
+        { eval: `(() => { for (const label of ["Resize folders", "Resize items"]) document.querySelector("[role=separator][aria-label='" + label + "']").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); return JSON.stringify({ reset: localStorage.getItem("thaali.chaaviListWidth") === null }); })()` },
+      ],
+      `${ORIGIN}/chaavi?fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },

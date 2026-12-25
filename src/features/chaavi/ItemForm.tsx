@@ -136,7 +136,7 @@ function Eye({ name, editing, loaded, shown, onClick }: EyeProps) {
 }
 
 /**
- * The item form, in place of the vault's folders, list and detail until it is saved or left, so its inputs have room and nothing beside it looks chosen, holding the item's kind (a new item picks one), its name, its fields, its notes, its
+ * The item form, in the page's detail pane where the item shows (a new item takes the pane until it is made or left), holding the item's kind (a new item picks one), its name, its fields, its notes, its
  * custom fields and its folder. A stored secret starts blank and untouched, so a blank one keeps its value; the eye reads it in after the computer's owner check,
  * and typing replaces it. What stops a save is told in a toast.
  */
@@ -353,7 +353,7 @@ export function ItemForm({ mode, initial, itemId, folders, pending, onClose, onS
 
   return (
     <Card ref={pane} role="form" aria-label={title} style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
-      <div className="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col gap-4 p-5">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
         <span className="text-[17px] leading-6 font-semibold tracking-[-0.015em] text-ink">{title}</span>
         {editing ? null : <SelectField label="Kind" value={draft.type} options={KINDS.map((type): [string, string] => [type, TYPE_META[type].one])} onChange={(value) => setDraft((current) => retype(current, value as ChaaviItemType))} />}
         <div className="scroll -m-0.5 flex min-h-0 flex-1 flex-col gap-4 p-0.5">

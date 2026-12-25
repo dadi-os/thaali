@@ -186,7 +186,7 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
   });
 
   return (
-    <Card className="min-h-0 w-58 flex-none p-2">
+    <Card className="min-h-0 min-w-0 flex-1 p-2">
       <div className="scroll flex min-h-0 flex-1 flex-col gap-0.5">
         <ScopeRow icon="grid" name="All items" count={items.length} selected={scope.kind === "all"} onClick={() => onScope({ kind: "all" })} />
         <ScopeRow icon="star" name="Favorites" count={items.filter((item) => item.favorite).length} selected={scope.kind === "favorites"} drop="favorites" hot={hot === "favorites"} onClick={() => onScope({ kind: "favorites" })} />

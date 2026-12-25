@@ -86,8 +86,12 @@ function dragCase(id: string, hot: string) {
     const drag = { onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onPointerCancel: noop };
     return (
       <div style={{ position: "relative", display: "flex", alignItems: "stretch", gap: 14, width: 1440, height: 900, padding: 20, background: "var(--bone)" }}>
-        <FolderPane items={all} folders={folders("normal")} scope={{ kind: "all" }} busy={false} hot={hot} onScope={noop} onCreate={async () => undefined} onRename={async () => undefined} onDelete={noop} />
-        <ItemList items={[...all].sort((a, b) => a.name.localeCompare(b.name))} selectedId={dragged.id} query="" onQuery={noop} onSelect={noop} draggingId={dragged.id} drag={drag} actions={() => []} now={Date.now()} width={340} />
+        <div style={{ display: "flex", width: 232, flex: "none" }}>
+          <FolderPane items={all} folders={folders("normal")} scope={{ kind: "all" }} busy={false} hot={hot} onScope={noop} onCreate={async () => undefined} onRename={async () => undefined} onDelete={noop} />
+        </div>
+        <div style={{ display: "flex", width: 340, flex: "none" }}>
+          <ItemList items={[...all].sort((a, b) => a.name.localeCompare(b.name))} selectedId={dragged.id} query="" onQuery={noop} onSelect={noop} draggingId={dragged.id} drag={drag} actions={() => []} now={Date.now()} />
+        </div>
         <DragGhost name={dragged.name} type={dragged.type} x={300} y={420} />
       </div>
     );
