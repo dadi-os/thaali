@@ -1084,7 +1084,8 @@ function webFoldersJobs(home, row, dragTo, release) {
   const key = (k) => ({ eval: `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true })); 0` });
   const read = (what) => ({ eval: `JSON.stringify(${what})` });
   return [
-    job("closed", "web-folders", [{ wait: 300 }]),
+    job("closed", "web-folders", [{ wait: 300 }, read('({ header: [...document.querySelectorAll(".web-side .web-section")[0].querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), belowDivider: document.querySelector(".web-side [role=separator]")?.nextElementSibling?.textContent })')]),
+    job("empty-tabs", "web-folders", [click(`[...document.querySelectorAll(".web-side [role=tree] button, .web-side [role=tree] [role=treeitem]")].find((e) => e.textContent.includes("Applications"))`), { wait: 900 }, read('({ header: [...document.querySelectorAll(".web-side .web-section")[0].querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), belowDivider: document.querySelector(".web-side [role=separator]")?.nextElementSibling?.textContent })')]),
     job("open", "web-folders", opened),
     job("open-long", "web-folders", [...opened, click(`${folder("Reading list")}.querySelector("button[aria-expanded]")`), { wait: 900 }]),
     job("hover-tab", "web-folders", [...opened, { eval: `${tab("notes.md")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` }, { wait: 900 }]),

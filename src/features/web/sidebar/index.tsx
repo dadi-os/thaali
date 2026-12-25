@@ -16,6 +16,7 @@ import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
 import { listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
 import { Button, IconButton } from "../../../shared/ui/Button";
+import { Icon } from "../../../shared/ui/Icon";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { DragGhost } from "../../../shared/ui/DragGhost";
 import { Skeleton } from "../../../shared/ui/Skeleton";
@@ -75,13 +76,12 @@ function tabFolder(tree: NasWebTree, id: string | null): string | null {
   return tab === undefined ? null : folderIdOf(tab);
 }
 
-/** The sidebar's one line of heading: the name of the workspace on show and, always, the two things that add to it: a new tab (the plus) and a new folder (a folder with a plus). */
-function Header({ title, onNewTab, onNewFolder }: { title: string; onNewTab?: () => void; onNewFolder?: () => void }) {
+/** The sidebar's one line of heading: the name of the workspace on show and, always, its one button: a new folder (a folder with a plus). */
+function Header({ title, onNewFolder }: { title: string; onNewFolder?: () => void }) {
   return (
     <div className="web-section flex h-10 flex-none items-center gap-0.5 pr-2 pl-4">
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
       {onNewFolder === undefined ? null : <IconButton icon="folderPlus" label="New folder" title="New folder" size={24} iconSize={15} className="flex-none text-ink-muted hover:text-ink focus-visible:text-ink" onClick={onNewFolder} />}
-      {onNewTab === undefined ? null : <IconButton icon="plus" label="New tab" title="New tab (⌘T)" size={24} iconSize={14} className="flex-none text-ink-muted hover:text-ink focus-visible:text-ink" onClick={onNewTab} />}
     </div>
   );
 }
@@ -428,7 +428,7 @@ export function WebSidebar() {
   return (
     <aside className="web-side" data-region="sidebar" style={{ width: split.width }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={workspace?.name ?? "Browser"} onNewTab={making === null ? undefined : () => newTab(making)} onNewFolder={making === null ? undefined : () => newFolder(making)} />
+      <Header title={workspace?.name ?? "Browser"} onNewFolder={making === null ? undefined : () => newFolder(making)} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
@@ -449,6 +449,15 @@ export function WebSidebar() {
                         <AnimatePresence initial={false}>{root.pinned.map(entryRow)}</AnimatePresence>
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
+                      {making === null ? null : (
+                        <button type="button" data-nav="" onClick={() => newTab(making)} title="New tab (⌘T)" className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
+                          <span className="flex size-4 flex-none items-center justify-center">
+                            <Icon name="plus" size={15} />
+                          </span>
+                          <span className="web-title text-[13.5px]">New tab</span>
+                          <span className="flex-none text-[12px] text-ink-faint">⌘T</span>
+                        </button>
+                      )}
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:temporary" data-hot={zoneMark("temporary")} style={{ minHeight: keepRoom }}>
                         <AnimatePresence initial={false}>{root.temporary.map(entryRow)}</AnimatePresence>
                       </div>
