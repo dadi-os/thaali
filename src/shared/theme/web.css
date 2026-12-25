@@ -11,12 +11,17 @@
     transition: background-color var(--slow) var(--ease);
   }
 
+  /* The one height of a row in the sidebar's tab list: tab rows, folder rows, the tabs inside folders and the New tab row. */
+  .web-side {
+    --web-row-h: 36px;
+  }
+
   .web-row {
     position: relative;
     display: flex;
     width: 100%;
     min-width: 0;
-    height: 32px;
+    height: var(--web-row-h, 32px);
     flex: none;
     align-items: center;
     gap: 8px;

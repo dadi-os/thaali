@@ -90,7 +90,7 @@ function FolderName({ name, onName }: { name: string; onName: (name: string | nu
 }
 
 /**
- * One folder of the workspace on show: the shared folder row (its glyph closed or open, the name, how many tabs it holds) with its tabs under a connector while it is open. Click, Enter or
+ * One folder of the workspace on show: the shared folder row (its glyph closed or open and no chevron, the name, how many tabs it holds) with its tabs under a connector while it is open. Click, Enter or
  * Right and Left open and close it; F2 renames it in place; Alt with Up or Down moves it; a right-click or long press opens its menu. It takes a dragged tab (at its end) and is itself dragged to reorder.
  */
 export function FolderRow({ folder, count, open, holdsOpenTab, renaming, actions, drag, onToggle, onName, onRename, onNudge, children }: FolderRowProps) {
@@ -113,6 +113,7 @@ export function FolderRow({ folder, count, open, holdsOpenTab, renaming, actions
       <Expandable
         look="folder"
         dense
+        chevron={false}
         title={renaming ? <FolderName name={folder.name} onName={onName} /> : <span dir="auto">{folder.name}</span>}
         trailing={count === 0 ? undefined : count}
         open={open}

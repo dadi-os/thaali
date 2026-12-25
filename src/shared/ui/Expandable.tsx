@@ -27,6 +27,8 @@ export type ExpandableProps = {
   look?: ExpandableLook;
   /** The border colour of a `card` that needs attention, such as a failed run. */
   tone?: "late";
+  /** `folder` look: false drops the chevron, so the folder glyph alone shows open or closed (the browser sidebar's folders); the whole row still toggles, by click, Enter, Left and Right. */
+  chevron?: boolean;
   /** `folder` look: a 32 px row for lists of compact rows (the browser sidebar's tabs), with the connector aligned to it. */
   dense?: boolean;
   /** `folder` look: this row is the chosen one (a sage wash, semibold title). */
@@ -60,7 +62,7 @@ const STAGGER_S = 0.035;
  * raised bordered card while open; its header's hover, press and focus fill the box to its border with the box's own inner
  * radius (13 px inside the 14 px box), square at the bottom while open so the fill ends cleanly where the content begins.
  */
-export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, dense = false, onSelect, rowProps, children, flush = false }: ExpandableProps) {
+export function Expandable({ title, secondary, trailing, icon, open, onToggle, look = "card", tone, selected = false, hot = false, dense = false, chevron = true, onSelect, rowProps, children, flush = false }: ExpandableProps) {
   const id = useId();
   if (look === "folder") {
     const branch = children !== undefined;
@@ -71,7 +73,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
         <div
           {...rowProps}
           data-disclosure="folder"
-          className={`xrow ui-trans relative flex ${dense ? "h-8 rounded-[8px]" : "h-10 rounded-[12px]"} flex-none items-center gap-1 pr-2 pl-1 ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
+          className={`xrow ui-trans relative flex ${dense ? "h-[var(--web-row-h,32px)] rounded-[8px]" : "h-10 rounded-[12px]"} flex-none items-center gap-1 pr-2 ${chevron ? "pl-1" : "pl-2"} ui-hover-fill ${selected ? "hl-on" : ""} ${rowProps?.className ?? ""}`}
           style={{ ...rowStyle, ...rowProps?.style }}
         >
           {onSelect === undefined ? (
@@ -91,7 +93,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
               className={`absolute inset-0 ${dense ? "rounded-[8px]" : "rounded-[12px]"}`}
             />
           ) : null}
-          {branch ? (
+          {!chevron ? null : branch ? (
             <button
               type="button"
               aria-label={onSelect === undefined ? undefined : `${open ? "Collapse" : "Expand"} ${typeof title === "string" ? title : "folder"}`}
@@ -109,7 +111,7 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
             {(() => {
               const content = (
                 <>
-                  <span className={`relative flex size-5 flex-none items-center justify-center ${selected ? "text-sage-text" : open ? "text-sage-text" : "text-ink-muted"} transition-colors duration-slow ease-dadi`}>
+                  <span className={`relative flex ${dense && !chevron ? "size-4" : "size-5"} flex-none items-center justify-center ${selected ? "text-sage-text" : open ? "text-sage-text" : "text-ink-muted"} transition-colors duration-slow ease-dadi`}>
                     <AnimatePresence initial={false} mode="popLayout">
                       <motion.span key={glyph} initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.85 }} transition={{ duration: FAST_S, ease: EASE }} className="flex">
                         <Icon name={glyph} size={16} />
@@ -122,9 +124,9 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
                 </>
               );
               return onSelect === undefined ? (
-                <div className="flex min-w-0 flex-1 items-center gap-2.5">{content}</div>
+                <div className={`flex min-w-0 flex-1 items-center ${dense && !chevron ? "gap-2" : "gap-2.5"}`}>{content}</div>
               ) : (
-                <button type="button" aria-current={selected ? "true" : "false"} onClick={onSelect} className={`ui-trans flex ${dense ? "h-8" : "h-10"} min-w-0 flex-1 items-center gap-2.5 text-left`}>
+                <button type="button" aria-current={selected ? "true" : "false"} onClick={onSelect} className={`ui-trans flex ${dense ? "h-[var(--web-row-h,32px)]" : "h-10"} min-w-0 flex-1 items-center gap-2.5 text-left`}>
                   {content}
                 </button>
               );
@@ -135,14 +137,14 @@ export function Expandable({ title, secondary, trailing, icon, open, onToggle, l
         <AnimatePresence initial={false}>
           {open && branch ? (
             <motion.div key="children" {...REVEAL} className="overflow-hidden">
-              <div className={`relative flex flex-col border-l border-rule pl-2 ${dense ? "ml-[15px]" : "ml-[17px]"}`}>
+              <div className={`relative flex flex-col border-l border-rule pl-2 ${dense && chevron ? "ml-[15px]" : "ml-[17px]"}`}>
                 {Children.toArray(children).map((child, index) => (
                   <motion.div
                     key={index}
                     initial={{ opacity: 0, y: -4 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: SLOW_S, ease: EASE, delay: Math.min(index, STAGGER_MAX) * STAGGER_S }}
-                    className={`relative before:absolute ${dense ? "before:top-4" : "before:top-5"} before:-left-2 before:h-px before:w-2 before:bg-rule`}
+                    className={`relative before:absolute ${dense ? "before:top-[calc(var(--web-row-h,32px)/2)]" : "before:top-5"} before:-left-2 before:h-px before:w-2 before:bg-rule`}
                   >
                     {child}
                   </motion.div>
