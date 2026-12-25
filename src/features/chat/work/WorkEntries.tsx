@@ -104,7 +104,7 @@ function FailureRow() {
 
 /**
  * The Thinking of a running block's model call in flight: all of it so far (see `shared/lib/thought`), growing in place under a pulsing
- * dot, in the thread's own flow so the thread follows its newest line (see `thread/follow.ts`). It is not a live region: a
+ * dot, in the thread's own flow so the thread follows its newest line (see `thread/scroll.ts`). It is not a live region: a
  * screen reader reads it when asked, not at every word. When the step is written as a turn it goes and the turn's thought and its tool calls take its place. Nothing when
  * there is none.
  */

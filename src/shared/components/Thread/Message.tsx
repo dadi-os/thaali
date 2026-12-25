@@ -144,7 +144,7 @@ function UserBubble({ message, live, onRetry, onCancel, onJumpToQuote }: { messa
 function AgentBubble({ message, live, onJumpToQuote, separated, tight }: { message: ChatMessage; live: boolean; onJumpToQuote?: () => void; separated: boolean; tight: boolean }) {
   const { files, quote, body } = parseReply(message.content);
   return (
-    <MessageRow message={message} live={live} tight={tight} className="flex max-w-[min(96%,40rem)] flex-col text-[15px] leading-[1.65] text-ink [overflow-anchor:none]">
+    <MessageRow message={message} live={live} tight={tight} className="flex max-w-[min(96%,40rem)] flex-col text-[15px] leading-[1.65] text-ink">
       <time dateTime={message.at} className="thread-time select-none" data-line={separated ? "" : undefined}>
         {formatMessageTime(message.at)}
       </time>

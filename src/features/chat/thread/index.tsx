@@ -174,8 +174,7 @@ export function ThreadView({
               scroll.open(button.closest("[data-disclosure]")?.parentElement ?? button.closest("[data-work]")!);
             }
           }}
-          // Every message may hold the reader's place: an agent bubble opts itself out (Message.tsx), which leaves nothing to hold by where only they are in view.
-          className="thread-list flex flex-col [&>[data-message-key]]:[overflow-anchor:auto]" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
+          className="thread-list flex flex-col" initial={false} animate={{ opacity: ready ? 1 : 0 }} transition={{ duration: 0.22 }}>
           {!ready || !hasOlder || isEmpty ? null : (
             <div className="flex flex-col items-center gap-1 pb-2 [overflow-anchor:none]">
               <button type="button" disabled={work.loadingOlder} className="ui-trans ui-hover-fill self-center rounded-full px-3.5 py-1.5 text-[13px] text-ink-muted" onClick={() => void loadOlder()}>
