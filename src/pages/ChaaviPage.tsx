@@ -22,7 +22,6 @@ import { useConnection } from "../shared/hooks/useConnection";
 import { useModuleState } from "../shared/hooks/useModuleState";
 import { useRetained } from "../shared/hooks/useRetained";
 import { Page } from "../shared/layout/Page";
-import { ConfirmDialog } from "../shared/overlay/ConfirmDialog";
 import { failureProps } from "../shared/lib/ux/moduleState";
 import { formatRelative } from "../shared/lib/ux/time";
 import { pushToast } from "../contexts/toasts";
@@ -38,7 +37,7 @@ const WIDE_LIST_FROM = 1500;
 /** How long a sheet or dialog takes to leave, in ms. */
 
 /** What is open over the page. */
-type Overlay = { kind: "create"; draft: ItemDraft } | { kind: "edit"; item: ChaaviItem } | { kind: "delete"; item: ChaaviItem };
+type Overlay = { kind: "create"; draft: ItemDraft } | { kind: "edit"; item: ChaaviItem };
 
 /** The page while the vault answers: cards of the loaded page's widths and row heights, so nothing shifts when it arrives. */
 function Loading({ narrow, wide }: { narrow: boolean; wide: boolean }) {
@@ -218,12 +217,12 @@ export function ChaaviPage() {
     },
   });
 
+  /** Deletes an item once its menu row or trash button has asked in place; Chaavi keeps it in its trash, out of reach of this app. */
   const remove = useMutation({
     mutationFn: (id: string) => chaavi.deleteItem(id),
     onSuccess: async () => {
       await invalidate();
       setPickedId(null);
-      close();
     },
   });
 
@@ -235,7 +234,7 @@ export function ChaaviPage() {
       open: () => setPickedId(item.id),
       edit: () => setOverlay({ kind: "edit", item }),
       toggleFavorite: () => change(item, { favorite: !item.favorite }),
-      remove: () => setOverlay({ kind: "delete", item }),
+      remove: () => remove.mutate(item.id),
     });
 
   const renderBody = (width: number) => {
@@ -289,7 +288,7 @@ export function ChaaviPage() {
             busy={patch.isPending || remove.isPending}
             onEdit={() => setOverlay({ kind: "edit", item: selected })}
             onToggleFavorite={() => change(selected, { favorite: !selected.favorite })}
-            onDelete={() => setOverlay({ kind: "delete", item: selected })}
+            onDelete={() => remove.mutate(selected.id)}
             onScope={setScope}
             now={now}
           />
@@ -363,17 +362,6 @@ export function ChaaviPage() {
             />
           ) : null}
           {drag.ghost === null ? null : <DragGhost name={drag.ghost.item.name} type={drag.ghost.item.type} x={drag.ghost.x} y={drag.ghost.y} />}
-          {shown?.kind === "delete" ? (
-            <ConfirmDialog
-              open={overlay !== null}
-              title={`Delete ${shown.item.name}?`}
-              detail="It moves to the vault’s trash on every device."
-              confirmLabel="Delete"
-              pending={remove.isPending}
-              onCancel={close}
-              onConfirm={() => remove.mutate(shown.item.id)}
-            />
-          ) : null}
         </>
       )}
     </Page>

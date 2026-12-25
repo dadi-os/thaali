@@ -1,6 +1,6 @@
-import { useEffect, useState, type ReactElement } from "react";
+import { useEffect, useState } from "react";
 import { useContextActions } from "../../shared/interaction/contextMenu";
-import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
+import { IconButton } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import { InlineName } from "../../shared/ui/InlineName";
 import { Tree, type TreeRowData } from "../../shared/components/Tree";
@@ -24,7 +24,7 @@ function freeName(taken: readonly string[]): string {
 const HOT_STYLE = { background: "var(--sage-active)", boxShadow: "0 0 0 3px var(--sage-faint)" } as const;
 
 /** What the pane is asking the person for in place of a row. */
-type FolderEdit = { mode: "create"; parent: string | null } | { mode: "rename"; path: string } | { mode: "delete"; path: string };
+type FolderEdit = { mode: "create"; parent: string | null } | { mode: "rename"; path: string };
 
 type ScopeRowProps = {
   icon: IconName;
@@ -116,42 +116,12 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
     setEditing({ mode: "create", parent });
   };
 
-  const nameRow = (id: string, depth: number, body: ReactElement): TreeRowData => ({ id, depth, kind: "custom", body });
   /** Why a folder cannot be called `name` beside its siblings under `parent` (`self` is the one being renamed), before Chaavi is asked. */
   const refusal = (parent: string | null, self: string | null) => (name: string) =>
     name.includes("/") ? "A folder name can’t contain a slash; nest it inside another instead." : name !== self && siblingsOf(parent).includes(name) ? `There is already a folder named “${name}” here.` : null;
 
   const rowsOf = (nodes: FolderNode[], depth: number): TreeRowData[] =>
     nodes.flatMap((node): TreeRowData[] => {
-      if (editing?.mode === "delete" && editing.path === node.path && node.id !== null) {
-        return [
-          nameRow(
-            `delete:${node.path}`,
-            depth,
-            <div className="flex flex-none flex-col gap-2 rounded-[12px] bg-error-fill p-2.5 text-ink">
-              <span className="text-[13px] leading-[18px] break-words">
-                {`Delete ${node.name}? Its ${node.own} ${node.own === 1 ? "item moves" : "items move"} to No folder${node.children.length > 0 ? "; the folders inside it stay." : "."}`}
-              </span>
-              <ButtonGroup>
-                <Button tone="quiet" size="sm" onClick={() => setEditing(null)}>
-                  Cancel
-                </Button>
-                <Button
-                  tone="danger"
-                  size="sm"
-                  disabled={busy}
-                  onClick={() => {
-                    setEditing(null);
-                    onDelete(node.id!);
-                  }}
-                >
-                  Delete folder
-                </Button>
-              </ButtonGroup>
-            </div>,
-          ),
-        ];
-      }
       const adding = editing?.mode === "create" && editing.parent === node.path;
       const expandable = adding || node.children.length > 0;
       const open = expandable && !collapsed.includes(node.path);
@@ -212,7 +182,7 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
   const rows = [...(editing?.mode === "create" && editing.parent === null ? [createRow(null, 0)] : []), ...rowsOf(nodes, 0)];
   const context = useContextActions((target) => {
     const node = byPath.get(target.closest("[data-tree-id]")?.getAttribute("data-tree-id") ?? "");
-    return node === undefined ? [] : folderActions(node.name, node.id !== null, { busy, add: () => startAdding(node.path), rename: () => setEditing({ mode: "rename", path: node.path }), remove: () => setEditing({ mode: "delete", path: node.path }) });
+    return node === undefined ? [] : folderActions(node.name, node.id !== null, { busy, add: () => startAdding(node.path), rename: () => setEditing({ mode: "rename", path: node.path }), remove: () => onDelete(node.id!), removes: `${node.own === 0 ? "It holds no items" : `Its ${node.own} ${node.own === 1 ? "item moves" : "items move"} to No folder`}${node.children.length > 0 ? "; folders inside stay" : ""}` });
   });
 
   return (

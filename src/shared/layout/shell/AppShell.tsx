@@ -5,7 +5,7 @@ import { PAGE } from "../../motion";
 import { ChatSidebar } from "../../../features/chat";
 import { PageRegion, WebSidebar } from "../../../features/web";
 import { FileHost } from "../../../features/web/file";
-import { ForgetDeviceDialog } from "../../../features/onboarding/ForgetDevice";
+import { dispatchDesktopShell } from "../../../contexts/desktopShell";
 import { StatusLights } from "./StatusLights";
 import { Onboarding, type BootState } from "../../../features/onboarding";
 import { ProvisionOverlay } from "../../../features/onboarding/ProvisionOverlay";
@@ -48,7 +48,6 @@ export function AppShell() {
   const outlet = useOutlet();
   const navigate = useNavigate();
   const [provisionOpen, setProvisionOpen] = useState(false);
-  const [forgetOpen, setForgetOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const needsProvisioning = useNeedsProvisioning();
   const [boot, setBoot] = useState<BootState>({ status: usingMesh ? "pending" : "ready" });
@@ -67,9 +66,8 @@ export function AppShell() {
     onProvision: () => {
       setProvisionOpen(true);
     },
-    onForget: () => {
-      setForgetOpen(true);
-    },
+    // The menu command is the first press of Forget this device: onboarding's button arms itself, or the System page opens with it armed.
+    onForget: () => (showOnboarding ? dispatchDesktopShell({ type: "forget_device" }) : navigate("/system", { state: { forget: Date.now() } })),
   });
 
   useEffect(() => {
@@ -127,7 +125,6 @@ export function AppShell() {
         onClose={() => setProvisionOpen(false)}
       />
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <ForgetDeviceDialog open={forgetOpen} onClose={() => setForgetOpen(false)} />
     </div>
   );
 }

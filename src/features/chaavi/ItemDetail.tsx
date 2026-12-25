@@ -5,6 +5,7 @@ import { Card } from "../../shared/ui/Card";
 import { Field } from "../../shared/ui/Field";
 import { useContextActions } from "../../shared/interaction/contextMenu";
 import { Breadcrumb, type BreadcrumbItem } from "../../shared/ui/Breadcrumb";
+import { AskTwiceButton } from "../../shared/ui/AskTwiceButton";
 import { Truncate } from "../../shared/ui/Truncate";
 import { copyText } from "../../shared/desktop/clipboard";
 import { confirmOwner } from "../../shared/desktop/owner";
@@ -355,7 +356,7 @@ export function ItemDetail({ item, folders, busy, onEdit, onToggleFavorite, onDe
           <Button tone="sage" disabled={busy} onClick={onEdit} className="font-semibold text-sage-text">
             Edit
           </Button>
-          <IconButton icon="trash" label="Delete item" disabled={busy || undefined} onClick={onDelete} className="text-error" />
+          <AskTwiceButton icon="trash" label="Delete item" ask="Press again" disabled={busy || undefined} onConfirm={onDelete} />
         </div>
       </div>
       <div className="scroll flex min-h-0 flex-1 flex-col gap-3 px-6 pb-6">

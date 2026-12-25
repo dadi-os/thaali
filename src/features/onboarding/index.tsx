@@ -32,7 +32,7 @@ import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
 import { PowerGlass } from "../../shared/ui/PowerButton";
 import { EASE, RISE, SLOWER_S } from "../../shared/motion";
-import { dispatchDesktopShell } from "../../contexts/desktopShell";
+import { ForgetDeviceButton } from "./ForgetDevice";
 import { QrScanner } from "./QrScanner";
 import { useNeedsProvisioning } from "./useNeedsProvisioning";
 import { onboardingStage, TITLE_BAR_PX, type BootState, type OnboardingStage } from "./stage";
@@ -172,10 +172,6 @@ export function Onboarding({ boot }: OnboardingProps) {
     return () => window.removeEventListener("paste", onPaste);
   }, [acceptingCode, joinWithCode]);
 
-  const onForget = () => {
-    dispatchDesktopShell({ type: "forget_device" });
-  };
-
   const onScanDecode = useCallback(
     (text: string) => {
       void joinWithCode(text);
@@ -238,9 +234,7 @@ export function Onboarding({ boot }: OnboardingProps) {
                   animate={{ opacity: 1, transition: { duration: reduce ? 0 : 0.4, ease: EASE, delay: reduce ? 0 : 0.7 } }}
                   exit={{ opacity: 0, transition: { duration: reduce ? 0 : 0.2, ease: EASE } }}
                 >
-                  <Button tone="quiet" size="md" onClick={onForget}>
-                    Forget this device
-                  </Button>
+                  <ForgetDeviceButton />
                 </motion.div>
               ) : null}
             </AnimatePresence>

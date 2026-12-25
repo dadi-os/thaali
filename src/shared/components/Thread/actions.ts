@@ -47,7 +47,7 @@ export function conversationActions(conversation: Conversation, deps: Conversati
     { id: "conversation.hath", label: "Open in Hath", icon: "graph", run: deps.onOpenInHath },
     "separator",
     ...(deps.unread > 0 ? [{ id: "conversation.read", label: "Mark as read", icon: "check" as const, run: () => markRead(conversation.agent_id) }] : []),
-    ...(deps.stoppable ? [{ id: "conversation.stop", label: "Stop agent", icon: "power" as const, destructive: true, run: deps.onStop }] : []),
+    ...(deps.stoppable ? [{ id: "conversation.stop", label: "Stop agent", detail: "Ends its work and its helper tasks", icon: "power" as const, destructive: true, confirm: "Press again to stop", run: deps.onStop }] : []),
     "separator",
     { id: "conversation.copy-name", label: "Copy agent name", icon: "copy", run: () => copyText(conversation.agent_name) },
   ]);

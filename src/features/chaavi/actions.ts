@@ -24,8 +24,10 @@ export type FolderActionDeps = {
   add: () => void;
   /** Ask for a new name. */
   rename: () => void;
-  /** Ask whether to delete it. */
+  /** Delete it (its row has asked once already). */
   remove: () => void;
+  /** What deleting it does to what is inside, said under its armed row: "Its 2 items move to No folder". */
+  removes: string;
 };
 
 /** What a person can do to a folder in the tree: add one inside it, rename it, delete it (a folder that exists only as another's path has no vault folder to delete). */
@@ -34,7 +36,7 @@ export function folderActions(name: string, exists: boolean, deps: FolderActionD
   return [
     { id: "add", label: `Add a folder inside ${name}`, icon: "plus", disabledReason: busy, run: deps.add },
     { id: "rename", label: "Rename", icon: "pencil", disabledReason: busy, run: deps.rename },
-    ...(exists ? ["separator" as const, { id: "delete", label: "Delete folder", icon: "trash" as const, destructive: true, disabledReason: busy, run: deps.remove }] : []),
+    ...(exists ? ["separator" as const, { id: "delete", label: "Delete folder", detail: deps.removes, icon: "trash" as const, destructive: true, confirm: "Press again to delete", disabledReason: busy, run: deps.remove }] : []),
   ];
 }
 
@@ -56,6 +58,6 @@ export function itemActions(item: ChaaviItem, deps: ItemActionDeps): ActionList 
     ...(username === null || username === "" ? [] : [{ id: "copy-username", label: "Copy username", icon: "copy" as const, run: () => copyText(username).then(() => note("Username copied")) }]),
     ...(website === null ? [] : [{ id: "copy-website", label: "Copy website", icon: "link" as const, run: () => copyText(website).then(() => note("Website copied")) }]),
     "separator",
-    { id: "delete", label: "Delete", icon: "trash", destructive: true, run: deps.remove },
+    { id: "delete", label: "Delete", detail: "It moves to the vault’s trash on every device", icon: "trash", destructive: true, confirm: "Press again to delete", run: deps.remove },
   ];
 }

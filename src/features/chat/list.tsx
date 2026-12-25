@@ -6,7 +6,6 @@ import { hath } from "../../shared/api";
 import { AGENTS_QUERY_KEY } from "../../shared/hooks/useEvents";
 import { ConversationRow } from "../../shared/components/Thread/ConversationRow";
 import type { SurfaceActionDeps } from "../../shared/components/Thread/actions";
-import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
 import { pushToast } from "../../contexts/toasts";
 import { note } from "../../contexts/note";
 import { FADE, SPRING_REFLOW } from "../../shared/motion";
@@ -87,7 +86,6 @@ export function ConversationList({
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
-  const [stopping, setStopping] = useState<Stopping | null>(null);
   /** The agents a confirmed stop is still working on. */
   const [halting, setHalting] = useState<ReadonlySet<string>>(new Set());
   const reduced = useReducedMotion() ?? false;
@@ -102,7 +100,7 @@ export function ConversationList({
     unread: unread[conv.agent_id] ?? 0,
     stoppable: presences[conv.agent_id]?.state === "working" || presences[conv.agent_id]?.state === "waiting",
     onOpenInHath: () => navigate({ pathname: "/hath", search: `?agent=${conv.agent_id}` }),
-    onStop: () => setStopping({ agentId: conv.agent_id, name: conv.agent_name }),
+    onStop: () => void stop({ agentId: conv.agent_id, name: conv.agent_name }),
   });
   /** Arrow keys, Home and End move focus between the rows; Tab still visits each. */
   const onListKeys = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -127,11 +125,10 @@ export function ConversationList({
     transition: reduced ? { duration: 0 } : SPRING_REFLOW,
   };
   /**
-   * Stops the agent once Ankur confirmed: the dialog closes at once and the agent's row reads "Stopping…" while Hath works. A stop
+   * Stops the agent once its menu row was pressed twice (it asks in itself first): the agent's row reads "Stopping…" while Hath works. A stop
    * that went through says so quietly; what Hath could not halt, or why the stop failed, toasts and stays.
    */
   const stop = async (target: Stopping) => {
-    setStopping(null);
     const key = `hath:stop:${target.agentId}`;
     setHalting((held) => new Set(held).add(target.agentId));
     try {
@@ -232,16 +229,6 @@ export function ConversationList({
           </motion.div>
         </AnimatePresence>
       </motion.div>
-      <ConfirmDialog
-        open={stopping !== null}
-        title={`Stop ${stopping?.name ?? ""}?`}
-        detail="Ends its work and its helper tasks."
-        confirmLabel="Stop"
-        icon="power"
-        scoped={false}
-        onCancel={() => setStopping(null)}
-        onConfirm={() => stopping !== null && void stop(stopping)}
-      />
     </div>
   );
 }

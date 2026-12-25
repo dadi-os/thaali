@@ -134,6 +134,46 @@ export function inPlaceJobs() {
       `${ORIGIN}/chaavi?fixtures=normal`,
     ),
     job(
+      "chaavi-item-delete-asks",
+      [
+        { eval: `document.querySelector("button[aria-current]")?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 })); 0` },
+        { wait: 700 },
+        { eval: `document.querySelector("button[aria-label='Delete item']").click(); 0` },
+        { wait: 110 },
+        shot("chaavi-item-delete-arming"),
+        { wait: 1200 },
+        shot("chaavi-item-delete-armed"),
+        { eval: `JSON.stringify({ armed: document.querySelector("button[data-armed]")?.textContent ?? null, focused: document.activeElement?.getAttribute("aria-label") })` },
+      ],
+      `${ORIGIN}/chaavi?fixtures=normal`,
+    ),
+    job(
+      "ghar-tag-delete-undo",
+      [
+        { eval: rightClick(".ghar-row") },
+        { wait: 400 },
+        { eval: menu("Delete tag") },
+        { wait: 900 },
+        shot("ghar-tag-delete-undo"),
+        { eval: read("[data-undo-row]") },
+      ],
+      `${ORIGIN}/ghar?fixtures=normal`,
+    ),
+    job(
+      "system-forget-asks",
+      [
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Forget this device")?.scrollIntoView({ block: "center" }); 0` },
+        { wait: 300 },
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.getAttribute("aria-label") === "Forget this device")?.click(); 0` },
+        { wait: 450 },
+        shot("system-forget-armed"),
+        { wait: 1200 },
+        shot("system-forget-armed-later"),
+        { eval: `(() => { const b = document.querySelector("button[data-armed]"); if (!b) return "not armed"; const cs = getComputedStyle(b); return JSON.stringify({ label: b.getAttribute("aria-label"), bg: cs.backgroundColor, color: cs.color, inline: b.getAttribute("style"), cls: b.className }); })()` },
+      ],
+      `${ORIGIN}/system?fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },

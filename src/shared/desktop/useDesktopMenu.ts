@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { isMeshOnline } from "../api";
@@ -6,7 +6,6 @@ import { useConnection } from "../hooks/useConnection";
 import { useChords } from "../interaction/shortcuts";
 import { agentsQueryOptions } from "../hooks/useEvents";
 import { getChatState, openAgent, subscribeChat } from "../../contexts/chat";
-import { subscribeDesktopShell } from "../../contexts/desktopShell";
 import { requestDock } from "../../contexts/dock";
 import { SEARCH_ENGINES, setSearchEngine, useSearchEngine } from "../../features/web/address";
 import { toggleDiagnostics } from "../diagnostics/flash";
@@ -40,7 +39,6 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
   const online = isMeshOnline(state);
   const unread = useSyncExternalStore(subscribeChat, () => Object.values(getChatState().unread).some((count) => count > 0));
   const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: online });
-  const onForget = useEffectEvent(opts.onForget);
 
   useUpdateLight();
   useChords(ALL_CHORDS, runChord, (combo, event) => appOwnsChord(combo, event.target instanceof Element && event.target.closest(".xterm") !== null, navigator.platform.startsWith("Mac")));
@@ -50,15 +48,9 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
     let stop: (() => void) | undefined;
     let gone = false;
     void listenMenu().then((unlisten) => (gone ? unlisten() : (stop = unlisten)));
-    const stopShell = subscribeDesktopShell((action) => {
-      if (action.type === "forget_device") {
-        onForget();
-      }
-    });
     return () => {
       gone = true;
       stop?.();
-      stopShell();
       setMenuReady(false);
     };
   }, []);

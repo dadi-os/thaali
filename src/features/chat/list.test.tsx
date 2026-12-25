@@ -129,10 +129,10 @@ describe("Stop from the list", () => {
     });
     stopMenu();
     const stop = ((request as ContextRequest | null)?.actions ?? []).find((entry): entry is Action => entry !== "separator" && entry.id === "conversation.stop")!;
-    act(() => void stop.run());
-    const confirm = [...document.querySelectorAll<HTMLButtonElement>("[role=dialog] button")].find((button) => button.textContent === "Stop")!;
+    // The menu row asks in itself first (confirm); its run is the second press.
+    expect(stop.confirm).toBe("Press again to stop");
     await act(async () => {
-      confirm.click();
+      void stop.run();
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
   }

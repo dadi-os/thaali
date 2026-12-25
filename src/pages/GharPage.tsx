@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
@@ -13,7 +14,8 @@ import { useHouse } from "../features/ghar/useHouse";
 import { ghar } from "../shared/api";
 import { Page } from "../shared/layout/Page";
 import { FADE } from "../shared/motion";
-import { ConfirmDialog } from "../shared/overlay/ConfirmDialog";
+import { UndoRow } from "../shared/ui/UndoRow";
+import { recordUndo, type Undoable } from "../contexts/undo";
 import { Button, ButtonGroup } from "../shared/ui/Button";
 import { Card } from "../shared/ui/Card";
 import { StaleBanner, StateView } from "../shared/states/ModuleState";
@@ -32,7 +34,8 @@ const DOCK_ABOVE = 900;
 const INSPECTOR_WIDTH = 360;
 
 /** A tag waiting on the answer to "delete it?", with how many devices carry it. */
-type DeletingTag = { tag: GharTag; count: number };
+/** A tag just deleted, while its Undo stands where its card was: the place in the list, what to say and the undo that remakes it. */
+type GoneTag = { at: number; text: string; entry: Undoable };
 
 /** An element's content box in px, kept current as it resizes; zeros until it is in the page. */
 function useBox(): [(element: HTMLElement | null) => void, { width: number; height: number }] {
@@ -84,6 +87,7 @@ function Loading() {
  */
 export function GharPage() {
   const house = useHouse();
+  const queryClient = useQueryClient();
   const { connected, devicesQuery } = house;
   const { state: connection } = useConnection();
   const location = useLocation();
@@ -96,7 +100,7 @@ export function GharPage() {
   const [renamingTag, setRenamingTag] = useState<string | null>(null);
   const [pairing, setPairing] = useState<{ run: number } | null>(null);
   const [tagging, setTagging] = useState<{ target: TagDevicesTarget; run: number } | null>(null);
-  const [deleting, setDeleting] = useState<DeletingTag | null>(null);
+  const [goneTag, setGoneTag] = useState<GoneTag | null>(null);
 
   useEffect(() => {
     if (focusId !== null) {
@@ -156,9 +160,20 @@ export function GharPage() {
     }
   };
 
-  const removeTag = (tag: GharTag) => {
-    setDeleting(null);
-    void house.write(`Deleting ${tag.name}`, () => ghar.deleteTag(tag.id));
+  /** Deletes a tag at once (its devices stay): an Undo stands where its card was, and Cmd-Z remakes it on the same devices. */
+  const removeTag = async (tag: GharTag, deviceIds: string[], at: number) => {
+    if (!(await house.write(`Deleting ${tag.name}`, () => ghar.deleteTag(tag.id)))) {
+      return;
+    }
+    const entry: Undoable = {
+      label: `delete ${tag.name}`,
+      undo: async () => {
+        await ghar.createTag(tag.name, deviceIds);
+        void queryClient.invalidateQueries({ queryKey: ["ghar"] });
+      },
+    };
+    recordUndo(entry);
+    setGoneTag({ at, text: `Deleted ${tag.name}; its devices stay`, entry });
   };
 
   const submitTagging = (target: TagDevicesTarget, name: string, deviceIds: string[]) =>
@@ -200,11 +215,12 @@ export function GharPage() {
     body = (
       <div ref={listRef} className="scroll ghar-list" style={{ flex: 1, minHeight: 0, paddingRight: 4 }}>
         <div className="ghar-house" data-mode={layout.mode} style={layout.mode === "open" ? ({ "--columns": layout.columns } as CSSProperties) : undefined}>
-        {groups.map((group) => {
+        {groups.map((group, index) => {
           const { tag } = group;
           return (
+            <Fragment key={group.key}>
+            {goneTag?.at === index ? <UndoAt gone={goneTag} onGone={() => setGoneTag(null)} /> : null}
             <TagGroup
-              key={group.key}
               group={group}
               layout={layout}
               open={opened.has(group.key)}
@@ -221,7 +237,7 @@ export function GharPage() {
                       disabled,
                       onRename: () => setRenamingTag(group.key),
                       onAddDevices: () => startTagging({ kind: "add", tag }),
-                      onDelete: () => setDeleting({ tag, count: group.devices.length }),
+                      onDelete: () => void removeTag(tag, group.devices.map((device) => device.id), groups.indexOf(group)),
                     })
               }
               onSwitch={() => void house.run(sectionSwitch(group.devices))}
@@ -234,8 +250,10 @@ export function GharPage() {
               onSelect={select}
               deviceActions={(device) => actionsFor(group, device)}
             />
+            </Fragment>
           );
         })}
+        {goneTag !== null && goneTag.at >= groups.length ? <UndoAt gone={goneTag} onGone={() => setGoneTag(null)} /> : null}
         </div>
       </div>
     );
@@ -260,7 +278,6 @@ export function GharPage() {
     );
   const shownPairing = useRetained(pairing);
   const shownTagging = useRetained(tagging);
-  const shownDeleting = useRetained(deleting);
 
   return (
     <Page name="ghar" aside={inspector} asideOpen={inspected !== null} onAsideClose={() => setInspectedId(null)} asideWidth={INSPECTOR_WIDTH} dockAbove={DOCK_ABOVE}>
@@ -315,14 +332,15 @@ export function GharPage() {
           onSubmit={(name, deviceIds) => submitTagging(shownTagging.target, name, deviceIds)}
         />
       )}
-      <ConfirmDialog
-        open={deleting !== null}
-        title={shownDeleting === null ? "" : `Delete ${shownDeleting.tag.name}?`}
-        detail={shownDeleting === null ? "" : `It is removed from ${shownDeleting.count === 1 ? "its device" : `its ${shownDeleting.count} devices`}, which stay.`}
-        confirmLabel="Delete tag"
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => shownDeleting !== null && removeTag(shownDeleting.tag)}
-      />
     </Page>
+  );
+}
+
+/** The Undo of a deleted tag, standing in the list where its card was. */
+function UndoAt({ gone, onGone }: { gone: GoneTag; onGone: () => void }) {
+  return (
+    <div style={{ flex: "1 0 100%", height: 40 }}>
+      <UndoRow key={gone.text} entry={gone.entry} text={gone.text} onGone={onGone} />
+    </div>
   );
 }

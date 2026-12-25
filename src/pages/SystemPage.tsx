@@ -24,6 +24,7 @@ import { capitalize, formatGb, formatUptime, loadTone } from "../features/system
 import { ErrorsBlock } from "../features/system/ErrorsBlock";
 import { diskName, HealthCard } from "../features/system/HealthCard";
 import { SectionLabel } from "../features/system/SectionLabel";
+import { ForgetDeviceButton } from "../features/onboarding/ForgetDevice";
 
 /** The logs column's widest width, and the share of the page it takes before that. */
 const LOGS_MAX = 460;
@@ -108,7 +109,7 @@ function Drives({ status }: { status: NasStatus | null }) {
 }
 
 /** The devices on dadi, one row each with its address and whether it is online, was seen lately or is waiting to join. */
-function Devices() {
+function Devices({ forget }: { /** Forget This Device… in the app menu brought the page up: the forget button arrives armed. */ forget: number }) {
   const { state: connection } = useConnection();
   const query = useQuery({ queryKey: ["nas", "clients"], queryFn: () => nas.listClients(), enabled: isMeshOnline(connection), refetchInterval: POLL_MS });
   const state = useModuleState(query, (answer) => answer.clients.length === 0);
@@ -152,7 +153,16 @@ function Devices() {
   return (
     <>
       <SectionLabel right={state.kind === "ready" ? <span className="text-[13px] text-ink-muted">{`${clients.filter((client) => client.online).length} online`}</span> : null}>Devices on dadi</SectionLabel>
-      <Card style={{ padding: "4px 16px", borderRadius: 16 }}>{body}</Card>
+      <Card style={{ padding: "4px 16px", borderRadius: 16 }}>
+        {body}
+        <div className="flex min-h-12 items-center gap-3 border-t border-rule py-2">
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="text-[14px] font-semibold">This computer</span>
+            <span className="text-[12.5px] text-ink-muted">Forgetting it takes it off dadi and deletes its setup code</span>
+          </span>
+          <ForgetDeviceButton arm={forget} />
+        </div>
+      </Card>
     </>
   );
 }
@@ -197,7 +207,7 @@ export function SystemPage() {
                           <HealthCard status={status} />
                           <Services status={status} onPick={pick} />
                           <Drives status={status} />
-                          <Devices />
+                          <Devices forget={(location.state as { forget?: number } | null)?.forget ?? 0} />
                           <ErrorsBlock onOpen={(card) => setChip(errorFocus(card, crypto.randomUUID()))} />
                         </motion.div>
                       ) : (
