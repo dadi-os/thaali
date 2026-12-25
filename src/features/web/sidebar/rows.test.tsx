@@ -19,7 +19,7 @@ const rule = (selector: string) => new RegExp(`${selector.replace(/[.[\]]/g, "\\
 describe("tab row close and delete", () => {
   const render = (state: "live" | "frozen", onClose = vi.fn(), onDelete = vi.fn(), deleteAsks?: string) => {
     const tab = { ...fixtureTab("t", "w", 0, false, "Page", "https://a.example/"), state, favicon_url: "icons/a.png" };
-    const drag = { wasDragged: () => false, markOf: () => ({}), targets: () => false } as unknown as RowDrag;
+    const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
     act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={onClose} onDelete={onDelete} deleteAsks={deleteAsks} onHome={() => undefined} onNudge={() => undefined} />));
@@ -97,7 +97,7 @@ describe("tab row truncation", () => {
 
   it("draws the title and the close control as separate cells in a long, pinned, right-to-left case", () => {
     const tab = { ...fixtureTab("t", "w", 0, true, "عنوان طويل جدا ".repeat(8), "https://a.example/deep"), pinned_url: "https://a.example/", loading: true };
-    const drag = { wasDragged: () => false, markOf: () => ({}), targets: () => false } as unknown as RowDrag;
+    const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
     act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={() => undefined} onDelete={() => undefined} onHome={() => undefined} onNudge={() => undefined} />));
@@ -109,7 +109,7 @@ describe("tab row truncation", () => {
 });
 
 describe("tab row states", () => {
-  const drag = { wasDragged: () => false, markOf: () => ({}), targets: () => false } as unknown as RowDrag;
+  const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
   const render = (extra: Record<string, unknown>, onHome = vi.fn()) => {
     const tab = { ...fixtureTab("t", "w", 0, true, "Page", "https://a.example/deep"), pinned_url: "https://a.example/", state: "live", ...extra } as ReturnType<typeof fixtureTab>;
     const host = document.createElement("div");

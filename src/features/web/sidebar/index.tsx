@@ -34,7 +34,7 @@ import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarge
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
 import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
-import { AgentTabRow, AgentWorkspaceRow, dragAttrs, TabRow, WorkspaceRow, type RowDrag } from "./rows";
+import { AgentTabRow, AgentWorkspaceRow, dragAttrs, TabRow, WorkspaceRow, type RowDrag, TabMark } from "./rows";
 import { selectedWorkspace, useOpenFolders, useSidebarChoices } from "./state";
 import { InlineName } from "../../../shared/ui/InlineName";
 import { onPageDown } from "../local/store";
@@ -184,7 +184,7 @@ export function WebSidebar() {
   });
   const ghost = dragging.ghost;
   const plan = ghost === null || ghost.target === null ? null : planFor(ghost.id, ghost.target, ghost.edge ?? "after");
-  // A page tab in hand can go to another workspace: those rows light up as targets and the Agents folder goes inert.
+  // A page tab in hand can go to another workspace: the row under the pointer washes and the Agents folder goes inert.
   const carried = ghost === null ? null : parseDrop(ghost.id);
   const carrying = carried?.kind === "tab" && tree.tabs.find((tab) => tab.id === carried.id)?.kind === "web";
   const drag: RowDrag = {
@@ -192,9 +192,9 @@ export function WebSidebar() {
     onPointerDown: dragging.onPointerDown,
     wasDragged: dragging.wasDragged,
     markOf: (kind, id) => markOf(ghost?.over ?? null, ghost?.edge ?? null, plan, kind, id),
-    targets: (kind, id) => carrying && kind === "workspace" && planFor(ghost!.id, { kind: "workspace", id }, "after")?.kind === "tab-move",
   };
 
+  const carriedTab = carried?.kind === "tab" ? tree.tabs.find((tab) => tab.id === carried.id) : undefined;
   const hovered = ghost?.over?.kind === "folder" && parseDrop(ghost.id)?.kind === "tab" ? ghost.over.id : null;
   useEffect(() => {
     if (hovered === null || openFolders.isOpen(hovered)) {
@@ -468,7 +468,7 @@ export function WebSidebar() {
           </>
         )}
       </div>
-      {ghost === null ? null : <DragGhost label={ghost.label} x={ghost.x} y={ghost.y} blocked={ghost.target !== null && ghost.over === null} />}
+      {ghost === null ? null : <DragGhost label={ghost.label} icon={carriedTab === undefined ? undefined : <TabMark tab={carriedTab} />} under x={ghost.x} y={ghost.y} blocked={ghost.target !== null && ghost.over === null} />}
       {dialogs}
     </aside>
   );

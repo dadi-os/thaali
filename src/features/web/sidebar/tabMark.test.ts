@@ -7,8 +7,8 @@ import { markPlan } from "./tabMark";
 const tab = (over: Partial<NasWebTab>): NasWebTab => ({ ...fixtureTab("t", "w", 0, false, "t", "https://a.example"), ...over }) as NasWebTab;
 
 describe("markPlan", () => {
-  it("shows a loaded page's icon with the browser badge, and the browser glyph alone before it", () => {
-    expect(markPlan(tab({ state: "live", favicon_url: "https://a.example/i.png" }))).toEqual({ primary: { kind: "favicon", url: "https://a.example/i.png" }, badge: "browser", muted: false });
+  it("shows a loaded page's icon with no badge, and the browser glyph alone before it", () => {
+    expect(markPlan(tab({ state: "live", favicon_url: "https://a.example/i.png" }))).toEqual({ primary: { kind: "favicon", url: "https://a.example/i.png" }, badge: null, muted: false });
     expect(markPlan(tab({ state: "live", favicon_url: undefined }))).toEqual({ primary: { kind: "type", glyph: "browser" }, badge: null, muted: false });
     expect(markPlan(tab({ state: "live", favicon_url: "x" }), false, "x").primary).toEqual({ kind: "type", glyph: "browser" });
   });
@@ -17,8 +17,8 @@ describe("markPlan", () => {
     expect(markPlan(tab({ state: "frozen", favicon_url: "https://a.example/i.png" }))).toEqual({ primary: { kind: "type", glyph: "browser" }, badge: null, muted: true });
   });
 
-  it("shows a file's type with the file badge, and the file glyph alone for a folder, no place, or a closed tab", () => {
-    expect(markPlan(tab({ kind: "file", path: "file:///var/home/dadi/a.md" }))).toEqual({ primary: { kind: "file", family: "markdown" }, badge: "file", muted: false });
+  it("shows a file's type with no badge, and the file glyph alone for a folder, no place, or a closed tab", () => {
+    expect(markPlan(tab({ kind: "file", path: "file:///var/home/dadi/a.md" }))).toEqual({ primary: { kind: "file", family: "markdown" }, badge: null, muted: false });
     expect(markPlan(tab({ kind: "file", path: "file:///var/home/dadi/notes%20v2.csv" })).primary).toEqual({ kind: "file", family: "data" });
     expect(markPlan(tab({ kind: "file", path: "file:///var/home/dadi/x.unknown" })).primary).toEqual({ kind: "file", family: "generic" });
     expect(markPlan(tab({ kind: "file", path: "file:///var/home/dadi/" })).primary).toEqual({ kind: "type", glyph: "file" });
