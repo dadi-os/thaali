@@ -1,7 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import type { Scenario } from "../scenario";
-import { folderIdOf, foldersOf, isSystemOwned, withFolderIn, sectionOf, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
+import { folderIdOf, isSystemOwned, withFolderIn, sectionOf, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
 
 const REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 
@@ -82,7 +82,8 @@ export class FixtureWeb {
       owned(m[1]);
       const held = t.folders.find((folder) => folder.id === input.id);
       if (held !== undefined) return held;
-      const created = { id: String(input.id), workspace_id: m[1]!, name: String(input.name), order: foldersOf(t, m[1]!).length };
+      if ("pinned" in input) throw fail(400, "invalid_request", "unknown field pinned");
+      const created = { id: String(input.id), workspace_id: m[1]!, name: String(input.name), order: sectionOf(t, m[1]!, null, "pinned").length };
       bump({ ...t, folders: [...t.folders, created] });
       return created;
     }
@@ -94,11 +95,11 @@ export class FixtureWeb {
         bump({ ...t, folders: t.folders.filter((other) => other.id !== folder.id) });
         return undefined;
       }
-      if (typeof input.order === "number") bump(withFolderIn(t, folder.id, folder.pinned === true ? "pinned" : "temporary", input.order));
-      if (typeof input.pinned === "boolean" || typeof input.after === "string") {
-        const tier: Tier = (input.pinned ?? folder.pinned === true) ? "pinned" : "temporary";
-        const ids = sectionOf(t, folder.workspace_id, null, tier).filter((other) => other !== folder.id);
-        bump(withFolderIn(t, folder.id, tier, input.after === "" ? 0 : typeof input.after === "string" ? ids.indexOf(input.after) + 1 : ids.length));
+      if ("pinned" in input) throw fail(400, "invalid_request", "unknown field pinned");
+      if (typeof input.order === "number") bump(withFolderIn(t, folder.id, input.order));
+      if (typeof input.after === "string") {
+        const ids = sectionOf(t, folder.workspace_id, null, "pinned").filter((other) => other !== folder.id);
+        bump(withFolderIn(t, folder.id, input.after === "" ? 0 : ids.indexOf(input.after) + 1));
       }
       if (typeof input.name === "string") bump({ ...this.tree, folders: this.tree.folders.map((other) => (other.id === folder.id ? { ...other, name: input.name as string } : other)) });
       return this.tree.folders.find((other) => other.id === folder.id);
@@ -124,10 +125,10 @@ export class FixtureWeb {
         return { tab: moved, reopened: true, previous_id: tab.id };
       }
       if ("favorite" in input || "favorite_after" in input) throw fail(400, "invalid_request", "unknown field favorite");
-      const tier: Tier = ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
-      const after = input.after as string | undefined;
       const folder = typeof input.folder_id === "string" ? (input.folder_id === "" ? null : input.folder_id) : folderIdOf(tab);
-      const section = t.tabs.filter((x) => x.workspace_id === tab.workspace_id && folderIdOf(x) === folder && x.pinned === (tier === "pinned") && x.id !== tab.id).sort((a, b) => a.order - b.order).map((x) => x.id);
+      const tier: Tier = folder !== null || ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
+      const after = input.after as string | undefined;
+      const section = sectionOf(t, tab.workspace_id, folder, tier).filter((id) => id !== tab.id);
       const index = after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1;
       bump(withTabIn(t, tab.id, tier, index, folder));
       return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };

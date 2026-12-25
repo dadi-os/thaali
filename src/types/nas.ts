@@ -117,10 +117,8 @@ export type NasWebFolder = {
   id: string;
   workspace_id: string;
   name: string;
-  /** Position among the root tabs and folders of its tier, ascending; unique across both kinds. */
+  /** Position among the pinned root tabs and the folders, ascending; unique across both kinds. A folder is always in the pinned tier. */
   order: number;
-  /** The tier the folder sits in at the top of the workspace. Absent reads as the temporary tier. */
-  pinned?: boolean;
 };
 
 /** A file tab's view state, as the viewer last left it. */

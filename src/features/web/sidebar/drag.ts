@@ -24,7 +24,7 @@ export type DropPlan =
   | { kind: "tab-place"; tab: string; tier: Tier; folder: string | null; index: number; hint: string }
   | { kind: "tab-move"; tab: string; workspace: string; hint: string }
   | { kind: "workspace-place"; workspace: string; index: number; hint: string }
-  | { kind: "folder-place"; folder: string; tier: Tier; index: number; hint: string }
+  | { kind: "folder-place"; folder: string; index: number; hint: string }
   | { kind: "blocked"; hint: string };
 
 /** The words for putting `tab` in `tier` of `folder` (null is the root), from where it is now. */
@@ -43,6 +43,8 @@ function placeHint(tree: NasWebTree, tab: NasWebTab, tier: Tier, folder: string 
   }
   return how === null ? (tier === "pinned" ? "Keep it pinned" : "Keep it temporary") : `${how[0]!.toUpperCase()}${how.slice(1)}`;
 }
+
+const FOLDER_STAYS_PINNED = "A folder stays with the pinned tabs";
 
 /** The ids of the tabs in `tier` of `folder` of the dragged tab's own workspace. */
 function tierIds(tree: NasWebTree, tab: NasWebTab, tier: Tier, folder: string | null): string[] {
@@ -73,6 +75,8 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
     if (isSystemOwned(tree, tab.workspace_id)) {
       return { kind: "blocked", hint: "An agent's tabs stay where the agent keeps them" };
     }
+    const leavesFolder = folderIdOf(tab) !== null;
+    const pinnedEnd = tierIds(tree, tab, "pinned", null).length;
     const place = (tier: Tier, folder: string | null, index: number): DropPlan => {
       const why = refusal(tab, folder);
       return why === null ? { kind: "tab-place", tab: tab.id, tier, folder, index, hint: placeHint(tree, tab, tier, folder) } : { kind: "blocked", hint: why };
@@ -86,11 +90,11 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
         return { kind: "blocked", hint: "Drop it on a workspace to move it there" };
       }
       const folder = folderIdOf(over);
-      const tier = folder === null ? tierOf(over) : tierOf(tab);
-      return place(tier, folder, insertIndex(tierIds(tree, tab, tier, folder), tab.id, over.id, edge));
+      const tier = tierOf(over);
+      return leavesFolder && tier === "temporary" ? place("pinned", null, pinnedEnd) : place(tier, folder, insertIndex(tierIds(tree, tab, tier, folder), tab.id, over.id, edge));
     }
     if (target.kind === "zone") {
-      const tier = target.id as Tier;
+      const tier = leavesFolder ? "pinned" : (target.id as Tier);
       return place(tier, null, tierIds(tree, tab, tier, null).filter((other) => other !== tab.id).length);
     }
     if (target.kind === "folder") {
@@ -101,8 +105,7 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
       if (folder.workspace_id !== tab.workspace_id) {
         return { kind: "blocked", hint: "Drop it on a workspace to move it there" };
       }
-      const tier = tierOf(tab);
-      return place(tier, folder.id, tierIds(tree, tab, tier, folder.id).filter((other) => other !== tab.id).length);
+      return place("pinned", folder.id, tierIds(tree, tab, "pinned", folder.id).filter((other) => other !== tab.id).length);
     }
     if (target.kind === "workspace") {
       const destination = tree.workspaces.find((candidate) => candidate.id === target.id);
@@ -126,17 +129,18 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
     if (moving === undefined) {
       return null;
     }
-    const ids = (tier: Tier) => sectionOf(tree, moving.workspace_id, null, tier);
+    const ids = sectionOf(tree, moving.workspace_id, null, "pinned");
     if (target.kind === "zone") {
-      const tier = target.id as Tier;
-      return { kind: "folder-place", folder: moving.id, tier, index: ids(tier).filter((other) => other !== moving.id).length, hint: tier === "pinned" ? "Pin the folder here" : "Put it here" };
+      return target.id === "pinned" ? { kind: "folder-place", folder: moving.id, index: ids.filter((other) => other !== moving.id).length, hint: "Put it here" } : { kind: "blocked", hint: FOLDER_STAYS_PINNED };
     }
     const over = target.kind === "folder" ? tree.folders.find((candidate) => candidate.id === target.id) : target.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === target.id && folderIdOf(candidate) === null) : undefined;
     if (over === undefined || over.id === moving.id || over.workspace_id !== moving.workspace_id) {
       return null;
     }
-    const tier: Tier = "kind" in over ? tierOf(over) : over.pinned === true ? "pinned" : "temporary";
-    return { kind: "folder-place", folder: moving.id, tier, index: insertIndex(ids(tier), moving.id, over.id, edge), hint: "Put it here" };
+    if ("kind" in over && !over.pinned) {
+      return { kind: "blocked", hint: FOLDER_STAYS_PINNED };
+    }
+    return { kind: "folder-place", folder: moving.id, index: insertIndex(ids, moving.id, over.id, edge), hint: "Put it here" };
   }
   const moving = tree.workspaces.find((candidate) => candidate.id === item.id);
   if (moving === undefined || target.kind !== "workspace" || isSystemOwned(tree, moving.id)) {

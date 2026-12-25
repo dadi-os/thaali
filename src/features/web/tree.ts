@@ -41,7 +41,7 @@ export function folderIdOf(tab: NasWebTab): string | null {
   return tab.folder_id === undefined || tab.folder_id === "" ? null : tab.folder_id;
 }
 
-/** The tabs of one place in a workspace, `folder` null being its root, in order: the pinned ones above the divider (or first in a folder) and the temporary ones below. */
+/** The tabs of one place in a workspace, `folder` null being its root, in order: the pinned ones above the divider and the temporary ones below. A folder holds pinned tabs only. */
 export function tabsOf(tree: NasWebTree, workspaceId: string, folder: string | null = null): { pinned: NasWebTab[]; temporary: NasWebTab[] } {
   const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder).sort(byOrder);
   return { pinned: tabs.filter((tab) => tab.pinned), temporary: tabs.filter((tab) => !tab.pinned) };
@@ -55,19 +55,19 @@ export function siblingsOf(tree: NasWebTree, tab: NasWebTab): { pinned: NasWebTa
 /** One line at the top of a workspace: a root tab or a folder. */
 export type RootEntry = { kind: "tab"; tab: NasWebTab } | { kind: "folder"; folder: NasWebFolder };
 
-/** The tabs of a folder in order, whatever their `pinned` flag (inside a folder it means bookmark and expiry only). */
+/** The tabs of a folder in order; each is pinned. */
 export function folderTabs(tree: NasWebTree, workspaceId: string, folder: string): NasWebTab[] {
   return tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder).sort(byOrder);
 }
 
-/** The top of a workspace: root tabs and folders of every kind in one ordered list per tier, the only line between them being the pinned and temporary one. */
+/** The top of a workspace: the pinned tier is its pinned root tabs and every folder in one ordered list, the temporary tier its temporary root tabs. */
 export function rootEntries(tree: NasWebTree, workspaceId: string): { pinned: RootEntry[]; temporary: RootEntry[] } {
   const entries: RootEntry[] = [
     ...tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === null).map((tab): RootEntry => ({ kind: "tab", tab })),
     ...foldersOf(tree, workspaceId).map((folder): RootEntry => ({ kind: "folder", folder })),
   ];
   const orderOf = (entry: RootEntry) => (entry.kind === "tab" ? entry.tab.order : entry.folder.order);
-  const pinnedOf = (entry: RootEntry) => (entry.kind === "tab" ? entry.tab.pinned : entry.folder.pinned === true);
+  const pinnedOf = (entry: RootEntry) => entry.kind === "folder" || entry.tab.pinned;
   const sorted = entries.sort((a, b) => orderOf(a) - orderOf(b));
   return { pinned: sorted.filter(pinnedOf), temporary: sorted.filter((entry) => !pinnedOf(entry)) };
 }
@@ -113,7 +113,7 @@ export function withWorkspaceAt(tree: NasWebTree, id: string, index: number): Na
   return { ...tree, workspaces: renumbered(tree.workspaces, placed(workspacesOf(tree).map((workspace) => workspace.id), id, index)) };
 }
 
-/** The ids of one section of a workspace in order: a folder's tabs (whatever their flag), or a tier of the root, whose root tabs and folders are one list. */
+/** The ids of one section of a workspace in order: a folder's tabs, or a tier of the root, whose pinned tier lists root tabs and folders as one. */
 export function sectionOf(tree: NasWebTree, workspaceId: string, folder: string | null, tier: Tier): string[] {
   if (folder !== null) {
     return folderTabs(tree, workspaceId, folder).map((tab) => tab.id);
@@ -135,20 +135,14 @@ function withEntryIn(tree: NasWebTree, workspaceId: string, id: string, from: { 
   return same ? there : numbered(there, sectionOf(there, workspaceId, from.folder, from.tier).filter((other) => other !== id));
 }
 
-/** The tree with a folder in `tier` of the workspace's root at `index` among its root tabs and folders; the tier it left is numbered again. */
-export function withFolderIn(tree: NasWebTree, id: string, tier: Tier, index: number): NasWebTree {
+/** The tree with a folder at `index` among the pinned root tabs and folders of its workspace. */
+export function withFolderIn(tree: NasWebTree, id: string, index: number): NasWebTree {
   const moving = tree.folders.find((folder) => folder.id === id);
-  if (moving === undefined) {
-    return tree;
-  }
-  const from = { folder: null, tier: moving.pinned === true ? "pinned" : "temporary" } as const;
-  const flagged = { ...tree, folders: tree.folders.map((folder) => (folder.id === id ? { ...folder, pinned: tier === "pinned" } : folder)) };
-  return withEntryIn(flagged, moving.workspace_id, id, from, { folder: null, tier }, index);
+  return moving === undefined ? tree : numbered(tree, placed(sectionOf(tree, moving.workspace_id, null, "pinned"), id, index));
 }
 
 /**
- * The tree with a tab at `index` of its new section: a tier of the root (where tabs and folders are one list) or a folder (whose tabs are one list whatever their flag, the tab keeping its own);
- * the section it left is numbered again.
+ * The tree with a tab at `index` of its new section: a tier of the root (the pinned tier lists tabs and folders as one) or a folder, which pins it; the section it left is numbered again.
  */
 export function withTabIn(tree: NasWebTree, id: string, tier: Tier, index: number, folder: string | null): NasWebTree {
   const moving = tree.tabs.find((tab) => tab.id === id);
@@ -156,7 +150,7 @@ export function withTabIn(tree: NasWebTree, id: string, tier: Tier, index: numbe
     return tree;
   }
   const { folder_id: _left, ...rest } = moving;
-  const moved = { ...rest, pinned: folder === null ? tier === "pinned" : moving.pinned, ...(folder === null ? {} : { folder_id: folder }) };
+  const moved = { ...rest, pinned: folder === null ? tier === "pinned" : true, ...(folder === null ? {} : { folder_id: folder }) };
   const held = { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? moved : tab)) };
   const from = { folder: folderIdOf(moving), tier: tierOf(moving) };
   return withEntryIn(held, moving.workspace_id, id, from, { folder, tier: folder === null ? tier : tierOf(moved) }, index);

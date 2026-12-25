@@ -15,7 +15,7 @@ import { useTabSelect } from "../useTabSelect";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { isSystemOwned, siblingsOf, visualTabs } from "../tree";
+import { folderIdOf, isSystemOwned, siblingsOf, visualTabs } from "../tree";
 import { Toolbar } from "./chrome";
 import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, pictureRect, stepZoom, zoomTo, type Size, type View } from "./fit";
 import { FillPopover, type FillState } from "./FillPopover";
@@ -125,7 +125,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   useMenuAction("tab.zoomIn", () => zoomBy(1));
   useMenuAction("tab.zoomOut", () => zoomBy(-1));
   useMenuAction("tab.zoomActual", fit);
-  useMenuAction("tab.pin", () => deps.pin?.(!tab.pinned), !owned);
+  useMenuAction("tab.pin", () => deps.pin?.(!tab.pinned), !owned && !(tab.pinned && folderIdOf(tab) !== null));
   useEffect(() => {
     setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
     return () => setMenuLabel("tab.pin", null);

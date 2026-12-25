@@ -23,7 +23,7 @@ import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITI
 import { TabMark } from "../sidebar";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
-import { isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
+import { folderIdOf, isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
 import type { FillState } from "../viewer/FillPopover";
 import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
@@ -476,7 +476,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("tab.zoomIn", () => zoomBy(1));
   useMenuAction("tab.zoomOut", () => zoomBy(-1));
   useMenuAction("tab.zoomActual", () => zoomBy(0));
-  useMenuAction("tab.pin", () => deps.pin?.(!tab.pinned), !owned);
+  useMenuAction("tab.pin", () => deps.pin?.(!tab.pinned), !owned && !(tab.pinned && folderIdOf(tab) !== null));
   useEffect(() => {
     setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
     return () => setMenuLabel("tab.pin", null);

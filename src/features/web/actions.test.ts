@@ -56,32 +56,40 @@ describe("action lists", () => {
 
   describe("folders and other kinds of tab", () => {
     const base = webTree("normal");
-    const folders = [{ id: "f-00000001", workspace_id: "w-bio", name: "Course", order: 0 }, { id: "f-00000002", workspace_id: "w-bio", name: "Notes", order: 1 }];
+    const folders = [{ id: "f-00000001", workspace_id: "w-bio", name: "Course", order: 3 }, { id: "f-00000002", workspace_id: "w-bio", name: "Notes", order: 4 }];
     const withKinds = {
       ...base,
       folders,
       tabs: [
         ...base.tabs,
-        { ...base.tabs.find((t) => t.id === "t3")!, id: "k1", kind: "terminal" as const, where: "box" as const, url: "", folder_id: "f-00000001", order: 0, pinned: false },
-        { ...base.tabs.find((t) => t.id === "t3")!, id: "s1", kind: "session" as const, where: "box" as const, url: "", folder_id: "f-00000001", order: 1, pinned: false },
+        { ...base.tabs.find((t) => t.id === "t3")!, id: "k1", kind: "terminal" as const, where: "box" as const, url: "", folder_id: "f-00000001", order: 0, pinned: true },
+        { ...base.tabs.find((t) => t.id === "t3")!, id: "s1", kind: "session" as const, where: "box" as const, url: "", folder_id: "f-00000001", order: 1, pinned: true },
       ],
     };
     const ids = (list: ReturnType<typeof tabActions>) => list.filter((a): a is Action => a !== "separator").map((a) => a.id);
     it("offers moving a tab into each other folder and out of its own, and the page-only actions to pages only", () => {
       const terminal = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers);
-      expect(ids(terminal)).toEqual(["pin", "rename", "move-down", "move-folder:f-00000002", "move-root", "close", "delete"]);
+      expect(ids(terminal)).toEqual(["rename", "update-pinned", "move-down", "move-folder:f-00000002", "move-root", "close", "delete"]);
       expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell keeps running" });
       expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", detail: "Ends its shell", destructive: true });
       const page = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers);
       expect(ids(page)).toEqual(expect.arrayContaining(["move-folder:f-00000001", "move-folder:f-00000002", "move-workspace", "copy-url"]));
       expect(has(page, "move-root")).toBe(false);
     });
+    it("offers no Unpin for a tab in a folder, and Pin for a temporary root tab pins it at the end of the pinned tier", () => {
+      expect(has(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers), "unpin")).toBe(false);
+      expect(has(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers), "pin")).toBe(true);
+    });
+    it("offers no pin or unpin for a folder", () => {
+      const list = folderActions(withKinds, withKinds.workspaces[0]!, folders[0]!, handlers);
+      expect(has(list, "pin") || has(list, "unpin")).toBe(false);
+    });
     it("keeps a helper session in a folder", () => {
       expect(has(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "s1")!, handlers), "move-root")).toBe(false);
     });
     it("lists a folder's own actions, with delete destructive", () => {
       const list = folderActions(withKinds, withKinds.workspaces[0]!, folders[0]!, handlers);
-      expect(ids(list)).toEqual(["new-tab", "new-terminal", "rename", "pin", "move-up", "move-down", "delete"]);
+      expect(ids(list)).toEqual(["new-tab", "new-terminal", "rename", "move-up", "move-down", "delete"]);
       expect(find(list, "delete").destructive).toBe(true);
       expect(has(workspaceActions(withKinds, withKinds.workspaces[0]!, handlers), "new-folder")).toBe(true);
     });

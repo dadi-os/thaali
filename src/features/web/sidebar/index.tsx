@@ -101,7 +101,7 @@ export { TabMark } from "./rows";
 export { markPlan, type MarkPlan, type TypeGlyph } from "./tabMark";
 
 /**
- * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned above a line, then its folders, then the temporary tabs) over the flat list of
+ * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
  * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a menu or key path; deleting
  * and moving across profiles go through dialogs that say what they cost. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
@@ -197,7 +197,7 @@ export function WebSidebar() {
       void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
       if (plan.folder !== null) openFolders.set(plan.folder, true);
     } else if (plan.kind === "tab-move") setMoving({ tab: tree.tabs.find((tab) => tab.id === plan.tab)!, to: plan.workspace });
-    else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.tier, plan.index);
+    else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.index);
     else void web.placeWorkspace(plan.workspace, plan.index);
   };
   const dragging = useDragReorder<DropTarget>({
@@ -293,7 +293,7 @@ export function WebSidebar() {
     newFolder,
     renameFolder: (folder) => setNamingFolder(folder.id),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
-    placeFolder: (id, tier, index) => void web.placeFolder(id, tier, index),
+    placeFolder: (id, index) => void web.placeFolder(id, index),
     openTab: (tab) => setOpenTab(tab.id),
     updatePinned: (tab) => void web.updatePinned(tab),
   };

@@ -1,4 +1,5 @@
 import { usable } from "../actions";
+import { folderIdOf } from "../tree";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import type { NasWebTab } from "../../../types/nas";
 
@@ -55,7 +56,7 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
       : [
           "separator" as const,
           tab.pinned
-            ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack" as const, run: () => deps.pin?.(false) }
+            ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack" as const, disabledReason: folderIdOf(tab) === null ? undefined : "A tab in a folder stays pinned", run: () => deps.pin?.(false) }
             : { id: "pin", label: "Pin tab", detail: "A pinned tab never closes on its own", icon: "thumbtack" as const, run: () => deps.pin?.(true) },
           ...(deps.updatePinned === undefined ? [] : [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, run: deps.updatePinned }]),
           { id: "close", label: "Close tab", icon: "close" as const, shortcut: "mod+w", destructive: true, run: deps.close },

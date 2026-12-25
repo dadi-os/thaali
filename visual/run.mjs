@@ -1071,7 +1071,7 @@ function terminalTabJobs() {
 /**
  * The system sidebar's folders and typed tabs (`--flow web-folders`) on the `web-folders` scenario at 1440: folders closed and open, a folder holding one tab of each kind (page, file, terminal,
  * helper session at work), long names, a kind this version does not know and its page-region state, the folder and tab menus, the plus menu, renaming in place, keyboard focus, and drags (a tab over a folder, between
- * tabs of a folder, a folder reordered, a session refused the root). The changed neighbours (agent workspace, local pointers, empty, loading, offline) are captured once each.
+ * tabs of a folder, a folder reordered, a folder refused the temporary tabs, a tab dragged out of a folder into the pinned tier, a session refused the root); every folder and every tab in one is pinned. The changed neighbours (agent workspace, local pointers, empty, loading, offline) are captured once each.
  */
 function webFoldersJobs(home, row, dragTo, release) {
   const folder = (name) => row("[data-disclosure=folder]", name);
@@ -1091,14 +1091,16 @@ function webFoldersJobs(home, row, dragTo, release) {
     job("unsupported-open", "web-folders", [...opened, click(`${folder("Reading list")}.querySelector("button[aria-expanded]")`), { wait: 600 }, click(tab("From the future")), { wait: 900 }]),
     job("file-open", "web-folders", [...opened, click(tab("notes.md")), { wait: 900 }]),
     job("menu-folder", "web-folders", [context(folder("Scratch"))]),
-    job("menu-tab-terminal", "web-folders", [...opened, context(tab("build"))]),
-    job("menu-tab-page", "web-folders", [...opened, context(tab("Lab 4 handout"))]),
+    job("menu-tab-terminal", "web-folders", [...opened, context(tab("Terminal"))]),
+    job("menu-tab-page", "web-folders", [...opened, context(tab("canvas.example.edu"))]),
     job("menu-plus", "web-folders", [{ eval: 'document.querySelector(".web-side button[aria-label=\'New…\']").click(); 0' }, { wait: 500 }]),
     job("rename", "web-folders", [focus(`${folder("Scratch")}.querySelector("button")`), key("F2"), { wait: 600 }, read('({ field: document.activeElement?.getAttribute("aria-label"), value: document.activeElement?.value })')]),
     job("focus", "web-folders", [...opened, focus(`${folder("Course project")}.querySelector("button")`), key("ArrowDown"), key("ArrowDown"), { wait: 400 }, read('document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent')]),
     job("drag-tab-folder", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
     job("drag-tab-between", "web-folders", [...opened, { eval: dragTo(tab("Mitochondria"), tab("notes.md"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
     job("drag-folder", "web-folders", [{ eval: dragTo(folder("Course project"), folder("Reading list"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-folder-refused", "web-folders", [{ eval: dragTo(folder("Course project"), tab("Mitochondria"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].length, hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-tab-out", "web-folders", [...opened, { eval: dragTo(tab("notes.md"), tab("Mitochondria"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
     job("drag-session-root", "web-folders", [...opened, { eval: dragTo(tab("Research helper"), tab("Gradebook"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
     job("drag-folder-dropped", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 300 }, { eval: release }, { wait: 900 }, read('[...document.querySelectorAll("[data-disclosure=folder]")].map((f) => f.textContent.trim())')]),
     job("agents", "web-agents", [{ eval: 'document.querySelector(".web-side button[aria-expanded]")?.click(); 0' }, { wait: 500 }, click(row("button[data-agent]", "finance")), { wait: 700 }]),

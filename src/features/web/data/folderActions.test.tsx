@@ -22,7 +22,7 @@ import { WEB_TREE_KEY } from "./keys";
 import { useWebActions, type WebActions } from "./useWebActions";
 
 const tab = (id: string, pinned: boolean, order: number): NasWebTab => fixtureTab(id, "w", order, pinned, id, "https://a.example");
-const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [{ id: "f-0000000a", workspace_id: "w", name: "Course", order: 2 }], tabs: [tab("a", false, 0), tab("b", false, 1), { ...tab("c", false, 0), folder_id: "f-0000000a" }] };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [{ id: "f-0000000a", workspace_id: "w", name: "Course", order: 0 }], tabs: [tab("a", false, 0), tab("b", false, 1), { ...tab("c", true, 0), folder_id: "f-0000000a" }] };
 
 let actions: WebActions;
 const client = new QueryClient();
@@ -43,18 +43,23 @@ beforeEach(() => {
 });
 
 describe("folders", () => {
-  it("puts a tab into a folder at once and names the folder to the box only when the tab changes folder", async () => {
-    await actions.placeTab("b", "temporary", 1, "f-0000000a");
-    expect(held().tabs.find((t) => t.id === "b")).toMatchObject({ folder_id: "f-0000000a", order: 1 });
-    await vi.waitFor(() => expect(patchTab).toHaveBeenCalledWith("b", { pinned: false, after: "c", folder_id: "f-0000000a" }));
+  it("pins a temporary tab put into a folder, names the folder to the box only when the tab changes folder, and undoes it to its tier and place", async () => {
+    await actions.placeTab("b", "pinned", 1, "f-0000000a");
+    expect(held().tabs.find((t) => t.id === "b")).toMatchObject({ folder_id: "f-0000000a", order: 1, pinned: true });
+    await vi.waitFor(() => expect(patchTab).toHaveBeenCalledWith("b", { pinned: true, after: "c", folder_id: "f-0000000a" }));
+    await undoLast();
+    expect(held().tabs.find((t) => t.id === "b")).toMatchObject({ pinned: false, order: 1 });
+    expect(held().tabs.find((t) => t.id === "b")?.folder_id).toBeUndefined();
+    await vi.waitFor(() => expect(patchTab).toHaveBeenLastCalledWith("b", { pinned: false, after: "a", folder_id: "" }));
     await actions.placeTab("a", "pinned", 0);
     await vi.waitFor(() => expect(patchTab).toHaveBeenLastCalledWith("a", { pinned: true, after: "" }));
   });
 
-  it("takes a tab out of its folder with an empty folder id, and undoes it", async () => {
-    await actions.placeTab("c", "temporary", 2, null);
+  it("takes a tab out of its folder into the pinned tier, where it stays pinned, and undoes it", async () => {
+    await actions.placeTab("c", "pinned", 1, null);
+    expect(held().tabs.find((t) => t.id === "c")).toMatchObject({ pinned: true });
     expect(held().tabs.find((t) => t.id === "c")?.folder_id).toBeUndefined();
-    await vi.waitFor(() => expect(patchTab).toHaveBeenCalledWith("c", { pinned: false, after: "b", folder_id: "" }));
+    await vi.waitFor(() => expect(patchTab).toHaveBeenCalledWith("c", { pinned: true, after: "f-0000000a", folder_id: "" }));
     await undoLast();
     expect(held().tabs.find((t) => t.id === "c")?.folder_id).toBe("f-0000000a");
   });
@@ -63,6 +68,7 @@ describe("folders", () => {
     const made = await actions.createFolder("w", "New folder");
     expect(made.id).toMatch(/^f-[0-9a-f]{8}$/);
     expect(held().folders.map((f) => f.name)).toEqual(["Course", "New folder"]);
+    expect(held().folders[1]).toEqual({ id: made.id, workspace_id: "w", name: "New folder", order: 1 });
     await vi.waitFor(() => expect(createFolder).toHaveBeenCalledWith("w", { id: made.id, name: "New folder" }));
   });
 

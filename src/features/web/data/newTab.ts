@@ -1,6 +1,6 @@
 import { ApiError } from "../../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { tabsOf, withTabIn } from "../tree";
+import { folderTabs, tabsOf, withTabIn } from "../tree";
 
 /** A folder id of the shape the box accepts from a device: `f-` and 8 lowercase hex digits. */
 export function mintFolderId(): string {
@@ -19,7 +19,7 @@ export function mintTabId(): string {
  * The tree it is put in numbers the tabs again, so its place is the one the box will give it.
  */
 export function withNewTab(tree: NasWebTree, id: string, workspace: string, url: string, after: string | undefined, folder: string | null = null): { tree: NasWebTree; tab: NasWebTab } {
-  const temporary = tabsOf(tree, workspace, folder).temporary;
+  const temporary = folder === null ? tabsOf(tree, workspace, null).temporary : folderTabs(tree, workspace, folder);
   const index = after === undefined ? temporary.length : after === "" ? 0 : Math.min(temporary.length, temporary.findIndex((tab) => tab.id === after) + 1);
   const now = new Date().toISOString();
   const tab: NasWebTab = { id, workspace_id: workspace, pinned: false, kind: "web", where: "local", order: temporary.length, url, title: "", state: "frozen", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", created_at: now, last_used_at: now } as NasWebTab;
@@ -29,7 +29,7 @@ export function withNewTab(tree: NasWebTree, id: string, workspace: string, url:
 
 /** The terminal tab a device shows the moment it makes one: a live shell of Ankur's, last in its folder or at the workspace root, whose shell the box will start under the same id. */
 export function withNewTerminal(tree: NasWebTree, id: string, workspace: string, folder: string | null): { tree: NasWebTree; tab: NasWebTab } {
-  const temporary = tabsOf(tree, workspace, folder).temporary;
+  const temporary = folder === null ? tabsOf(tree, workspace, null).temporary : folderTabs(tree, workspace, folder);
   const now = new Date().toISOString();
   const tab: NasWebTab = { id, workspace_id: workspace, pinned: false, kind: "terminal", where: "box", order: temporary.length, url: "", title: "Terminal", state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", created_at: now, last_used_at: now } as NasWebTab;
   const placed = withTabIn({ ...tree, tabs: [...tree.tabs, tab] }, id, "temporary", temporary.length, folder);

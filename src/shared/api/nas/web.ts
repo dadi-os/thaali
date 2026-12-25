@@ -66,8 +66,8 @@ export type NasWebTabCreate = {
 /** What a folder is created with: a client-made `f-` and 8 hex digits id makes a retried create one folder. */
 export type NasWebFolderCreate = { id: string; name: string; after?: string };
 
-/** What a folder PATCH may carry: a name or a position among the workspace's folders. */
-export type NasWebFolderChange = { name?: string; order?: number };
+/** What a folder PATCH may carry: a name, or a position among the pinned root tabs and folders (`after` is a sibling's id, `""` first). */
+export type NasWebFolderChange = { name?: string; order?: number; after?: string };
 
 /** What a tab is told to do next: go to an address, or step through its history, reload or stop. */
 export type NasWebNavigation = { url: string } | { action: "back" | "forward" | "reload" | "stop" };

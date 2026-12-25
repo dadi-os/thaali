@@ -1,7 +1,7 @@
 import type { NasWebTab, NasWebTree } from "../../types/nas";
 import { visualTabs } from "./tree";
 
-/** A workspace's tabs in the order the sidebar shows them: the root's pinned ones, the folders' and then the root's temporary ones. This is the order every rule below walks. */
+/** A workspace's tabs in the order the sidebar shows them: the root's pinned ones and the folders' (as listed) and then the root's temporary ones. This is the order every rule below walks. */
 export function tabOrder(tree: NasWebTree, workspace: string): NasWebTab[] {
   return visualTabs(tree, workspace);
 }

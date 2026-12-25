@@ -151,34 +151,34 @@ function files(): NasWebTree {
   };
 }
 
-/** The School workspace with its tabs in folders: one of each kind, an empty folder, a kind this version does not know and a long name. */
+/** The School workspace with its tabs in folders (every folder and every tab in one is pinned): one of each kind, an empty folder, a kind this version does not know and a long name. */
 function folders(): NasWebTree {
   const base = standard();
   const here = "w-bio";
   const inFolder = (id: string, folder: string, order: number, kind: NasWebTab["kind"], title: string, extra: Partial<NasWebTab> = {}): NasWebTab => ({
-    ...fixtureTab(id, here, order, false, title, "", { state: "frozen", where: "box" }),
+    ...fixtureTab(id, here, order, true, title, "", { state: "frozen", where: "box" }),
     kind,
     folder_id: folder,
     ...extra,
   });
-  const { expires_at: _kept, favicon_url: _icon, ...web } = tab("c1", here, 0, false, "Lab 4 handout (PDF)", "https://canvas.example.edu/files/lab4.pdf");
+  const { favicon_url: _icon, ...web } = tab("c1", here, 0, true, "Lab 4 handout (PDF)", "https://canvas.example.edu/files/lab4.pdf", { pinned_url: "https://canvas.example.edu/files/lab4.pdf" });
   return {
     ...base,
     rev: 30,
     folders: [
-      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 1, pinned: true },
-      { id: "f-b0000002", workspace_id: here, name: "Scratch", order: 1 },
-      { id: "f-b0000003", workspace_id: here, name: "Reading list with a name too long to fit the sidebar", order: 2 },
+      { id: "f-b0000001", workspace_id: here, name: "Course project", order: 3 },
+      { id: "f-b0000002", workspace_id: here, name: "Scratch", order: 4 },
+      { id: "f-b0000003", workspace_id: here, name: "Reading list with a name too long to fit the sidebar", order: 5 },
     ],
     tabs: [
       ...base.tabs.filter((t) => t.id !== "t4" && t.id !== "t5"),
-      { ...web, folder_id: "f-b0000001", order: 0, expires_at: ago(-(40 * MIN)) },
-      inFolder("c2", "f-b0000001", 1, "file", "notes.md", { path: "file:///var/home/dadi/School/Biology 201/notes.md" }),
-      inFolder("c3", "f-b0000001", 2, "terminal", "build", { state: "live", terminal_id: "term-1" }),
+      { ...web, folder_id: "f-b0000001", order: 0 },
+      inFolder("c2", "f-b0000001", 1, "file", "notes.md", { path: "file:///var/home/dadi/School/Biology 201/notes.md", pinned_path: "file:///var/home/dadi/School/Biology 201/notes.md" }),
+      inFolder("c3", "f-b0000001", 2, "terminal", "build", { state: "live", terminal_id: "term-1", pinned_cwd: "/var/home/dadi/School" }),
       inFolder("c4", "f-b0000001", 3, "session", "Research helper", { state: "live", task_kind: "browser", task_id: "task-42", driving: { task: "task/browser/c4", since: ago(MIN), instruction: "Find the lab schedule" } }),
       inFolder("c5", "f-b0000003", 0, "unsupported", "From the future"),
-      inFolder("c6", "f-b0000003", 1, "file", "A file whose name is far longer than the room this sidebar gives it.md", { path: "file:///var/home/dadi/School/long.md" }),
-      tab("c7", here, 3, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen", snapshot_version: 3 }),
+      inFolder("c6", "f-b0000003", 1, "file", "A file whose name is far longer than the room this sidebar gives it.md", { path: "file:///var/home/dadi/School/long.md", pinned_path: "file:///var/home/dadi/School/long.md" }),
+      tab("c7", here, 1, false, "Mitochondria - Wikipedia", "https://en.wikipedia.org/wiki/Mitochondrion", { state: "frozen", snapshot_version: 3 }),
     ],
   };
 }

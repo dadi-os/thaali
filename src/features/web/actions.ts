@@ -54,7 +54,7 @@ export type WebActionHandlers = {
   newFolder: (workspace: NasWebWorkspace) => void;
   renameFolder: (folder: NasWebFolder) => void;
   deleteFolder: (folder: NasWebFolder) => void;
-  placeFolder: (id: string, tier: Tier, index: number) => void;
+  placeFolder: (id: string, index: number) => void;
   /** Opens an agent's tab in the page region. */
   openTab: (tab: NasWebTab) => void;
 };
@@ -95,19 +95,18 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
   const at = section.indexOf(tab.id);
   const alone = workspacesOf(tree).length < 2;
   const web = tab.kind === "web";
-  const into = (target: string | null) => sectionOf(tree, tab.workspace_id, target, tier).length;
   const folders = foldersOf(tree, tab.workspace_id);
   const home = folder === null ? undefined : folders.find((candidate) => candidate.id === folder);
   return usable([
     tier === "temporary"
-      ? { id: "pin", label: "Pin", detail: web ? "A pinned tab never closes on its own" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", folder === null ? sectionOf(tree, tab.workspace_id, null, "pinned").length : at) }
-      : { id: "unpin", label: "Unpin", detail: web ? "It will close after 36 hours unused" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "temporary", folder === null ? 0 : at) },
+      ? { id: "pin", label: "Pin", detail: web ? "A pinned tab never closes on its own" : undefined, icon: "thumbtack", run: () => handlers.placeTab(tab.id, "pinned", sectionOf(tree, tab.workspace_id, null, "pinned").length) }
+      : { id: "unpin", label: "Unpin", detail: web ? "It will close after 36 hours unused" : undefined, icon: "thumbtack", disabledReason: folder === null ? undefined : "A tab in a folder stays pinned; move it out first", run: () => handlers.placeTab(tab.id, "temporary", 0) },
     ...(web ? [] : [{ id: "rename", label: "Rename…", icon: "pencil" as const, run: () => handlers.renameTab(tab) }]),
     ...(tier === "pinned" && (web || tab.kind === "file" || tab.kind === "terminal") ? [{ id: "update-pinned", label: "Update pinned tab", detail: web ? "The page it is on becomes its bookmark" : "Where it is now becomes its home", icon: "thumbtack" as const, disabledReason: web && pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     { id: "move-up", label: "Move up", disabledReason: stuck(at, section.length, "up"), run: () => handlers.placeTab(tab.id, tier, at - 1) },
     { id: "move-down", label: "Move down", disabledReason: stuck(at, section.length, "down"), run: () => handlers.placeTab(tab.id, tier, at + 1) },
-    ...folders.filter((target) => target.id !== folder).map((target) => ({ id: `move-folder:${target.id}`, label: `Move to ${target.name}`, icon: "folder" as const, run: () => handlers.placeTab(tab.id, tier, into(target.id), target.id) })),
-    { id: "move-root", label: home === undefined ? "Move out of its folder" : `Move out of ${home.name}`, disabledReason: folder === null ? "It is not in a folder" : tab.kind === "session" ? "A helper session stays in a folder" : undefined, run: () => handlers.placeTab(tab.id, tier, into(null), null) },
+    ...folders.filter((target) => target.id !== folder).map((target) => ({ id: `move-folder:${target.id}`, label: `Move to ${target.name}`, icon: "folder" as const, run: () => handlers.placeTab(tab.id, "pinned", sectionOf(tree, tab.workspace_id, target.id, "pinned").length, target.id) })),
+    { id: "move-root", label: home === undefined ? "Move out of its folder" : `Move out of ${home.name}`, disabledReason: folder === null ? "It is not in a folder" : tab.kind === "session" ? "A helper session stays in a folder" : undefined, run: () => handlers.placeTab(tab.id, "pinned", sectionOf(tree, tab.workspace_id, null, "pinned").length, null) },
     { id: "move-workspace", label: "Move to workspace…", detail: "Reopens the tab there, signed out of the site", icon: "layers", disabledReason: !web ? "Only a page can move to another workspace" : alone ? "There is no other workspace" : undefined, run: () => handlers.moveTab(tab) },
     "separator",
     ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),
@@ -119,19 +118,15 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
 
 /** What can be done to a folder of one of the user's workspaces. Deleting asks Nas, which refuses while the folder holds tabs. */
 export function folderActions(tree: NasWebTree, workspace: NasWebWorkspace, folder: NasWebFolder, handlers: WebActionHandlers): ActionList {
-  const tier: Tier = folder.pinned === true ? "pinned" : "temporary";
-  const siblings = sectionOf(tree, folder.workspace_id, null, tier);
+  const siblings = sectionOf(tree, folder.workspace_id, null, "pinned");
   const at = siblings.indexOf(folder.id);
   return usable([
     { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTabIn(workspace, folder) },
     { id: "new-terminal", label: "New terminal", icon: "terminal", run: () => handlers.newTerminalIn(workspace, folder) },
     { id: "rename", label: "Rename…", shortcut: "F2", icon: "pencil", run: () => handlers.renameFolder(folder) },
     "separator",
-    tier === "temporary"
-      ? { id: "pin", label: "Pin", detail: "It moves above the line", icon: "thumbtack", run: () => handlers.placeFolder(folder.id, "pinned", sectionOf(tree, folder.workspace_id, null, "pinned").length) }
-      : { id: "unpin", label: "Unpin", detail: "It moves below the line", icon: "thumbtack", run: () => handlers.placeFolder(folder.id, "temporary", 0) },
-    { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeFolder(folder.id, tier, at - 1) },
-    { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeFolder(folder.id, tier, at + 1) },
+    { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeFolder(folder.id, at - 1) },
+    { id: "move-down", label: "Move down", disabledReason: stuck(at, siblings.length, "down"), run: () => handlers.placeFolder(folder.id, at + 1) },
     "separator",
     { id: "delete", label: "Delete folder", detail: "Only an empty folder can be deleted", icon: "trash", destructive: true, run: () => handlers.deleteFolder(folder) },
   ]);
