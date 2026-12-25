@@ -782,8 +782,13 @@
 
   /* The camera's modal: the live view (or the shot) at 16:9 over the buttons, as roomy as the window allows. */
   .camera-panel {
-    gap: 12px;
     padding: 14px;
+  }
+
+  .camera-body {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
   .camera-view {
@@ -791,6 +796,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
+    flex: none;
     aspect-ratio: 16 / 9;
     max-height: calc(100vh - 200px);
     border-radius: 10px;

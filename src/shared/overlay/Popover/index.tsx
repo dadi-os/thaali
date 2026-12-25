@@ -40,6 +40,8 @@ export type PopoverProps = {
   reserveRoom?: boolean;
   /** Sit under the anchor, centred, instead of beside it; for a control in the title bar. Beside is the fallback when the page view would hide it. */
   below?: boolean;
+  /** Sit over the anchor, its left edge on the anchor's, for a control at the foot of the window. Beside is the fallback when it does not fit. */
+  above?: boolean;
   "aria-label"?: string;
   /** Element that owns the coordinate space for `anchor`. */
   containerRef?: RefObject<HTMLElement | null>;
@@ -102,6 +104,7 @@ export function Popover({
   maxHeightPx = MAX_HEIGHT,
   reserveRoom = true,
   below = false,
+  above = false,
   "aria-label": ariaLabel,
   containerRef,
   contentKey,
@@ -151,7 +154,9 @@ export function Popover({
         height,
         reserve: reserveRoom,
         below,
-        ...(below ? { clearance: 8 } : {}),
+        above,
+        anchorRadius: anchor.radius,
+        ...(below ? { clearance: 8 } : above ? { clearance: anchor.radius + 10 } : {}),
         maxHeight: maxHeightPx,
         viewportW: window.innerWidth,
         viewportH: window.innerHeight,
@@ -182,7 +187,7 @@ export function Popover({
       observer.disconnect();
       window.removeEventListener("resize", place);
     };
-  }, [open, anchor.x, anchor.y, clearance, containerRef, widthPx, maxHeightPx, reserveRoom, below]);
+  }, [open, anchor.x, anchor.y, clearance, containerRef, widthPx, maxHeightPx, reserveRoom, below, above]);
 
   useLayoutEffect(() => {
     const prev = placed.current;
@@ -284,7 +289,7 @@ export function Popover({
             width: `min(${widthPx}px, calc(100vw - 24px))`,
             maxHeight: pos ? pos.limit : `min(${maxHeightPx}px, calc(100vh - 24px))`,
             visibility: pos ? "visible" : "hidden",
-            transformOrigin: `${pos?.side === "right" ? "right" : "left"} ${HEADER_LIFT}px`,
+            transformOrigin: above ? "24px 100%" : `${pos?.side === "right" ? "right" : "left"} ${HEADER_LIFT}px`,
             x: glideX,
             y: glideY,
             ...style,

@@ -27,6 +27,10 @@ export type PlaceInput = {
   avoid?: { x: number; y: number; width: number; height: number }[];
   /** Prefer sitting under the anchor, centred on it, over beside it (a control in the title bar); beside is still the fallback when under would be hidden. */
   below?: boolean;
+  /** Prefer sitting over the anchor, its left edge on the anchor's left edge, when the window has the height for it. */
+  above?: boolean;
+  /** The anchor's own radius, which `above` lines the panel's left edge up with. */
+  anchorRadius?: number;
 };
 
 /** Where a panel goes, which side of the anchor it took, and the height it may not exceed. */
@@ -46,7 +50,7 @@ export type Placed = {
  * limit, or just its current height) stays on screen.
  */
 export function placePanel(input: PlaceInput): Placed {
-  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0, avoid = [], below = false } = input;
+  const { originX, originY, clearance, lift, width, height, reserve, maxHeight, viewportW, viewportH, topInset = 0, avoid = [], below = false, above = false, anchorRadius = 0 } = input;
   const roomRight = viewportW - EDGE_PAD - (originX + clearance);
   const roomLeft = originX - clearance - EDGE_PAD;
   const rightFits = roomRight >= width;
@@ -60,7 +64,9 @@ export function placePanel(input: PlaceInput): Placed {
     return { left: Math.max(EDGE_PAD, Math.min(wanted, viewportW - width - EDGE_PAD)), top, width, height: held, side };
   };
   const under = () => ({ left: Math.max(EDGE_PAD, Math.min(originX - width / 2, viewportW - width - EDGE_PAD)), top: Math.max(topInset + EDGE_PAD, Math.min(originY + clearance, viewportH - held - EDGE_PAD)), width, height: held, side: preferred });
+  const over = () => ({ left: Math.max(EDGE_PAD, Math.min(originX - anchorRadius, viewportW - width - EDGE_PAD)), top: originY - clearance - held, width, height: held, side: preferred });
+  const fitsOver = above && originY - clearance - held >= topInset + EDGE_PAD;
   const other: Placed["side"] = preferred === "left" ? "right" : "left";
-  const chosen = clearOf(below ? [under(), at(preferred), at(other)] : [at(preferred), at(other)], avoid);
+  const chosen = clearOf(fitsOver ? [over(), at(preferred), at(other)] : below ? [under(), at(preferred), at(other)] : [at(preferred), at(other)], avoid);
   return { left: chosen.left, top: chosen.top, side: chosen.side, limit };
 }

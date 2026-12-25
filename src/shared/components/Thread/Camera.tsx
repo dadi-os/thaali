@@ -136,8 +136,11 @@ export function Camera({ from, onUse, onClose, openStream = macCamera }: CameraP
       className="camera-panel"
       widthPx={460}
       maxHeightPx={420}
+      reserveRoom={false}
+      above
       anchor={{ x: (shown?.left ?? 0) + (shown?.width ?? 0) / 2, y: (shown?.top ?? 0) + (shown?.height ?? 0) / 2, radius: (shown?.width ?? 0) / 2 }}
     >
+      <div className="camera-body">
       <div className="camera-view">
         <video ref={video} aria-label="Camera" className={phase.kind === "shot" || phase.kind === "failed" ? "hidden" : ""} />
         {phase.kind === "shot" ? <img src={phase.url} alt="The photo just taken" /> : null}
@@ -169,6 +172,7 @@ export function Camera({ from, onUse, onClose, openStream = macCamera }: CameraP
           </Button>
         )}
       </ButtonGroup>
+      </div>
     </Popover>
   );
 }

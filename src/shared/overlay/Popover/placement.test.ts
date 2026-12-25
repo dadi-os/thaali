@@ -58,4 +58,13 @@ describe("placePanel", () => {
   it("keeps its own maximum in a tall window", () => {
     expect(placePanel(base).limit).toBe(520);
   });
+
+  it("sits over the anchor with its left edge on the anchor's when asked to, and beside it when the window has no height for that", () => {
+    const input = { ...base, originX: 40, originY: 760, height: 320, above: true, anchorRadius: 16 };
+    const over = placePanel(input);
+    expect(over.left).toBe(24);
+    expect(over.top + 320).toBeLessThan(760);
+    const short = placePanel({ ...input, originY: 200 });
+    expect(short.left).toBeGreaterThan(40);
+  });
 });
