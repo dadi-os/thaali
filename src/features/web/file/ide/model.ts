@@ -43,53 +43,7 @@ export function flatten(root: string, expanded: ReadonlySet<string>, listings: R
   return rows;
 }
 
-/** What a key does in the tree: where the keyboard's place goes and, for the arrows, whether a folder opens or closes. */
-export type TreeMove = { index: number; toggle?: { path: string; open: boolean }; open?: string };
-
-/** The tree's keyboard (the ARIA tree pattern): arrows move, Right opens a folder or steps into it, Left closes it or steps out, Enter opens the row. Rows that are not entries are skipped. */
-export function treeKey(rows: readonly TreeRow[], at: number, key: string): TreeMove | null {
-  const entries = rows.flatMap((row, index) => (row.kind === "entry" ? [index] : []));
-  if (entries.length === 0) {
-    return null;
-  }
-  const here = rows[at];
-  const slot = entries.indexOf(at);
-  const row = here?.kind === "entry" ? here : null;
-  switch (key) {
-    case "ArrowDown":
-      return { index: entries[Math.min(entries.length - 1, slot + 1)]! };
-    case "ArrowUp":
-      return { index: entries[Math.max(0, slot - 1)]! };
-    case "Home":
-      return { index: entries[0]! };
-    case "End":
-      return { index: entries[entries.length - 1]! };
-    case "ArrowRight":
-      if (row === null || row.entry.kind !== "folder") {
-        return null;
-      }
-      return row.open ? (entries[slot + 1] !== undefined && rows[entries[slot + 1]!]!.depth > row.depth ? { index: entries[slot + 1]! } : null) : { index: at, toggle: { path: row.path, open: true } };
-    case "ArrowLeft": {
-      if (row === null) {
-        return null;
-      }
-      if (row.open) {
-        return { index: at, toggle: { path: row.path, open: false } };
-      }
-      const above = entries.slice(0, slot).reverse().find((index) => rows[index]!.depth < row.depth);
-      return above === undefined ? null : { index: above };
-    }
-    case "Enter":
-      return row === null ? null : { index: at, open: row.path };
-    default:
-      return null;
-  }
-}
-
-/** The rows of a long list that are on screen, with a few either side so a fast scroll never shows a gap. */
-export function windowOf(scrollTop: number, viewport: number, rowHeight: number, count: number, overscan = 8): { from: number; to: number } {
-  return { from: Math.max(0, Math.floor(scrollTop / rowHeight) - overscan), to: Math.min(count, Math.ceil((scrollTop + viewport) / rowHeight) + overscan) };
-}
+export { windowOf } from "../../../../shared/components/Tree/model";
 
 /** The folders from `root` down to `path`'s parent, outermost first: what must be open for `path` to show in the tree. */
 export function opensFor(root: string, path: string): string[] {

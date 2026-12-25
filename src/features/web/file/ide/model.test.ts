@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { NasFileEntry } from "../../../../types/nas";
 import { BOX_HOME } from "../../../../shared/lib/content/fileLink";
-import { flatten, opensFor, patternOf, resultRows, rootOf, treeKey, windowOf, type Listing } from "./model";
+import { flatten, opensFor, patternOf, resultRows, rootOf, windowOf, type Listing } from "./model";
 
 const R = `${BOX_HOME}/projects/app`;
 const entry = (path: string, kind: "file" | "folder"): NasFileEntry => ({ name: path.slice(path.lastIndexOf("/") + 1), path, kind, size: 1, modified: "2026-12-24T00:00:00Z" }) as NasFileEntry;
@@ -28,20 +28,6 @@ describe("flatten", () => {
     expect(flatten(R, new Set(), new Map()).map((row) => row.kind)).toEqual(["loading"]);
     expect(flatten(R, new Set(), new Map([[R, ready()]])).map((row) => row.kind)).toEqual(["empty"]);
     expect(flatten(R, new Set(), new Map([[R, { state: "error", message: "no" } as Listing]])).map((row) => row.kind)).toEqual(["error"]);
-  });
-});
-
-describe("treeKey", () => {
-  const src = entry(`${R}/src`, "folder");
-  const rows = flatten(R, new Set([src.path]), new Map<string, Listing>([[R, ready(src, entry(`${R}/a.ts`, "file"))], [src.path, ready(entry(`${src.path}/b.ts`, "file"))]]));
-  it("moves, opens, closes and steps out", () => {
-    expect(treeKey(rows, 0, "ArrowDown")).toEqual({ index: 1 });
-    expect(treeKey(rows, 0, "ArrowLeft")).toEqual({ index: 0, toggle: { path: src.path, open: false } });
-    expect(treeKey(rows, 1, "ArrowLeft")).toEqual({ index: 0 });
-    expect(treeKey(rows, 0, "ArrowRight")).toEqual({ index: 1 });
-    expect(treeKey(rows, 2, "Enter")).toEqual({ index: 2, open: `${R}/a.ts` });
-    expect(treeKey(rows, 2, "ArrowDown")).toEqual({ index: 2 });
-    expect(treeKey([], 0, "ArrowDown")).toBeNull();
   });
 });
 

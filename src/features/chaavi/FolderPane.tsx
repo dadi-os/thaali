@@ -3,7 +3,7 @@ import { useContextActions } from "../../shared/interaction/contextMenu";
 import { Button, ButtonGroup, IconButton } from "../../shared/ui/Button";
 import { Card } from "../../shared/ui/Card";
 import { Field, FIELD_INPUT } from "../../shared/ui/Field";
-import { Expandable } from "../../shared/ui/Expandable";
+import { Tree, type TreeRowData } from "../../shared/components/Tree";
 import { Icon, type IconName } from "../../shared/ui/Icon";
 import { Truncate } from "../../shared/ui/Truncate";
 import type { ChaaviFolder, ChaaviItem, ChaaviItemType } from "../../types/chaavi";
@@ -100,46 +100,6 @@ function NameRow({ initial, save, onSubmit, onCancel }: NameRowProps) {
   );
 }
 
-type FolderRowProps = {
-  node: FolderNode;
-  /** The folder is the chosen scope. */
-  on: boolean;
-  /** Its children show. */
-  open: boolean;
-  /** An item is dragged over it. */
-  hot: boolean;
-  /** The key a dragged item lands on; unset for a folder that exists only as another's path. */
-  dropKey: string | undefined;
-  busy: boolean;
-  onScope: () => void;
-  onToggle: () => void;
-  onAdd: () => void;
-  onRename: () => void;
-  onRemove: () => void;
-  /** The folders inside it and the name field of a folder being added there, if any; left out for a folder with nothing inside. */
-  children?: ReactElement[];
-};
-
-/** One folder of the tree, drawn by the shared expandable: a folder glyph that opens, its name and count, add, rename and delete on its right-click menu (or the context-menu key), its folders under a connector. */
-function FolderRow({ node, on, open, hot, dropKey, busy, onScope, onToggle, onAdd, onRename, onRemove, children }: FolderRowProps) {
-  const context = useContextActions(() => folderActions(node.name, node.id !== null, { busy, add: onAdd, rename: onRename, remove: onRemove }));
-  return (
-    <Expandable
-      look="folder"
-      title={node.name}
-      trailing={node.count}
-      open={open}
-      onToggle={onToggle}
-      selected={on}
-      hot={hot}
-      onSelect={onScope}
-      rowProps={{ ...context, "data-drop": dropKey }}
-    >
-      {children}
-    </Expandable>
-  );
-}
-
 export type FolderPaneProps = {
   /** Every item in the vault, which the counts are of. */
   items: ChaaviItem[];
@@ -175,84 +135,102 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
     setEditing({ mode: "create", parent });
   };
 
-  const renderNode = (node: FolderNode): ReactElement => {
-    const on = scope.kind === "folder" && scope.path === node.path;
-    const open = !collapsed.includes(node.path);
-    if (editing?.mode === "rename" && editing.path === node.path) {
-      return (
-        <NameRow
-          key={node.path}
-          initial={node.name}
-          save="Save folder name"
-          onSubmit={(name) => {
-            setEditing(null);
-            if (name !== node.name) {
-              onRename(node.path, joinPath(parentPath(node.path), name));
-            }
-          }}
-          onCancel={() => setEditing(null)}
-        />
-      );
-    }
-    if (editing?.mode === "delete" && editing.path === node.path && node.id !== null) {
-      return (
-        <div key={node.path} className="flex flex-none flex-col gap-2 rounded-[12px] bg-error-fill p-2.5">
-          <span className="text-[13px] leading-[18px] break-words">
-            {`Delete ${node.name}? Its ${node.own} ${node.own === 1 ? "item moves" : "items move"} to No folder${node.children.length > 0 ? "; the folders inside it stay." : "."}`}
-          </span>
-          <ButtonGroup>
-            <Button tone="quiet" size="sm" onClick={() => setEditing(null)}>
-              Cancel
-            </Button>
-            <Button
-              tone="danger"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                setEditing(null);
-                onDelete(node.id!);
-              }}
-            >
-              Delete folder
-            </Button>
-          </ButtonGroup>
-        </div>
-      );
-    }
-    const dropKey = node.id === null ? undefined : `folder:${node.id}`;
-    const inside = [...(editing?.mode === "create" && editing.parent === node.path ? [createRow(node.path)] : []), ...node.children.map(renderNode)];
-    return (
-      <FolderRow
-        key={node.path}
-        node={node}
-        on={on}
-        open={open}
-        hot={dropKey !== undefined && hot === dropKey}
-        dropKey={dropKey}
-        busy={busy}
-        onScope={() => onScope({ kind: "folder", path: node.path })}
-        onToggle={() => setCollapsed((current) => (open ? [...current, node.path] : current.filter((path) => path !== node.path)))}
-        onAdd={() => startAdding(node.path)}
-        onRename={() => setEditing({ mode: "rename", path: node.path })}
-        onRemove={() => setEditing({ mode: "delete", path: node.path })}
-      >
-        {inside.length > 0 ? inside : undefined}
-      </FolderRow>
-    );
-  };
+  const nameRow = (id: string, depth: number, body: ReactElement): TreeRowData => ({ id, depth, kind: "custom", body });
 
-  const createRow = (parent: string | null) => (
-    <NameRow
-      key={`new:${parent ?? ""}`}
-      initial=""
-      save="Add folder"
-      onSubmit={(name) => {
-        setEditing(null);
-        onCreate(joinPath(parent, name));
-      }}
-      onCancel={() => setEditing(null)}
-    />
-  );
+  const rowsOf = (nodes: FolderNode[], depth: number): TreeRowData[] =>
+    nodes.flatMap((node): TreeRowData[] => {
+      if (editing?.mode === "rename" && editing.path === node.path) {
+        return [
+          nameRow(
+            `rename:${node.path}`,
+            depth,
+            <NameRow
+              initial={node.name}
+              save="Save folder name"
+              onSubmit={(name) => {
+                setEditing(null);
+                if (name !== node.name) {
+                  onRename(node.path, joinPath(parentPath(node.path), name));
+                }
+              }}
+              onCancel={() => setEditing(null)}
+            />,
+          ),
+        ];
+      }
+      if (editing?.mode === "delete" && editing.path === node.path && node.id !== null) {
+        return [
+          nameRow(
+            `delete:${node.path}`,
+            depth,
+            <div className="flex flex-none flex-col gap-2 rounded-[12px] bg-error-fill p-2.5 text-ink">
+              <span className="text-[13px] leading-[18px] break-words">
+                {`Delete ${node.name}? Its ${node.own} ${node.own === 1 ? "item moves" : "items move"} to No folder${node.children.length > 0 ? "; the folders inside it stay." : "."}`}
+              </span>
+              <ButtonGroup>
+                <Button tone="quiet" size="sm" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+                <Button
+                  tone="danger"
+                  size="sm"
+                  disabled={busy}
+                  onClick={() => {
+                    setEditing(null);
+                    onDelete(node.id!);
+                  }}
+                >
+                  Delete folder
+                </Button>
+              </ButtonGroup>
+            </div>,
+          ),
+        ];
+      }
+      const adding = editing?.mode === "create" && editing.parent === node.path;
+      const expandable = adding || node.children.length > 0;
+      const open = expandable && !collapsed.includes(node.path);
+      const here = scope.kind === "folder" && scope.path === node.path;
+      return [
+        {
+          id: node.path,
+          depth,
+          label: node.name,
+          icon: <Icon name={open ? "folderOpen" : "folder"} size={16} />,
+          trailing: node.count,
+          expandable,
+          open,
+          selected: here,
+          hot: node.id !== null && hot === `folder:${node.id}`,
+        },
+        ...(open ? [...(adding ? [createRow(node.path, depth + 1)] : []), ...rowsOf(node.children, depth + 1)] : []),
+      ];
+    });
+
+  const createRow = (parent: string | null, depth: number) =>
+    nameRow(
+      `new:${parent ?? ""}`,
+      depth,
+      <NameRow
+        initial=""
+        save="Add folder"
+        onSubmit={(name) => {
+          setEditing(null);
+          onCreate(joinPath(parent, name));
+        }}
+        onCancel={() => setEditing(null)}
+      />,
+    );
+
+  const nodes = buildFolderTree(folders, items);
+  const byPath = new Map<string, FolderNode>();
+  const index = (list: FolderNode[]) => list.forEach((node) => (byPath.set(node.path, node), index(node.children)));
+  index(nodes);
+  const rows = [...(editing?.mode === "create" && editing.parent === null ? [createRow(null, 0)] : []), ...rowsOf(nodes, 0)];
+  const context = useContextActions((target) => {
+    const node = byPath.get(target.closest("[data-tree-id]")?.getAttribute("data-tree-id") ?? "");
+    return node === undefined ? [] : folderActions(node.name, node.id !== null, { busy, add: () => startAdding(node.path), rename: () => setEditing({ mode: "rename", path: node.path }), remove: () => setEditing({ mode: "delete", path: node.path }) });
+  });
 
   return (
     <Card className="min-h-0 w-58 flex-none p-2">
@@ -267,8 +245,15 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           <GroupLabel>Folders</GroupLabel>
           <IconButton icon="plus" label="New folder" size={32} iconSize={13} disabled={busy || undefined} onClick={() => startAdding(null)} />
         </div>
-        {editing?.mode === "create" && editing.parent === null ? createRow(null) : null}
-        {buildFolderTree(folders, items).map(renderNode)}
+        <Tree
+          label="Folders"
+          rows={rows}
+          rowHeight={40}
+          containerProps={context}
+          rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `folder:${byPath.get(row.id)!.id}` })}
+          onActivate={(id) => onScope({ kind: "folder", path: id })}
+          onToggle={(id, open) => setCollapsed((current) => (open ? current.filter((path) => path !== id) : [...current, id]))}
+        />
         <ScopeRow icon="folder" name="No folder" count={items.filter((item) => item.folderId === null).length} selected={scope.kind === "none"} drop="none" hot={hot === "none"} onClick={() => onScope({ kind: "none" })} />
         <span className="flex-none px-3 pt-3 pb-1 text-[12px] leading-[17px] text-ink-muted">Drag an item onto a folder to move it, or onto Favorites to star it.</span>
       </div>

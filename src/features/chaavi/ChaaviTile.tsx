@@ -3,8 +3,8 @@ import { chaavi, isMeshOnline } from "../../shared/api";
 import { CHAAVI_FOLDERS_KEY, CHAAVI_HEALTH_KEY, CHAAVI_ITEMS_KEY } from "../../shared/api/chaavi";
 import { Icon } from "../../shared/ui/Icon";
 import { Skeleton } from "../../shared/ui/Skeleton";
-import { Truncate } from "../../shared/ui/Truncate";
-import { FooterPill, FooterStrip, FOOTER_STRIP_HEIGHT, Meter, TileList, TileRow } from "../../shared/components/Module";
+import { FooterPill, FooterStrip, FOOTER_STRIP_HEIGHT, Meter } from "../../shared/components/Module";
+import { Tree, treeRows, type TreeNode } from "../../shared/components/Tree";
 import { useConnection } from "../../shared/hooks/useConnection";
 import { useModuleState } from "../../shared/hooks/useModuleState";
 import type { ChaaviFolder, ChaaviItem, ChaaviItemType } from "../../types/chaavi";
@@ -14,10 +14,6 @@ import { ITEM_TYPES, TYPE_META } from "./draft";
 import { buildFolderTree, type FolderNode } from "./folders";
 
 const FOLDER_ROW = 28;
-/** How far each folder level steps in. */
-const INDENT = 18;
-/** The folder glyph's width, which the connector lines are measured from. */
-const GLYPH = 14;
 
 type BodyProps = {
   items: ChaaviItem[];
@@ -25,37 +21,23 @@ type BodyProps = {
   geometry: TileGeometry;
 };
 
-/** `ends[k]` is whether the folder's ancestor at depth `k + 1` (itself, for the last entry) is the last of its siblings. */
-type FlatFolder = { node: FolderNode; depth: number; ends: boolean[] };
-
-/** The tree in reading order, every level open, leaving out folders that hold nothing. */
-function flatten(nodes: FolderNode[], above: boolean[] = []): FlatFolder[] {
-  const kept = nodes.filter((node) => node.count > 0);
-  return kept.flatMap((node, index) => {
-    const ends = [...above, index === kept.length - 1];
-    return [{ node, depth: above.length, ends }, ...flatten(node.children, ends)];
-  });
-}
-
-/** The glyph's cell with the lines that tie a subfolder to its parent: an elbow from the parent's column into this row, and a line carried down past the row for each ancestor that has more folders to come. */
-function Lead({ depth, ends }: Pick<FlatFolder, "depth" | "ends">) {
-  const column = (level: number) => level * INDENT + GLYPH / 2;
-  return (
-    <span className="relative flex h-7 flex-none items-center text-ink-muted" style={{ width: depth * INDENT + GLYPH, paddingLeft: depth * INDENT }}>
-      {ends.slice(1, depth).map((last, level) => (last ? null : <span key={level} aria-hidden="true" className="absolute -top-px -bottom-px w-px bg-sage-line" style={{ left: column(level) }} />))}
-      {depth > 0 ? (
+/** The folders as tree nodes, leaving out those that hold nothing; the bar of each top-level folder is measured against the fullest. */
+function nodesOf(folders: FolderNode[], widest: number, top = true): TreeNode[] {
+  return folders
+    .filter((node) => node.count > 0)
+    .map((node) => ({
+      id: node.path,
+      label: node.name,
+      icon: <Icon name="folder" size={14} />,
+      muted: !top,
+      trailing: (
         <>
-          <span
-            aria-hidden="true"
-            className="absolute -top-px border-b border-l border-sage-line"
-            style={{ left: column(depth - 1), width: INDENT - GLYPH / 2 - 3, height: 15, borderBottomLeftRadius: 7 }}
-          />
-          {ends[depth] ? null : <span aria-hidden="true" className="absolute -top-px -bottom-px w-px bg-sage-line" style={{ left: column(depth - 1) }} />}
+          <Meter percent={(node.count / widest) * 100} width={56} />
+          <span className="min-w-[3ch] text-right">{node.count}</span>
         </>
-      ) : null}
-      <Icon name="folder" size={GLYPH} />
-    </span>
-  );
+      ),
+      children: nodesOf(node.children, widest, false),
+    }));
 }
 
 /** The folder tree with subfolders indented under their parent, over a footer of what the vault holds by kind (a distinct glyph and a count each) that scrolls sideways. */
@@ -64,24 +46,12 @@ function Body({ items, folders, geometry }: BodyProps) {
   for (const item of items) {
     types.set(item.type, (types.get(item.type) ?? 0) + 1);
   }
-  const rows = flatten(buildFolderTree(folders, items));
+  const tree = buildFolderTree(folders, items);
+  const rows = treeRows(nodesOf(tree, Math.max(...tree.map((node) => node.count), 1)), () => true);
   const room = Math.max(1, Math.floor((geometry.bh - FOOTER_STRIP_HEIGHT - 24) / FOLDER_ROW));
-  const widest = Math.max(...rows.filter((row) => row.depth === 0).map((row) => row.node.count), 1);
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      <TileList>
-        {rows.slice(0, room).map(({ node, depth, ends }) => (
-          <TileRow
-            key={node.path}
-            size="sm"
-            ruled={false}
-            lead={<Lead depth={depth} ends={ends} />}
-            trail={<><Meter percent={(node.count / widest) * 100} width={56} /><span className="min-w-[3ch] flex-none text-right text-[13px] text-ink-muted tabular-nums">{node.count}</span></>}
-          >
-            <Truncate text={node.name} className={depth === 0 ? "" : "text-ink-muted"} />
-          </TileRow>
-        ))}
-      </TileList>
+      <Tree inert chevrons={false} label="Folders" rows={rows.slice(0, room)} />
       <div className="flex-1" />
       <FooterStrip>
         {ITEM_TYPES.filter((type) => types.has(type)).map((type) => {

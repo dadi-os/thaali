@@ -47,29 +47,33 @@ async function settle() {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
 }
-const rowOf = (name: string) => [...host.querySelectorAll<HTMLElement>("[data-tree-path]")].find((row) => row.getAttribute("data-tree-path")!.endsWith(`/${name}`))!;
-const indents = () => host.querySelectorAll(".border-l.border-rule").length;
+const rowOf = (name: string) => [...host.querySelectorAll<HTMLElement>("[role=treeitem]")].find((row) => row.getAttribute("data-tree-id")!.endsWith(`/${name}`))!;
+const nested = () => host.querySelectorAll(".tree-elbow").length;
+const chevron = (row: HTMLElement) => row.querySelector("[aria-hidden]:not(svg):not(.tree-elbow):not(.tree-guide)") as HTMLElement;
 
 describe("the folder tree", () => {
-  it("opening a folder with no folders inside adds no indented gap and drops its chevron", async () => {
+  it("opening a folder with no folders inside adds no nested row and drops its chevron", async () => {
     await show(async (path) => ({ path, entries: path === HOME ? [folder("empty"), folder("full")] : path.endsWith("/full") ? [folder("inner", `${HOME}/full`)] : [] }));
-    const before = indents();
-    await act(async () => rowOf("empty").querySelector<HTMLElement>("button[aria-current]")!.click());
+    const before = nested();
+    await act(async () => rowOf("empty").click());
     await settle();
-    expect(indents()).toBe(before);
-    expect(rowOf("empty").querySelector("button[aria-expanded]")).toBeNull();
+    expect(nested()).toBe(before);
+    expect(rowOf("empty").getAttribute("aria-expanded")).toBeNull();
   });
 
-  it("a folder that has folders opens them under a connector", async () => {
+  it("a folder that has folders opens them under an elbow connector", async () => {
     await show(async (path) => ({ path, entries: path === HOME ? [folder("full")] : path.endsWith("/full") ? [folder("inner", `${HOME}/full`)] : [] }));
-    const before = indents();
-    await act(async () => rowOf("full").querySelector<HTMLElement>("button[aria-current]")!.click());
+    const before = nested();
+    await act(async () => rowOf("full").click());
     await settle();
-    expect(indents()).toBe(before + 1);
-    expect(rowOf("inner")).toBeDefined();
+    expect(nested()).toBe(before + 1);
+    expect(rowOf("inner").getAttribute("aria-level")).toBe("3");
+    expect(rowOf("full").getAttribute("aria-expanded")).toBe("true");
+    await act(async () => chevron(rowOf("full")).click());
+    expect(host.textContent).not.toContain("inner");
   });
 
-  it("shows a quiet skeleton while a folder's listing loads, then nothing extra when it is empty", async () => {
+  it("shows a quiet listing row while a folder loads, then nothing extra when it is empty", async () => {
     let release: () => void = () => undefined;
     await show(async (path) => {
       if (path.endsWith("/slow")) {
@@ -78,11 +82,11 @@ describe("the folder tree", () => {
       }
       return { path, entries: [folder("slow")] };
     });
-    await act(async () => rowOf("slow").querySelector<HTMLElement>("button[aria-current]")!.click());
-    expect(host.querySelector(".sk")).not.toBeNull();
+    await act(async () => rowOf("slow").click());
+    expect(host.textContent).toContain("Listing…");
     await act(async () => release());
     await settle();
-    expect(host.querySelector(".sk")).toBeNull();
-    expect(rowOf("slow").querySelector("button[aria-expanded]")).toBeNull();
+    expect(host.textContent).not.toContain("Listing…");
+    expect(rowOf("slow").getAttribute("aria-expanded")).toBeNull();
   });
 });
