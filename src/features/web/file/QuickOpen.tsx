@@ -90,7 +90,9 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
   };
   const nav = useListNav(rows.length + lead, query, choose);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [nav.active, rows]);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [nav.active, rows]);
   const problem = !isMeshOnline(connection) ? { title: "dadi is unreachable", detail: "Files open when this computer is back on the network." } : found.status === "failed" ? { title: "The box didn’t list its files", detail: failureProps(found.error).detail } : null;
   return (
     <div className="flex max-h-[min(520px,70vh)] min-h-0 flex-col" data-selectable>

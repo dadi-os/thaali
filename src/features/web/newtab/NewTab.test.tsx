@@ -131,4 +131,12 @@ describe("the new tab page", () => {
     type("zzqx");
     expect(host.querySelector("[role=status]")?.textContent).toBe("No tab or file matches.");
   });
+
+  it("keeps drawing as the list changes where scrollIntoView returns a promise, as Chromium 156 (CEF) does", () => {
+    vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(() => Promise.resolve() as unknown as void);
+    type("c");
+    type("ca");
+    type("card");
+    expect(rows()[0]).toContain("Card.tsx");
+  });
 });

@@ -82,7 +82,9 @@ export function NewTab({ tree, tab, onAddress }: NewTabProps) {
   };
 
   const nav = useListNav(rows.length, query, (index, modified) => void choose(index, modified));
-  useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [nav.active, rows]);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [nav.active, rows]);
   const move = (delta: number) => nav.setActive((nav.active + delta + rows.length) % Math.max(1, rows.length));
 
   const status =

@@ -146,7 +146,9 @@ export type LinkMenuProps = {
  */
 export function LinkMenu({ menu }: LinkMenuProps) {
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" }), [menu.nav.active, menu.items]);
+  useEffect(() => {
+    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+  }, [menu.nav.active, menu.items]);
   return (
     <AnimatePresence>
       {menu.open ? (
