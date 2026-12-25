@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ghar, isMeshOnline } from "../../shared/api";
 import { GHAR_DEVICES_KEY } from "../../shared/api/ghar";
 import { isTauriRuntime } from "../../shared/desktop/runtime";
-import { Dialog } from "../../shared/overlay/Dialog";
+import { GharPanel } from "./Panel";
 import { Button, ButtonGroup } from "../../shared/ui/Button";
 import { Segmented } from "../../shared/ui/Segmented";
 import { Skeleton } from "../../shared/ui/Skeleton";
@@ -48,7 +48,9 @@ export type PairingViewProps = {
   failure: string;
   /** The code form can be sent. */
   canSubmit: boolean;
-  /** The dialog is showing; closing plays its exit. */
+  /** The side panel's width, the inspector's. */
+  width: number;
+  /** The panel is showing: the radio and the job's poll run only then. */
   open: boolean;
   onSubmit: () => void;
   onRetry: () => void;
@@ -77,15 +79,12 @@ function Box({ children }: { children: ReactNode }) {
  * The pairing sheet over the Ghar page, one view per step: the setup code with how the device reaches Ghar and the room it lands in,
  * then a ring while Ghar looks for it and joins it, then the device itself, or what went wrong.
  */
-export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, password, onPassword, radioNote, tags, onTags, known, landed, failure, canSubmit, open, onSubmit, onRetry, onClose, onToggle }: PairingViewProps) {
+export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, password, onPassword, radioNote, tags, onTags, known, landed, failure, canSubmit, width, onSubmit, onRetry, onClose, onToggle }: PairingViewProps) {
   const reached = step === "code" ? 0 : step === "seek" ? 1 : 2;
   const busy = step === "seek" || step === "pair";
   const footer =
     step === "code" ? (
       <ButtonGroup justify="flex-end">
-        <Button tone="quiet" size="xl" onClick={onClose}>
-          Cancel
-        </Button>
         <Button tone="fill" size="xl" disabled={!canSubmit} onClick={onSubmit}>
           Pair
         </Button>
@@ -107,7 +106,7 @@ export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, 
       </ButtonGroup>
     ) : undefined;
   return (
-    <Dialog open={open} onClose={onClose} title={TITLE[step]} width={440} locked={busy} footer={footer === undefined ? undefined : <div style={{ flex: 1 }}>{footer}</div>}>
+    <GharPanel onClose={onClose} title={TITLE[step]} width={width} locked={busy} footer={footer === undefined ? undefined : <div style={{ flex: 1 }}>{footer}</div>}>
       <div aria-hidden="true" style={{ display: "flex", gap: 6 }}>
         {[0, 1, 2].map((index) => (
           <span key={index} style={{ flex: 1, height: 2, borderRadius: 2, background: index <= reached ? "var(--sage)" : "var(--rule)" }} />
@@ -187,7 +186,7 @@ export function PairingView({ step, radio, onRadio, code, onCode, ssid, onSsid, 
             </span>
           </div>
         )}
-    </Dialog>
+    </GharPanel>
   );
 }
 
@@ -196,17 +195,19 @@ export type PairingSheetProps = {
   known: string[];
   /** Every device Ghar lists, to show the ones the job made. */
   devices: GharDevice[];
-  /** The dialog is showing; closing plays its exit and stops the pairing radio. */
+  /** The panel is showing; closing plays its exit and stops the pairing radio. */
   open: boolean;
+  /** The side panel's width, the inspector's. */
+  width: number;
   onClose: () => void;
   onToggle: (device: GharDevice, on: boolean) => void;
 };
 
 /**
- * Pair a Matter device: its setup code, how it reaches Ghar and the tags it gets, then Ghar looks for it and joins it,
+ * Pair a Matter device, in the Ghar page's side panel: its setup code, how it reaches Ghar and the tags it gets, then Ghar looks for it and joins it,
  * then the device itself. Pairing through this computer makes it the Bluetooth radio, so the Wi-Fi it joins is asked for too.
  */
-export function PairingSheet({ known, devices, open, onClose, onToggle }: PairingSheetProps) {
+export function PairingSheet({ known, devices, open, width, onClose, onToggle }: PairingSheetProps) {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const queryClient = useQueryClient();
@@ -311,6 +312,7 @@ export function PairingSheet({ known, devices, open, onClose, onToggle }: Pairin
       failure={failure ?? ""}
       canSubmit={canSubmit}
       open={open}
+      width={width}
       onSubmit={() => void submit()}
       onRetry={() => {
         setJobId(null);

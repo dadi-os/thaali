@@ -156,11 +156,11 @@ describe("the Ghar page", () => {
     expect(host.textContent).toContain("All lights are off");
   });
 
-  it("groups devices with no tag as Untagged and starts a tag from them; with none untagged the group is gone", async () => {
+  it("groups devices with no tag as Untagged and starts a tag from them in the side panel; with none untagged the group is gone", async () => {
     await mount();
     api.createTag.mockResolvedValue({ id: "t-new", name: "hallway" });
     act(() => button(group("Untagged"), "Tag")!.click());
-    const dialog = document.querySelector<HTMLElement>("[role=dialog]")!;
+    const dialog = document.querySelector<HTMLElement>("[role=region][aria-label=\"New tag\"]")!;
     expect([...dialog.querySelectorAll("[role=checkbox][aria-checked=true]")].map((row) => row.textContent)).toEqual(["Hallway SensorNot occupied", "Garage LightOff"]);
     expect(button(dialog, "Create tag")!.disabled).toBe(true);
     act(() => typeInto(dialog.querySelector<HTMLInputElement>("input")!, "reading"));

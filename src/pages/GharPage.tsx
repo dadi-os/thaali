@@ -105,6 +105,8 @@ export function GharPage() {
   useEffect(() => {
     if (focusId !== null) {
       setInspectedId(focusId);
+      setPairing(null);
+      setTagging(null);
     }
   }, [focusId, location.key]);
 
@@ -133,9 +135,21 @@ export function GharPage() {
   const select = (device: GharDevice) => {
     setInspectedId(device.id);
     setRenamingDevice(false);
+    setPairing(null);
+    setTagging(null);
   };
   const send = (device: GharDevice, command: GharCommand) => void house.run([{ id: device.id, command }]);
-  const startTagging = (target: TagDevicesTarget) => setTagging((current) => ({ target, run: (current?.run ?? 0) + 1 }));
+  // The side panel holds one thing at a time: choosing a tag's devices or adding a device takes it from the inspector.
+  const startTagging = (target: TagDevicesTarget) => {
+    setTagging((current) => ({ target, run: (current?.run ?? 0) + 1 }));
+    setPairing(null);
+    setInspectedId(null);
+  };
+  const startPairing = () => {
+    setPairing((current) => ({ run: (current?.run ?? 0) + 1 }));
+    setTagging(null);
+    setInspectedId(null);
+  };
 
   const actionsFor = (group: HouseGroup, device: GharDevice) => {
     const { tag } = group;
@@ -278,9 +292,33 @@ export function GharPage() {
     );
   const shownPairing = useRetained(pairing);
   const shownTagging = useRetained(tagging);
+  const side = tagging !== null ? "tag" : pairing !== null ? "pair" : inspected !== null ? "device" : null;
+  const shownSide = useRetained(side);
+  const closeSide = () => {
+    setInspectedId(null);
+    setPairing(null);
+    setTagging(null);
+  };
+  const aside =
+    shownSide === "pair" && shownPairing !== null ? (
+      <PairingSheet key={`pair-${shownPairing.run}`} open={pairing !== null} width={INSPECTOR_WIDTH} known={tagNames} devices={devices} onClose={() => setPairing(null)} onToggle={(device, next) => send(device, switchCommand(next))} />
+    ) : shownSide === "tag" && shownTagging !== null ? (
+      <TagDevicesDialog
+        key={`tag-${shownTagging.run}`}
+        target={shownTagging.target}
+        width={INSPECTOR_WIDTH}
+        devices={shownTagging.target.kind === "add" ? devices.filter((device) => !device.tags.some((tag) => shownTagging.target.kind === "add" && tag.id === shownTagging.target.tag.id)) : devices}
+        taken={tagNames}
+        disabled={disabled}
+        onClose={() => setTagging(null)}
+        onSubmit={(name, deviceIds) => submitTagging(shownTagging.target, name, deviceIds)}
+      />
+    ) : (
+      inspector
+    );
 
   return (
-    <Page name="ghar" aside={inspector} asideOpen={inspected !== null} onAsideClose={() => setInspectedId(null)} asideWidth={INSPECTOR_WIDTH} dockAbove={DOCK_ABOVE}>
+    <Page name="ghar" aside={aside} asideOpen={side !== null} onAsideClose={closeSide} asideWidth={INSPECTOR_WIDTH} dockAbove={DOCK_ABOVE}>
       <PageHeader
         title="Ghar"
         meta={state.kind === "ready" ? houseLine(devices) : undefined}
@@ -301,7 +339,7 @@ export function GharPage() {
                   New tag
                 </Button>
               ) : null}
-              <Button tone="fill" size="lg" icon="plus" disabled={disabled} onClick={() => setPairing((current) => ({ run: (current?.run ?? 0) + 1 }))}>
+              <Button tone="fill" size="lg" icon="plus" disabled={disabled} aria-expanded={pairing !== null} onClick={startPairing}>
                 Add device
               </Button>
             </ButtonGroup>
@@ -310,28 +348,6 @@ export function GharPage() {
       />
       {state.kind === "ready" && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Ghar reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={retry} /> : null}
       {body}
-      {shownPairing === null ? null : (
-        <PairingSheet
-          key={shownPairing.run}
-          open={pairing !== null}
-          known={tagNames}
-          devices={devices}
-          onClose={() => setPairing(null)}
-          onToggle={(device, next) => send(device, switchCommand(next))}
-        />
-      )}
-      {shownTagging === null ? null : (
-        <TagDevicesDialog
-          key={shownTagging.run}
-          open={tagging !== null}
-          target={shownTagging.target}
-          devices={shownTagging.target.kind === "add" ? devices.filter((device) => !device.tags.some((tag) => shownTagging.target.kind === "add" && tag.id === shownTagging.target.tag.id)) : devices}
-          taken={tagNames}
-          disabled={disabled}
-          onClose={() => setTagging(null)}
-          onSubmit={(name, deviceIds) => submitTagging(shownTagging.target, name, deviceIds)}
-        />
-      )}
     </Page>
   );
 }

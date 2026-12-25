@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Dialog } from "../../shared/overlay/Dialog";
+import { GharPanel } from "./Panel";
 import { Button } from "../../shared/ui/Button";
 import { TextField } from "../../shared/ui/Field";
 import { Icon } from "../../shared/ui/Icon";
@@ -12,7 +12,6 @@ import { kindGlyph } from "./Pebble";
 export type TagDevicesTarget = { kind: "new"; preselected: string[] } | { kind: "add"; tag: GharTag };
 
 export type TagDevicesDialogProps = {
-  open: boolean;
   target: TagDevicesTarget;
   /** The devices to choose from: every device for a new tag, the ones not under the tag when adding. */
   devices: GharDevice[];
@@ -20,16 +19,18 @@ export type TagDevicesDialogProps = {
   taken: string[];
   /** Ghar is unreachable: nothing can be sent. */
   disabled: boolean;
+  /** The panel's width, the inspector's. */
+  width: number;
   onClose: () => void;
-  /** Send it; resolves true when Ghar accepted, which closes the dialog. `name` is the new tag's name, or the tag's own when adding. */
+  /** Send it; resolves true when Ghar accepted, which closes the panel. `name` is the new tag's name, or the tag's own when adding. */
   onSubmit: (name: string, deviceIds: string[]) => Promise<boolean>;
 };
 
 /**
- * Choose devices for a tag: a new tag gets a name and at least one device (Ghar keeps no tag without a device), a tag there is
+ * Choose devices for a tag, in the Ghar page's side panel: a new tag gets a name and at least one device (Ghar keeps no tag without a device), a tag there is
  * gets more of the devices it does not hold yet. It stays open when Ghar refuses, so what was chosen is not lost; the reason is the toast.
  */
-export function TagDevicesDialog({ open, target, devices, taken, disabled, onClose, onSubmit }: TagDevicesDialogProps) {
+export function TagDevicesDialog({ target, devices, taken, disabled, width, onClose, onSubmit }: TagDevicesDialogProps) {
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<string[]>(target.kind === "new" ? target.preselected : []);
   const [sending, setSending] = useState(false);
@@ -45,12 +46,10 @@ export function TagDevicesDialog({ open, target, devices, taken, disabled, onClo
     }
   };
   return (
-    <Dialog
-      open={open}
+    <GharPanel
       onClose={onClose}
       locked={sending}
-      scoped={false}
-      width={420}
+      width={width}
       title={target.kind === "new" ? "New tag" : `Add to ${target.tag.name}`}
       subtitle={target.kind === "new" ? "A tag groups devices so they switch and dim together." : undefined}
       footer={
@@ -58,9 +57,6 @@ export function TagDevicesDialog({ open, target, devices, taken, disabled, onClo
           <span role={clash ? "alert" : undefined} style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--error)" }}>
             {clash ? "A tag has that name" : ""}
           </span>
-          <Button tone="quiet" size="lg" disabled={sending} onClick={onClose}>
-            Cancel
-          </Button>
           <Button tone="fill" size="lg" disabled={!ready} onClick={() => void submit()}>
             {target.kind === "new" ? "Create tag" : chosen.length > 1 ? `Add ${chosen.length} devices` : "Add device"}
           </Button>
@@ -71,7 +67,7 @@ export function TagDevicesDialog({ open, target, devices, taken, disabled, onClo
       {devices.length === 0 ? (
         <span style={{ fontSize: 14, color: "var(--ink-muted)" }}>Every device is already under this tag.</span>
       ) : (
-        <div role="group" aria-label="Devices" className="scroll" style={{ display: "flex", flexDirection: "column", maxHeight: 320, margin: "0 -10px" }}>
+        <div role="group" aria-label="Devices" className="scroll" style={{ display: "flex", flexDirection: "column", margin: "0 -10px" }}>
           {devices.map((device) => (
             <CheckRow
               key={device.id}
@@ -84,6 +80,6 @@ export function TagDevicesDialog({ open, target, devices, taken, disabled, onClo
           ))}
         </div>
       )}
-    </Dialog>
+    </GharPanel>
   );
 }

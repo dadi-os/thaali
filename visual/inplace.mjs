@@ -207,6 +207,19 @@ export function inPlaceJobs() {
       `${ORIGIN}/system?fixtures=normal`,
     ),
     job(
+      "ghar-side-panels",
+      [
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "New tag")?.click(); 0` },
+        { wait: 900 },
+        shot("ghar-new-tag-panel"),
+        { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Add device")?.click(); 0` },
+        { wait: 900 },
+        shot("ghar-add-device-panel"),
+        { eval: `JSON.stringify([...document.querySelectorAll("[role=region]")].map((el) => el.getAttribute("aria-label")).concat([...document.querySelectorAll("[role=dialog]")].map(() => "dialog")))` },
+      ],
+      `${ORIGIN}/ghar?fixtures=normal`,
+    ),
+    job(
       "ghar-tag-rename",
       [
         { eval: measure("shown", "label", "all lights", ".ghar-row") },
