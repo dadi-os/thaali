@@ -4,14 +4,14 @@ import type { NasFileEntry, NasWebTab, NasWebViewState } from "../../../../types
 import type { GitIndex } from "../git/status";
 import type { Session } from "./session";
 
-/** What the parts of one IDE tab share: its tab and session, the rail, the actions on entries and the ways to ask for the palettes. */
+/** What the parts of one IDE tab share: its tab and session, the actions on entries and the ways to ask for the palettes. */
 export type Ide = {
   tab: NasWebTab;
   session: Session;
-  railOpen: boolean;
   /** Whether dotfiles are listed, in the tree and in folders. */
   hidden: boolean;
-  toggleRail: () => void;
+  /** Closes the tab on this device once what is unsaved has been saved; its row stays. */
+  close: () => void;
   /** The actions on an entry (null is the tree's own space); `at` is where they were asked from, which is where a rename is typed; `clicks` is set by a surface where a click opens the entry and a Cmd/Ctrl-click or middle click opens it in a new tab (the tree), which leave those rows out. */
   actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header", clicks?: boolean) => ActionList;
   /** Keeps the name typed for {@link Session.naming} (it rejects with the reason the box gave), or leaves it. */

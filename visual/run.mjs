@@ -983,7 +983,7 @@ function webJobs() {
  */
 function fileTabJobs() {
   const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
-  const job = (name, steps, extra = {}) => ({ name: `flow-file-tab-${name}`, url: `${ORIGIN}/?fixtures=web-files`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-file-tab-${name}.png` }], ...extra });
+  const job = (name, steps, extra = {}) => ({ name: `flow-file-tab-${name}`, url: `${ORIGIN}/?fixtures=web-files`, width: 1440, height: 900, settleMs: 6000, steps: [...steps, { shot: `flow-file-tab-${name}.png` }], ...extra });
   const row = (suffix) => ({ eval: `document.querySelector('[role=treeitem][data-path$="${suffix}"]')?.click(); 0` });
   const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
@@ -1006,6 +1006,7 @@ function fileTabJobs() {
     job("git-ghost", [...inSrc, row("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),
+    job("enter-folder", [...project, { eval: `(() => { const el = document.querySelector('[role=treeitem][data-path$="/src"]'); for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); })(); 0` }, wait]),
     job("file-menu", [...inSrc, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
     job("folders-open", [...inSrc, row("/components"), { wait: 500 }, row("/src/components/Card.tsx"), wait]),
     job("markdown", [open("dadi-notes.md"), wait]),
@@ -1027,10 +1028,8 @@ function fileTabJobs() {
     job("two-files-unsaved", [...edit, type("// mine\n"), { wait: 300 }, row("/src/App.tsx"), wait]),
     job("search", [...project, key("f", { metaKey: true, altKey: true }), { wait: 500 }, field("input[aria-label='Search in files']", "session"), { wait: 1200 }]),
     job("go-to-file", [...project, key("o", { metaKey: true }), { wait: 600 }, field("input[role=combobox]", "card"), { wait: 600 }]),
-    job("rail-hidden", [...inSrc, key("b", { metaKey: true }), { wait: 600 }]),
     job("failed", [{ eval: "window.__fixtures.failFiles(500); 0" }, open("thaali"), wait]),
     job("narrow", project, { width: 700, height: 800 }),
-    job("narrow-rail-open", [...project, key("b", { metaKey: true }), { wait: 600 }], { width: 700, height: 800 }),
     job("pinned-away", [open("thaali"), wait, row("/src"), { wait: 400 }, row("/src/main.tsx"), wait, { eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.getAttribute("aria-label") === "main.tsx")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); 0` }, { wait: 1200 }]),
   ];
 }
@@ -1041,7 +1040,7 @@ function fileTabJobs() {
  * the Interrupt button in its toolbar, idle, asking), with the agents' workspace opened to show browser and terminal tabs together.
  */
 function terminalTabJobs() {
-  const job = (name, steps, extra = {}) => ({ name: `flow-terminal-${name}`, url: `${ORIGIN}/?fixtures=web-terminals`, width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-terminal-${name}.png` }], ...extra });
+  const job = (name, steps, extra = {}) => ({ name: `flow-terminal-${name}`, url: `${ORIGIN}/?fixtures=web-terminals`, width: 1440, height: 900, settleMs: 6000, steps: [...steps, { shot: `flow-terminal-${name}.png` }], ...extra });
   const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]:not([data-agent])")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
   const agent = (workspace, text) => [{ eval: 'document.querySelector(".web-side [data-agent-folder] [aria-expanded]")?.click(); 0' }, { wait: 500 }, { eval: `[...document.querySelectorAll("button[data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(workspace)}))?.click(); 0` }, { wait: 600 }, ...(text === undefined ? [] : [{ eval: `[...document.querySelectorAll("[role=listitem][data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 3200 }])];
   const wait = { wait: 3200 };

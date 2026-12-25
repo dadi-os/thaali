@@ -43,10 +43,11 @@ export function placeOf(tab: NasWebTab, here: Here = {}): string {
   return tab.kind === "file" ? (here.file ?? tab.path ?? "") : tab.kind === "terminal" ? (tab.terminal?.cwd ?? "") : tab.url;
 }
 
-/** Whether a pinned tab is somewhere other than its home. */
+/** Whether a pinned tab is somewhere other than its home. The lines a file link names are not another place. */
 export function isAway(tab: NasWebTab, here: Here = {}): boolean {
   const home = homeOf(tab);
-  return home !== "" && placeOf(tab, here) !== home;
+  const at = (place: string) => (tab.kind === "file" ? place.replace(/#.*$/, "") : place);
+  return home !== "" && at(placeOf(tab, here)) !== at(home);
 }
 
 /** What Update pinned tab needs for a file or terminal tab: sending the new home to Nas, and the words of a failure. */

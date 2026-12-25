@@ -104,7 +104,6 @@
         { "id": "tab.copyTabLink", "text": "Copy Tab Link", "accel": "CmdOrCtrl+Shift+L" },
         { "id": "file.copyLink", "text": "Copy File Link", "accel": "CmdOrCtrl+Alt+C" },
         { "id": "file.reveal", "text": "Reveal in File Tree", "accel": "CmdOrCtrl+Shift+E" },
-        { "id": "file.toggleTree", "text": "Toggle File Tree", "accel": "CmdOrCtrl+B" },
         { "id": "file.searchInFiles", "text": "Search in Files", "accel": "CmdOrCtrl+Alt+F" },
         { "id": "terminal.clear", "text": "Clear Terminal", "accel": "CmdOrCtrl+Alt+K" },
         { "id": "site.permissions", "text": "Site Permissions…" },

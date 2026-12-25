@@ -1,7 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import { stepDoc, type Doc, type DocEvent } from "../doc";
 import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
-import type { NasFileEntry } from "../../../../types/nas";
+import type { NasFileEntry, NasWebViewState } from "../../../../types/nas";
 import type { Undoable } from "../../../../contexts/undo";
 import { opensFor, type GonePlace } from "./model";
 
@@ -16,6 +16,10 @@ const LANDED_MS = 1_200;
 
 /** Where a request to show a place in a file lands: the line, and the column when the request knows it. `nonce` makes a repeated request to the same place count again. */
 export type Reveal = { path: string; line: number; col: number; nonce: number; /** The last line of a range (`#L40-L52`); absent for a single place. */ endLine?: number };
+
+/** The most open files and open folders the box keeps in a tab's view state. */
+const OPEN_MAX = 50;
+const EXPANDED_MAX = 200;
 
 /** How far back the trail of shown places is kept. */
 const TRAIL_MAX = 50;
@@ -40,7 +44,8 @@ export class Session {
   gone: Gone | null = null;
   /** Saves what the file on show holds unsaved, now; set by the document on show and awaited before the tab is hidden. */
   flusher: (() => Promise<void>) | null = null;
-  private trail: string[];
+  /** Each place shown, with the root the tree had then, so stepping back out of a folder that was gone into brings its tree back. */
+  private trail: Array<{ path: string; root: string }>;
   private at = 0;
   private version = 0;
   private readonly listeners = new Set<() => void>();
@@ -48,7 +53,7 @@ export class Session {
   constructor(root: string, current: string) {
     this.root = root;
     this.current = current;
-    this.trail = [current];
+    this.trail = [{ path: current, root }];
     this.expandFor(current);
   }
 
@@ -68,15 +73,45 @@ export class Session {
     opensFor(this.root, path).forEach((folder) => this.expanded.add(folder));
   }
 
-  /** Shows `path` and puts it on the trail; its folders open in the tree. A place already on show only moves the reveal. */
+  /** Whether `path` is the root or somewhere under it. */
+  private holds(path: string): boolean {
+    return path === this.root || path.startsWith(`${this.root}/`);
+  }
+
+  /** Goes into `folder`: it becomes the root of the tree and the place on show. Back comes out again. */
+  enter(folder: string): void {
+    this.root = folder;
+    this.current = folder;
+    this.push();
+    this.expandFor(folder);
+    this.changed();
+  }
+
+  private push(): void {
+    this.trail = [...this.trail.slice(0, this.at + 1), { path: this.current, root: this.root }].slice(-TRAIL_MAX);
+    this.at = this.trail.length - 1;
+  }
+
+  /** Shows what a link names: a folder outside the tree is gone into, anything else is shown in the tree that holds it. */
+  visit(target: { path: string; folder: boolean; line?: { from: number; to: number } }): void {
+    if (target.folder && !this.holds(target.path)) {
+      this.enter(target.path);
+    } else {
+      this.show(target.path, target.line && { line: target.line.from, endLine: target.line.to });
+    }
+  }
+
+  /** Shows `path` and puts it on the trail; its folders open in the tree, which moves to the folder of a place outside it. A place already on show only moves the reveal. */
   show(path: string, place?: { line: number; col?: number; endLine?: number }): void {
     if (place !== undefined) {
       this.reveal = { path, line: place.line, col: place.col ?? 1, ...(place.endLine === undefined ? {} : { endLine: place.endLine }), nonce: (this.reveal?.nonce ?? 0) + 1 };
     }
     if (path !== this.current) {
-      this.trail = [...this.trail.slice(0, this.at + 1), path].slice(-TRAIL_MAX);
-      this.at = this.trail.length - 1;
       this.current = path;
+      if (!this.holds(path) && path.startsWith(`${BOX_HOME}/`)) {
+        this.root = parentPath(path);
+      }
+      this.push();
     }
     this.expandFor(path);
     this.changed();
@@ -89,7 +124,8 @@ export class Session {
       return false;
     }
     this.at = next;
-    this.current = this.trail[next]!;
+    this.current = this.trail[next]!.path;
+    this.root = this.trail[next]!.root;
     this.expandFor(this.current);
     this.changed();
     return true;
@@ -105,7 +141,7 @@ export class Session {
 
   /** The places shown before, newest first, each once; the place on show is not among them. */
   recent(): string[] {
-    return [...new Set([...this.trail].reverse())].filter((path) => path !== this.current);
+    return [...new Set(this.trail.map((held) => held.path).reverse())].filter((path) => path !== this.current);
   }
 
   toggle(path: string, open: boolean): void {
@@ -150,6 +186,7 @@ export class Session {
   /** Roots the tree at `root`: the folder above, or the one the tab opened at. The place on show stays. */
   reroot(root: string): void {
     this.root = root;
+    this.trail[this.at] = { path: this.current, root };
     this.expandFor(this.current);
     this.changed();
   }
@@ -216,10 +253,17 @@ export class Session {
     const expanded = [...this.expanded].map(rebase);
     this.expanded.clear();
     expanded.forEach((path) => this.expanded.add(path));
-    this.trail = this.trail.map(rebase);
+    this.trail = this.trail.map((held) => ({ path: rebase(held.path), root: rebase(held.root) }));
     this.current = rebase(this.current);
     this.root = rebase(this.root);
     this.changed();
+  }
+
+  /** What the box remembers of the tab besides its place: the open files, which of them is on show (none while a folder or an unread file is; the tab's path says that), and the open folders. */
+  viewState(): Pick<NasWebViewState, "open_files" | "active" | "expanded"> {
+    const open = [...this.docs.keys()].filter((path) => path !== this.current).slice(1 - OPEN_MAX);
+    const reading = this.docs.has(this.current);
+    return { open_files: reading ? [...open, this.current] : open, active: reading ? this.current : undefined, expanded: [...this.expanded].slice(-EXPANDED_MAX) };
   }
 
   /** The paths with unsaved edits. */

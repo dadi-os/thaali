@@ -19,8 +19,10 @@ import { withGhosts } from "../git/status";
 import { Header } from "./Header";
 import { windowOf } from "./model";
 
-const ROW = 32;
-const COLUMNS = "grid grid-cols-[minmax(0,1fr)_96px_80px] items-center gap-3 px-5";
+const ROW = 38;
+/** Name, modified and size; in a folder under 420 px wide, the name alone. */
+const COLUMNS = "grid grid-cols-[minmax(0,1fr)_96px_80px] items-center gap-3 px-5 @max-[420px]:grid-cols-1";
+const WIDE = "@max-[420px]:hidden";
 
 /**
  * A folder as the stage shows it: its entries in a list by name, modified or size, the rows in view only (a folder of thousands costs what one of ten does) (finding is the address's, above it).
@@ -92,9 +94,9 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
       case "ready":
         return (
           <>
-            <div className={`${COLUMNS} h-8 flex-none border-b border-rule text-[11.5px] text-ink-faint`}>
+            <div className={`${COLUMNS} h-9 flex-none border-b border-rule text-[11.5px] text-ink-faint`}>
               {(["name", "modified", "size"] as const).map((key) => (
-                <button key={key} type="button" onClick={() => setSort(nextSort(sort, key))} className={`ui-trans flex items-center gap-1 hover:text-ink-muted ${key === "size" ? "justify-end" : ""} ${sort.key === key ? "text-ink-muted" : ""}`}>
+                <button key={key} type="button" onClick={() => setSort(nextSort(sort, key))} className={`ui-trans flex items-center gap-1 hover:text-ink-muted ${key === "size" ? "justify-end" : ""} ${key === "name" ? "" : WIDE} ${sort.key === key ? "text-ink-muted" : ""}`}>
                   {key === "name" ? "Name" : key === "modified" ? "Modified" : "Size"}
                   {sort.key === key ? <span aria-hidden>{sort.descending ? "↓" : "↑"}</span> : null}
                 </button>
@@ -131,8 +133,8 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
                             return mark === undefined ? null : <span className="ml-2 inline-flex align-middle"><GitMarkView mark={mark} folder={folder} /></span>;
                           })()}
                         </span>
-                        <span className="font-numeric text-[12px] text-ink-faint">{modifiedLabel(row)}</span>
-                        <span className="text-right font-numeric text-[12px] text-ink-faint">{sizeLabel(row)}</span>
+                        <span className={`font-numeric text-[12px] text-ink-faint ${WIDE}`}>{modifiedLabel(row)}</span>
+                        <span className={`text-right font-numeric text-[12px] text-ink-faint ${WIDE}`}>{sizeLabel(row)}</span>
                       </div>
                     );
                   })}
@@ -145,7 +147,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
   })();
 
   return (
-    <div {...context} ref={list} tabIndex={0} onKeyDown={keys} className="flex min-h-0 flex-1 flex-col outline-none">
+    <div {...context} ref={list} tabIndex={0} onKeyDown={keys} className="@container flex min-h-0 flex-1 flex-col outline-none">
       <Header
         path={path}
         entry={entry}

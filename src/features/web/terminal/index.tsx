@@ -105,7 +105,8 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       })
       .catch(failed("Couldn’t start a new terminal"));
   };
-  useMenuAction("tab.close", () => (places.hide(tab.id), setOpenTab(null)), isMac);
+  const hide = () => (places.hide(tab.id), setOpenTab(null));
+  useMenuAction("tab.close", hide, isMac);
   useEffect(() => places.show(tab.id), [tab.id]);
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
   useMenuAction("terminal.clear", () => controls.current?.clear());
@@ -184,6 +185,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
         )}
         <IconButton icon="search" label="Find in scrollback (⌘F)" onClick={() => void runMenuAction("find.open")} />
         <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
+        <IconButton icon="close" label="Close tab" iconSize={16} className="ml-1" onClick={hide} />
       </header>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {starting ? (

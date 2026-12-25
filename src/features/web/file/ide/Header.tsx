@@ -20,7 +20,7 @@ export type HeaderProps = {
   path: string;
   /** The entry, for the actions menu; null while it is not known (loading, gone). */
   entry: NasFileEntry | null;
-  /** What the file is doing now: Editing, Saving, who changed it. Shown at the end of the bar, in the hint's place. */
+  /** What the file is doing now: Editing, Saving, who changed it. Shown beside the address, in the place of the facts. */
   status?: ReactNode;
   /** The quiet facts of what is shown: a folder's item count, a file's size. */
   facts?: ReactNode;
@@ -62,14 +62,14 @@ export function branchWords(git: GitIndex): { short: string; tip: string } {
 }
 
 /**
- * The file tab's heading, the same in a folder and in a file so nothing moves between them: the file tree toggle; the
- * address, a search bar that reads as where you are (each folder in it goes there) and turns into the finder when pressed
- * anywhere else or on ⌘O (typed over in place, matches hanging under it); then, at the right, the quiet facts of what is
- * shown, the branch, copy path and the ellipsis menu. Only the facts change from a folder to a file. In a narrow tab the
- * facts give way first, then the branch, then the bar's hint.
+ * The file tab's heading, one bar as a page's is and the same in a folder and in a file so nothing moves between them: back
+ * and forward along the places shown; the address, which reads as where you are (each folder in it goes there) and turns into
+ * the finder when pressed anywhere else or on ⌘O (typed over in place, matches hanging under it); what the file is doing, or
+ * the quiet facts of what is shown; then, at the right, the branch, copy path, the ellipsis menu and, last, the X that closes
+ * the tab. In a narrow tab the facts give way first, then the branch.
  */
 export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) {
-  const { session, railOpen, toggleRail, actionsFor, naming, git } = useIde();
+  const { session, close: closeTab, actionsFor, naming, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const openBox = useOpenFile();
   const renaming = session.naming?.kind === "rename" && session.naming.at === "header" && session.naming.entry.path === path ? session.naming.entry : null;
@@ -104,9 +104,6 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
     if (node !== null && node.scrollWidth > node.clientWidth + 1 && skip < parts.length - 1) {
       setSkip(skip + 1);
     }
-    // The hint is read whole or not at all: it takes the room the address leaves, and goes when that is too little for it.
-    const hint = bar.current?.querySelector<HTMLElement>(".file-address__hint");
-    if (hint) hint.style.visibility = hint.scrollWidth > hint.clientWidth ? "hidden" : "";
   });
   const [under, setUnder] = useState({ left: 0, width: 0 });
   useLayoutEffect(() => {
@@ -144,12 +141,14 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
   const dirty = git !== null && git.files.size > 0;
   return (
     <div className="file-head relative z-20 flex-none">
-      <header className="flex h-12 items-center gap-1.5 border-b border-rule px-2">
-        <IconButton icon="folder" label={railOpen ? "Hide file tree (⌘B)" : "Show file tree (⌘B)"} selected={railOpen} onClick={toggleRail} />
+      <header data-web-toolbar="" className="flex h-11 items-center gap-0.5 border-b border-rule px-2">
+        <IconButton icon="back" label="Back" disabled={!session.canBack} onClick={() => void session.go(-1)} />
+        <IconButton icon="chevron" label="Forward" disabled={!session.canForward} onClick={() => void session.go(1)} />
         <div
           ref={bar}
           role="search"
           aria-label="Find a file or folder"
+          title={finding || renaming !== null ? undefined : "Go to a file or folder (⌘O)"}
           data-open={finding ? "" : undefined}
           className="search-field search-field--compact file-address"
           onClick={(event) => {
@@ -202,14 +201,11 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
                     ),
                   )}
               </nav>
-              {status === undefined ? <span aria-hidden className="file-address__hint">Search files and folders</span> : <span className="file-address__status">{status}</span>}
-              <span aria-hidden className="dkbd file-address__key">⌘O</span>
             </>
           )}
         </div>
-        <span className="file-head__facts">
-          {facts}
-        </span>
+        {status === undefined ? <span className="file-head__facts">{facts}</span> : <span className="file-head__status">{status}</span>}
+        <span className="flex-1" />
         {branch === null ? null : (
           <span className="file-head__branch" title={branch.tip}>
             {dirty ? <span aria-hidden className="file-head__dirty" /> : null}
@@ -218,6 +214,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
         )}
         <IconButton icon="copy" label="Copy path (⇧⌘C)" onClick={() => void runMenuAction("tab.copyLink")} />
         <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
+        <IconButton icon="close" label="Close tab" iconSize={16} className="ml-1" onClick={closeTab} />
         <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
       </header>
       <AnimatePresence>

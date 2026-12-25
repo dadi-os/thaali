@@ -46,6 +46,7 @@ export const webOutbox = new Outbox({
     setWarning({ key: "web-outbox", tone: "info", module: "system", label: "Changes waiting", detail: "The box isn’t answering. Your tab and workspace changes are kept and will reach it." });
   },
   settled: () => clearWarning("web-outbox"),
+  dropped: (label, error) => logLine("error", `web change dropped: ${label}: ${failureWords(error)}`, "web_outbox_dropped"),
   failed: (label, error, retry) => {
     const reason = failureWords(error);
     clearWarning("web-outbox");

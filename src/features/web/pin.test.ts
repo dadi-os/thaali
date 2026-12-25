@@ -93,6 +93,7 @@ describe("pinned file and terminal tabs as bookmarks", () => {
   it("is away when the IDE shows another place, or the shell is in another directory", () => {
     expect(isAway(file())).toBe(false);
     expect(isAway(file(), { file: "file:///var/home/ankur/projects/thaali/src/main.tsx" })).toBe(true);
+    expect(isAway(file({ pinned_path: "file:///a/b.md#L40-L52" }), { file: "file:///a/b.md" })).toBe(false);
     expect(placeOf(file(), {})).toBe("file:///var/home/ankur/projects/thaali/");
     expect(isAway(shell())).toBe(false);
     expect(isAway(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/ankur/Inbox" } }))).toBe(true);

@@ -37,6 +37,8 @@ export type OutboxDeps = {
   reconnecting: () => void;
   /** The queue is empty again. */
   settled: () => void;
+  /** A note of where a file tab was left was given up on: it is logged and not shown. */
+  dropped: (label: string, error: unknown) => void;
   /** A change finally could not be reconciled. */
   failed: (label: string, error: unknown, retry: () => void) => void;
 };
@@ -194,8 +196,15 @@ export class Outbox {
           if (!(error instanceof ApiError && error.status === 404)) {
             entry.attempts += 1;
             if (!isTransient(error) || entry.attempts >= MAX_ATTEMPTS) {
-              entry.failed = error instanceof Error ? error.message : String(error);
               this.entries = this.entries.filter((e) => e !== entry);
+              if (aloneKey(entry.op) !== null) {
+                // Where a file tab was left is the app's own note, which the next one replaces: nothing for a person to retry.
+                this.changed();
+                this.deps.dropped(entry.label, error);
+                entry.fail?.(error);
+                continue;
+              }
+              entry.failed = error instanceof Error ? error.message : String(error);
               this.entries.push(entry);
               if (entry.fail?.(error) !== true) {
                 this.deps.failed(entry.label, error, () => this.retry());

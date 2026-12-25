@@ -21,8 +21,8 @@ import { useIde } from "./context";
 import { GitMarkView } from "../git/GitMarkView";
 import { withGhosts } from "../git/status";
 
-/** One row's height: the tree is condensed, names with only indentation to set them apart. */
-export const ROW = 24;
+/** One row's height. */
+export const ROW = 30;
 
 /** The id of the row something new is named in. */
 const DRAFT = "draft:new";
@@ -39,9 +39,9 @@ export type TreeProps = {
 };
 
 /**
- * The condensed file tree of an IDE tab: the root's folders and files by name, folders opened in place and listed on demand, one request each, answered from the cache the explorer and the live follow share.
+ * The file tree of an IDE tab: the root's folders and files by name, folders opened in place and listed on demand, one request each, answered from the cache the explorer and the live follow share.
  * Drawn by the shared Tree, which draws only the rows in view and follows the ARIA tree keys; a press opens a file or shows a folder
- * and opens it in place; Cmd-click opens it in a tab of its own; the right button offers the file actions.
+ * and opens it in place, and a double press goes into the folder, which becomes the root; Cmd-click opens it in a tab of its own; the right button offers the file actions.
  */
 export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
   const { git, naming: name } = useIde();
@@ -132,6 +132,10 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
       onOpenInTab(row.entry);
       return;
     }
+    if ("detail" in event && event.detail > 1) {
+      if (event.detail === 2 && row.entry.kind === "folder") session.enter(row.path);
+      return;
+    }
     if (row.entry.kind === "folder") {
       session.toggle(row.path, !(row.open && session.current === row.path));
     }
@@ -160,6 +164,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
       virtual
       label="Files"
       rowHeight={ROW}
+      text="text-[13.5px]"
       rows={treeData}
       activeId={draftIn !== null ? DRAFT : naming?.kind === "rename" && naming.at === "tree" ? naming.entry.path : session.current}
       containerProps={context}

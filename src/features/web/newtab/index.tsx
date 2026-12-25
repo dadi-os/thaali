@@ -8,12 +8,13 @@ import { ApiError } from "../../../shared/api/errors";
 import { useFoundFiles } from "../../../shared/components/Files";
 import { CandidateLine, GroupHeading } from "../../../shared/components/LinkMenu/CandidateLine";
 import { focusApp } from "../../../shared/desktop/browser";
-import { useMenuAction } from "../../../shared/desktop/menu";
+import { runMenuAction, useMenuAction } from "../../../shared/desktop/menu";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { agentsQueryOptions } from "../../../shared/hooks/useEvents";
 import { nearEnd, useListNav } from "../../../shared/interaction/useListNav";
 import { useSettledEnter } from "../../../shared/interaction/useSettledEnter";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
+import { IconButton } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
 import { useSearchEngine } from "../address";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -156,6 +157,7 @@ export function NewTab({ tree, tab }: NewTabProps) {
 
   return (
     <div className="absolute inset-0 flex flex-col bg-[var(--bone)]" data-new-tab="">
+      <IconButton icon="close" label="Close tab" iconSize={16} className="absolute top-1.5 right-2" onClick={() => void runMenuAction("tab.close")} />
       <div className="mx-auto flex min-h-0 w-full max-w-[640px] flex-1 flex-col gap-2 px-6 pt-12 pb-4">
         <h1 className="sr-only">New tab</h1>
         <label className="flex h-11 flex-none items-center gap-3 rounded-[12px] bg-sage-fill px-3.5 text-ink-muted ui-trans focus-within:bg-[var(--hl-on)]">

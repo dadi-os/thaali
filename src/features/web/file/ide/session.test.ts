@@ -52,4 +52,39 @@ describe("Session", () => {
     expect(session.landed).toBeNull();
     vi.useRealTimers();
   });
+
+  it("names the file on show to the box only once it is open, and never a folder", () => {
+    const session = new Session(R, `${R}/a.md`);
+    expect(session.viewState()).toMatchObject({ open_files: [], active: undefined });
+    session.adopt(`${R}/a.md`, {} as never);
+    expect(session.viewState()).toMatchObject({ open_files: [`${R}/a.md`], active: `${R}/a.md` });
+    session.show(`${R}/src`);
+    expect(session.viewState()).toMatchObject({ open_files: [`${R}/a.md`], active: undefined });
+    for (let i = 0; i < 80; i += 1) session.adopt(`${R}/${i}.md`, {} as never);
+    session.show(`${R}/a.md`);
+    expect(session.viewState().open_files).toHaveLength(50);
+    expect(session.viewState().open_files).toContain(`${R}/a.md`);
+  });
+
+  it("goes into a folder, which becomes the root, and Back comes out to the tree there was", () => {
+    const session = new Session(R, `${R}/a.md`);
+    session.enter(`${R}/src`);
+    expect([session.root, session.current]).toEqual([`${R}/src`, `${R}/src`]);
+    session.show(`${R}/src/x.ts`);
+    expect(session.go(-1)).toBe(true);
+    expect(session.go(-1)).toBe(true);
+    expect([session.root, session.current]).toEqual([R, `${R}/a.md`]);
+    expect(session.go(1)).toBe(true);
+    expect(session.root).toBe(`${R}/src`);
+  });
+
+  it("moves the tree to a place outside it: into a folder, or to the folder that holds a file", () => {
+    const session = new Session(`${R}/src`, `${R}/src/x.ts`);
+    session.visit({ path: `${R}/docs/guide.md`, folder: false });
+    expect(session.root).toBe(`${R}/docs`);
+    session.visit({ path: R, folder: true });
+    expect([session.root, session.current]).toEqual([R, R]);
+    session.visit({ path: `${R}/src`, folder: true });
+    expect(session.root).toBe(R);
+  });
 });

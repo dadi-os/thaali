@@ -23,7 +23,7 @@ export type TreeProps = {
   rows: readonly TreeRowData[];
   /** The tree's accessible name. */
   label: string;
-  /** A row's height in px: 28 is the default look, 24 the condensed file tree, 40 a roomy pane. A CSS length (`var(--web-row-h)`) is allowed in a tree that is not virtual. */
+  /** A row's height in px: 28 is the default look, 30 the file tab's tree, 40 a roomy pane. A CSS length (`var(--web-row-h)`) is allowed in a tree that is not virtual. */
   rowHeight?: number | string;
   /** The folder glyph's box in px, which the guide lines are centred on. */
   glyph?: number;

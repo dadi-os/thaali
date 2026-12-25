@@ -627,9 +627,10 @@
   }
 
   .search-field--compact.file-address {
-    flex: 1 1 0;
+    flex: 0 1 460px;
     width: auto;
-    min-width: 0;
+    min-width: 120px;
+    margin: 0 6px;
     cursor: text;
     font-size: 13px;
   }
@@ -652,30 +653,12 @@
     white-space: nowrap;
   }
 
-  .file-address__hint {
-    flex: 1 1 0;
-    min-width: 0;
-    overflow: hidden;
-    white-space: nowrap;
-    padding-left: 10px;
-    color: var(--ink-ghost);
-  }
-
-  .file-address__status {
+  .file-head__status {
     flex: none;
-    margin-left: auto;
-    padding-left: 10px;
+    padding: 0 8px;
     font-size: 12.5px;
     color: var(--ink-muted);
     white-space: nowrap;
-  }
-
-  .file-address__status + .file-address__key {
-    margin-left: 0;
-  }
-
-  .file-address__key {
-    margin-left: auto;
   }
 
   .file-finder {
@@ -692,9 +675,8 @@
     display: flex;
     flex: none;
     align-items: baseline;
-    justify-content: flex-end;
     gap: 10px;
-    width: 72px;
+    padding: 0 8px;
     overflow: hidden;
     white-space: nowrap;
     font-size: 12.5px;
@@ -731,7 +713,7 @@
     background: var(--due-ink);
   }
 
-  /* A narrow tab gives way from the right of the address inward: the facts, then the branch, then the bar's hint and key. */
+  /* A narrow tab gives way from the right of the address inward: the facts, then the branch. */
   @container (max-width: 520px) {
     .file-head__facts {
       display: none;
@@ -739,9 +721,7 @@
   }
 
   @container (max-width: 420px) {
-    .file-head__branch,
-    .file-address__hint,
-    .file-address__key {
+    .file-head__branch {
       display: none;
     }
   }

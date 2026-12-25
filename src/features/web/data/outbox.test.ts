@@ -9,7 +9,7 @@ const memory = () => {
 };
 const refused = (status: number) => new ApiError("no", "http://nas.dadi", "r", status);
 const make = (send: OutboxDeps["send"]) => {
-  const deps = { send: vi.fn(send), sleep: vi.fn(async () => undefined), storage: memory(), reconnecting: vi.fn(), settled: vi.fn(), failed: vi.fn() } satisfies OutboxDeps;
+  const deps = { send: vi.fn(send), sleep: vi.fn(async () => undefined), storage: memory(), reconnecting: vi.fn(), settled: vi.fn(), dropped: vi.fn(), failed: vi.fn() } satisfies OutboxDeps;
   return { deps, box: new Outbox(deps) };
 };
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -68,6 +68,22 @@ describe("the web outbox", () => {
     expect(deps.failed).toHaveBeenCalledOnce();
   });
 
+  it.each([{ view_state: {} }, { path: "file:///a/" }])("drops a refused note of where a file tab was left without a word on screen: %j", async (body) => {
+    const { deps, box } = make(async () => {
+      throw refused(400);
+    });
+    const fail = vi.fn();
+    box.enqueue({ kind: "patch", id: "t", body }, "follow the file tab", undefined, fail);
+    await flush();
+    expect(deps.failed).not.toHaveBeenCalled();
+    expect(deps.dropped).toHaveBeenCalledOnce();
+    expect(fail).toHaveBeenCalledOnce();
+    expect(JSON.parse(deps.storage.getItem("thaali.webOutbox")!)).toEqual([]);
+    box.retry();
+    await flush();
+    expect(deps.send).toHaveBeenCalledOnce();
+  });
+
   it("gives up after its attempts and offers Retry, which sends again", async () => {
     let fail = true;
     const { deps, box } = make(async () => {
@@ -84,12 +100,12 @@ describe("the web outbox", () => {
 
   it("merges queued patches of one tab, and keeps the queue across a restart", async () => {
     const storage = memory();
-    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { pinned: true } }, "pin the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { after: "x" } }, "move the tab");
     const sent: OutboxOp[] = [];
-    const again = new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const again = new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     await flush();
     expect(sent).toEqual([
       { kind: "delete", id: "first" },
@@ -100,13 +116,13 @@ describe("the web outbox", () => {
 
   it("sends a view state alone: it never merges with a pin, and a newer one replaces the older", async () => {
     const storage = memory();
-    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
     stuck.enqueue({ kind: "patch", id: "t", body: { pinned: true } }, "pin the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "edit" } } }, "remember the view");
     const sent: OutboxOp[] = [];
-    new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     await flush();
     expect(sent).toEqual([
       { kind: "delete", id: "first" },
@@ -117,13 +133,13 @@ describe("the web outbox", () => {
 
   it("keeps a current path apart from a view state and from a pin", async () => {
     const storage = memory();
-    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { path: "file:///a/" } }, "follow");
     stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
     stuck.enqueue({ kind: "patch", id: "t", body: { path: "file:///b/" } }, "follow");
     const sent: OutboxOp[] = [];
-    new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     await flush();
     expect(sent).toEqual([
       { kind: "delete", id: "first" },
@@ -133,7 +149,7 @@ describe("the web outbox", () => {
   });
 
   it("makes a folder before the tabs put in it, merges its renames and moves, and shows it while it is unsent", async () => {
-    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage: memory(), reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage: memory(), reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     const folder = { id: "f-0000000a", workspace_id: "w", name: "New folder", order: 0 } satisfies NasWebFolder;
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: folder.name }, folder }, "create the folder");
@@ -141,7 +157,7 @@ describe("the web outbox", () => {
     stuck.enqueue({ kind: "folder", id: folder.id, body: { order: 2 } }, "move the folder");
     expect(stuck.creatingFolders()).toEqual([folder]);
     const sent: OutboxOp[] = [];
-    const again = new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage: { getItem: () => JSON.stringify([{ op: { kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: "New folder" }, folder }, label: "x" }, { op: { kind: "folder", id: folder.id, body: { name: "Course", order: 2 } }, label: "y" }]), setItem: () => undefined }, reconnecting: () => undefined, settled: () => undefined, failed: () => undefined });
+    const again = new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage: { getItem: () => JSON.stringify([{ op: { kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: "New folder" }, folder }, label: "x" }, { op: { kind: "folder", id: folder.id, body: { name: "Course", order: 2 } }, label: "y" }]), setItem: () => undefined }, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     await flush();
     expect(sent.map((op) => op.kind)).toEqual(["newFolder", "folder"]);
     expect(again.creatingFolders()).toEqual([]);

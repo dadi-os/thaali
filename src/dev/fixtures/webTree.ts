@@ -1,5 +1,5 @@
 import { ApiError } from "../../shared/api/errors";
-import type { NasWebTab, NasWebTree } from "../../types/nas";
+import type { NasWebTab, NasWebTree, NasWebViewState } from "../../types/nas";
 import type { NasWebTabTarget } from "../../shared/api/nas/web";
 import { becomeTab, newTabOf, withMadeTab } from "../../features/web/data/newTab";
 import type { Scenario } from "../scenario";
@@ -9,6 +9,18 @@ const REQUEST_ID = "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57";
 
 function fail(status: number, type: string, message: string): ApiError {
   return new ApiError(`HTTP ${status}: ${JSON.stringify({ error: { type, message } })}`, "http://nas.dadi", REQUEST_ID, status);
+}
+
+/** Refuses the file tab paths and view states Nas refuses, in its words, so a request only the real box would turn down fails here too. */
+function checkFileTab(input: Record<string, unknown>): void {
+  const canonical = (path: string) => /^(file:\/\/)?\/([^/]+(\/[^/]+)*\/?)?$/.test(path) && !path.split("/").some((part) => part === "." || part === "..");
+  if (typeof input.path === "string" && !canonical(input.path)) throw fail(400, "invalid_request", `path "${input.path}" is not canonical`);
+  const view = input.view_state as NasWebViewState | undefined;
+  if (view === undefined) return;
+  const open = view.open_files ?? [];
+  if (open.length > 50 || (view.expanded ?? []).length > 200) throw fail(400, "invalid_request", "view_state holds at most 50 open files and 200 expanded folders");
+  if (![...open, ...(view.expanded ?? [])].every(canonical)) throw fail(400, "invalid_request", "view_state paths must be file:// URLs or absolute paths");
+  if (view.active !== undefined && !open.includes(view.active)) throw fail(400, "invalid_request", "view_state active must be one of open_files");
 }
 
 /** Nas's `/web/*` answers in fixture mode: a tree that mutations change in place, so a drag or a delete sticks until the page reloads, with the failures some scenarios provoke. */
@@ -27,6 +39,7 @@ export class FixtureWeb {
 
   /** `tab` made what a create or a become asks for, with what only the box knows: a shell's state, a box page loaded. */
   private became(tab: NasWebTab, input: Record<string, unknown>): NasWebTab {
+    checkFileTab(input);
     const shown = becomeTab(tab, { ...input, kind: input.kind ?? "web" } as NasWebTabTarget);
     return shown.kind === "terminal" ? { ...shown, terminal_id: `${tab.id}-tmux`, terminal: { alive: true, busy: false, cwd: String(input.cwd ?? "/var/home/ankur") } } : shown.state === "waking" ? { ...shown, state: "live" } : shown;
   }
@@ -153,6 +166,11 @@ export class FixtureWeb {
       }
       if ("favorite" in input || "favorite_after" in input) throw fail(400, "invalid_request", "unknown field favorite");
       const folder = typeof input.folder_id === "string" ? (input.folder_id === "" ? null : input.folder_id) : folderIdOf(tab);
+      if (input.view_state !== undefined || input.path !== undefined) {
+        checkFileTab(input);
+        bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? ({ ...x, ...input } as NasWebTab) : x)) });
+        return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
+      }
       const tier: Tier = folder !== null || ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
       const after = input.after as string | undefined;
       const section = sectionOf(t, tab.workspace_id, folder, tier).filter((id) => id !== tab.id);
