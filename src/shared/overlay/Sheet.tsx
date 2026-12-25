@@ -60,7 +60,7 @@ export function Sheet({ title, subtitle, mark, children, footer, width = 400, lo
           </div>
         </div>
         {children}
-        {footer ? <div className="flex flex-none items-center gap-2">{footer}</div> : null}
+        {footer ? <div className="flex flex-none items-center justify-end gap-2">{footer}</div> : null}
       </motion.div>
     </div>
   );
