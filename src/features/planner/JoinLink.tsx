@@ -35,12 +35,11 @@ function copyCall(link: MeetingLink): Promise<boolean> {
 
 /**
  * A plan's Link value: the video glyph and the platform's name ("Zoom", "Microsoft Teams", "Video call"), an inline link in sage
- * sized to its words. Hovering or focusing it shows the full address; a click or Return opens the call; right-click offers Open
- * link and Copy link.
+ * sized to its words. Hovering or focusing it shows the full address; a click or Return opens the call; right-click offers Copy
+ * link.
  */
 export function CallLink({ link }: CallLinkProps) {
   const context = useContextActions(() => [
-    { id: "open-link", label: "Open link", icon: "video", run: () => joinCall(link) },
     { id: "copy-link", label: "Copy link", icon: "copy", run: () => copyCall(link).then((copied) => (copied ? note("Link copied") : undefined)) },
   ]);
   return (

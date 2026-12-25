@@ -46,7 +46,7 @@ export type ConversationRowProps = {
 export function ConversationRow({ conversation, presence, tools, halting = false, unread = 0, selected, wide, now, onOpen, onShowDetails, actions }: ConversationRowProps) {
   const preview = halting ? "Stopping…" : (statusLine(presence) ?? (conversation.from_user ? "You: " : "") + plainPreview(conversation.last_message));
   const ref = useRef<HTMLDivElement>(null);
-  const context = useContextActions(() => conversationActions(conversation, { ...actions, onOpenThread: onOpen, onShowDetails: () => onShowDetails(ref.current!.getBoundingClientRect()) }));
+  const context = useContextActions(() => conversationActions(conversation, { ...actions, onShowDetails: () => onShowDetails(ref.current!.getBoundingClientRect()) }));
   const reduced = useReducedMotion() ?? false;
   const isUnread = unread > 0;
   const time = formatRailTime(conversation.last_at, now);

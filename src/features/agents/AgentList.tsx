@@ -92,17 +92,15 @@ type AgentListRowProps = {
   onPick: (agent: AgentRecord, anchor: DOMRect) => void;
 };
 
-/** One agent's row; right-click offers its thread, its Hath sheet and its name and id. */
+/** One agent's row; right-click offers its thread and its name and id. */
 function AgentListRow({ row: { agent, depth }, presence, selected, dimmed, showNow, now, onPick }: AgentListRowProps) {
   const reduced = useReducedMotion() ?? false;
-  const ref = useRef<HTMLButtonElement>(null);
-  const context = useContextActions(() => agentActions(agent, { onShowDetails: () => onPick(agent, ref.current!.getBoundingClientRect()) }));
+  const context = useContextActions(() => agentActions(agent));
   const tasks = agent.sessions.tasks.length;
   const { state } = presence;
   return (
     <motion.div {...RISE} {...context} layout="position" transition={{ ...RISE.transition, layout: reduced ? { duration: 0 } : SPRING_REFLOW }}>
       <ListRow
-        ref={ref}
         className={`agent-row min-h-[46px] !gap-3.5 !rounded-none border-b border-rule !px-[18px] !py-1.5 ${dimmed ? "opacity-40" : ""}`}
         aria-current={selected}
         onClick={(event) => onPick(agent, event.currentTarget.getBoundingClientRect())}

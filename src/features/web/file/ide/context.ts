@@ -12,8 +12,8 @@ export type Ide = {
   /** Whether dotfiles are listed, in the tree and in folders. */
   hidden: boolean;
   toggleRail: () => void;
-  /** The actions on an entry (null is the tree's own space); `at` is where they were asked from, which is where a rename is typed. */
-  actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header") => ActionList;
+  /** The actions on an entry (null is the tree's own space); `at` is where they were asked from, which is where a rename is typed; `clicks` is set by a surface where a click opens the entry and a Cmd/Ctrl-click or middle click opens it in a new tab (the tree), which leave those rows out. */
+  actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header", clicks?: boolean) => ActionList;
   /** Keeps the name typed for {@link Session.naming} (it rejects with the reason the box gave), or leaves it. */
   naming: { submit: (name: string) => Promise<void>; cancel: () => void };
   /** Remembers where the tab's own file was left, once the view has been quiet for a moment. */

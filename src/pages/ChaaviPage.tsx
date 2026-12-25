@@ -244,7 +244,6 @@ export function ChaaviPage() {
 
   const itemMenu = (item: ChaaviItem) =>
     itemActions(item, {
-      open: () => setPickedId(item.id),
       edit: () => setOverlay({ kind: "edit", item }),
       toggleFavorite: () => change(item, { favorite: !item.favorite }),
       remove: () => remove.mutate(item.id),

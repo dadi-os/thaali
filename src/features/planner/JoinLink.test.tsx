@@ -75,15 +75,15 @@ describe("CallLink", () => {
     expect(openExternal).toHaveBeenCalledWith(zoom.url);
   });
 
-  it("offers Open link and Copy link on right-click, copying the address unchanged", async () => {
+  it("offers only Copy link on right-click (a click opens the call), copying the address unchanged", async () => {
     act(() => root.render(<CallLink link={zoom} />));
     act(() => {
       link().dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 4, clientY: 4 }));
     });
     const actions = (menu?.actions ?? []).filter((entry): entry is Action => entry !== "separator");
-    expect(actions.map((action) => action.label)).toEqual(["Open link", "Copy link"]);
+    expect(actions.map((action) => action.label)).toEqual(["Copy link"]);
     await act(async () => {
-      await actions[1].run();
+      await actions[0].run();
     });
     expect(copyText).toHaveBeenCalledWith(zoom.url);
   });

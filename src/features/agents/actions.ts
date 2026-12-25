@@ -18,17 +18,10 @@ export function reminderActions(reminder: Reminder, deps: ReminderActionDeps): A
   ];
 }
 
-/** What an agent's actions need from the surface that shows it. */
-export type AgentActionDeps = {
-  /** Show the agent's details popover beside what was clicked. */
-  onShowDetails?: () => void;
-};
-
-/** The actions on an agent, declared once for its right-click menu on a graph node and a list row: open its thread, show its details, copy its name or id. */
-export function agentActions(agent: AgentRecord, deps: AgentActionDeps): ActionList {
+/** The actions on an agent, declared once for its right-click menu on a graph node and a list row: open its thread, copy its name or id. */
+export function agentActions(agent: AgentRecord): ActionList {
   return [
     { id: "agent.thread", label: "Open thread", icon: "chevron", run: () => openAgent(agent.id) },
-    { id: "agent.details", label: "Show details", icon: "info", disabledReason: deps.onShowDetails === undefined ? "This view has no details to show" : undefined, run: () => deps.onShowDetails?.() },
     "separator",
     { id: "agent.copy-name", label: "Copy name", icon: "copy", run: () => copyText(agent.name) },
     { id: "agent.copy-id", label: "Copy id", icon: "copy", run: () => copyText(agent.id) },

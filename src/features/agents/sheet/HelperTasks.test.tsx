@@ -89,10 +89,10 @@ describe("HelperTasks", () => {
     render([task("a", "working"), task("d", "asking"), task("e", "asking")], vi.fn());
     expect([...host.querySelectorAll("button")].some((candidate) => /stop/i.test(`${candidate.textContent} ${candidate.getAttribute("aria-label") ?? ""}`))).toBe(false);
     for (const hex of ["a", "d", "e"]) {
-      expect(rightClick(hex).map((action) => action.label)).toEqual(["Open live view", "Copy task id", "Stop task"]);
+      expect(rightClick(hex).map((action) => action.label)).toEqual(["Copy task id", "Stop task"]);
     }
     render([task("f", "idle")], vi.fn());
-    expect(rightClick("f").map((action) => action.label)).toEqual(["Open live view", "Copy task id", "Stop task"]);
+    expect(rightClick("f").map((action) => action.label)).toEqual(["Copy task id", "Stop task"]);
   });
 
   it("offers the menu from the keyboard too: Shift+F10 on the focused row", () => {

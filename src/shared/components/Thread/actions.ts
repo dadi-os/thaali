@@ -11,8 +11,6 @@ export type ConversationActionDeps = {
   unread: number;
   /** The agent works or waits, so there is something to stop: Stop agent is offered only then. */
   stoppable: boolean;
-  /** Open the conversation's thread in the rail. */
-  onOpenThread: () => void;
   /** Open the agent's details popover. */
   onShowDetails: () => void;
   /** Open the agent in the Hath page. */
@@ -21,8 +19,8 @@ export type ConversationActionDeps = {
   onStop: () => void;
 };
 
-/** What a surface that draws a conversation (a Now tile, a rail row) is handed for its menu: it adds its own Open thread and the details anchored to itself. */
-export type SurfaceActionDeps = Omit<ConversationActionDeps, "onOpenThread" | "onShowDetails">;
+/** What a surface that draws a conversation (a Now tile, a rail row) is handed for its menu: it adds the details anchored to itself. */
+export type SurfaceActionDeps = Omit<ConversationActionDeps, "onShowDetails">;
 
 /** Mark a conversation read through its newest confirmed message, as opening it would; a thread not yet loaded is asked for its newest message first. */
 async function markRead(agentId: string): Promise<void> {
@@ -37,12 +35,11 @@ async function markRead(agentId: string): Promise<void> {
 }
 
 /**
- * The actions on a conversation, declared once for the right-click menu of its Now tile and its rail row: open its thread,
- * the agent's details, the agent in Hath; mark it read while it holds unread replies; stop it while it works; copy its name.
+ * The actions on a conversation, declared once for the right-click menu of its Now tile and its rail row: the
+ * agent's details, the agent in Hath; mark it read while it holds unread replies; stop it while it works; copy its name.
  */
 export function conversationActions(conversation: Conversation, deps: ConversationActionDeps): ActionList {
   return tidyActions([
-    { id: "conversation.open", label: "Open thread", icon: "chevron", run: deps.onOpenThread },
     { id: "conversation.details", label: "Agent details", icon: "info", run: deps.onShowDetails },
     { id: "conversation.hath", label: "Open in Hath", icon: "graph", run: deps.onOpenInHath },
     "separator",

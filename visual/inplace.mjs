@@ -103,7 +103,7 @@ export function inPlaceJobs() {
       { eval: read("[role=dialog]") },
     ]),
     ...addressJobs(job, shot, project, treeRow),
-    ...menuJobs(job, shot),
+    ...menuJobs(job, shot, project, treeRow),
     job("ide-trash-undo", [
       ...project,
       { eval: rightClick(treeRow("/tsconfig.json")) },
@@ -509,11 +509,12 @@ function addressJobs(job, shot, project, treeRow) {
 }
 
 /** The sidebar's menus once they repeat no gesture: a pinned tab away from its pin (Return to …), a temporary tab, a workspace; rows read back. */
-function menuJobs(job, shot) {
+function menuJobs(job, shot, project, treeRow) {
   const items = { eval: `JSON.stringify([...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim().replace(/\\s+/g, " ")))` };
   const away = { wait: 500 };
   const escape = { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); 0` };
   return [
+    job("tree-menu", [{ wait: 3000 }, ...project, { wait: 2600 }, { eval: rightClick(treeRow("/package.json")) }, { wait: 1500 }, shot("menu-tree"), items]),
     job(
       "tab-menus",
       [

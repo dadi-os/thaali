@@ -40,7 +40,6 @@ function useLightMenu(light: GharDevice, house: House) {
   return useContextActions(() =>
     deviceActions(light, {
       disabled: !house.connected,
-      onToggle: (on) => void house.run([{ id: light.id, command: switchCommand(on) }]),
       onIdentify: () => void house.write(`Identifying ${light.name}`, () => ghar.identify(light.id)),
       onInspect: () => void navigate(`/ghar?${new URLSearchParams({ device: light.id })}`),
       openLabel: "Open in Ghar",
@@ -122,15 +121,12 @@ type TagColumnProps = {
   house: House;
 };
 
-/** One tag's column: its name and count (a tap anywhere on it switches the whole tag), its lights, and a right-click menu to switch all or open the tag in Ghar. */
+/** One tag's column: its name and count (a tap anywhere on it switches the whole tag), its lights, and a right-click menu to open the tag in Ghar. */
 function TagColumn({ card, width, rowsFit, kept, house }: TagColumnProps) {
   const navigate = useNavigate();
   const context = useContextActions(() =>
     tagSwitchActions({
       name: card.name,
-      disabled: !house.connected,
-      on: card.on > 0,
-      onSwitch: () => void house.run(sectionSwitch(card.lights)),
       onOpen: () => void navigate(`/ghar?${new URLSearchParams({ tag: card.name })}`),
     }),
   );

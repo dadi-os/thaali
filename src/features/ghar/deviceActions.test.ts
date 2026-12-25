@@ -2,25 +2,23 @@ import { describe, expect, it, vi } from "vitest";
 import type { Action } from "../../shared/interaction/actions";
 import { devices } from "../../dev/fixtures/ghar";
 import { deviceActions, type DeviceActionDeps } from "./deviceActions";
-import { tagActions } from "./tagActions";
+import { tagActions, tagSwitchActions } from "./tagActions";
 
 const house = devices("normal");
 const lamp = house.find((device) => device.name === "Desk Lamp")!;
 
 /** The actions of `device` with every dependency a spy, by id. */
 function actionsOf(device = lamp, overrides: Partial<DeviceActionDeps> = {}) {
-  const deps: DeviceActionDeps = { disabled: false, onToggle: vi.fn(), onIdentify: vi.fn(), onRename: vi.fn(), onRemoveFromTag: vi.fn(), onInspect: vi.fn(), ...overrides };
+  const deps: DeviceActionDeps = { disabled: false, onIdentify: vi.fn(), onRename: vi.fn(), onRemoveFromTag: vi.fn(), onInspect: vi.fn(), ...overrides };
   const rows = deviceActions(device, deps).filter((row): row is Action => row !== "separator");
   return { deps, rows, byId: (id: string) => rows.find((row) => row.id === id) };
 }
 
 describe("device actions", () => {
-  it("switches a lamp to the opposite of its state", () => {
-    const { byId, deps } = actionsOf();
-    const power = byId("power")!;
-    expect(power.label).toBe(lamp.state.on?.value === true ? "Turn off" : "Turn on");
-    void power.run();
-    expect(deps.onToggle).toHaveBeenCalledWith(lamp.state.on?.value !== true);
+  it("leaves out Turn on/off, which the pebble press does, and Open where the surface opens on a click", () => {
+    expect(actionsOf().byId("power")).toBeUndefined();
+    expect(actionsOf().byId("inspect")).toBeDefined();
+    expect(actionsOf(lamp, { onInspect: undefined }).byId("inspect")).toBeUndefined();
   });
 
   it("offers to take a device out from under the tag being shown, and only then", () => {
@@ -33,7 +31,6 @@ describe("device actions", () => {
 
   it("says why it cannot act while Ghar is unreachable, but still opens the inspector", () => {
     const { byId } = actionsOf(lamp, { disabled: true });
-    expect(byId("power")!.disabledReason).toBeDefined();
     expect(byId("identify")!.disabledReason).toBeDefined();
     expect(byId("inspect")!.disabledReason).toBeUndefined();
   });
@@ -54,5 +51,11 @@ describe("tag actions", () => {
     expect(deps.onDelete).toHaveBeenCalledOnce();
     const shut = tagActions({ ...deps, disabled: true }).filter((row): row is Action => row !== "separator");
     expect(shut.every((row) => row.disabledReason !== undefined)).toBe(true);
+  });
+});
+
+describe("tag switch actions", () => {
+  it("offers only the open row; a tap on the column switches the tag", () => {
+    expect(tagSwitchActions({ name: "bed", onOpen: vi.fn() }).map((row) => (row === "separator" ? row : row.label))).toEqual(["Open bed"]);
   });
 });

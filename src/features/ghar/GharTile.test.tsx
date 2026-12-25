@@ -99,28 +99,25 @@ describe("Home Ghar controls", () => {
     const rowsOf = (request: ContextRequest) => request.actions.filter((row): row is Action => row !== "separator");
     const rightClick = (element: Element) => act(() => void element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })));
 
-    it("offers a light's device actions, and choosing Turn on or off sends that light the command", () => {
+    it("offers a light's device actions, without Turn on or off, which a tap does", () => {
       mount();
       const card = [...host.querySelectorAll<HTMLElement>("section[title^='Switch']")].find((candidate) => candidate.textContent?.includes("all lights"))!;
       rightClick(card.querySelector("button[title^='Switch'][aria-pressed]:not([aria-label])")!);
       expect(opened).toHaveLength(1);
       const rows = rowsOf(opened[0]!);
-      expect(rows.map((row) => row.id)).toEqual(expect.arrayContaining(["inspect", "power", "identify"]));
+      expect(rows.map((row) => row.id)).toEqual(["inspect", "identify"]);
+      expect(rows.some((row) => row.id === "power")).toBe(false);
       expect(rows.find((row) => row.id === "inspect")!.label).toBe("Open in Ghar");
       expect(rows.some((row) => row.id === "rename")).toBe(false);
-      act(() => void rows.find((row) => row.id === "power")!.run());
-      expect(house.run).toHaveBeenCalledWith([{ id: expect.any(String), command: expect.objectContaining({ capability: "on_off" }) }]);
     });
 
-    it("offers a tag card Turn all on or off and Open tag, and the open row goes to the tag in Ghar", () => {
+    it("offers a tag card only Open tag (a tap switches it), and the open row goes to the tag in Ghar", () => {
       mount();
       const card = [...host.querySelectorAll<HTMLElement>("section[title^='Switch']")].find((candidate) => candidate.textContent?.startsWith("ankur's bed lights"))!;
       rightClick(card.querySelector("button[aria-label^='Switch']")!);
       const rows = rowsOf(opened[0]!);
-      expect(rows.map((row) => row.label)).toEqual(["Turn all on", "Open ankur's bed lights"]);
+      expect(rows.map((row) => row.label)).toEqual(["Open ankur's bed lights"]);
       act(() => void rows[0]!.run());
-      expect(house.run).toHaveBeenCalledOnce();
-      act(() => void rows[1]!.run());
       expect(host.querySelector("output")!.textContent).toBe("/ghar");
     });
 

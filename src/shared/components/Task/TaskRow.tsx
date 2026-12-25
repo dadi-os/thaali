@@ -42,7 +42,7 @@ export function TaskRow({ task, owner, showOwner = false, question, now = Date.n
   const asleep = task.status === "asleep";
   const openTask = useOpenTask();
   const open = onOpen ?? (() => openTask(task.id));
-  const context = useContextActions(() => [...taskActions({ id: task.id, live: !asleep, onOpen: open }), ...(actions === undefined || actions.length === 0 ? [] : ["separator" as const, ...actions])]);
+  const context = useContextActions(() => [...taskActions(task.id), ...(actions === undefined || actions.length === 0 ? [] : ["separator" as const, ...actions])]);
   return (
     <motion.div {...RISE} {...context} className={`overflow-hidden rounded-[14px] border ${waiting ? "border-tide-line bg-tide-wash" : "border-transparent"}`}>
       <button

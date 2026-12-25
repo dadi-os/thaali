@@ -201,7 +201,7 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
   const tick = useTaskTick();
   const { tasks, plans, count, online, loading, failure, retry } = useSomeday();
   const agents = useQuery({ ...agentsQueryOptions, enabled: false });
-  const taskActions = useTaskActions(tick);
+  const taskActions = useTaskActions();
   const [query, setQuery] = useState("");
   const [armedId, setArmedId] = useState<string | null>(null);
   const [lingering, setLingering] = useState<Map<string, Task>>(new Map());
@@ -282,11 +282,6 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
 
   const drag = useDragReorder<string>({ parseTarget: parseDayDrop, canDrop, onDrop: (id, day) => schedule(id, parseDateKey(day)) });
 
-  const actions = (task: Task): ActionList => {
-    const base = taskActions(task);
-    return [...base, { id: "schedule", label: "Schedule…", detail: "Give it a close date", icon: "cal", shortcut: "s", disabledReason: canDrop(task.id) ? undefined : "No agent keeps this task", run: () => setArmedId(task.id) }];
-  };
-
   const cards = () => [...(board.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])];
   const move = (from: HTMLElement, direction: Direction): HTMLElement | null => {
     const all = cards();
@@ -357,7 +352,7 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
             expanded={expanded}
             onToggle={toggle}
             render={(task) => (
-              <TaskItem key={task.id} task={task} now={now} armed={armedId === task.id} lifted={drag.ghost?.id === task.id} asked={askedText(task.id)} actions={actions} onTick={tickCard} onOpen={onOpenTask} onKeyDown={onKeyDown} drag={drag} />
+              <TaskItem key={task.id} task={task} now={now} armed={armedId === task.id} lifted={drag.ghost?.id === task.id} asked={askedText(task.id)} actions={taskActions} onTick={tickCard} onOpen={onOpenTask} onKeyDown={onKeyDown} drag={drag} />
             )}
           />
         )}

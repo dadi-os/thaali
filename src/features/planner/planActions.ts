@@ -33,16 +33,14 @@ export type PlanActionDeps = {
   copyLink: (url: string) => void;
   /** Show the plan's node in Yaad. */
   showInYaad: (id: string) => void;
-  /** Open the plan card; absent where there is no card to open. */
-  details?: () => void;
 };
 
 /**
  * What a person can do with a plan: say whether they are going until it ends and whether they attended after, join or copy the link of its video call, message the agent that keeps it (when
- * one still runs), show it in Yaad, and open its details. One list, drawn by the right-click menu and the card alike;
+ * one still runs), and show it in Yaad. One list, drawn by the right-click menu and the card alike;
  * the two answers are written straight to Yaad and tell no agent.
  */
-export function planActions(plan: Plan, { agent, now, setAttended, setRsvp, message, join, copyLink, showInYaad, details }: PlanActionDeps): ActionList {
+export function planActions(plan: Plan, { agent, now, setAttended, setRsvp, message, join, copyLink, showInYaad }: PlanActionDeps): ActionList {
   const list: Array<Action | "separator"> = [];
   if (asksAttended(plan, now)) {
     list.push(
@@ -68,17 +66,14 @@ export function planActions(plan: Plan, { agent, now, setAttended, setRsvp, mess
     list.push({ id: "message", label: "Message agent", detail: `Message ${agent.name}`, icon: "send", run: () => message(agent.id) });
   }
   list.push({ id: "show-in-yaad", label: "Show in Yaad", icon: "graph", run: () => showInYaad(plan.id) });
-  if (details !== undefined) {
-    list.push({ id: "details", label: "Plan details", icon: "info", run: details });
-  }
   return list;
 }
 
 /**
  * The plan actions of the running app: a function that gives the {@link planActions} for a plan, reading the agent from
- * Hath's cached agents at the moment a menu opens. `details` opens the plan card, given the plan.
+ * Hath's cached agents at the moment a menu opens.
  */
-export function usePlanActions(details?: (plan: Plan) => void): (plan: Plan) => ActionList {
+export function usePlanActions(): (plan: Plan) => ActionList {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const setAttended = useSetAttended();
@@ -96,6 +91,5 @@ export function usePlanActions(details?: (plan: Plan) => void): (plan: Plan) => 
       join: (url) => void openExternal(url).catch((error: unknown) => pushToast({ key: "planner:join", tone: "error", title: "Couldn’t open the call", body: error instanceof Error ? error.message : String(error) })),
       copyLink: (url) => void copyText(url).then(() => note("Link copied"), (error: unknown) => pushToast({ key: "planner:copy-link", tone: "error", title: "Couldn’t copy the link", body: error instanceof Error ? error.message : String(error) })),
       showInYaad: (id) => navigate(`/yaad?focus=${id}`),
-      details: details === undefined ? undefined : () => details(plan),
     });
 }

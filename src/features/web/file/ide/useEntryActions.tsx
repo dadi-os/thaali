@@ -27,7 +27,7 @@ function anchorOf(path: string): PopoverAnchor {
   return box === undefined ? { x: 0, y: 0, radius: 0 } : { x: box.right, y: box.top + box.height / 2, radius: 0 };
 }
 
-export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header") => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; dialogs: ReactNode } {
+export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header", clicks?: boolean) => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; dialogs: ReactNode } {
   const openBox = useOpenFile();
   const queryClient = useQueryClient();
   const refresh = useRefreshFiles();
@@ -130,13 +130,13 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     cancel: () => session.name(null),
   };
 
-  const actionsFor = (entry: NasFileEntry | null, at: "tree" | "header" = "tree"): ActionList => {
+  const actionsFor = (entry: NasFileEntry | null, at: "tree" | "header" = "tree", clicks = false): ActionList => {
     const folder = folderOf(entry);
     return [
       { id: "ide.new-file", label: "New file", icon: "plus", run: () => session.name({ kind: "create", folder, type: "file" }) },
       ...fileActions(entry === null ? [] : [entry], {
         onNewFolder: () => session.name({ kind: "create", folder, type: "folder" }),
-        onOpen: entry === null ? undefined : (one) => session.show(one.path),
+        onOpen: entry === null || clicks ? undefined : (one) => session.show(one.path),
         onRename: (one) => session.name({ kind: "rename", entry: one, at }),
         onMove: (entries) => {
           setError(null);
@@ -148,7 +148,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
         ? []
         : [
             "separator" as const,
-            { id: "ide.open-tab", label: "Open in a new tab", icon: "external" as const, shortcut: "mod+click", run: () => openBox(entry.path, entry.kind === "folder", { background: true }) },
+            ...(clicks ? [] : [{ id: "ide.open-tab", label: "Open in a new tab", icon: "external" as const, run: () => openBox(entry.path, entry.kind === "folder", { background: true }) }]),
             ...(entry.kind === "file" ? [{ id: "ide.open-with", label: "Open with default app", icon: "external" as const, run: async () => openWithDefaultApp(entry.name, await nas.getFileBlob(entry.path)).catch((failure: unknown) => pushToast({ key: `open-with:${entry.path}`, tone: "error" as const, title: "Couldn’t open it", body: failureFacts(failure).message })) }] : []),
           ]),
     ];

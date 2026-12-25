@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, useState } from "react";
 import type { AgentRecord } from "../../types/hath";
 import { childrenOf, layoutForest, nodeRadius, viewForest, type ForestLink, type ForestNode, type ForestOptions, type GraphLabel, type GraphLabels, type GraphView } from "./graph2d";
 import { useContextActions } from "../../shared/interaction/contextMenu";
@@ -69,11 +69,9 @@ type AgentNodeProps = {
 
 /** One agent's node: a circle that answers a click when the graph picks, and a right-click menu with the agent's actions. */
 function AgentNode({ agent, state, activity, cx, cy, r, stroke, strokeWidth, dimmed, onHover, onPick }: AgentNodeProps) {
-  const ref = useRef<SVGCircleElement>(null);
-  const context = useContextActions(() => agentActions(agent, { onShowDetails: onPick === undefined ? undefined : () => onPick(agent, ref.current!.getBoundingClientRect()) }));
+  const context = useContextActions(() => agentActions(agent));
   return (
     <circle
-      ref={ref}
       {...context}
       onPointerEnter={() => onHover(agent)}
       onPointerLeave={() => onHover(null)}

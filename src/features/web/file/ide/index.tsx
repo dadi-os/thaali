@@ -221,7 +221,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   };
   const treeActions = (entry: Parameters<typeof actionsFor>[0]) =>
     entry !== null
-      ? actionsFor(entry)
+      ? actionsFor(entry, "tree", true)
       : [
           ...actionsFor(null),
           "separator" as const,

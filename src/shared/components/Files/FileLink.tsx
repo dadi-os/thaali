@@ -50,7 +50,7 @@ function FileLinkView({ path, folder, line, label }: FileLinkViewProps) {
   const stat = useQuery({ queryKey: statKey(path), queryFn: () => nas.statFile(path), enabled: seen && isMeshOnline(connection), staleTime: CHECK_FRESH_MS, retry: false });
   const gone = stat.error instanceof ApiError && stat.error.status === 404;
   const entry: NasFileEntry = stat.data ?? { name: baseName(path), path, kind: folder ? "folder" : "file", size: 0, modified: "", media_type: "" };
-  const context = useContextActions(() => fileActions([entry], { onOpen: () => requestOpenFile({ path, folder }) }));
+  const context = useContextActions(() => fileActions([entry], {}));
   return (
     <Tooltip content={path} className="inline!">
       <button ref={watch} {...context} type="button" onClick={(event) => requestOpenFile({ path, folder, line, background: event.metaKey || event.ctrlKey })} className="chat-link inline text-left">

@@ -1,20 +1,7 @@
 import type { ActionList } from "../../interaction/actions";
 import { copyText } from "../../desktop/clipboard";
 
-/** What the task actions need to know about a task. */
-export type TaskActionTarget = {
-  /** The task's address, such as `task/browser/3f2a91`. */
-  id: string;
-  /** Whether it holds a live screen that can be opened. */
-  live: boolean;
-  /** Opens its live view (a popover closes itself first, see HelperTasks). */
-  onOpen: () => void;
-};
-
-/** The actions on a helper task, declared once for its right-click menu: open its live screen and copy its id. */
-export function taskActions(task: TaskActionTarget): ActionList {
-  return [
-    { id: "task.open", label: "Open live view", icon: "expand", disabledReason: task.live ? undefined : "This task holds no live screen", run: task.onOpen },
-    { id: "task.copy-id", label: "Copy task id", icon: "copy", run: () => copyText(task.id) },
-  ];
+/** The actions on a helper task, declared once for its right-click menu: copy its id. Opening its live screen is a click on the row. */
+export function taskActions(id: string): ActionList {
+  return [{ id: "task.copy-id", label: "Copy task id", icon: "copy", run: () => copyText(id) }];
 }

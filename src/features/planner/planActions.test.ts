@@ -42,13 +42,11 @@ describe("plan actions", () => {
     expect(kept.deps.message).toHaveBeenCalledWith("cse-300-specialist");
   });
 
-  it("always offers Show in Yaad and opens details when there is a card", () => {
-    const details = vi.fn();
-    const out = actionsOf({}, { details });
+  it("always offers Show in Yaad, and no Plan details row (a click on the plan opens its card)", () => {
+    const out = actionsOf({});
     void out.byId("show-in-yaad")!.run();
     expect(out.deps.showInYaad).toHaveBeenCalledWith("p1");
-    void out.byId("details")!.run();
-    expect(details).toHaveBeenCalled();
+    expect(out.byId("details")).toBeUndefined();
   });
 
   it("offers Going and Not going until the plan ends, written straight to Yaad", () => {

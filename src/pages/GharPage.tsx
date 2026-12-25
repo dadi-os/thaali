@@ -156,14 +156,12 @@ export function GharPage() {
     return deviceActions(device, {
       disabled,
       inTag: tag?.name,
-      onToggle: (on) => send(device, switchCommand(on)),
       onIdentify: () => void house.write(`Identifying ${device.name}`, () => ghar.identify(device.id)),
       onRename: () => {
         select(device);
         setRenamingDevice(true);
       },
       onRemoveFromTag: tag === null ? undefined : () => void house.write(`Removing ${device.name} from ${tag.name}`, () => ghar.removeTagDevice(tag.id, device.id)),
-      onInspect: () => select(device),
     });
   };
 

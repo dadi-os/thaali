@@ -6,11 +6,9 @@ import { websiteUrl } from "./draft";
 
 /** What the actions on a vault item need from the page that holds the item. */
 export type ItemActionDeps = {
-  /** Show the item in the detail pane. */
-  open: () => void;
   /** Open the item's edit sheet. */
   edit: () => void;
-  /** Star or unstar the item. */
+  /** Take the item out of the favorites (starring is a drop on Favorites). */
   toggleFavorite: () => void;
   /** Ask whether to delete the item. */
   remove: () => void;
@@ -41,8 +39,8 @@ export function folderActions(name: string, exists: boolean, deps: FolderActionD
 }
 
 /**
- * What a person can do to a vault item, shown on right click and usable from any menu: open it, copy its public
- * name and username, edit, star, delete. A stored secret is never offered here; it is revealed or copied from the
+ * What a person can do to a vault item, shown on right click and usable from any menu: copy its public
+ * name and username, edit, remove it from the favorites, delete. A stored secret is never offered here; it is revealed or copied from the
  * detail pane after the owner check.
  */
 export function itemActions(item: ChaaviItem, deps: ItemActionDeps): ActionList {
@@ -50,9 +48,8 @@ export function itemActions(item: ChaaviItem, deps: ItemActionDeps): ActionList 
   const first = item.type === "login" ? item.login.uris[0] : undefined;
   const website = first === undefined ? null : websiteUrl(first.uri);
   return [
-    { id: "open", label: "Open", icon: "doc", run: deps.open },
     { id: "edit", label: "Edit", icon: "pencil", run: deps.edit },
-    { id: "favorite", label: item.favorite ? "Remove from favorites" : "Add to favorites", icon: "star", run: deps.toggleFavorite },
+    ...(item.favorite ? [{ id: "favorite", label: "Remove from favorites", icon: "star" as const, run: deps.toggleFavorite }] : []),
     "separator",
     { id: "copy-name", label: "Copy name", icon: "copy", run: () => copyText(item.name).then(() => note("Name copied")) },
     ...(username === null || username === "" ? [] : [{ id: "copy-username", label: "Copy username", icon: "copy" as const, run: () => copyText(username).then(() => note("Username copied")) }]),

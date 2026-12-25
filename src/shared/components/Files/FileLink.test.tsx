@@ -159,13 +159,13 @@ describe("a file link in Markdown", () => {
     expect(host.textContent).not.toContain("File removed");
   });
 
-  it("offers the file actions on right-click: the link, the path and save, but no rename or trash", async () => {
+  it("offers the file actions on right-click: the link, the path and save, but no Open (a click does it), rename or trash", async () => {
     nas.statFile.mockResolvedValue({ name: "hw 3 (final).pdf", path: PATH, kind: "file", size: 1, modified: "", media_type: "application/pdf" });
     await render(LINK);
     await act(async () => {
       host.querySelector("button")!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     });
     const ids = opened[0]!.actions.flatMap((action) => (action === "separator" ? [] : [action.id]));
-    expect(ids).toEqual(["file.open", "file.copy-link", "file.copy-path", "file.save"]);
+    expect(ids).toEqual(["file.copy-link", "file.copy-path", "file.save"]);
   });
 });

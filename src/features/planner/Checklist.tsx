@@ -40,7 +40,7 @@ const HINT_INK = { done: "var(--ink-muted)", late: "var(--late-ink)", soon: "var
  */
 function Row({ task, now, onTick, onOpen }: RowProps) {
   const reduce = useReducedMotion() ?? false;
-  const actionsFor = useTaskActions(onTick);
+  const actionsFor = useTaskActions();
   const context = useContextActions(() => actionsFor(task));
   const status = taskStatus(task, now);
   const course = courseLabel(task);

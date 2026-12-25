@@ -10,7 +10,6 @@ import { DayLoading, MonthLoading, WeekLoading } from "../features/planner/Loadi
 import { MonthView } from "../features/planner/MonthView";
 import { monthPlans, plansOn } from "../features/planner/plans";
 import { SomedayBoard } from "../features/planner/Someday";
-import { PlanDetailsContext } from "../features/planner/PlanButton";
 import { dayBadge, dayTasksKey, groupTasks, monthBadge } from "../features/planner/tasks";
 import { daySummary, periodSummary } from "../features/planner/timeState";
 import { useDetailsPopover } from "../features/planner/useDetailsPopover";
@@ -166,7 +165,7 @@ export function PlannerPage() {
     return <MonthView days={days} now={now} anchor={anchor} plans={monthPlans(plans)} badges={badges((tasks, day) => monthBadge(tasks, day))} onOpen={open} onDay={(day) => navigate("Day", day)} onMore={(day, element) => popover.showDay({ day, plans: plansOn(plans, day), tasks: closingOn(day) }, element.getBoundingClientRect())} />;
   };
   return (
-    <PlanDetailsContext.Provider value={popover.show}>
+    <>
       <Page name="planner">
         {(room) => (
           <>
@@ -215,6 +214,6 @@ export function PlannerPage() {
         )}
       </Page>
       {popover.popovers}
-    </PlanDetailsContext.Provider>
+    </>
   );
 }

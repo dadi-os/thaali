@@ -15,15 +15,15 @@ import { ownerAgent } from "./plans";
 export type TaskActionDeps = {
   /** The agent that keeps the task; null for a source (`manual`, `ingest`) or an agent that no longer runs. */
   agent: AgentRecord | null;
-  /** Tick the task or take the tick back. */
-  tick: (task: Task, done: boolean) => void;
+  /** Tick the task or take the tick back; only a surface with no check circle to do it offers the row. */
+  tick?: (task: Task, done: boolean) => void;
   /** Open the conversation with an agent, with the words Ankur means to say already in the composer. */
   message: (agentId: string, about: string) => void;
 };
 
-/** What a person can do with a task: tick it or take the tick back, and message the agent that keeps it. Nothing edits the task. */
+/** What a person can do with a task: message the agent that keeps it and, where its row has no check circle, tick it or take the tick back. Nothing edits the task. */
 export function taskActions(task: Task, { agent, tick, message }: TaskActionDeps): ActionList {
-  const list: Array<Action | "separator"> = [{ id: "tick", label: task.done ? "Take back done" : "Mark done", icon: task.done ? "retry" : "check", run: () => tick(task, !task.done) }];
+  const list: Array<Action | "separator"> = tick === undefined ? [] : [{ id: "tick", label: task.done ? "Take back done" : "Mark done", icon: task.done ? "retry" : "check", run: () => tick(task, !task.done) }];
   if (agent !== null) {
     list.push({ id: "message", label: "Message agent", detail: `Message ${agent.name}`, icon: "send", run: () => message(agent.id, task.title) });
   }
@@ -31,7 +31,7 @@ export function taskActions(task: Task, { agent, tick, message }: TaskActionDeps
 }
 
 /** The task actions of the running app, reading the agent from Hath's cached agents when a menu opens. */
-export function useTaskActions(tick: TaskActionDeps["tick"]): (task: Task) => ActionList {
+export function useTaskActions(tick?: TaskActionDeps["tick"]): (task: Task) => ActionList {
   const queryClient = useQueryClient();
   return (task) =>
     taskActions(task, {
