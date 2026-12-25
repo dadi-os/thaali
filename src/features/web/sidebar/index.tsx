@@ -31,7 +31,7 @@ import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
-import { MoveDialog, type MoveAsk } from "./dialogs";
+import { MovePanel, type MoveAsk } from "./MovePanel";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
@@ -263,7 +263,7 @@ export function WebSidebar() {
 
   const dialogs = (
     <>
-      <MoveDialog
+      <MovePanel
         tree={tree}
         ask={moving}
         onClose={() => setMoving(null)}

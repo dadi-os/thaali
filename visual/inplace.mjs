@@ -91,6 +91,17 @@ export function inPlaceJobs() {
       { wait: 900 },
       shot("ide-rename-kept"),
     ]),
+    job("ide-move-panel", [
+      ...project,
+      { eval: rightClick(treeRow("/package.json")) },
+      { wait: 400 },
+      { eval: menu("Move") },
+      { wait: 120 },
+      shot("ide-move-opening"),
+      { wait: 600 },
+      shot("ide-move-open"),
+      { eval: read("[role=dialog]") },
+    ]),
     job("ide-trash-undo", [
       ...project,
       { eval: rightClick(treeRow("/tsconfig.json")) },
@@ -231,6 +242,20 @@ function sidebarJobs(job, shot) {
         { eval: `JSON.stringify({ row: document.querySelector("[role=menuitem][data-armed]")?.textContent ?? null })` },
       ],
       shells,
+    ),
+    job(
+      "side-move-panel",
+      [
+        { eval: `${row(".web-side [role=listitem]", "Mitochondria")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2700 / 2, clientY: 300 })); 0` },
+        { wait: 400 },
+        { eval: menu("Move to workspace") },
+        { wait: 120 },
+        shot("side-move-opening"),
+        { wait: 600 },
+        shot("side-move-open"),
+        { eval: read("[role=dialog]") },
+      ],
+      url,
     ),
     job(
       "side-workspace-delete-asks",

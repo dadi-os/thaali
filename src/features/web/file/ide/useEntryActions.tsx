@@ -9,6 +9,7 @@ import { childPath, parentPath } from "../../../../shared/lib/content/fileLink";
 import { failureFacts } from "../../../../shared/states/failure";
 import type { NasFileEntry } from "../../../../types/nas";
 import { MovePicker } from "../explorer";
+import type { PopoverAnchor } from "../../../../shared/overlay/Popover";
 import { listKey, useRefreshFiles } from "../explorer/useFolder";
 import { createFolder, fileActions, moveEntries, putBack, renameEntry, trashEntries, type Moved } from "../fileActions";
 import { useOpenFile } from "../useOpenFile";
@@ -19,11 +20,18 @@ import type { Naming, Session } from "./session";
  * What the tab shows follows its files: a renamed or moved file keeps its edits and its place, and a trashed one that was on show gives way to its folder.
  * @returns `actionsFor`, the menu for an entry (null is the root's own space), `naming`, which keeps or leaves the name typed in place, and `dialogs`, to be drawn once.
  */
+/** Where the move picker opens: beside the moved entry's row in the tree, else beside its heading, else where focus is. */
+function anchorOf(path: string): PopoverAnchor {
+  const row = document.querySelector(`[role=treeitem][data-path="${CSS.escape(path)}"]`) ?? document.querySelector("header nav") ?? document.activeElement;
+  const box = row?.getBoundingClientRect();
+  return box === undefined ? { x: 0, y: 0, radius: 0 } : { x: box.right, y: box.top + box.height / 2, radius: 0 };
+}
+
 export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header") => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; dialogs: ReactNode } {
   const openBox = useOpenFile();
   const queryClient = useQueryClient();
   const refresh = useRefreshFiles();
-  const [moving, setMoving] = useState<NasFileEntry[] | null>(null);
+  const [moving, setMoving] = useState<{ entries: NasFileEntry[]; anchor: PopoverAnchor } | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -132,7 +140,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
         onRename: (one) => session.name({ kind: "rename", entry: one, at }),
         onMove: (entries) => {
           setError(null);
-          setMoving(entries);
+          setMoving({ entries, anchor: anchorOf(entries[0]!.path) });
         },
         onTrash: (entries) => void trash(entries),
       }),
@@ -146,12 +154,12 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     ];
   };
 
-  const first = moving?.[0];
+  const first = moving?.entries[0];
   const dialogs = (
     <>
       <MovePicker
-        key={moving === null ? "closed" : "open"}
-        entries={moving}
+        entries={moving?.entries ?? null}
+        anchor={moving?.anchor ?? { x: 0, y: 0, radius: 0 }}
         folder={first === undefined ? session.root : parentPath(first.path)}
         pending={pending}
         error={error}
@@ -161,7 +169,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
             async () => {
               const moves: Moved[] = [];
               try {
-                await moveEntries(moving!, folder, (one) => moves.push(one));
+                await moveEntries(moving!.entries, folder, (one) => moves.push(one));
               } finally {
                 moves.forEach((one) => session.moved(one.from, one.to));
                 undoable("move", moves);
