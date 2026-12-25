@@ -41,7 +41,7 @@ export const webOutbox = new Outbox({
   storage: { getItem: (key) => (typeof localStorage === "undefined" ? null : localStorage.getItem(key)), setItem: (key, value) => (typeof localStorage === "undefined" ? undefined : localStorage.setItem(key, value)) },
   reconnecting: () => {
     logLine("warn", "web changes are waiting for the box; retrying", "web_outbox_retry");
-    setWarning({ key: "web-outbox", tone: "info", module: "system", label: "Changes waiting", detail: "The box isn’t answering. Your browser changes are kept and will reach it." });
+    setWarning({ key: "web-outbox", tone: "info", module: "system", label: "Changes waiting", detail: "The box isn’t answering. Your tab and workspace changes are kept and will reach it." });
   },
   settled: () => clearWarning("web-outbox"),
   failed: (label, error, retry) => {

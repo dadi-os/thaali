@@ -75,7 +75,7 @@ export function inPlaceJobs() {
   ];
 }
 
-/** The browser sidebar: a terminal tab renamed by F2 in its row (`web-terminals`), and on `web-folders` a workspace renamed from its menu, a new workspace kept by Escape. */
+/** The workspace sidebar: a terminal tab renamed by F2 in its row (`web-terminals`), and on `web-folders` a workspace renamed from its menu, a new workspace kept by Escape. */
 function sidebarJobs(job, shot) {
   const url = `${ORIGIN}/?fixtures=web-folders`;
   const shells = `${ORIGIN}/?fixtures=web-terminals`;

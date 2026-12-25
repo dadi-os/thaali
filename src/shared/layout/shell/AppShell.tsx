@@ -102,11 +102,11 @@ export function AppShell() {
               </ErrorBoundary>
             </motion.div>
           </AnimatePresence>
-          <ErrorBoundary label="The browser" reload>
+          <ErrorBoundary label="The workspace" reload>
             <PageRegion />
           </ErrorBoundary>
         </div>
-        <ErrorBoundary label="The browser sidebar" reload>
+        <ErrorBoundary label="The sidebar" reload>
           <WebSidebar />
         </ErrorBoundary>
         </div>

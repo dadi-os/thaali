@@ -79,10 +79,11 @@ function tabFolder(tree: NasWebTree, id: string | null): string | null {
 }
 
 /** The sidebar's one line of heading: the name of the workspace on show and, always, its one button: a new folder (a folder with a plus). */
-function Header({ title, onNewFolder }: { title: string; onNewFolder?: () => void }) {
+/** The sidebar's heading: the chosen workspace's name; while the workspaces are loading a quiet bar the width of a name stands in for it, and with none chosen it is blank. */
+function Header({ title, loading, onNewFolder }: { title: string | null; loading: boolean; onNewFolder?: () => void }) {
   return (
     <div className="web-section flex h-10 flex-none items-center gap-0.5 pr-2 pl-4">
-      <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
+      <span className="flex min-w-0 flex-1 items-center truncate text-[12.5px] font-semibold text-ink-muted">{title ?? (loading ? <Skeleton width={72} height={11} radius={4} /> : null)}</span>
       {onNewFolder === undefined ? null : <IconButton icon="folderPlus" label="New folder" title="New folder" size={24} iconSize={15} className="flex-none text-ink-muted hover:text-ink focus-visible:text-ink" onClick={onNewFolder} />}
     </div>
   );
@@ -343,7 +344,7 @@ export function WebSidebar() {
       content = (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-4">
           <div className="w-full min-w-0">
-            <StateView dense kind="empty" title="No workspaces yet" detail="Each one is its own browser profile" />
+            <StateView dense kind="empty" title="No workspaces yet" detail="Each workspace keeps its own tabs and sign-ins" />
           </div>
           <Button tone="quiet" size="sm" icon="plus" onClick={newWorkspace}>
             New workspace
@@ -455,9 +456,9 @@ export function WebSidebar() {
   const making = workspace === null || agentMode || isPendingWorkspace(workspace.id) || content !== null ? null : workspace;
 
   return (
-    <aside className="web-side" data-region="sidebar" style={{ width: split.width }} aria-label="Browser workspaces">
-      <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={workspace?.name ?? "Browser"} onNewFolder={making === null ? undefined : () => newFolder(making)} />
+    <aside className="web-side" data-region="sidebar" style={{ width: split.width }} aria-label="Workspace sidebar">
+      <Splitter split={split} label="Resize sidebar" />
+      <Header title={workspace?.name ?? null} loading={state.kind === "loading"} onNewFolder={making === null ? undefined : () => newFolder(making)} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
