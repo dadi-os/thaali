@@ -24,8 +24,14 @@ export type NasFsChanged = { type: "fs_changed"; path: string; mtime: number; by
 /** Nas POST /fs/write: what was written and the file's new etag. */
 export type NasFileWritten = { bytes: number; etag: string };
 
-/** Nas POST /fs/glob: paths by modification time, newest first. */
-export type NasGlob = { paths: string[]; entries: Array<{ path: string; is_dir: boolean }>; truncated: boolean };
+/** One file or folder a search found, by its absolute path. */
+export type NasFindEntry = { path: string; is_dir: boolean };
+
+/** What Nas POST /fs/find is asked: words or a path (empty lists the newest first), under `cwd` (the home when left out), with what lies in `near` ahead of the rest and only one `kind` when given. */
+export type NasFindRequest = { query: string; cwd?: string; near?: string; kind?: "file" | "folder" };
+
+/** One page of Nas POST /fs/find, best first. `next` is the offset of the following page, absent on the last; `indexing` says the box is still reading its folders, so more may match in a moment. */
+export type NasFound = { entries: NasFindEntry[]; next?: number; indexing: boolean };
 
 /** A file's git status letter: modified, added, deleted, renamed, copied, type changed, conflicted, untracked, or `.` for unchanged on that side. */
 export type NasGitCode = "M" | "A" | "D" | "R" | "C" | "T" | "U" | "?" | ".";
@@ -109,8 +115,8 @@ export type NasWebDriving = {
   instruction: string;
 };
 
-/** What a tab is: a page (`web`), a pointer to a box file, a box terminal or a helper's session. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
-export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "unsupported";
+/** What a tab is: a page (`web`), a pointer to a box file, a box terminal, a helper's session, or a new tab (`new`), which becomes one of the first three in place. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
+export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "new" | "unsupported";
 
 /** A folder of a user workspace (`/web/folders`): a flat, ordered group of tabs. Folders never nest and agent workspaces have none. */
 export type NasWebFolder = {

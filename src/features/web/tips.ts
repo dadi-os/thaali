@@ -46,6 +46,8 @@ function tabSubject(tab: NasWebTab): string {
       return (tab.path ?? "").replace(/^file:\/\//, "");
     case "terminal":
       return "Terminal";
+    case "new":
+      return "";
     case "session":
       return tab.task_kind === undefined ? "Helper session" : `${tab.task_kind} helper session`;
     case "unsupported":

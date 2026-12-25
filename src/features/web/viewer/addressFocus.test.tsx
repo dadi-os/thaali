@@ -28,7 +28,7 @@ const render = async (url: string, editRequest = 0) => {
   await act(async () => {
     root.render(
       <QueryClientProvider client={new QueryClient()}>
-        <AddressBar tab={{ ...fixtureTab("t", "w", 0, false, "T", url), where: "local" }} editable ready reason={null} editRequest={editRequest} onGo={async () => undefined} />
+        <AddressBar tab={{ ...fixtureTab("t", "w", 0, false, "T", url), where: "local" }} editable reason={null} editRequest={editRequest} onGo={async () => undefined} />
       </QueryClientProvider>,
     );
   });
@@ -38,7 +38,7 @@ const render = async (url: string, editRequest = 0) => {
 };
 
 describe("the address bar takes the keyboard", () => {
-  it("a new blank tab opens with the field focused and empty, after the app's webview has the keyboard", async () => {
+  it("a blank page opens with the field focused and empty, after the app's webview has the keyboard", async () => {
     await render("about:blank");
     const field = host.querySelector("input");
     expect(order).toEqual(["app"]);

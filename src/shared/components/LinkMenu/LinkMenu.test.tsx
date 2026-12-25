@@ -23,9 +23,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const candidate = (label: string): LinkCandidate => ({ key: `agent:${label}`, kind: "agent", label, detail: "", at: [0], markdown: `[${label}](agent:${label})`, mark: { kind: "agent" }, open: { kind: "agent", id: label } });
+const candidate = (label: string): LinkCandidate & { group: string } => ({ key: `agent:${label}`, group: "Agents", label, detail: "", at: [0], markdown: `[${label}](agent:${label})`, mark: { kind: "agent" }, open: { kind: "agent", id: label } });
 
-function menu(query: string, items: LinkCandidate[]): LinkMenuState {
+function menu(query: string, items: Array<LinkCandidate & { group: string }>): LinkMenuState {
   return {
     open: true,
     query,
@@ -33,6 +33,7 @@ function menu(query: string, items: LinkCandidate[]): LinkMenuState {
     nav: { active: 0, setActive: vi.fn(), onKeyDown: vi.fn() },
     note: null,
     pick: vi.fn(),
+    onNearEnd: vi.fn(),
     insert: vi.fn(),
     field: { onSelect: vi.fn(), role: "combobox", "aria-expanded": true, "aria-controls": "link-menu-list", "aria-activedescendant": undefined },
     onKeyDown: () => false,

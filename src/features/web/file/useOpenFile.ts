@@ -27,7 +27,7 @@ export function useOpenFile(): (path: string, folder: boolean, options?: OpenFil
       }
       const target = { path, folder, ...(options.line === undefined ? {} : { line: options.line }) };
       const placed = placeFileTab(tree, workspace, target, getOpenTab());
-      const tab = placed.tab ?? (await web.createFileTab(workspace, target, placed.folder));
+      const tab = placed.tab ?? (await web.createFileTab(workspace, target, { folder: placed.folder }));
       if (options.background !== true) {
         setOpenTab(tab.id);
       }

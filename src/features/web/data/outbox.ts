@@ -1,4 +1,5 @@
 import { ApiError } from "../../../shared/api/errors";
+import type { NasWebTabTarget } from "../../../shared/api/nas/web";
 import type { NasWebFolder, NasWebTab, NasWebWorkspace } from "../../../types/nas";
 
 /** The field a patch carries that Nas takes alone (a file tab's view state or current path): such a patch never merges with another change to the tab, only with a newer one of the same field. */
@@ -15,6 +16,8 @@ export type OutboxOp =
   | { kind: "workspace"; id: string; body: Record<string, unknown> }
   /** Makes a tab the device already shows, under the id the device made for it. `tab` is what the device shows meanwhile. */
   | { kind: "create"; id: string; workspace: string; body: Record<string, unknown>; tab: NasWebTab }
+  /** Turns a new tab the device already shows as `tab` into that page, file or terminal, in place. */
+  | { kind: "become"; id: string; body: NasWebTabTarget; tab: NasWebTab }
   | { kind: "opened"; id: string }
   /** Makes a workspace the device already shows under a temporary id (`workspace`, until the box answers with its own). */
   | { kind: "newWorkspace"; id: string; body: { name: string }; workspace: NasWebWorkspace }
@@ -109,6 +112,11 @@ export class Outbox {
   /** The tabs the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
   creating(): NasWebTab[] {
     return this.entries.flatMap((entry) => (entry.op.kind === "create" && entry.failed === null ? [entry.op.tab] : []));
+  }
+
+  /** The tabs the device shows as what they became while the box still holds a new tab, for a tree read meanwhile to keep. */
+  becoming(): NasWebTab[] {
+    return this.entries.flatMap((entry) => (entry.op.kind === "become" && entry.failed === null ? [entry.op.tab] : []));
   }
 
   /** The folders the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */

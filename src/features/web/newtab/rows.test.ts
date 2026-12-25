@@ -1,116 +1,152 @@
 import { describe, expect, it } from "vitest";
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import type { AgentRecord } from "../../../types/hath";
-import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { boxPath, markOf, restingRows, searchRows } from "./rows";
+import type { NasFindEntry, NasWebTab, NasWebTree } from "../../../types/nas";
+import { askFor, boxPath, newTabRows, readQuery, type NewTabSources } from "./rows";
 
 const HOME = "/var/home/ankur";
-const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
+const blank = fixtureTab("blank", "w", 0, false, "", "", { kind: "new", state: "frozen" });
 const page = (id: string, pinned: boolean, title: string, url: string, last = "2026-12-24T08:00:00Z"): NasWebTab => ({ ...fixtureTab(id, "w", 1, pinned, title, url), last_used_at: last });
-const tree = (tabs: NasWebTab[]): NasWebTree => ({ rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), fixtureWorkspace("v", "V", 1)], folders: [], tabs: [blank, ...tabs] });
 const file = (id: string, path: string): NasWebTab => ({ ...page(id, false, "", ""), kind: "file", path });
-const entries = [
-  { path: `${HOME}/projects/thaali/src/components/Card.tsx`, is_dir: false },
-  { path: `${HOME}/projects/thaali`, is_dir: true },
-  { path: `${HOME}/Inbox/2026-12/cardio-plan.pdf`, is_dir: false },
-];
-const agents = [{ id: "ag1", name: "application-manager", active: true, description: "Applies for jobs" }] as unknown as AgentRecord[];
+const shell = (id: string, title: string, cwd: string): NasWebTab => ({ ...page(id, false, title, ""), kind: "terminal", terminal: { alive: true, busy: false, cwd } });
+const agent = (id: string, name: string, active = true) => ({ id, name, active, description: "Applies for jobs" }) as unknown as AgentRecord;
+const folder = (path: string): NasFindEntry => ({ path: `${HOME}/${path}`, is_dir: true });
+const doc = (path: string): NasFindEntry => ({ path: `${HOME}/${path}`, is_dir: false });
+
+const list = (query: string, tabs: NasWebTab[] = [], entries: NasFindEntry[] = [], more: Partial<NewTabSources> = {}) => {
+  const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), fixtureWorkspace("v", "V", 1)], folders: [], tabs: [blank, ...tabs] };
+  return newTabRows(readQuery(query), { tree, tab: blank, agents: [agent("ag1", "application-manager"), agent("old", "retired", false)], entries, looking: false, engine: "google", ...more });
+};
 const keys = (rows: Array<{ key: string }>) => rows.map((row) => row.key);
+const MAKES = ["make:web", "make:file", "make:folder", "make:terminal"];
 
-describe("restingRows", () => {
-  it("lists pinned tabs, then recent ones newest first without the blank tab or another blank page, then what it can make", () => {
-    const rows = restingRows(
-      tree([page("p", true, "GitHub", "https://github.com/"), page("old", false, "Old", "https://old.example/", "2026-12-01T00:00:00Z"), page("new", false, "New", "https://new.example/", "2026-12-24T09:00:00Z"), page("empty", false, "", "about:blank"), file("f", "file:///var/home/ankur/a/notes.md")]),
-      blank,
-    );
-    expect(keys(rows)).toEqual(["tab:p", "tab:new", "tab:f", "tab:old", "command:term", "command:e", "command:mkdir"]);
-    expect(rows.map((row) => row.group)).toEqual(["Pinned", "Recent", "Recent", "Recent", "Make", "Make", "Make"]);
+describe("the resting page", () => {
+  it("lists pinned and recent tabs of every kind and a way to make each kind, without itself, another new tab or a blank page", () => {
+    const rows = list("", [page("p", true, "GitHub", "https://github.com/"), page("old", false, "Old", "https://old.example/", "2026-12-01T00:00:00Z"), file("f", `file://${HOME}/a/notes.md`), page("empty", false, "", "about:blank"), { ...blank, id: "other" }]);
+    expect(keys(rows)).toEqual(["tab:p", "tab:f", "tab:old", ...MAKES]);
+    expect(rows.map((row) => row.group)).toEqual(["Pinned", "Recent", "Recent", "New", "New", "New", "New"]);
   });
 
-  it("is only what it can make in a workspace with nothing else, and ignores other workspaces' tabs", () => {
-    const other = { ...page("x", true, "Elsewhere", "https://else.example/"), workspace_id: "v" };
-    expect(keys(restingRows(tree([other]), blank))).toEqual(["command:term", "command:e", "command:mkdir"]);
+  it("is only what it can make in a workspace with nothing else, and leaves out other workspaces' tabs", () => {
+    expect(keys(list("", [{ ...page("x", true, "Elsewhere", "https://else.example/"), workspace_id: "v" }]))).toEqual(MAKES);
   });
-});
 
-describe("markOf", () => {
-  it("marks each kind of tab, a folder tab apart from a file tab, and leaves out the kinds the page cannot open", () => {
-    expect(markOf(page("a", false, "A", "https://a.example/"))).toBe("web");
-    expect(markOf(file("f", "file:///var/home/ankur/a/"))).toBe("folder");
-    expect(markOf(file("f", "file:///var/home/ankur/a/b.md"))).toBe("file");
-    expect(markOf({ ...page("t", false, "", ""), kind: "terminal" })).toBe("terminal");
-    expect(markOf({ ...page("s", false, "", ""), kind: "session" })).toBeNull();
+  it("shows every pinned and recent tab, the makes in sight before the long rest", () => {
+    const rows = list("", Array.from({ length: 30 }, (_, index) => page(`r${index}`, index < 15, `T${index}`, `https://t${index}.example/`)));
+    expect(rows).toHaveLength(34);
+    expect(keys(rows).indexOf("make:terminal")).toBeLessThan(12);
+    expect(rows[12]!.group).toBe("More pinned");
   });
 });
 
-describe("boxPath", () => {
-  it("reads ~/x, /x and an absolute path under the home as places in your files, and anything else as not a path", () => {
+describe("plain text", () => {
+  it("puts the folder that is called that first, with or without a slash", () => {
+    const entries = [folder("Documents/Resume"), doc("Documents/Resume/resume.pdf")];
+    for (const query of ["resume", "/resume"]) {
+      expect(list(query, [page("t", false, "Resume tips", "https://tips.example/")], entries)[0]).toMatchObject({ key: `path:${HOME}/Documents/Resume`, label: "Resume/", detail: "~/Documents", action: { kind: "path", folder: true } });
+      expect(askFor(readQuery(query))).toEqual({ query });
+    }
+  });
+
+  it("puts a kind whose match is better first, and never lets many files push a tab or an agent out of sight", () => {
+    const files = Array.from({ length: 40 }, (_, index) => doc(`notes/app-${index}.md`));
+    const rows = list("app", [page("t", false, "App", "https://app.example/")], files);
+    expect(rows[0]!.key).toBe("tab:t");
+    expect(keys(rows).indexOf("agent:ag1")).toBeLessThan(12);
+    expect(rows.filter((row) => row.action.kind === "path")).toHaveLength(40);
+    expect(rows[rows.length - 1]!.group).toBe("More files");
+  });
+
+  it("lists an open file once, as its tab, and keeps a file whose tab does not match", () => {
+    const entries = [doc("projects/Card.tsx")];
+    expect(keys(list("card", [file("f", `file://${HOME}/projects/Card.tsx`)], entries))).toEqual(["tab:f", "address"]);
+  });
+
+  it("searches the web last, first only when nothing here matches, and says nothing of making while files match", () => {
+    expect(keys(list("linear", [page("l", true, "Linear", "https://linear.app/")]))).toEqual(["tab:l", "address"]);
+    expect(list("zzqx")).toMatchObject([{ key: "address", enter: "Search Google for “zzqx”" }]);
+  });
+
+  it("goes to an address first, unless something is called exactly that", () => {
+    expect(list("example.com", [], [doc("example.com-notes.html")])[0]).toMatchObject({ key: "address", enter: "Go to example.com" });
+    expect(list("notes.md", [], [doc("a/notes.md")])[0]!.key).toBe(`path:${HOME}/a/notes.md`);
+    expect(askFor(readQuery("https://example.com/a"))).toBeNull();
+  });
+
+  it("offers to make a kind named by its words, after what matches", () => {
+    expect(keys(list("term", [], [doc("terms.md")]))).toEqual([`path:${HOME}/terms.md`, "make:terminal", "address"]);
+    expect(keys(list("new f"))).toEqual(["make:file", "make:folder", "address"]);
+  });
+});
+
+describe("a path", () => {
+  it("is a place in the box, never a web address, with creating offered after what matches", () => {
     expect(boxPath("~/projects/th")).toBe(`${HOME}/projects/th`);
     expect(boxPath(`${HOME}/Inbox`)).toBe(`${HOME}/Inbox`);
     expect(boxPath("/projects")).toBe(`${HOME}/projects`);
     expect(boxPath("example.com")).toBeNull();
+    expect(keys(list("~/projects/th", [], [folder("projects/thaali")]))).toEqual([`path:${HOME}/projects/thaali`, "create:folder", "create:file"]);
+  });
+
+  it("offers what the name says, nothing for what is there, and nothing until the box has answered", () => {
+    expect(list("~/a/new-note.md")).toMatchObject([{ action: { kind: "create", path: `${HOME}/a/new-note.md`, folder: false }, enter: "Create ~/a/new-note.md and open it" }]);
+    expect(list("~/a/fresh/")).toMatchObject([{ action: { kind: "create", path: `${HOME}/a/fresh`, folder: true } }]);
+    expect(keys(list("~/projects/thaali", [], [folder("projects/thaali")]))).toEqual([`path:${HOME}/projects/thaali`]);
+    expect(list("~/a/new-note.md", [], [], { looking: true })).toEqual([]);
   });
 });
 
-describe("searchRows", () => {
-  const search = (query: string, tabs: NasWebTab[] = []) => searchRows(query, { tree: tree(tabs), tab: blank, agents, entries, engine: "google" });
+describe("the colon grammar", () => {
+  const tabs = [page("w1", false, "Card games", "https://cards.example/"), file("f1", `file://${HOME}/a/card.md`), file("d1", `file://${HOME}/cards/`), shell("s1", "card build", `${HOME}/projects`)];
 
-  it("matches files and folders by path as a subsequence, best first, marking folders with a trailing slash", () => {
-    const rows = search("card");
-    expect(keys(rows).sort()).toEqual([`path:${HOME}/Inbox/2026-12/cardio-plan.pdf`, `path:${HOME}/projects/thaali/src/components/Card.tsx`, "address"].sort());
-    expect(rows.find((row) => row.label === "Card.tsx")).toMatchObject({ at: [0, 1, 2, 3], action: { kind: "path", folder: false } });
-    const folder = search("thaali").find((row) => row.action.kind === "path" && row.action.folder)!;
-    expect(folder.label).toBe("thaali/");
+  it("lists every kind, and nothing for a name that is none", () => {
+    expect(list(":").map((row) => [row.label, row.action])).toEqual([":web", ":file", ":folder", ":term"].map((verb) => [verb, { kind: "complete", text: `${verb} ` }]));
+    expect(list(":zz")).toEqual([]);
   });
 
-  it("lists a file once: its open tab stands for it", () => {
-    const rows = search("card", [file("f", `file://${HOME}/projects/thaali/src/components/Card.tsx`)]);
-    expect(rows.filter((row) => row.label === "Card.tsx").map((row) => row.key)).toEqual(["tab:f"]);
+  it("shows a kind's own recent things and a way to make one, a terminal at once", () => {
+    expect(keys(list(":web", tabs))).toEqual(["tab:w1", "make:web"]);
+    expect(keys(list(":file ", tabs, [doc("new.md"), doc("a/card.md")]))).toEqual(["tab:f1", `path:${HOME}/new.md`, "make:file"]);
+    expect(keys(list(":folder", tabs, [folder("x")]))).toEqual(["tab:d1", `path:${HOME}/x`, "make:folder"]);
+    expect(list(":term", tabs)[0]).toMatchObject({ key: "make:terminal", action: { kind: "terminal" } });
+    expect(keys(list(":term", tabs))).toEqual(["make:terminal", "tab:s1"]);
   });
 
-  it("finds open tabs by title or host and agents by name, and puts what the address bar would do last for a single word", () => {
-    const rows = search("linear", [page("l", true, "Linear", "https://linear.app/")]);
-    expect(keys(rows)).toEqual(["tab:l", "address"]);
-    expect(rows[1]!.action).toEqual({ kind: "address", url: "https://www.google.com/search?q=linear" });
-    expect(search("appl")[0]).toMatchObject({ key: "agent:ag1", action: { kind: "agent", id: "ag1" } });
+  it("narrows to that kind alone", () => {
+    expect(keys(list(":web card", tabs))).toEqual(["tab:w1", "address"]);
+    expect(keys(list(":file card", tabs, [doc("b/Card.tsx")]))).toEqual([`path:${HOME}/b/Card.tsx`, "tab:f1", "create:file"]);
+    expect(keys(list(":folder cards", tabs))).toEqual(["tab:d1", "create:folder"]);
+    expect(list(":term proj", tabs, [folder("projects")])[0]).toMatchObject({ action: { kind: "terminal", cwd: `${HOME}/projects` }, enter: "Open a terminal in ~/projects" });
   });
 
-  it("puts the address row first for an address, or for text that matches nothing here", () => {
-    expect(search("example.com")[0]).toMatchObject({ key: "address", detail: "example.com", action: { kind: "address", url: "https://example.com" } });
-    expect(search("best pizza near me")[0]!.detail).toBe("Search Google");
-    expect(keys(search("zzqx"))).toEqual(["address"]);
+  it("asks the box only for what the kind lists", () => {
+    const asked = (query: string) => askFor(readQuery(query));
+    expect(asked(":file ~/a")).toEqual({ query: "~/a", kind: "file" });
+    expect(asked(":folder res")).toEqual({ query: "res", kind: "folder" });
+    expect(asked(":term res")).toEqual({ query: "res", kind: "folder" });
+    expect([":web x", ":term", ":", "@x", "?x", ""].map(asked)).toEqual([null, null, null, null, null, null]);
   });
 
-  it("treats a box path as a place in the files, never as a web address, and offers to create what is not there", () => {
-    const rows = search("~/projects/th");
-    expect(rows.every((row) => row.key !== "address")).toBe(true);
-    expect(rows[0]!.action.kind).toBe("path");
-    const made = search("~/projects/new-note.md");
-    expect(made[0]).toMatchObject({ action: { kind: "create", path: `${HOME}/projects/new-note.md`, folder: false }, enter: "Create ~/projects/new-note.md and open it" });
-    expect(made).toHaveLength(1);
-    expect(search("~/projects/plain")[0]!.action).toMatchObject({ kind: "create", folder: true });
-    expect(search("~/projects/fresh/")[0]!.action).toEqual({ kind: "create", path: `${HOME}/projects/fresh`, folder: true });
-    expect(keys(search("~/projects/thaali")).some((key) => key.startsWith("create:"))).toBe(false);
+  it("takes any start of a name, the old names, and shows the other kinds a start could mean", () => {
+    const named = (query: string) => {
+      const reading = readQuery(query);
+      return reading.mode === "kind" ? reading.info.kind : reading.mode;
+    };
+    expect([":w x", ":f x", ":fo x", ":t x", ":e x", ":mkdir x", ":md x", ":shell"].map(named)).toEqual(["web", "file", "folder", "terminal", "file", "folder", "folder", "terminal"]);
+    expect(keys(list(":f"))).toEqual(["make:file", "kind:folder"]);
   });
 
-  it("finds an agent with @ and searches the web with ?, even for text that reads as an address", () => {
-    expect(keys(search("@man"))).toEqual(["agent:ag1"]);
-    expect(search("?example.com")[0]).toMatchObject({ action: { kind: "address", url: "https://www.google.com/search?q=example.com" } });
+  it("makes a file or folder at the path, words alone naming one in the home", () => {
+    expect(list(":e notes/todo.md")).toMatchObject([{ action: { kind: "create", path: `${HOME}/notes/todo.md`, folder: false } }]);
+    expect(list(":mkdir ~/projects/x")).toMatchObject([{ action: { kind: "create", path: `${HOME}/projects/x`, folder: true } }]);
   });
+});
 
-  it("runs a colon line: verbs list as the command is typed, and its argument makes the file or folder", () => {
-    expect(keys(search(":"))).toEqual(["command:term", "command:e", "command:mkdir"]);
-    expect(keys(search(":m"))).toEqual(["command:mkdir"]);
-    expect(search(":e")[0]!.action).toEqual({ kind: "complete", text: ":e " });
-    expect(search(":term")[0]!.action).toEqual({ kind: "terminal" });
-    expect(search(":e notes/todo.md")[0]).toMatchObject({ action: { kind: "create", path: `${HOME}/notes/todo.md`, folder: false } });
-    expect(search(":mkdir ~/projects/x")[0]).toMatchObject({ action: { kind: "create", path: `${HOME}/projects/x`, folder: true } });
-    expect(search(":e ~/projects/thaali")[0]!.action).toEqual({ kind: "path", path: `${HOME}/projects/thaali`, folder: true });
-  });
-
-  it("offers commands by name without a colon, with its letters marked, ahead of the web when the name leads", () => {
-    expect(search("term")[0]).toMatchObject({ key: "command:term", action: { kind: "terminal" } });
-    expect(keys(search("new terminal"))).toEqual(["command:term", "address"]);
-    expect(keys(search("card"))).not.toContain("command:term");
+describe("@ and ?", () => {
+  it("finds every active agent, and searches the web even for text that reads as an address", () => {
+    expect(keys(list("@"))).toEqual(["agent:ag1"]);
+    expect(keys(list("@man"))).toEqual(["agent:ag1"]);
+    expect(list("?example.com")).toMatchObject([{ action: { kind: "address", url: "https://www.google.com/search?q=example.com" } }]);
+    expect(list("?")).toEqual([]);
   });
 });

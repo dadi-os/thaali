@@ -59,7 +59,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const [attachment] = useState(() => new Attachment({ tab: tab.id, open: openPty, size: () => controls.current?.size() ?? { cols: 80, rows: 24 }, onOutput: (bytes, replay) => controls.current?.write(bytes, replay) }));
   const phase = useSyncExternalStore(attachment.subscribe, attachment.getState);
   useSyncExternalStore(webOutbox.subscribe.bind(webOutbox), webOutbox.snapshot.bind(webOutbox));
-  const starting = webOutbox.creating().some((held) => held.id === tab.id);
+  const starting = [...webOutbox.creating(), ...webOutbox.becoming()].some((held) => held.id === tab.id);
   const { state: connection } = useConnection();
   const web = useWebActions();
   const openLink = useLinkOpener();
@@ -98,7 +98,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       .catch(failed("Couldn’t end the shell"));
   const startAnother = () => {
     void web
-      .createTerminal(tab.workspace_id, folderIdOf(tab))
+      .createTerminal(tab.workspace_id, { folder: folderIdOf(tab) })
       .then(async (made) => {
         await web.deleteTab(tab);
         setOpenTab(made.id);

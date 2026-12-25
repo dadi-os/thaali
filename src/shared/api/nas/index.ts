@@ -1,4 +1,4 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitHunk, NasGitStatus, NasGlob, NasGrep, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitHunk, NasGitStatus, NasFindRequest, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
@@ -279,6 +279,7 @@ export function createNasClient(transport: Transport, baseUrl: string) {
         baseUrl,
         path: `/fs/stat?path=${encodeURIComponent(path)}`,
         method: "GET",
+        headers: { "X-Dadi-By": "user" },
       });
     },
 
@@ -313,9 +314,9 @@ export function createNasClient(transport: Transport, baseUrl: string) {
       return transport.request({ baseUrl, path: "/fs/write", method: "POST", body: { path, content, ...(ifMatch === undefined ? {} : { if_match: ifMatch }) }, headers: { "X-Dadi-By": "user" } });
     },
 
-    /** POST /fs/glob — paths under `cwd` matching `pattern`, newest first. */
-    globFiles(pattern: string, cwd: string, limit: number, signal?: AbortSignal): Promise<NasGlob> {
-      return transport.request({ baseUrl, path: "/fs/glob", method: "POST", body: { pattern, cwd, limit }, signal });
+    /** POST /fs/find — the files and folders whose names or paths match what was typed, best first, a page from `offset`. Asked as the user, whose home it is. */
+    findFiles(request: NasFindRequest, offset: number, signal?: AbortSignal): Promise<NasFound> {
+      return transport.request({ baseUrl, path: "/fs/find", method: "POST", body: { ...request, offset }, headers: { "X-Dadi-By": "user" }, signal });
     },
 
     /** POST /fs/grep — lines under `cwd` that match the ripgrep `pattern`, at most `limit`; `glob` narrows the files searched. */
@@ -331,9 +332,9 @@ export function createNasClient(transport: Transport, baseUrl: string) {
       return transport.request({ baseUrl, path: "/fs/upload", method: "POST", form });
     },
 
-    /** POST /fs/mkdir — make a folder. */
+    /** POST /fs/mkdir — make a folder. Sent as the user, whose folder it then is. */
     makeFolder(path: string): Promise<NasFilePath> {
-      return transport.request({ baseUrl, path: "/fs/mkdir", method: "POST", body: { path } });
+      return transport.request({ baseUrl, path: "/fs/mkdir", method: "POST", body: { path }, headers: { "X-Dadi-By": "user" } });
     },
 
     /** POST /fs/move — move or rename; a 409 conflict when `to` exists. */

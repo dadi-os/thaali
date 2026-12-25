@@ -1,15 +1,13 @@
 import { classifyAddress } from "../../../features/web/address";
-import { markOf } from "../../../features/web/newtab/rows";
+import { targetOf } from "../../../features/web/file/target";
+import { kindOf } from "../../../features/web/kinds";
 import { tabHost, tabName } from "../../../features/web/tree";
 import { BOX_HOME, baseName, fileMarkdownLink, parentPath } from "../../lib/content/fileLink";
 import { agentMarkdown, markdownLink, tabMarkdown } from "../../lib/content/linkMarkdown";
-import { closeMatch } from "../../lib/ux/fuzzy";
+import { matchName } from "../../lib/ux/fuzzy";
 import type { AgentRecord } from "../../../types/hath";
-import type { NasWebTab } from "../../../types/nas";
+import type { NasFindEntry, NasWebTab } from "../../../types/nas";
 import type { IconName } from "../../ui/Icon";
-
-/** What a candidate links to, which is also the type mark it carries. */
-export type LinkKind = "agent" | "tab" | "file" | "folder" | "website";
 
 /** What a row's mark draws: a tab's own mark, a file's glyph, a folder, an agent, a website, or a command's icon. */
 export type LinkMark = { kind: "tab"; tab: NasWebTab } | { kind: "path"; path: string; folder: boolean } | { kind: "agent" } | { kind: "web" } | { kind: "command"; icon: IconName };
@@ -20,11 +18,12 @@ export type LinkOpen = { kind: "agent"; id: string } | { kind: "tab"; id: string
 /** One thing the `@` menu and the new tab page offer. */
 export type LinkCandidate = {
   key: string;
-  kind: LinkKind;
   /** The name that becomes the link's text. */
   label: string;
   /** Where it lives or what it is, quieter than the label. */
   detail: string;
+  /** The detail is a path, which is cut from its front. */
+  detailIsPath?: boolean;
   /** Indices of `label` the typed text matched. */
   at: number[];
   /** The Markdown link inserted: `[label](target)`. */
@@ -33,88 +32,110 @@ export type LinkCandidate = {
   open: LinkOpen;
 };
 
-/** What the menu can link to, as the views hold it. */
-export type LinkSources = {
-  agents: readonly AgentRecord[];
-  tabs: readonly NasWebTab[];
-  entries: ReadonlyArray<{ path: string; is_dir: boolean }>;
+/** Rows of one sort under a heading. */
+export type Group<T> = {
+  name: string;
+  items: T[];
+  /** How good its best row is, lowest first (see `matchName`). */
+  rank: number;
+  /** More rows arrive as he scrolls, so what the head leaves out is listed after every other group's. */
+  endless?: boolean;
 };
 
-const EMPTY_AGENTS = 4;
-const EMPTY_TABS = 4;
-const EMPTY_FILES = 4;
-/** How many matches the `@` menu shows. */
-export const SHOWN = 9;
+/** What the menu can link to, as the views hold it; `entries` are the box's answer to the text. */
+export type LinkSources = { agents: readonly AgentRecord[]; tabs: readonly NasWebTab[]; entries: readonly NasFindEntry[] };
 
-/** The website row for a typed or pasted web address; null when the text is not one. */
-function websiteFor(query: string): LinkCandidate | null {
-  const destination = classifyAddress(query);
-  if (destination === null || destination.kind !== "url" || !/^https?:\/\/[^\s]+$/i.test(destination.url)) {
-    return null;
+/** How many rows the menu shares among the kinds that matched before the rest follow: what its height shows at once. */
+const MENU_ROOM = 6;
+
+/** A box path as he writes it: `~/Documents`. */
+export const homePath = (path: string) => (path === BOX_HOME ? "~" : path.startsWith(`${BOX_HOME}/`) ? `~/${path.slice(BOX_HOME.length + 1)}` : path);
+
+/**
+ * The rows of several groups as one list, the group with the best row first. The first `room` rows are shared out among the groups, best rows first, so none crowds another out of sight; everything they leave
+ * out follows under "More …", the endless group last. A group alone is simply listed.
+ */
+export function layOut<T>(groups: ReadonlyArray<Group<T>>, room: number): Array<T & { group: string }> {
+  const held = groups.filter((group) => group.items.length > 0).sort((a, b) => a.rank - b.rank);
+  const shown = held.map(() => 0);
+  for (let left = held.length === 1 ? Infinity : room; left > 0 && held.some(({ items }, index) => shown[index]! < items.length); ) {
+    held.forEach(({ items }, index) => {
+      if (left > 0 && shown[index]! < items.length) {
+        shown[index]! += 1;
+        left -= 1;
+      }
+    });
   }
-  const address = destination.url.replace(/\(/g, "%28").replace(/\)/g, "%29");
-  const label = new URL(destination.url).host.replace(/^www\./, "");
-  return { key: `website:${destination.url}`, kind: "website", label, detail: destination.url.replace(/^https?:\/\//, ""), at: [], markdown: markdownLink(label, address), mark: { kind: "web" }, open: { kind: "website", url: destination.url } };
+  const rows = (items: T[], name: string) => items.map((item) => ({ ...item, group: name }));
+  const rest = held.map((group, index) => ({ group, items: group.items.slice(shown[index]) })).sort((a, b) => Number(a.group.endless ?? false) - Number(b.group.endless ?? false));
+  return [...held.flatMap((group, index) => rows(group.items.slice(0, shown[index]), group.name)), ...rest.flatMap(({ group, items }) => rows(items, `More ${group.name.toLowerCase()}`))];
+}
+
+/** The candidates `typed` matches, best first and otherwise in the order given; all of them when nothing is typed. */
+function matching(name: string, typed: string, candidates: LinkCandidate[]): Group<LinkCandidate> {
+  if (typed.trim() === "") {
+    return { name, items: candidates, rank: 0 };
+  }
+  const found = candidates.flatMap((candidate) => {
+    const match = matchName(typed, candidate.label, candidate.mark.kind === "agent" ? "" : candidate.detail);
+    return match === null ? [] : [{ rank: match.rank, candidate: { ...candidate, at: match.at } }];
+  });
+  found.sort((a, b) => a.rank - b.rank);
+  return { name, items: found.map((entry) => entry.candidate), rank: found[0]?.rank ?? 0 };
+}
+
+/** Every active agent `typed` names; a retired one is never offered. */
+export function agentGroup(typed: string, agents: readonly AgentRecord[]): Group<LinkCandidate> {
+  return matching("Agents", typed, agents.filter((agent) => agent.active).map((agent) => ({ key: `agent:${agent.id}`, label: agent.name, detail: agent.description ?? "", at: [], markdown: agentMarkdown(agent.id, agent.name), mark: { kind: "agent" }, open: { kind: "agent", id: agent.id } })));
 }
 
 function tabCandidate(tab: NasWebTab): LinkCandidate {
   const label = tabName(tab);
-  const kind = markOf(tab);
-  const detail = kind === "web" ? tabHost(tab) : kind === "terminal" ? "Terminal" : (tab.path ?? "").replace(/^file:\/\//, "").replace(`${BOX_HOME}/`, "");
-  return { key: `tab:${tab.id}`, kind: "tab", label, detail, at: [], markdown: tabMarkdown(tab.id, label), mark: { kind: "tab", tab }, open: { kind: "tab", id: tab.id } };
+  const kind = kindOf(tab);
+  const where = kind === "web" ? tabHost(tab.pinned && tab.pinned_url ? { ...tab, url: tab.pinned_url } : tab) : homePath(kind === "terminal" ? (tab.terminal?.cwd ?? "") : parentPath(targetOf(tab).path));
+  return { key: `tab:${tab.id}`, label, detail: where, detailIsPath: kind !== "web", at: [], markdown: tabMarkdown(tab.id, label), mark: { kind: "tab", tab }, open: { kind: "tab", id: tab.id } };
 }
 
-function agentCandidate(agent: AgentRecord): LinkCandidate {
-  return { key: `agent:${agent.id}`, kind: "agent", label: agent.name, detail: agent.description ?? "", at: [], markdown: agentMarkdown(agent.id, agent.name), mark: { kind: "agent" }, open: { kind: "agent", id: agent.id } };
+/** The open tabs `typed` names, by title or by host or path, last used first: every kind that can be opened, never a new tab, a blank page, a helper's session or a kind this app does not know. */
+export function tabGroup(typed: string, tabs: readonly NasWebTab[], name = "Tabs"): Group<LinkCandidate> {
+  const open = tabs.filter((tab) => kindOf(tab) !== null && !(tab.kind === "web" && (tab.url === "" || tab.url === "about:blank"))).sort((a, b) => b.last_used_at.localeCompare(a.last_used_at));
+  return matching(name, typed, open.map(tabCandidate));
 }
 
-function pathCandidate(entry: { path: string; is_dir: boolean }): LinkCandidate {
-  const parent = parentPath(entry.path);
-  return { key: `path:${entry.path}`, kind: entry.is_dir ? "folder" : "file", label: `${baseName(entry.path)}${entry.is_dir ? "/" : ""}`, detail: parent === BOX_HOME ? "" : parent.slice(BOX_HOME.length + 1), at: [], markdown: fileMarkdownLink(entry.path, entry.is_dir), mark: { kind: "path", path: entry.path, folder: entry.is_dir }, open: { kind: "path", path: entry.path, folder: entry.is_dir } };
+/** The box's answer to `typed` in the box's order, without the paths in `open` (an open tab stands for its file). */
+export function fileGroup(typed: string, entries: readonly NasFindEntry[], open: ReadonlySet<string> = new Set(), name = "Files"): Group<LinkCandidate> {
+  const items = entries
+    .filter((entry) => !open.has(entry.path))
+    .map((entry): LinkCandidate => {
+      const base = baseName(entry.path);
+      const detail = homePath(parentPath(entry.path));
+      return { key: `path:${entry.path}`, label: `${base}${entry.is_dir ? "/" : ""}`, detail, detailIsPath: true, at: matchName(typed, base, detail)?.at ?? [], markdown: fileMarkdownLink(entry.path, entry.is_dir), mark: { kind: "path", path: entry.path, folder: entry.is_dir }, open: { kind: "path", path: entry.path, folder: entry.is_dir } };
+    });
+  const best = items[0];
+  return { name, items, rank: typed.trim() === "" || best === undefined ? 0 : (matchName(typed, best.label, best.detail)?.rank ?? 4), endless: true };
 }
 
-/** The tabs that can be linked: every kind this app opens, never a blank page, a helper's session or a kind it does not know. Newest used first. */
-function linkableTabs(tabs: readonly NasWebTab[]): NasWebTab[] {
-  return tabs
-    .filter((tab) => markOf(tab) !== null && !(tab.kind === "web" && (tab.url === "" || tab.url === "about:blank")))
-    .sort((a, b) => b.last_used_at.localeCompare(a.last_used_at));
+/** The rank of typed text as a web address: written out it is one before anything else; a bare host gives way only to something of exactly that name (`notes.md` is a file when there is one). */
+export function addressRank(typed: string): number {
+  return /^[a-z][a-z0-9+.-]*:\S/i.test(typed.trim()) ? -1 : 0.5;
+}
+
+/** The website a typed or pasted web address names, if it is one. */
+function websiteGroup(typed: string): Group<LinkCandidate> {
+  const destination = classifyAddress(typed);
+  if (destination === null || destination.kind !== "url" || !/^https?:\/\/[^\s]+$/i.test(destination.url)) {
+    return { name: "Web", items: [], rank: 0 };
+  }
+  const address = destination.url.replace(/\(/g, "%28").replace(/\)/g, "%29");
+  const label = new URL(destination.url).host.replace(/^www\./, "");
+  return { name: "Web", rank: addressRank(typed), items: [{ key: `website:${destination.url}`, label, detail: destination.url.replace(/^https?:\/\//, ""), at: [], markdown: markdownLink(label, address), mark: { kind: "web" }, open: { kind: "website", url: destination.url } }] };
 }
 
 /**
- * What the `@` menu lists for `query`. Before anything is typed, a few active agents, open tabs and your newest files; then the best matches across all of them (agents and tabs by name and
- * host, files by path), at most `shown` (nine in the menu), and a website row first when the text is a web address. Agents that are retired are never offered, nor are tabs that cannot be opened.
+ * What the `@` menu lists for `query`, in groups. Before anything is typed: every active agent, every tab that can be linked and your files, newest first. Then every match among them, the group with the best one
+ * first, and the website when the text is a web address. Files go on for as long as the box has more.
  */
-export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources, shown = SHOWN): LinkCandidate[] {
-  const typed = query.trim();
-  const active = agents.filter((agent) => agent.active);
-  const open = linkableTabs(tabs);
-  if (typed === "") {
-    return [...active.slice(0, EMPTY_AGENTS).map(agentCandidate), ...open.slice(0, EMPTY_TABS).map(tabCandidate), ...entries.slice(0, EMPTY_FILES).map(pathCandidate)];
-  }
-  const scored: Array<{ candidate: LinkCandidate; score: number }> = [];
-  for (const agent of active) {
-    const found = closeMatch(typed, agent.name);
-    if (found !== null) {
-      scored.push({ candidate: { ...agentCandidate(agent), at: found.at }, score: found.score + 3 });
-    }
-  }
-  for (const tab of open) {
-    const candidate = tabCandidate(tab);
-    const named = closeMatch(typed, candidate.label);
-    const found = named ?? closeMatch(typed, tabHost(tab));
-    if (found !== null) {
-      scored.push({ candidate: { ...candidate, at: named === null ? [] : named.at }, score: found.score + 2 });
-    }
-  }
-  for (const entry of entries) {
-    const relative = entry.path.slice(BOX_HOME.length + 1);
-    const found = closeMatch(typed, relative);
-    if (found !== null) {
-      const name = baseName(entry.path);
-      const offset = relative.length - name.length;
-      scored.push({ candidate: { ...pathCandidate(entry), at: found.at.filter((at) => at >= offset).map((at) => at - offset) }, score: found.score });
-    }
-  }
-  const website = websiteFor(typed);
-  return [...(website === null ? [] : [website]), ...scored.sort((a, b) => b.score - a.score).slice(0, shown).map((entry) => entry.candidate)];
+export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources): Array<LinkCandidate & { group: string }> {
+  const groups = [agentGroup(query, agents), tabGroup(query, tabs), fileGroup(query, entries)];
+  return query.trim() === "" ? layOut(groups, Infinity) : layOut([websiteGroup(query), ...groups], MENU_ROOM);
 }

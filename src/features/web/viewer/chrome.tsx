@@ -36,7 +36,7 @@ export function identityOf(url: string): Identity {
 }
 
 /** The address bar: the identity of the page (a lock for an encrypted connection, a warning for one that is not) and its address, editable in place. Enter goes there, Escape puts the old address back. */
-export function AddressBar({ tab, editable, ready = false, reason, editRequest, onGo, onEditing }: { tab: NasWebTab; editable: boolean; ready?: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; onEditing?: (editing: boolean) => void }) {
+export function AddressBar({ tab, editable, reason, editRequest, onGo, onEditing }: { tab: NasWebTab; editable: boolean; reason: string | null; editRequest: number; onGo: (url: string) => Promise<void>; onEditing?: (editing: boolean) => void }) {
   const identity = identityOf(tab.url);
   const engine = useSearchEngine();
   const blank = tab.url === "" || tab.url === "about:blank";
@@ -93,7 +93,7 @@ export function AddressBar({ tab, editable, ready = false, reason, editRequest, 
       stop();
     };
   }, [editing, tab.url]);
-  // Editing starts with the field focused and its text selected (a new tab, Cmd+L, Cmd+T): the app's webview takes the keyboard first, from a page view that may hold it,
+  // Editing starts with the field focused and its text selected (a blank page, Cmd+L): the app's webview takes the keyboard first, from a page view that may hold it,
   // and the field is focused on the frame after, so a view that is still being shown cannot take it back.
   useEffect(() => {
     if (!editing) {
@@ -114,8 +114,8 @@ export function AddressBar({ tab, editable, ready = false, reason, editRequest, 
       current = false;
     };
   }, [editing, tab.id]);
-  // A new tab that has no page of its own to type into (in full screen, or streamed from the box) opens with the address ready to type; elsewhere the new tab page holds the focus.
-  useEffect(() => setText(blank && editable && (ready || tab.where !== "local") ? "" : null), [tab.id]);
+  // A blank page opens with its address ready to type.
+  useEffect(() => setText(blank && editable ? "" : null), [tab.id]);
   useEffect(() => {
     if (editRequest > 0 && editable) {
       setText((held) => nextEditText(held, "chord", tab.url));
@@ -213,8 +213,6 @@ export type ToolbarProps = {
   fullscreen?: boolean;
   /** Hears whether an address is being typed. */
   onEditing?: (editing: boolean) => void;
-  /** The tab shows the new tab page, whose own field is the address field: the bar has no address of its own. */
-  pageField?: boolean;
 };
 
 /** The download glyph with the share of the one in flight, or the count of the finished ones. */
@@ -234,13 +232,13 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 }
 
 /** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi (over a full-screen tab, the way out of full screen). A thin bar under it runs while the page loads. */
-export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing, pageField = false }: ToolbarProps) {
+export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing }: ToolbarProps) {
   return (
     <div data-web-toolbar="" className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />
-      {pageField ? <span className="flex-1" /> : <AddressBar tab={tab} editable={blocked === null} ready={fullscreen} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />}
+      <AddressBar tab={tab} editable={blocked === null} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />
       {zoom === 1 ? null : (
         <button type="button" aria-label={`Zoom ${Math.round(zoom * 100)} percent: fit to width`} title="Fit to width" onClick={onFit} className="ui-trans ui-hover-fill h-8 flex-none rounded-[8px] px-2 font-numeric text-[12.5px] text-ink-muted outline-none">
           {`${Math.round(zoom * 100)}%`}

@@ -8,8 +8,9 @@ import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webT
 import { pushToast } from "../../../contexts/toasts";
 import { useRetained } from "../../../shared/hooks/useRetained";
 import { PAGE } from "../../../shared/motion";
-import type { NasWebTabKind } from "../../../types/nas";
+import type { NasWebTab, NasWebTabKind, NasWebTree } from "../../../types/nas";
 import { useWebTree } from "../data/useWebTree";
+import { infoOf, kindOf } from "../kinds";
 import { isSystemOwned, tabName } from "../tree";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
@@ -17,6 +18,9 @@ import { coversTitleBar, takesWindow } from "../local/fullscreen";
 import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
+import { NewTab } from "../newtab";
+import { useTabKeys } from "../useTabKeys";
+import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { TerminalTab } from "../terminal";
 
 /**
@@ -50,12 +54,42 @@ export function PageRegion() {
   return (
     <AnimatePresence>
       {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} initial={shown.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={`Browser: ${tabName(shown)}`}>
-          {shown.kind === "file" ? <FileTab tab={shown} /> : shown.kind === "terminal" && shown.where !== "unsupported" ? <TerminalTab key={shown.id} tab={shown} tree={held} /> : shown.kind !== "web" || shown.where === "unsupported" || shown.state === "unsupported" ? <UnsupportedTab kind={shown.kind} /> : shown.where === "local" ? <LocalViewer tab={shown} tree={held} /> : <Viewer tab={shown} tree={held} />}
+        <motion.div key="page" {...PAGE} initial={shown.where === "local" || shown.kind === "new" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={shown.kind === "new" ? tabName(shown) : `${regionWords(shown)}: ${tabName(shown)}`}>
+          <TabSurface tab={shown} tree={held} />
         </motion.div>
       )}
     </AnimatePresence>
   );
+}
+
+/** What the region says it shows: "Browser" for a page, else the kind. */
+const regionWords = (tab: NasWebTab) => {
+  const kind = kindOf(tab);
+  return kind === null || kind === "web" ? "Browser" : infoOf(kind).name;
+};
+
+/** The surface of the open tab, by its kind, with the menu items every kind answers alike. A new tab that becomes something changes surface here, under the same id. */
+function TabSurface({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
+  useTabKeys(tab, tree);
+  if (tab.where === "unsupported" || tab.state === "unsupported") {
+    return <UnsupportedTab kind={tab.kind} />;
+  }
+  switch (tab.kind) {
+    case "new":
+      return (
+        <ErrorBoundary label="The new tab page">
+          <NewTab key={tab.id} tab={tab} tree={tree} />
+        </ErrorBoundary>
+      );
+    case "file":
+      return <FileTab tab={tab} />;
+    case "terminal":
+      return <TerminalTab key={tab.id} tab={tab} tree={tree} />;
+    case "web":
+      return tab.where === "local" ? <LocalViewer tab={tab} tree={tree} /> : <Viewer tab={tab} tree={tree} />;
+    default:
+      return <UnsupportedTab kind={tab.kind} />;
+  }
 }
 
 /** What a tab of each kind this version has no surface for is called in the sentence that says so. */

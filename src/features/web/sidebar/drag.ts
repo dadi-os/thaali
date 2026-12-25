@@ -32,9 +32,9 @@ function tierIds(tree: NasWebTree, tab: NasWebTab, tier: Tier, folder: string | 
   return sectionOf(tree, tab.workspace_id, folder, tier);
 }
 
-/** Whether `tab` cannot sit in `folder` (null is the root). A helper session never sits at the root. */
-function refuses(tab: NasWebTab, folder: string | null): boolean {
-  return tab.kind === "session" && folder === null;
+/** Whether `tab` cannot sit in `tier` of `folder` (null is the root). A helper session never sits at the root, and a new tab is always temporary. */
+function refuses(tab: NasWebTab, tier: Tier, folder: string | null): boolean {
+  return (tab.kind === "session" && folder === null) || (tab.kind === "new" && (tier === "pinned" || folder !== null));
 }
 
 /**
@@ -59,7 +59,7 @@ export function planDrop(tree: NasWebTree, dragged: string, target: DropTarget, 
     const leavesFolder = folderIdOf(tab) !== null;
     const pinnedEnd = tierIds(tree, tab, "pinned", null).length;
     const place = (tier: Tier, folder: string | null, index: number): DropPlan => {
-      return refuses(tab, folder) ? { kind: "blocked" } : { kind: "tab-place", tab: tab.id, tier, folder, index };
+      return refuses(tab, tier, folder) ? { kind: "blocked" } : { kind: "tab-place", tab: tab.id, tier, folder, index };
     };
     if (target.kind === "tab") {
       const over = tree.tabs.find((candidate) => candidate.id === target.id);

@@ -11,12 +11,13 @@ import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 const patchTab = vi.fn();
 const createTab = vi.fn();
+const become = vi.fn();
 const moveTab = vi.fn();
 const patchLocal = vi.fn();
 const deleteTab = vi.fn();
 const engineClose = vi.fn(async () => undefined);
 const toasts: unknown[] = [];
-vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
+vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), become: (...a: unknown[]) => become(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
 const localAvailable = vi.fn(() => false);
 vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => localAvailable(), snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t), dismissToastKey: () => undefined }));
@@ -25,6 +26,7 @@ import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { markDim, markLit } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 import { useWebActions, type WebActions } from "./useWebActions";
+import { withQueued } from "./useWebTree";
 
 const tab = (id: string, pinned: boolean, order: number): NasWebTab => fixtureTab(id, "w", order, pinned, id, "https://a.example");
 const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [tab("a", false, 0), tab("b", false, 1)] };
@@ -159,7 +161,7 @@ describe("useWebActions", () => {
 describe("opening a tab that was just created", () => {
   it("has the tab in the held tree by the time it resolves, so the page region does not call it closed", async () => {
     createTab.mockReset().mockResolvedValue(tab("fresh", false, 2));
-    const made = await actions.createTab("w", "about:blank");
+    const made = await actions.createTab("w", "https://a.example/");
     expect(made.id).toBe("fresh");
     expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.some((t) => t.id === "fresh")).toBe(true);
   });
@@ -168,13 +170,79 @@ describe("opening a tab that was just created", () => {
 describe("opening a local tab does not wait for the box", () => {
   it("returns a tab with its own id at once, puts it in the tree, and sends the create with that id in the background", async () => {
     localAvailable.mockReturnValue(true);
-    createTab.mockReset().mockImplementation(() => new Promise(() => undefined));
-    const made = await actions.createTab("w", "about:blank");
+    let answer: () => void = () => undefined;
+    createTab.mockReset().mockImplementation(() => new Promise<void>((resolve) => (answer = resolve)));
+    const made = await actions.createTab("w", "https://a.example/");
     localAvailable.mockReturnValue(false);
     expect(made.id).toMatch(/^t-[0-9a-f]{8}$/);
     expect(made.where).toBe("local");
     expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.some((t) => t.id === made.id)).toBe(true);
     await new Promise((resolve) => setTimeout(resolve, 10));
     expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ id: made.id, where: "local" }));
+    answer();
+  });
+});
+
+describe("a new tab", () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+  const held = (id: string) => client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.find((t) => t.id === id)!;
+
+  it("shows at once right after its opener, with nothing asked of the engine, and is sent as its own kind", async () => {
+    createTab.mockReset().mockResolvedValue({});
+    const made = await actions.createNewTab("w", "a");
+    expect(held(made.id)).toMatchObject({ kind: "new", pinned: false, order: 1 });
+    expect(held("b").order).toBe(2);
+    await settled();
+    expect(createTab).toHaveBeenCalledWith("w", { id: made.id, kind: "new", after: "a" });
+  });
+
+  it.each([
+    [{ kind: "web", url: "https://a.example/" }, { kind: "web", url: "https://a.example/" }, { kind: "web", url: "https://a.example/" }],
+    [{ kind: "file", target: { path: "/var/home/ankur/Documents/Resume", folder: true } }, { kind: "file", path: "file:///var/home/ankur/Documents/Resume/", title: "Resume" }, { kind: "file", title: "Resume" }],
+    [{ kind: "terminal", cwd: "/var/home/ankur/School/Semester 5" }, { kind: "terminal", cwd: "/var/home/ankur/School/Semester 5" }, { kind: "terminal", title: "Terminal" }],
+  ] as const)("becomes %o in place, in one operation", async (chosen, sent, shown) => {
+    const fresh = { ...tab("n", false, 1), kind: "new" as const, url: "", title: "" };
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [tab("a", false, 0), fresh, tab("b", false, 2)] });
+    become.mockReset().mockResolvedValue({});
+    await actions.become(fresh, chosen);
+    expect(held("n")).toMatchObject({ ...shown, order: 1 });
+    await settled();
+    expect(become.mock.calls).toEqual([["n", sent]]);
+  });
+
+  it("stays what it became when the tree is read before the box has heard", async () => {
+    const fresh = { ...tab("n", false, 1), kind: "new" as const, url: "", title: "" };
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [fresh] });
+    let answer: () => void = () => undefined;
+    become.mockReset().mockReturnValue(new Promise<void>((resolve) => (answer = resolve)));
+    await actions.become(fresh, { kind: "terminal" });
+    const read: NasWebTree = { ...tree, tabs: [{ ...fresh, order: 4 }] };
+    expect(withQueued(read).tabs).toMatchObject([{ id: "n", kind: "terminal", order: 4 }]);
+    client.setQueryData(WEB_TREE_KEY, read);
+    answer();
+    await settled();
+    expect(held("n").kind).toBe("terminal");
+    expect(withQueued(read).tabs[0]!.kind).toBe("new");
+  });
+
+  it("is a new tab again, with the reason said, when the box refuses", async () => {
+    const fresh = { ...tab("n", false, 1), kind: "new" as const, url: "", title: "" };
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [fresh] });
+    become.mockReset().mockRejectedValue(new ApiError('HTTP 400: {"error":{"type":"invalid_request","message":"no such folder"}}', "http://nas.dadi", "r", 400));
+    await actions.become(fresh, { kind: "terminal", cwd: "/var/home/ankur/gone" });
+    await settled();
+    expect(withQueued({ ...tree, tabs: [fresh] }).tabs[0]!.kind).toBe("new");
+    expect(toasts[0]).toMatchObject({ title: "Couldn’t open that", body: "no such folder (invalid_request)" });
+  });
+
+  it("is deleted with nothing to undo", async () => {
+    const fresh = { ...tab("n", false, 1), kind: "new" as const, url: "", title: "" };
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [fresh] });
+    deleteTab.mockReset().mockResolvedValue(undefined);
+    await actions.deleteTab(fresh);
+    expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs).toEqual([]);
+    createTab.mockReset();
+    await undoLast();
+    expect(createTab).not.toHaveBeenCalled();
   });
 });

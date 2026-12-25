@@ -12,7 +12,7 @@ import { ARM, DOT, ROW, SWAP } from "../../../shared/motion";
 import { useArm } from "../../../shared/interaction/useArm";
 import { Tooltip } from "../../../shared/overlay/Tooltip";
 import { toggleMute } from "../local/audio";
-import { Icon, type IconName } from "../../../shared/ui/Icon";
+import { Icon } from "../../../shared/ui/Icon";
 import { IconButton } from "../../../shared/ui/Button";
 import { InlineName } from "../../../shared/ui/InlineName";
 import { onPageDown } from "../local/store";
@@ -24,7 +24,8 @@ import { tabName } from "../tree";
 import type { TipLines } from "../tips";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
 import { useDarkGlyph } from "./iconTone";
-import { markPlan, type TypeGlyph } from "./tabMark";
+import { plainOf } from "../kinds";
+import { markPlan } from "./tabMark";
 
 /** What a row needs of the drag in progress. */
 export type RowDrag = {
@@ -86,9 +87,6 @@ export function TipBody({ lines }: { lines: TipLines }) {
   );
 }
 
-/** The icon name that draws each type glyph. */
-const TYPE_ICON = { browser: "browser", file: "doc", terminal: "terminal", session: "pulse", unsupported: "alert" } as const satisfies Record<TypeGlyph, IconName>;
-
 const FileGlyph = lazy(() => import("./fileGlyphs"));
 
 /**
@@ -108,23 +106,23 @@ export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; si
   if (tab.state === "crashed") {
     return <Icon name="alert" size={size} style={{ color: "var(--error)" }} />;
   }
-  const typeGlyph = (glyph: TypeGlyph) => <Icon name={TYPE_ICON[glyph]} size={size - 1} />;
+  const typeGlyph = <Icon name={plainOf(tab).icon} size={size - 1} />;
   const primary = plan.primary;
   return (
     <span className="web-mark" data-kind={tab.kind} data-unloaded={plan.muted ? "" : undefined} data-glyph={dark ? "dark" : undefined} style={{ width: size, height: size }} aria-hidden>
       {primary.kind === "favicon" && shown ? null : (
         <span className="web-mark-ph">
-          {primary.kind === "type" ? typeGlyph(primary.glyph) : primary.kind === "play" ? <Icon name="play" size={size - 4} /> : primary.kind === "file" ? (
-            <Suspense fallback={typeGlyph("file")}>
+          {primary.kind === "type" ? typeGlyph : primary.kind === "play" ? <Icon name="play" size={size - 4} /> : primary.kind === "file" ? (
+            <Suspense fallback={typeGlyph}>
               <FileGlyph family={primary.family} size={size} />
             </Suspense>
-          ) : typeGlyph("browser")}
+          ) : typeGlyph}
         </span>
       )}
       {icon === null ? null : <img key={scheme} src={src!} alt="" draggable={false} data-ready={shown ? "" : undefined} onLoad={() => setLoaded(icon)} onError={() => setFailed(icon)} />}
       {plan.badge === null ? null : (
         <span className="web-mark-badge" data-badge={plan.badge}>
-          <Icon name={TYPE_ICON[plan.badge]} size={Math.max(9, Math.round(size * 0.62))} />
+          <Icon name={plan.badge} size={Math.max(9, Math.round(size * 0.62))} />
         </span>
       )}
     </span>

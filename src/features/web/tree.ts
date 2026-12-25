@@ -1,5 +1,6 @@
 import { homeOf, isAway, placeOf, type Here } from "./pin";
-import type { NasWebFolder, NasWebTab, NasWebTabKind, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import { plainOf } from "./kinds";
+import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
@@ -176,31 +177,28 @@ export function leftWords(msLeft: number): string {
   return `${Math.round(hours / 24)} days`;
 }
 
-/** What a tab is called where only its page's identity is wanted: the host of its address (`domain` from Nas, else read from the address), or "New tab" for a blank page. */
+/** What a tab is called where only its page's identity is wanted: the host of its address (`domain` from Nas, else read from the address), or "Blank page". */
 export function tabDomain(tab: NasWebTab): string {
   if (tab.domain !== undefined && tab.domain !== "") {
     return tab.domain.replace(/^www\./, "");
   }
-  return tab.url === "" || tab.url === "about:blank" ? "New tab" : tabHost(tab).replace(/^www\./, "");
+  return tab.url === "" || tab.url === "about:blank" ? "Blank page" : tabHost(tab).replace(/^www\./, "");
 }
-
-/** What each kind of tab is called when it has no name of its own. */
-const KIND_NAME: Record<NasWebTabKind, string> = { web: "New tab", file: "File", terminal: "Terminal", session: "Helper session", unsupported: "Unsupported tab" };
 
 /** The last part of a box path, `file://Projects/course/notes.md` being `notes.md`. */
 function basename(path: string): string {
   return path.replace(/\/+$/, "").split("/").pop() ?? path;
 }
 
-/** What to call a tab: its title, else its address's host, else "New tab". A file, terminal or session tab is called by its title, else its file's name, else its kind. */
+/** What to call a tab: its title, else its address's host, else "Blank page". A tab of any other kind is called by its title, else its file's name, else its kind. */
 export function tabName(tab: NasWebTab, here: Here = {}): string {
   if (tab.kind !== "web") {
     if (tab.pinned && (tab.kind === "file" || tab.kind === "terminal") && homeOf(tab) !== "") {
       // A pinned file or terminal at home is called by its home; away, by the file, folder or directory it is at.
       const named = basename(isAway(tab, here) ? placeOf(tab, here) : homeOf(tab));
-      return named === "" ? KIND_NAME[tab.kind] : tab.kind === "file" ? decodeURIComponent(named) : named;
+      return named === "" ? plainOf(tab).name : tab.kind === "file" ? decodeURIComponent(named) : named;
     }
-    return tab.title !== "" ? tab.title : tab.path !== undefined && tab.path !== "" ? basename(tab.path) : KIND_NAME[tab.kind];
+    return tab.title !== "" ? tab.title : tab.path !== undefined && tab.path !== "" ? basename(tab.path) : plainOf(tab).name;
   }
   // A pinned tab at its bookmark is called by the bookmark's site; away from it, by the page it is on.
   if (tab.pinned && tab.pinned_url !== undefined && tab.pinned_url !== "" && tab.url === tab.pinned_url) {
@@ -214,9 +212,9 @@ export function tabName(tab: NasWebTab, here: Here = {}): string {
     return tab.title;
   }
   try {
-    return new URL(tab.url).host || "New tab";
+    return new URL(tab.url).host || plainOf(tab).name;
   } catch {
-    return tab.url === "" ? "New tab" : tab.url;
+    return tab.url === "" ? plainOf(tab).name : tab.url;
   }
 }
 

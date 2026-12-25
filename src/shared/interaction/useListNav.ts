@@ -1,5 +1,10 @@
 import { useEffect, useState, type KeyboardEvent } from "react";
 
+/** Whether a scrolling list is within a few screens' rows of its end, so the next page is read before it is reached (arrowing down scrolls it too). */
+export function nearEnd(list: HTMLElement): boolean {
+  return list.scrollHeight - list.scrollTop - list.clientHeight < 800;
+}
+
 /** What {@link useListNav} hands back. */
 export type ListNav = {
   /** The row the keyboard is on. */

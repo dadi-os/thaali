@@ -105,7 +105,7 @@ export function agentTools(agentId: string, sessions: AgentSessions | undefined,
     .map((tab) => ({
       key: `tab:${tab.id}`,
       kind: "browser",
-      name: tab.title.trim() === "" ? (tab.domain ?? "New tab") : tab.title.trim(),
+      name: tab.title.trim() === "" ? (tab.domain ?? "Blank page") : tab.title.trim(),
       detail: tab.domain ?? "",
       active: tab.driving !== undefined,
       status: tab.driving !== undefined ? "working" : "idle",

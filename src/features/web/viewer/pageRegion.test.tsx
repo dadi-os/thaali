@@ -58,7 +58,6 @@ function fakeSession(tab: string): Session {
 
 const box = fixtureTab("t-box", "agents", 0, false, "Agent page", "https://agent.example/", { where: "box", state: "live", created_by: "agent:helper" });
 const local = { ...fixtureTab("t-local", "w", 0, false, "Local page", "https://local.example/"), where: "local", state: "frozen" } as NasWebTab;
-const blank = { ...fixtureTab("t-blank", "w", 1, false, "", ""), where: "local", state: "frozen" } as NasWebTab;
 const pinned = { ...fixtureTab("t-pinned", "w", 2, true, "Pinned", "https://pinned.example/"), where: "local", state: "frozen" } as NasWebTab;
 const agentWorkspace = { ...fixtureWorkspace("agents", "helper", 0), owner: { kind: "agent", agent_id: "helper" }, live: true };
 
@@ -68,7 +67,7 @@ beforeEach(() => {
   opened.length = 0;
   connected.length = 0;
   finish = { phase: "live" };
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), agentWorkspace as never], folders: [], tabs: [box, local, blank, pinned] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), agentWorkspace as never], folders: [], tabs: [box, local, pinned] };
   installSessionFactory(fakeSession);
   host = document.createElement("div");
   document.body.append(host);
@@ -104,7 +103,7 @@ describe("every kind of tab opens and shows its view", () => {
     expect(connected).toEqual(["t-box"]);
   });
 
-  it.each([["t-local"], ["t-blank"], ["t-pinned"]])("the local pointer %s draws the local viewer and opens no box session", async (id) => {
+  it.each([["t-local"], ["t-pinned"]])("the local pointer %s draws the local viewer and opens no box session", async (id) => {
     await show(id);
     expect(host.querySelector('[data-testid="local-viewer"]')?.textContent).toBe(id);
     expect(opened).toEqual([]);

@@ -1,114 +1,82 @@
-import { linkCandidates, type LinkCandidate, type LinkMark, type LinkSources } from "../../../shared/components/LinkMenu/candidates";
-import { BOX_HOME, baseName } from "../../../shared/lib/content/fileLink";
-import { closeMatch } from "../../../shared/lib/ux/fuzzy";
+import { addressRank, agentGroup, fileGroup, homePath, layOut, tabGroup, type Group, type LinkCandidate, type LinkMark, type LinkSources } from "../../../shared/components/LinkMenu/candidates";
+import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/fileLink";
+import { matchName } from "../../../shared/lib/ux/fuzzy";
 import { classifyAddress, SEARCH_ENGINES, type SearchEngine } from "../address";
 import { targetOf } from "../file/target";
-import { tabHost, tabName, visualTabs } from "../tree";
-import type { NasWebTab, NasWebTree } from "../../../types/nas";
+import { infoOf, kindOf, KINDS, type KindInfo } from "../kinds";
+import { visualTabs } from "../tree";
+import type { NasFindRequest, NasWebTab, NasWebTree } from "../../../types/nas";
 
-/** What a tab is, for the page's choice of what it can open. */
-export type Mark = "web" | "file" | "folder" | "terminal";
-
-/** What Enter does on a row. `complete` puts text in the field (a command that still needs its argument); `create` makes the file or folder, then opens it. */
+/** What Enter does on a row. `complete` puts text in the field (a command that still needs its words); `create` makes the file or folder, then opens it; a `terminal` with no `cwd` starts in the home. */
 export type Action =
   | { kind: "address"; url: string }
   | { kind: "tab"; id: string }
   | { kind: "path"; path: string; folder: boolean }
   | { kind: "agent"; id: string }
-  | { kind: "terminal" }
+  | { kind: "terminal"; cwd?: string }
   | { kind: "create"; path: string; folder: boolean }
   | { kind: "complete"; text: string };
 
 /** One line of the new tab page's list. */
-export type Row = {
-  key: string;
-  mark: LinkMark;
-  /** The name shown, a folder's with its trailing slash. */
-  label: string;
-  /** Where it lives or what it will do, quieter than the label. */
-  detail: string;
-  /** Indices of `label` the typed text matched. */
-  at: number[];
+export type Row = Pick<LinkCandidate, "key" | "mark" | "label" | "detail" | "detailIsPath" | "at"> & {
   /** What Enter will do, in words: shown under the list for the row the keyboard is on. */
   enter: string;
   action: Action;
-  /** The empty page's heading the row sits under; absent while typing. */
-  group?: "Pinned" | "Recent" | "Make";
 };
 
-/** What the page searches: the workspace's tabs, the agents and your files, the same sources as the `@` link menu. */
-export type NewTabSources = { tree: NasWebTree; tab: NasWebTab; agents: LinkSources["agents"]; entries: LinkSources["entries"]; engine: SearchEngine };
+/** A row in its place in the list, under the heading of its group. */
+export type ListedRow = Row & { group: string };
 
-const PINNED_MAX = 6;
-const RECENT_MAX = 5;
-const SHOWN = 12;
+/** What the page searches: the workspace's tabs, the agents, and what the box found for {@link askFor}; `looking` while the box may still find more. */
+export type NewTabSources = { tree: NasWebTree; tab: NasWebTab; agents: LinkSources["agents"]; entries: LinkSources["entries"]; looking: boolean; engine: SearchEngine };
 
-/** What each kind of tab is, for its place in the lists; null for the kinds the page cannot open (a helper's session, a kind this app does not know). */
-export function markOf(tab: NasWebTab): Mark | null {
-  if (tab.kind === "web") {
-    return "web";
+/** What the typed text asks for. `also` are the other kinds a command typed so far could mean. */
+export type Reading =
+  | { mode: "rest" }
+  | { mode: "all" | "agents" | "search"; text: string }
+  | { mode: "kinds"; kinds: readonly KindInfo[] }
+  | { mode: "kind"; info: KindInfo; text: string; also: readonly KindInfo[] };
+
+/** How many rows the page shares among the groups before the rest follow: what an ordinary window shows at once. */
+const PAGE_ROOM = 12;
+/** Groups that never lead while something matches: what could be made, then the web search. */
+const AFTER_MATCHES = 90;
+
+/** The kinds a command's first letters name: the kind called exactly that, else those whose command begins so, else those with such an alias. */
+function kindsNamed(verb: string): readonly KindInfo[] {
+  const exact = KINDS.filter((info) => info.verb === verb || info.aliases.includes(verb));
+  const begun = KINDS.filter((info) => info.verb.startsWith(verb));
+  return exact.length > 0 ? exact : begun.length > 0 ? begun : KINDS.filter((info) => info.aliases.some((alias) => alias.startsWith(verb)));
+}
+
+/**
+ * Reads the field's text. Plain text searches everything together; `:` lists the kinds and `:kind words` (`:web`, `:file`, `:folder`, `:term`, any start of one, or an old name such as `:e` and `:mkdir`) searches that kind alone;
+ * `@` finds an agent and `?` searches the web.
+ */
+export function readQuery(query: string): Reading {
+  const typed = query.trimStart();
+  if (typed.trim() === "") {
+    return { mode: "rest" };
   }
-  if (tab.kind === "terminal") {
-    return "terminal";
+  const command = /^:(\S*)(\s*)(.*)$/.exec(typed);
+  if (command !== null) {
+    const [, verb = "", , text = ""] = command;
+    const [info, ...also] = kindsNamed(verb.toLowerCase());
+    return verb === "" || info === undefined ? { mode: "kinds", kinds: verb === "" ? KINDS : [] } : { mode: "kind", info, text: text.trim(), also: typed.includes(" ") ? [] : also };
   }
-  if (tab.kind !== "file") {
+  const mark = typed[0];
+  return mark === "@" || mark === "?" ? { mode: mark === "@" ? "agents" : "search", text: typed.slice(1).trim() } : { mode: "all", text: typed.trim() };
+}
+
+/** What to ask the box's search for `reading`, or null when no file or folder belongs in its list. */
+export function askFor(reading: Reading): NasFindRequest | null {
+  if (reading.mode === "all") {
+    return addressRank(reading.text) < 0 ? null : { query: reading.text === "~" ? "" : reading.text };
+  }
+  if (reading.mode !== "kind" || reading.info.kind === "web" || (reading.info.kind === "terminal" && reading.text === "")) {
     return null;
   }
-  try {
-    return targetOf(tab).folder ? "folder" : "file";
-  } catch {
-    return null;
-  }
-}
-
-const home = (path: string) => (path === BOX_HOME ? "~" : path.startsWith(`${BOX_HOME}/`) ? `~/${path.slice(BOX_HOME.length + 1)}` : path);
-
-/** The tabs of `tab`'s workspace the page can switch to: not the blank tab itself, not another blank page, and only kinds it can open. */
-function usableTabs(tree: NasWebTree, tab: NasWebTab): NasWebTab[] {
-  return visualTabs(tree, tab.workspace_id).filter((other) => other.id !== tab.id && markOf(other) !== null && !(other.kind === "web" && (other.url === "" || other.url === "about:blank")));
-}
-
-function tabDetail(tab: NasWebTab): string {
-  const mark = markOf(tab);
-  return mark === "web" ? tabHost(tab.pinned && tab.pinned_url ? { ...tab, url: tab.pinned_url } : tab) : mark === "terminal" ? home(tab.terminal?.cwd ?? "") : home(targetOf(tab).path);
-}
-
-function tabRow(tab: NasWebTab, group?: Row["group"]): Row {
-  const label = tabName(tab);
-  return { key: `tab:${tab.id}`, mark: { kind: "tab", tab }, label, detail: tabDetail(tab), at: [], enter: `Switch to ${label}`, action: { kind: "tab", id: tab.id }, ...(group === undefined ? {} : { group }) };
-}
-
-/** The commands, each also found by typing its name without a colon. `usage` is the argument a command waits for, if it has one. */
-const COMMANDS = [
-  { verb: "term", aliases: ["t", "terminal", "shell"], label: "New terminal", detail: "A shell in your home", icon: "terminal", usage: null },
-  { verb: "e", aliases: ["edit", "new", "file", "touch"], label: "New file", detail: "Create it and open it", icon: "doc", usage: "~/folder/name.md" },
-  { verb: "mkdir", aliases: ["md", "folder"], label: "New folder", detail: "Create it and open it", icon: "folder", usage: "~/folder/name" },
-] as const;
-type Command = (typeof COMMANDS)[number];
-
-function commandRow(command: Command, at: number[] = [], group?: Row["group"]): Row {
-  const verb = `:${command.verb}`;
-  return {
-    key: `command:${command.verb}`,
-    mark: { kind: "command", icon: command.icon },
-    label: command.label,
-    detail: command.usage === null ? command.detail : `${verb} ${command.usage}`,
-    at,
-    enter: command.usage === null ? "Open a new terminal in this tab" : `Type a path after ${verb}`,
-    action: command.usage === null ? { kind: "terminal" } : { kind: "complete", text: `${verb} ` },
-    ...(group === undefined ? {} : { group }),
-  };
-}
-
-/** The page before anything is typed: the workspace's pinned tabs, the tabs used last (newest first), and the things it can make. */
-export function restingRows(tree: NasWebTree, tab: NasWebTab): Row[] {
-  const usable = usableTabs(tree, tab);
-  const pinned = usable.filter((other) => other.pinned).slice(0, PINNED_MAX);
-  const recent = usable
-    .filter((other) => !other.pinned)
-    .sort((a, b) => b.last_used_at.localeCompare(a.last_used_at))
-    .slice(0, RECENT_MAX);
-  return [...pinned.map((other) => tabRow(other, "Pinned")), ...recent.map((other) => tabRow(other, "Recent")), ...COMMANDS.map((command) => commandRow(command, [], "Make"))];
+  return { query: reading.text === "~" ? "" : reading.text, kind: reading.info.kind === "file" ? "file" : "folder" };
 }
 
 /** The place a typed path names in the box: `~/x` and `/x` are under the home, an absolute path under it is itself; null when the text is not a path. */
@@ -126,101 +94,119 @@ export function boxPath(typed: string): string | null {
   return text.startsWith("/") ? `${BOX_HOME}${text}` : null;
 }
 
-function createRows(typed: string, entries: LinkSources["entries"]): Row[] {
-  const wanted = boxPath(typed)?.replace(/\/+$/, "") ?? "";
-  if (wanted === "" || wanted === BOX_HOME || entries.some((entry) => entry.path === wanted)) {
-    return [];
-  }
-  const name = baseName(wanted);
-  const folder = (): Row => ({ key: `create:folder:${wanted}`, mark: { kind: "command", icon: "folder" }, label: `${name}/`, detail: `New folder in ${home(wanted.slice(0, wanted.length - name.length - 1))}`, at: [], enter: `Create ${home(wanted)}/ and open it`, action: { kind: "create", path: wanted, folder: true } });
-  const file = (): Row => ({ key: `create:file:${wanted}`, mark: { kind: "command", icon: "doc" }, label: name, detail: `New file in ${home(wanted.slice(0, wanted.length - name.length - 1))}`, at: [], enter: `Create ${home(wanted)} and open it`, action: { kind: "create", path: wanted, folder: false } });
-  return typed.trim().endsWith("/") ? [folder()] : name.includes(".") ? [file()] : [folder(), file()];
-}
-
-function candidateRow(candidate: LinkCandidate): Row | null {
-  const { open } = candidate;
-  switch (open.kind) {
-    case "agent":
-      return { key: candidate.key, mark: candidate.mark, label: candidate.label, detail: candidate.detail, at: candidate.at, enter: `Open ${candidate.label}’s thread`, action: { kind: "agent", id: open.id } };
-    case "tab":
-      return { key: candidate.key, mark: candidate.mark, label: candidate.label, detail: candidate.detail, at: candidate.at, enter: `Switch to ${candidate.label}`, action: { kind: "tab", id: open.id } };
-    case "path":
-      return { key: candidate.key, mark: candidate.mark, label: candidate.label, detail: candidate.detail, at: candidate.at, enter: `Open ${candidate.label}`, action: { kind: "path", path: open.path, folder: open.folder } };
+/** The row for making one of a kind with nothing named: a shell or a blank page at once, a file or folder once it has a path. */
+function makeRow({ kind, icon, make, verb }: KindInfo, at: number[] = []): Row {
+  const row = { key: `make:${kind}`, mark: { kind: "command", icon } as LinkMark, label: make, detail: `:${verb}`, at };
+  switch (kind) {
+    case "web":
+      return { ...row, enter: "Open a blank page", action: { kind: "address", url: "about:blank" } };
+    case "terminal":
+      return { ...row, enter: "Open a terminal in your home", action: { kind: "terminal" } };
     default:
-      return null;
+      return { ...row, enter: `Type a path for the ${kind}`, action: { kind: "complete", text: `:${verb} ~/` } };
   }
 }
 
-function addressRow(typed: string, engine: SearchEngine, forceSearch: boolean): Row | null {
-  const destination = forceSearch ? { kind: "search" as const, url: `${SEARCH_ENGINES[engine].url}${encodeURIComponent(typed)}` } : classifyAddress(typed, engine);
+const kindRow = ({ kind, icon, name, plural, verb, takes }: KindInfo): Row => ({ key: `kind:${kind}`, mark: { kind: "command", icon }, label: `:${verb}`, detail: `${plural}, by ${takes}`, at: [], enter: `Find or make a ${name.toLowerCase()}`, action: { kind: "complete", text: `:${verb} ` } });
+
+/** A group of the `@` menu's candidates as rows of the page, `enter` in words. */
+function rowsOf(group: Group<LinkCandidate>): Group<Row> {
+  return {
+    ...group,
+    items: group.items.flatMap(({ open, markdown: _link, ...row }): Row[] => {
+      switch (open.kind) {
+        case "agent":
+          return [{ ...row, enter: `Open ${row.label}’s thread`, action: open }];
+        case "tab":
+          return [{ ...row, enter: `Switch to ${row.label}`, action: open }];
+        case "path":
+          return [{ ...row, enter: `Open ${homePath(open.path)}`, action: open }];
+        default:
+          return [];
+      }
+    }),
+  };
+}
+
+/** What the address bar would do with `text`: go to the address, which leads (see `addressRank`), or search the web, which comes last. */
+function webGroup(text: string, engine: SearchEngine, search = false): Group<Row> {
+  const { name, url: base } = SEARCH_ENGINES[engine];
+  const destination = search && text !== "" ? { kind: "search" as const, url: `${base}${encodeURIComponent(text)}` } : classifyAddress(text, engine);
   if (destination === null) {
-    return null;
+    return { name: "Web", items: [], rank: 0 };
   }
-  const url = destination.kind === "url";
-  return { key: "address", mark: { kind: "web" }, label: typed, detail: url ? destination.url.replace(/^https?:\/\//, "") : `Search ${SEARCH_ENGINES[engine].name}`, at: [], enter: url ? `Go to ${destination.url.replace(/^https?:\/\//, "")}` : `Search ${SEARCH_ENGINES[engine].name} for “${typed}”`, action: { kind: "address", url: destination.url } };
+  const address = destination.url.replace(/^https?:\/\//, "");
+  const goes = destination.kind === "url";
+  return { name: "Web", rank: goes ? addressRank(text) : AFTER_MATCHES + 1, items: [{ key: "address", mark: { kind: "web" }, label: text, detail: goes ? address : `Search ${name}`, at: [], enter: goes ? `Go to ${address}` : `Search ${name} for “${text}”`, action: { kind: "address", url: destination.url } }] };
 }
 
-/** The commands a colon line offers: the verb typed so far picks the commands it starts, and what follows the verb is the argument. */
-function colonRows(line: string, entries: LinkSources["entries"]): Row[] {
-  const [, verb = "", argument = ""] = /^:(\S*)\s*(.*)$/.exec(line) ?? [];
-  const spaced = /^:\S+\s/.test(line);
-  const matching = COMMANDS.filter((command) => verb === "" || ([command.verb, ...command.aliases] as string[]).some((name) => (spaced ? name === verb : name.startsWith(verb))));
-  if (!spaced || argument === "") {
-    return matching.map((command) => commandRow(command));
+/** What could be made at the path `text` names (words alone name one in the home): a folder for a path that ends in a slash, a file for a name with an extension, both when it could be either. Nothing where the box already has it, or while it has not answered. */
+function createGroup(text: string, { entries, looking }: NewTabSources, only?: "file" | "folder"): Group<Row> {
+  const typed = boxPath(text) ?? `${BOX_HOME}/${text}`;
+  const path = typed.replace(/\/+$/, "");
+  const name = baseName(path);
+  const none = text === "" || path === BOX_HOME || (looking && entries.length === 0) || entries.some((entry) => entry.path === path);
+  const kinds = only !== undefined ? [only] : typed.endsWith("/") ? (["folder"] as const) : name.includes(".") ? (["file"] as const) : (["folder", "file"] as const);
+  const items = kinds
+    .filter((kind) => !none && !(kind === "file" && typed.endsWith("/")))
+    .map((kind): Row => ({ key: `create:${kind}`, mark: { kind: "command", icon: infoOf(kind).icon }, label: kind === "folder" ? `${name}/` : name, detail: homePath(parentPath(path)), detailIsPath: true, at: [], enter: `Create ${homePath(path)}${kind === "folder" ? "/" : ""} and open it`, action: { kind: "create", path, folder: kind === "folder" } }));
+  return { name: "Create", items, rank: AFTER_MATCHES };
+}
+
+/** The paths the tabs of `group` show, so an open file is listed once, as its tab. */
+function openPaths(group: Group<LinkCandidate>): Set<string> {
+  return new Set(group.items.flatMap(({ mark }) => (mark.kind === "tab" && mark.tab.kind === "file" ? [targetOf(mark.tab).path] : [])));
+}
+
+const listed = (name: string, items: Row[], rank: number): Group<Row> => ({ name, items, rank });
+
+function kindGroups({ info, text, also }: Extract<Reading, { mode: "kind" }>, tabs: readonly NasWebTab[], sources: NewTabSources): Group<Row>[] {
+  const { kind, plural } = info;
+  const alone = text === "";
+  const open = tabGroup(text, tabs.filter((tab) => kindOf(tab) === kind), "Open");
+  const others = listed("Also", also.map(kindRow), AFTER_MATCHES + 2);
+  const make = listed("New", alone ? [makeRow(info)] : [], kind === "terminal" ? -1 : AFTER_MATCHES);
+  if (kind === "web") {
+    return [rowsOf(open), webGroup(text, sources.engine), make, others];
   }
-  const command = matching[0];
-  if (command === undefined || command.usage === null) {
-    return [];
+  if (kind === "terminal") {
+    const folders = rowsOf(fileGroup(text, sources.entries, new Set(), "Folders"));
+    const shells = folders.items.map((row): Row => (row.action.kind === "path" ? { ...row, key: `shell:${row.action.path}`, mark: { kind: "command", icon: info.icon }, enter: `Open a terminal in ${homePath(row.action.path)}`, action: { kind: "terminal", cwd: row.action.path } } : row));
+    return [{ ...folders, items: alone ? [] : shells }, rowsOf(open), make, others];
   }
-  const path = boxPath(argument.startsWith("~") || argument.startsWith("/") ? argument : `~/${argument}`) ?? "";
-  const folder = command.verb === "mkdir";
-  const existing = entries.find((entry) => entry.path === path.replace(/\/+$/, ""));
-  if (existing !== undefined) {
-    return [{ key: `path:${existing.path}`, mark: { kind: "path", path: existing.path, folder: existing.is_dir }, label: baseName(existing.path), detail: "Already there", at: [], enter: `Open ${home(existing.path)}`, action: { kind: "path", path: existing.path, folder: existing.is_dir } }];
-  }
-  const name = baseName(path.replace(/\/+$/, ""));
-  return [{ key: `create:${path}`, mark: { kind: "command", icon: command.icon }, label: folder ? `${name}/` : name, detail: `${command.label} in ${home(path.slice(0, path.length - name.length - 1))}`, at: [], enter: `Create ${home(path)}${folder ? "/" : ""} and open it`, action: { kind: "create", path: path.replace(/\/+$/, ""), folder } }];
+  const files = fileGroup(text, sources.entries, openPaths(open), alone ? "Recent" : plural);
+  return alone ? [rowsOf(open), rowsOf(files), make, others] : [rowsOf(files), rowsOf(open), createGroup(text, sources, kind)];
 }
 
 /**
- * The list for typed text, best first, whose first row is what Enter does. The grammar is small:
- * plain text is searched across the workspace's tabs, the agents and your files (the `@` menu's sources), with commands found by name and the address bar's own answer (go to the address, or search the web) last, or first when the text is a web address or finds nothing;
- * `/` and `~/` name a place in your files, found by path and offered to create when nothing is there; `@name` finds an agent; `?words` searches the web; `:` is a command line (`:term`, `:e path`, `:mkdir path`).
+ * The page's list for `reading`, whose first row is what Enter does. Matches come in groups, the group with the best one first, each showing its best rows before any shows the rest (see `layOut`): his files and folders, the
+ * workspace's tabs and the agents, all of them reachable. What could be made follows what was found, and the web search is last, except that a web address leads. A list with nothing else in it starts with those.
  */
-export function searchRows(query: string, { tree, tab, agents, entries, engine }: NewTabSources): Row[] {
-  const typed = query.trim();
-  if (typed.startsWith(":")) {
-    return colonRows(typed, entries);
-  }
-  if (typed.startsWith("?")) {
-    const words = typed.slice(1).trim();
-    return words === "" ? [] : [addressRow(words, engine, true)!];
-  }
-  const rowsOf = (found: LinkCandidate[]) => found.flatMap((candidate) => candidateRow(candidate) ?? []);
-  if (typed.startsWith("@")) {
-    return rowsOf(linkCandidates(typed.slice(1), { agents, tabs: [], entries: [] }, SHOWN).filter((candidate) => candidate.open.kind === "agent"));
-  }
-  const inBox = boxPath(typed);
-  if (inBox !== null) {
-    const found = rowsOf(linkCandidates(inBox.slice(BOX_HOME.length + 1), { agents: [], tabs: [], entries }, SHOWN));
-    const creates = createRows(typed, entries);
-    const named = found.some((row) => row.action.kind === "path" && home(row.action.path).toLowerCase().startsWith(typed.toLowerCase().replace(/^\//, "~/")));
-    return named || creates.length === 0 ? [...found, ...creates] : [...creates, ...found];
-  }
-  const shown = new Set(usableTabs(tree, tab).flatMap((other) => (markOf(other) === "file" || markOf(other) === "folder" ? [targetOf(other).path] : [])));
-  const found = rowsOf(linkCandidates(typed, { agents, tabs: usableTabs(tree, tab), entries: entries.filter((entry) => !shown.has(entry.path)) }, SHOWN).filter((candidate) => candidate.open.kind !== "website"));
-  const commands = COMMANDS.flatMap((command) => {
-    const names: readonly string[] = [command.verb, ...command.aliases];
-    const named = closeMatch(typed, command.label);
-    if (named === null && !names.some((name) => closeMatch(typed, name) !== null)) {
-      return [];
+export function newTabRows(reading: Reading, sources: NewTabSources): ListedRow[] {
+  const { tree, tab, agents, entries, engine } = sources;
+  const tabs = visualTabs(tree, tab.workspace_id);
+  switch (reading.mode) {
+    case "rest":
+      return layOut([rowsOf(tabGroup("", tabs.filter((other) => other.pinned), "Pinned")), rowsOf(tabGroup("", tabs.filter((other) => !other.pinned), "Recent")), listed("New", KINDS.map((info) => makeRow(info)), 0)], PAGE_ROOM);
+    case "kinds":
+      return layOut([listed("Kinds", reading.kinds.map(kindRow), 0)], PAGE_ROOM);
+    case "agents":
+      return layOut([rowsOf(agentGroup(reading.text, agents))], PAGE_ROOM);
+    case "search":
+      return layOut([webGroup(reading.text, engine, true)], PAGE_ROOM);
+    case "kind":
+      return layOut(kindGroups(reading, tabs, sources), PAGE_ROOM);
+    case "all": {
+      const { text } = reading;
+      const path = boxPath(text) !== null;
+      const open = tabGroup(text, path ? tabs.filter((other) => kindOf(other) !== "web") : tabs);
+      const files = rowsOf(fileGroup(text, entries, openPaths(open)));
+      if (path) {
+        return layOut([files, rowsOf(open), createGroup(text, sources)], PAGE_ROOM);
+      }
+      const named = text.length < 2 ? [] : KINDS.filter((info) => info.verb.startsWith(text.toLowerCase()) || info.aliases.includes(text.toLowerCase()) || info.make.toLowerCase().startsWith(text.toLowerCase()));
+      return layOut([files, rowsOf(open), rowsOf(agentGroup(text, agents)), listed("New", named.map((info) => makeRow(info, matchName(text, info.make)?.at)), AFTER_MATCHES), webGroup(text, engine)], PAGE_ROOM);
     }
-    const lead = command.label.toLowerCase().startsWith(typed.toLowerCase()) || names.includes(typed.toLowerCase());
-    return [{ row: commandRow(command, named?.at ?? []), lead }];
-  });
-  const go = addressRow(typed, engine, false);
-  const addressFirst = go !== null && (classifyAddress(typed, engine)?.kind === "url" || (found.length === 0 && commands.length === 0));
-  const lead = commands.filter((entry) => entry.lead).map((entry) => entry.row);
-  const rest = commands.filter((entry) => !entry.lead).map((entry) => entry.row);
-  return addressFirst ? [go, ...lead, ...found, ...rest] : [...lead, ...found, ...rest, ...(go === null ? [] : [go])];
+  }
 }
+

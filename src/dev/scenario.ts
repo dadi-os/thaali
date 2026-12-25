@@ -57,6 +57,8 @@ export const SCENARIOS = [
   "web-local",
   "web-busy",
   "nas-live",
+  "find-slow",
+  "find-indexing",
 ] as const;
 
 /** One of {@link SCENARIOS}. */

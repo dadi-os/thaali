@@ -1,5 +1,6 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasTask } from "../../shared/api/nas";
+import type { NasFindRequest } from "../../types/nas";
 import { applyCommand } from "../../features/ghar/model";
 import type { GharCommand, GharCommissionJob, GharDevice, GharTag } from "../../types/ghar";
 import type { AgentPresence, AgentRunning, AgentTask, PostMessageResponse, ReminderList, StopResult, ThreadReadMark } from "../../types/hath";
@@ -207,9 +208,9 @@ export class Fixtures {
       const write = body as { path: string; content: string; if_match?: string };
       return this.files.write(write.path, write.content, write.if_match);
     }
-    if (route === "POST /fs/glob") {
-      const glob = body as { cwd: string; limit: number };
-      return this.files.glob(glob.cwd, glob.limit);
+    if (route === "POST /fs/find") {
+      if (s === "find-slow") return new Promise(() => undefined);
+      return { ...this.files.find(body as NasFindRequest), indexing: s === "find-indexing" };
     }
     if (route === "POST /fs/grep") {
       const grep = body as { pattern: string; cwd: string; limit: number };

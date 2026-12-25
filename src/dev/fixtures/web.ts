@@ -52,9 +52,9 @@ export function agentTab(usedMin: number, agent: string, driving?: { task: strin
 
 /** A fixture agent workspace: system-owned, named for its agent as Nas names it, shown only while `live`. */
 export const fixtureAgentWorkspace = (id: string, agent: string, order: number, live: boolean): NasWebWorkspace => ({ id, name: agent, order, owner: { kind: "agent", agent_id: agent }, live, created_at: ago(3 * DAY) });
-/** A fixture tab as the scenarios draw them: with the icon Nas serves for it, unless the page is blank or the test says otherwise. */
+/** A fixture tab as the scenarios draw them: with the icon Nas serves for it, unless the test says otherwise. */
 const tab = (id: string, workspace: string, order: number, pinned: boolean, title: string, url: string, extra: Partial<NasWebTab> = {}): NasWebTab =>
-  fixtureTab(id, workspace, order, pinned, title, url, url === "about:blank" ? extra : { favicon_url: `/web/tabs/${id}/favicon?v=1`, ...extra });
+  fixtureTab(id, workspace, order, pinned, title, url, { favicon_url: `/web/tabs/${id}/favicon?v=1`, ...extra });
 const workspace = fixtureWorkspace;
 
 function standard(): NasWebTree {
@@ -82,7 +82,7 @@ function standard(): NasWebTree {
       tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0"),
       tab("t11", "w-personal", 1, true, "Calendar", "https://calendar.example.com/week"),
       tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", agentTab(1, "application-manager", { task: "task/browser/4b7c10", instruction: "Fill in the work history and education sections from the resume, then stop before the final submit and tell me which fields the form asked for." })),
-      tab("t10", "w-scratch", 0, false, "New tab", "about:blank"),
+      fixtureTab("t10", "w-scratch", 0, false, "", "", { kind: "new", state: "frozen" }),
       tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", agentTab(0, "finance-specialist", { task: "task/browser/3f2a91", instruction: "Read only. Chase checking and Sapphire card: October statement, then the two pending charges and their merchants." })),
       tab("t13", "w-finance", 1, false, "Account activity", "https://chase.example.com/accounts/activity", { ...agentTab(23, "finance-specialist"), opened_by: "t9" }),
     ],

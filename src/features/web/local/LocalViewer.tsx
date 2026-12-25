@@ -14,12 +14,9 @@ import { coveredSince, isPageCovered, setPageLayer, subscribeCovered } from "../
 import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
 import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
-import { useTabSelect } from "../useTabSelect";
 import type { ActionList } from "../../../shared/interaction/actions";
 import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { NewTab } from "../newtab";
-import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITIVE_SCRIPT, snapshotOf, snapshotVersion, subscribeSnapshots } from "./snapshots";
 import { TabMark } from "../sidebar";
 import { Toolbar } from "../viewer/chrome";
@@ -30,11 +27,11 @@ import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
 import { useFieldChip } from "./useFieldChip";
 import { countScript, FindBar } from "./bars";
-import { neighbourAfterClose, placeAfterOpener, tabAtStep } from "../paging";
+import { neighbourAfterClose } from "../paging";
 import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
 import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
-import { askOf, clearAsk, localDownloads, fieldOf, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, takeClosed, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, localDownloads, fieldOf, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -76,15 +73,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
   const [standIn, setStandIn] = useState<string | null>(null);
   // The page view is a native layer above the app's own drawing. On the way out a picture of it stands in while the view is hidden at once: it never pops off beside the fade.
-  // A new tab is a page the app draws itself: no site is loaded, and no native view made, until an address is typed or one of its links is chosen (`launch`).
   const [ready, setReady] = useState(false);
   useSyncExternalStore(subscribeSnapshots, snapshotVersion);
   useEffect(() => {
     void restoreSnapshot(pointer.id);
   }, [pointer.id]);
-  const [launch, setLaunch] = useState<{ tab: string; url: string } | null>(null);
-  const launched = launch !== null && launch.tab === pointer.id ? launch.url : null;
-  const blank = launched === null && (pointer.url === "" || pointer.url === "about:blank") && !pointer.pinned && litPage(pointer.id) === undefined;
   const [present, leave] = usePresence();
   useSyncExternalStore(subscribeLocal, localVersion);
   const engineState = warmOf(pointer.workspace_id)?.engine;
@@ -108,7 +101,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setHover(false);
     setHint(false);
   };
-  const shown = barShown(allowed, { hint, hover, typing, busy: blank || finding || menu !== null || downloadsAt !== null || fill !== null || sitePermissions || shownFailure !== null, covered });
+  const shown = barShown(allowed, { hint, hover, typing, busy: finding || menu !== null || downloadsAt !== null || fill !== null || sitePermissions || shownFailure !== null, covered });
   /** How the page view is placed now, read by the effect that reports it (which outlives a render). */
   const placing = useRef({ taken, allowed, shown });
   placing.current = { taken, allowed, shown };
@@ -179,11 +172,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (element === null) {
       return undefined;
     }
-    if (blank) {
-      // A page the app draws itself: whatever page was on screen goes.
-      void engine.hideAll().catch(() => undefined);
-      return undefined;
-    }
     let cancelled = false;
     const place = () => pageRectFor(measure(element), placing.current.taken, placing.current.allowed, placing.current.shown, bar.current?.getBoundingClientRect().top ?? 0);
     const rect = place();
@@ -192,7 +180,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     let light: Promise<unknown>;
     if (litPage(pointer.id) === undefined) {
       // A pinned tab opens at its bookmark, whatever page it was left on.
-      const start = launched ?? (pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url);
+      const start = pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url;
       markLit(pointer.id, start);
       // The engine puts the view on screen once the page has painted, over the picture the slot holds; it is never seen blank.
       light = engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
@@ -255,7 +243,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     };
     // The page is lit once per opening of this tab; later address changes arrive as engine events. Nothing is hidden here: the next tab's show takes this page off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pointer.id, blank]);
+  }, [pointer.id]);
 
   // Full screen coming or going, and the bar coming up or tucking, move the page view without the slot changing size, which no observer sees. A bar that
   // tucks hands the keyboard back to the page (it may have been in the address).
@@ -264,7 +252,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     reportNow.current();
     const tucked = barWas.current && !shown;
     barWas.current = shown;
-    if (tucked && allowed && !blank && !isPageCovered() && litPage(pointer.id) !== undefined) {
+    if (tucked && allowed && !isPageCovered() && litPage(pointer.id) !== undefined) {
       void engine.show(pointer.id, true).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -303,7 +291,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 
   // While the page shows, its picture is kept fresh: every few seconds, and once a load settles, so a layer or a switch away never shows an old one.
   useEffect(() => {
-    if (blank || !ready || covered || litPage(pointer.id) === undefined) {
+    if (!ready || covered || litPage(pointer.id) === undefined) {
       return undefined;
     }
     let live = true;
@@ -330,12 +318,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       clearTimeout(settled);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blank, covered, pointer.id, tab.loading, ready]);
+  }, [covered, pointer.id, tab.loading, ready]);
 
   // The native page view is above everything the app draws. While a popover, menu, tooltip or modal of the app is over its area, a picture of the page stands in for it
   // and the view is hidden (sound goes on playing); when the layer goes, the view comes back and takes the keyboard again.
   useEffect(() => {
-    if (!covered || blank) {
+    if (!covered) {
       return undefined;
     }
     let current = true;
@@ -369,7 +357,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       void engine.show(pointer.id, !typing).then(() => logLine("info", `modal_restore ${Math.round(performance.now() - closed)} ms`, "tab_timing"), () => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [covered, pointer.id, blank]);
+  }, [covered, pointer.id]);
 
   const pageHost = () => new URL(tab.url).hostname;
   const hostOf = () => {
@@ -419,7 +407,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   ];
   const defaultBrowserActions: ActionList = isDefault ? [] : ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: makeDefault }];
   const control = (action: BrowserControl) =>
-    blank ? Promise.resolve() : engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
+    engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
   const step = (action: "back" | "forward" | "reload" | "stop") => void control({ op: action });
   const siblings = owned ? [] : visualTabs(tree, tab.workspace_id);
   const closeTab = async () => {
@@ -436,27 +424,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
   };
   const zoomBy = (direction: 1 | 0 | -1) => void control({ op: "zoom", scale: stepZoom(pointer.id, direction) });
-  const newTab = () =>
-    void actions
-      .createTab(tab.workspace_id, "about:blank", placeAfterOpener(pointer))
-      .then((created) => setOpenTab(created.id))
-      .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
-  const goToTab = (step: 1 | -1) => {
-    const target = tabAtStep(siblings.map((other) => other.id), tab.id, step);
-    if (target !== null) {
-      setOpenTab(target);
-    }
-  };
-  const reopenTab = () => {
-    const url = takeClosed(tab.workspace_id);
-    if (url === undefined) {
-      return;
-    }
-    actions
-      .createTab(tab.workspace_id, url)
-      .then((created) => setOpenTab(created.id))
-      .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t reopen the tab", body: failureWords(error) }));
-  };
   const deps: ViewerActionDeps = {
     blocked: null,
     navigate: step,
@@ -465,7 +432,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     zoomIn: () => zoomBy(1),
     zoomOut: () => zoomBy(-1),
     fit: () => zoomBy(0),
-    fullScreen: blank && !fullscreen.user ? undefined : { on: fullscreen.user, toggle: () => sendFullscreen({ type: "toggle" }) },
+    fullScreen: { on: fullscreen.user, toggle: () => sendFullscreen({ type: "toggle" }) },
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
   useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
@@ -473,7 +440,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("tab.reload", () => step("reload"));
   useMenuAction("tab.stop", () => step("stop"), tab.loading);
   useMenuAction("tab.close", () => void closeTab(), !owned);
-  useMenuAction("tab.new", newTab, !owned);
   useMenuAction("tab.zoomIn", () => zoomBy(1));
   useMenuAction("tab.zoomOut", () => zoomBy(-1));
   useMenuAction("tab.zoomActual", () => zoomBy(0));
@@ -482,10 +448,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
     return () => setMenuLabel("tab.pin", null);
   }, [tab.pinned]);
-  useMenuAction("tab.reopen", reopenTab, !owned);
-  useMenuAction("tab.fullscreen", () => sendFullscreen({ type: "toggle" }), fullscreen.user || !blank);
-  useMenuAction("tab.next", () => goToTab(1), siblings.length > 1);
-  useMenuAction("tab.prev", () => goToTab(-1), siblings.length > 1);
+  useMenuAction("tab.fullscreen", () => sendFullscreen({ type: "toggle" }));
   useMenuAction("tab.back", () => step("back"), tab.can_back);
   useMenuAction("tab.forward", () => step("forward"), tab.can_forward);
   useMenuAction("tab.print", () => void control({ op: "print" }));
@@ -493,7 +456,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
   useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
-  useTabSelect(siblings);
 
   const asked = displayAsk();
   useEffect(() => {
@@ -577,7 +539,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
         if (typing) {
           void focusApp().catch(() => undefined);
-        } else if (!blank && !isPageCovered() && litPage(pointer.id) !== undefined) {
+        } else if (!isPageCovered() && litPage(pointer.id) !== undefined) {
           void engine.show(pointer.id, true).catch(() => undefined);
         }
       }
@@ -609,27 +571,20 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         fillReady={tab.state === "live"}
         editRequest={editRequest}
         onNavigate={step}
-        onGo={(url) => (blank ? Promise.resolve(setLaunch({ tab: pointer.id, url })) : engine.control(tab.id, { op: "navigate", url })).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
+        onGo={(url) => engine.control(tab.id, { op: "navigate", url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
         onFit={() => zoomBy(0)}
         onFill={() => void raiseFill()}
         onDownloads={setDownloadsAt}
         onMenu={setMenu}
         fullscreen={allowed}
         onEditing={setTyping}
-        pageField={blank && !taken}
         onLeave={() => (allowed ? sendFullscreen({ type: "toggle" }) : setOpenTab(null))}
       />
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
       </div>
       {/* In full screen the slot is as tall as the page view (the window, less the edge row under his own full screen) whether or not the bar is up, so the picture that stands in is never a different size from the page. */}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="" style={taken ? { flex: "none", height: allowed ? `calc(100dvh - ${TITLEBAR_PX}px - ${EDGE_PX}px)` : "100dvh" } : undefined}>
-        {/* A new tab in full screen is a plain ground under the bar, its address ready: the app's own blank page, with its links into Dadi, is not shown on a shared screen. */}
-        {blank && !taken ? (
-          <ErrorBoundary label="The new tab page">
-            <NewTab tree={tree} tab={tab} editRequest={editRequest} onAddress={(url) => setLaunch({ tab: pointer.id, url })} />
-          </ErrorBoundary>
-        ) : null}
-        {blank ? null : <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />}
+        <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />
         {shownFailure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">
             {shownFailure}

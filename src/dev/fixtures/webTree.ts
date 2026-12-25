@@ -1,5 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree } from "../../types/nas";
+import type { NasWebTabTarget } from "../../shared/api/nas/web";
+import { becomeTab, newTabOf, withMadeTab } from "../../features/web/data/newTab";
 import type { Scenario } from "../scenario";
 import { folderIdOf, isSystemOwned, withFolderIn, sectionOf, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
 
@@ -21,6 +23,12 @@ export class FixtureWeb {
     const held = this.tree.tabs.find((x) => x.driving?.task === task);
     if (held === undefined) throw fail(409, "conflict", "the run is not working");
     this.tree = { ...this.tree, tabs: this.tree.tabs.map((x) => (x.id === held.id ? { ...x, driving: undefined } : x)) };
+  }
+
+  /** `tab` made what a create or a become asks for, with what only the box knows: a shell's state, a box page loaded. */
+  private became(tab: NasWebTab, input: Record<string, unknown>): NasWebTab {
+    const shown = becomeTab(tab, { ...input, kind: input.kind ?? "web" } as NasWebTabTarget);
+    return shown.kind === "terminal" ? { ...shown, terminal_id: `${tab.id}-tmux`, terminal: { alive: true, busy: false, cwd: String(input.cwd ?? "/var/home/ankur") } } : shown.state === "waking" ? { ...shown, state: "live" } : shown;
   }
 
   respond(route: string, body: unknown, scenario: Scenario): unknown {
@@ -106,9 +114,21 @@ export class FixtureWeb {
     }
     if ((m = /^POST \/web\/workspaces\/([^/]+)\/tabs$/.exec(route))) {
       owned(m[1]);
-      const created: NasWebTab = { id: `t${this.next++}`, workspace_id: m[1]!, kind: input.kind === "file" ? "file" : "web", ...(input.kind === "file" ? { path: String(input.path) } : {}), pinned: false, where: "box", order: t.tabs.length, url: input.kind === "file" ? "" : String(input.url), title: input.kind === "file" ? String(input.title ?? "") : String(input.url), state: "live", loading: false, snapshot_version: 0, can_back: false, can_forward: false, created_by: "user", ...(typeof input.folder_id === "string" ? { folder_id: input.folder_id } : {}), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString(), created_at: new Date().toISOString(), last_used_at: new Date().toISOString() };
-      bump({ ...t, tabs: [...t.tabs, created] });
-      return created;
+      const held = t.tabs.find((tab) => tab.id === input.id);
+      if (held !== undefined) return held;
+      const blank: NasWebTab = { ...newTabOf(typeof input.id === "string" ? input.id : `t${this.next++}`, m[1]!), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString() };
+      const made = withMadeTab(t, input.kind === "new" ? blank : this.became(blank, input), typeof input.after === "string" ? input.after : undefined, typeof input.folder_id === "string" ? input.folder_id : null);
+      bump(made.tree);
+      return made.tab;
+    }
+    if ((m = /^POST \/web\/tabs\/([^/]+)\/become$/.exec(route))) {
+      const tab = t.tabs.find((x) => x.id === m![1]);
+      if (tab === undefined) throw fail(404, "not_found", "no such tab");
+      if (tab.kind === input.kind) return tab;
+      if (tab.kind !== "new") throw fail(409, "tab_not_new", `tab ${tab.id} is already a ${tab.kind} tab`);
+      const became = this.became(tab, input);
+      bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? became : x)) });
+      return became;
     }
     if ((m = /^(PATCH|DELETE) \/web\/tabs\/([^/]+)$/.exec(route))) {
       const tab = t.tabs.find((x) => x.id === m![2]);

@@ -1,5 +1,6 @@
 import { ApiError } from "../../shared/api/errors";
-import type { NasFileEntry, NasFileList, NasFilePath, NasGlob, NasGrep, NasGrepMatch, NasUploaded } from "../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFindEntry, NasFindRequest, NasFound, NasGrep, NasGrepMatch, NasUploaded } from "../../types/nas";
+import { matchName } from "../../shared/lib/ux/fuzzy";
 import { ago, DAY } from "./time";
 
 const HOME = "/var/home/ankur";
@@ -31,6 +32,8 @@ const FILES: Array<[string, string, number, string | Uint8Array<ArrayBuffer>]> =
   ["msu/semester-5/cse-431/work/due.md", "text/markdown", 2, "# Due\n\n- HW3 (Nov 24)\n- Lab 5 (Dec 1)\n"],
   ["msu/semester-5/cse-431/work/solver.ts", "text/plain", 3, "export function solve(n: number): number {\n  return n <= 1 ? n : solve(n - 1) + solve(n - 2);\n}\n"],
   ["msu/semester-5/cse-431/submissions/hw3.zip", "application/zip", 1, "PK\u0003\u0004fixture"],
+  ["Documents/Resume/applications/2027/TRACKER.md", "text/markdown", 5, "# Tracker\n"],
+  ["Documents/Resume/personas/README.md", "text/markdown", 20, "# Personas\n"],
   ["career/resume/resume.pdf", "application/pdf", 12, "%PDF-1.4\n%fixture\n"],
   ["career/resume/headshot.png", "image/png", 40, PNG],
   ["Inbox/2026-11/receipt.png", "image/png", 4, PNG],
@@ -234,11 +237,25 @@ export class FixtureFiles {
     return { bytes: size, etag: node.entry.etag! };
   }
 
-  /** `POST /fs/glob`: every path under `cwd`, newest first (the fixtures have no pattern engine; `**` means all). */
-  glob(cwd: string, limit: number): NasGlob {
-    const paths = [...this.nodes.keys()].filter((path) => path.startsWith(`${cwd}/`)).sort((a, b) => Date.parse(this.nodes.get(b)!.entry.modified) - Date.parse(this.nodes.get(a)!.entry.modified));
-    const shown = paths.slice(0, limit);
-    return { paths: shown, entries: shown.map((path) => ({ path, is_dir: this.nodes.get(path)!.entry.kind === "folder" })), truncated: paths.length > limit };
+  /** `POST /fs/find`: the paths under `cwd` that match, best first and those in `near` ahead, a page at a time; the newest first for an empty query, and what a folder holds for a path that ends in a slash. Dot names are found only by typing the dot, as Nas has it. */
+  find({ query, cwd = HOME, near, kind, offset = 0, limit = 50 }: NasFindRequest & { offset?: number; limit?: number }): NasFound {
+    const typed = query.trim().replace(`${HOME}/`, "").replace(/^~?\//, "");
+    const hidden = (path: string) => !/(^|[\s/])\./.test(typed) && /\/\./.test(path.slice(cwd.length));
+    const under = typed.endsWith("/") ? `${typed.slice(0, -1).toLowerCase()}/` : null;
+    const found = [...this.nodes].flatMap(([path, { entry }]): Array<NasFindEntry & { rank: number; modified: string }> => {
+      const folder = entry.kind === "folder";
+      if (!path.startsWith(`${cwd}/`) || hidden(path) || (kind !== undefined && (kind === "folder") !== folder)) {
+        return [];
+      }
+      const relative = path.slice(cwd.length + 1);
+      const name = relative.slice(relative.lastIndexOf("/") + 1);
+      const match = typed === "" || (under !== null && relative.toLowerCase().includes(under)) ? { rank: 0 } : matchName(typed, name, relative.slice(0, -name.length));
+      return match === null ? [] : [{ path, is_dir: folder, rank: match.rank, modified: entry.modified }];
+    });
+    const nearer = (path: string) => Number(near !== undefined && path.startsWith(`${near}/`));
+    found.sort((a, b) => nearer(b.path) - nearer(a.path) || a.rank - b.rank || (typed === "" ? 0 : Number(b.is_dir) - Number(a.is_dir) || a.path.length - b.path.length) || Date.parse(b.modified) - Date.parse(a.modified));
+    const page = found.slice(offset, offset + limit).map(({ path, is_dir }) => ({ path, is_dir }));
+    return { entries: page, ...(offset + limit < found.length ? { next: offset + limit } : {}), indexing: false };
   }
 
   /** `POST /fs/grep`: the lines under `cwd` matching the pattern (a leading \`(?i)\` ignores case), file by file in path order. */

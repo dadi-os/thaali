@@ -9,4 +9,4 @@
 
 export { FileLink, type FileLinkProps } from "./FileLink";
 export { fileActions, type FileActionDeps } from "../../../features/web/file/fileActions";
-export { useBoxEntries, type BoxEntries } from "./useBoxEntries";
+export { useFoundFiles, type FoundFiles } from "./useFoundFiles";

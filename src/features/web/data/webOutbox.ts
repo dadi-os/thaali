@@ -21,6 +21,8 @@ const send = (op: OutboxOp): Promise<unknown> => {
       return nas.web.patchLocal(op.id, op.body);
     case "create":
       return nas.web.createTab(op.workspace, op.body as Parameters<typeof nas.web.createTab>[1]);
+    case "become":
+      return nas.web.become(op.id, op.body);
     case "opened":
       return nas.web.opened(op.id);
     case "newWorkspace":

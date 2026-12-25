@@ -119,7 +119,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
     root: session.root,
     scope: scope.startsWith(session.root) ? scope : session.root,
     recent: session.recent(),
-    query: finding ? query : "",
+    query: finding ? query : null,
     onChoose: (to, folder, background) => {
       if (background) {
         void openBox(to, folder, { background: true });

@@ -24,7 +24,7 @@ export function useWebTree() {
   const queued = useSyncExternalStore(webOutbox.subscribe.bind(webOutbox), webOutbox.snapshot.bind(webOutbox));
   // Local tabs are seen through what this device knows of their pages: lit while a page runs here, a dim pointer otherwise.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const data = useMemo(() => (query.data === undefined ? undefined : withLocalTree(withoutDeleting(query.data))), [query.data, lit, queued]);
+  const data = useMemo(() => (query.data === undefined ? undefined : withLocalTree(withQueued(query.data))), [query.data, lit, queued]);
   useEffect(() => {
     if (query.data !== undefined) {
       flash("tree_replaced", `rev ${query.data.rev}`);
@@ -35,13 +35,15 @@ export function useWebTree() {
   return { query: seen, state: moduleState };
 }
 
-/** The tree without the tabs whose deletion is queued (a read of the tree before Nas has applied it must not bring them back) and with the tabs whose creation is queued. */
-function withoutDeleting(tree: NasWebTree): NasWebTree {
+/** The tree as it will be once the queue has drained: without the tabs whose deletion waits (a read of the tree before Nas has applied it must not bring them back), with the tabs whose creation waits, and with a new tab shown as what it was turned into. */
+export function withQueued(tree: NasWebTree): NasWebTree {
   const deleting = webOutbox.deleting();
   const held = deleting.size === 0 || !tree.tabs.some((tab) => deleting.has(tab.id)) ? tree : { ...tree, tabs: tree.tabs.filter((tab) => !deleting.has(tab.id)) };
   // A tab the device opened and the box has not been told of yet stays where it was put, whatever the box's tree says meanwhile.
   const unsent = webOutbox.creating().filter((tab) => !held.tabs.some((other) => other.id === tab.id));
-  const withTabs = unsent.length === 0 ? held : { ...held, tabs: [...held.tabs, ...unsent] };
+  const made = unsent.length === 0 ? held : { ...held, tabs: [...held.tabs, ...unsent] };
+  const becoming = new Map(webOutbox.becoming().map((tab) => [tab.id, tab]));
+  const withTabs = becoming.size === 0 ? made : { ...made, tabs: made.tabs.map((tab) => (tab.kind === "new" && becoming.has(tab.id) ? { ...becoming.get(tab.id)!, order: tab.order } : tab)) };
   const unsentFolders = webOutbox.creatingFolders().filter((folder) => !withTabs.folders.some((other) => other.id === folder.id));
   const withFolders = unsentFolders.length === 0 ? withTabs : { ...withTabs, folders: [...withTabs.folders, ...unsentFolders] };
   // Likewise a workspace the device made and the box has not answered for: it is last among the user's workspaces.

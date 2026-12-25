@@ -22,7 +22,7 @@ export function useNewTerminal(): (place?: { workspace: string; folder: string |
         throw new Error("The workspaces have not loaded yet.");
       }
       const opener = tree.tabs.find((tab) => tab.id === getOpenTab() && tab.workspace_id === workspace);
-      const made = await web.createTerminal(workspace, place === undefined ? (opener === undefined ? null : folderIdOf(opener)) : place.folder);
+      const made = await web.createTerminal(workspace, { folder: place === undefined ? (opener === undefined ? null : folderIdOf(opener)) : place.folder });
       setOpenTab(made.id);
     } catch (error) {
       pushToast({ key: "terminal-new", tone: "error", title: "Couldn’t open a terminal", body: failureWords(error) });

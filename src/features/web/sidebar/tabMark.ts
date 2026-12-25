@@ -1,13 +1,12 @@
 import type { NasWebTab } from "../../../types/nas";
+import { plainOf } from "../kinds";
+import type { IconName } from "../../../shared/ui/Icon";
 import { familyOf, type FileFamily } from "./fileGlyphs";
 
-/** The glyph of a tab's own type, drawn alone when nothing more specific is known, and as the corner badge of a picture that does not tell the type. */
-export type TypeGlyph = "browser" | "terminal" | "file" | "session" | "unsupported";
-
-/** What a tab mark draws: a primary picture, a type badge when the primary does not tell the type by itself, and whether it is muted. */
+/** What a tab mark draws: a primary picture (the icon of its own kind when nothing more specific is known), a kind badge when the primary does not tell the type by itself, and whether it is muted. */
 export type MarkPlan = {
-  primary: { kind: "favicon"; url: string } | { kind: "file"; family: FileFamily } | { kind: "play" } | { kind: "type"; glyph: TypeGlyph };
-  badge: TypeGlyph | null;
+  primary: { kind: "favicon"; url: string } | { kind: "file"; family: FileFamily } | { kind: "play" } | { kind: "type"; icon: IconName };
+  badge: IconName | null;
   muted: boolean;
 };
 
@@ -19,28 +18,29 @@ export type MarkPlan = {
  * @param failedIcon an icon address that did not load, which is then treated as absent
  */
 export function markPlan(tab: NasWebTab, parked = false, failedIcon: string | null = null): MarkPlan {
+  const type = { kind: "type", icon: plainOf(tab).icon } as const;
   switch (tab.kind) {
     case "web": {
       const frozen = tab.state === "frozen";
       const url = tab.favicon_url;
       return !frozen && url !== undefined && url !== failedIcon
         ? { primary: { kind: "favicon", url }, badge: null, muted: false }
-        : { primary: { kind: "type", glyph: "browser" }, badge: null, muted: frozen };
+        : { primary: type, badge: null, muted: frozen };
     }
     case "file": {
       const path = tab.path ?? "";
       const name = path.slice(path.lastIndexOf("/") + 1);
       return path === "" || path.endsWith("/") || name === "" || parked
-        ? { primary: { kind: "type", glyph: "file" }, badge: null, muted: parked }
+        ? { primary: type, badge: null, muted: parked }
         : { primary: { kind: "file", family: familyOf(decodeURIComponent(name)) }, badge: null, muted: false };
     }
     case "terminal": {
       const gone = tab.terminal?.alive === false;
       return !parked && !gone && tab.terminal?.busy === true
         ? { primary: { kind: "play" }, badge: "terminal", muted: false }
-        : { primary: { kind: "type", glyph: "terminal" }, badge: null, muted: parked || gone };
+        : { primary: type, badge: null, muted: parked || gone };
     }
     default:
-      return { primary: { kind: "type", glyph: tab.kind }, badge: null, muted: false };
+      return { primary: type, badge: null, muted: false };
   }
 }

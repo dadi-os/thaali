@@ -16,7 +16,8 @@ class FakeObserver {
 
 const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], folders: [], tabs: [] } };
 vi.mock("../data/useWebTree", () => ({ useWebTree: () => ({ query: { data: held.tree }, state: { kind: "ready" } }) }));
-vi.mock("../../../shared/components/Files", () => ({ useBoxEntries: () => ({ entries: [], truncated: false, status: "ready", error: null }) }));
+vi.mock("../../../shared/components/Files", () => ({ useFoundFiles: () => ({ entries: [], status: "ready", settled: true, looking: false, indexing: false, error: null, loadMore: () => undefined }) }));
+vi.mock("../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: {} }) }));
 vi.mock("./useLocalEngine", () => ({ useLocalEngine: () => undefined }));
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } }, isMeshOnline: () => true }));
 const overlays = vi.hoisted(() => ({ open: vi.fn(async () => true) }));
@@ -82,7 +83,7 @@ const engine: BrowserEngine = {
 const local = (id: string, order: number, url: string) => ({ ...fixtureTab(id, "w", order, false, id, url), where: "local", state: "frozen" }) as NasWebTab;
 const a = local("t-a", 0, "https://a.example/");
 const b = local("t-b", 1, "https://b.example/");
-const blank = local("t-blank", 2, "");
+const fresh = fixtureTab("t-new", "w", 2, false, "", "", { kind: "new", state: "frozen" });
 
 let root: Root;
 let host: HTMLElement;
@@ -108,7 +109,7 @@ beforeEach(async () => {
   resetToasts();
   resetFullscreen();
   setBrowserEngine(engine);
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, blank] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, fresh] };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -240,14 +241,10 @@ describe("a tab in full screen", () => {
     titlebar.remove();
   });
 
-  it("shows a new tab as a plain ground with the bar up, not the app's own blank page", async () => {
+  it("leaves full screen for a new tab, which is no page", async () => {
     await toggle();
     await pass(HINT_MS + 50);
-    await open("t-blank");
-    await pass(50);
-    expect(host.querySelector("[data-new-tab]")).toBeNull();
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await toggle();
+    await open("t-new");
     await pass(50);
     expect(host.querySelector("[data-new-tab]")).not.toBeNull();
   });

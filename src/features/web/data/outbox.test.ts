@@ -33,6 +33,17 @@ describe("the web outbox", () => {
     expect(box.pending).toBe(0);
   });
 
+  it("sends a new tab's create before what it became, and shows it as that until the box has heard", async () => {
+    const shown = { id: "t", kind: "terminal" } as NasWebTab;
+    const { deps, box } = make(async () => undefined);
+    box.enqueue({ kind: "create", id: "t", workspace: "w", body: { id: "t", kind: "new" }, tab: { id: "t", kind: "new" } as NasWebTab }, "open a new tab");
+    box.enqueue({ kind: "become", id: "t", body: { kind: "terminal" }, tab: shown }, "open that");
+    expect(box.becoming()).toEqual([shown]);
+    await flush();
+    expect(deps.send.mock.calls.map(([op]) => op.kind)).toEqual(["create", "become"]);
+    expect(box.becoming()).toEqual([]);
+  });
+
   it("counts a 404 on a delete as done", async () => {
     const { deps, box } = make(async () => {
       throw refused(404);

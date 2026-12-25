@@ -78,7 +78,7 @@ function Header({ title, loading, onNewFolder }: { title: string | null; loading
 }
 
 export { TabMark } from "./rows";
-export { markPlan, type MarkPlan, type TypeGlyph } from "./tabMark";
+export { markPlan, type MarkPlan } from "./tabMark";
 
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
@@ -107,7 +107,7 @@ export function WebSidebar() {
   const renamingOf = (kind: "folder" | "workspace" | "tab", id: string, submit: (name: string) => Promise<unknown>) =>
     renaming?.kind === kind && renaming.id === id ? { onSubmit: (name: string) => submit(name).then(() => setRenaming(null)), onCancel: () => setRenaming(null) } : null;
   const [newRow, setNewRow] = useState<NewRow>(IDLE);
-  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a blank tab opens there. Escape keeps the default name (see stepNewRow). */
+  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a new tab opens there. Escape keeps the default name (see stepNewRow). */
   const sendNewRow = (event: NewRowEvent) => {
     const step = stepNewRow(newRowRef.current, event);
     newRowRef.current = step.row;
@@ -119,7 +119,7 @@ export function WebSidebar() {
           if (choicesRef.current.chosen === pendingId) {
             choicesRef.current.choose(id);
             void web
-              .createTab(id, "about:blank")
+              .createNewTab(id)
               .then((created) => choicesRef.current.chosen === id && setOpenTab(created.id))
               .catch(failed("Couldn’t open a tab"));
           }
@@ -179,7 +179,7 @@ export function WebSidebar() {
     link: (id) => {
       const held = parseDrop(id);
       const tab = held?.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === held.id) : undefined;
-      return tab === undefined ? null : { label: tabName(tab), markdown: tabMarkdown(tab.id, tabName(tab)) };
+      return tab === undefined || tab.kind === "new" ? null : { label: tabName(tab), markdown: tabMarkdown(tab.id, tabName(tab)) };
     },
   });
   const ghost = dragging.ghost;
@@ -208,7 +208,7 @@ export function WebSidebar() {
   const failed = (title: string) => (error: unknown) => pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
   const newTab = (target: NasWebWorkspace) =>
     void web
-      .createTab(target.id, "about:blank")
+      .createNewTab(target.id)
       .then((created) => setOpenTab(created.id))
       .catch(failed("Couldn’t open a tab"));
   /** Makes an empty pinned folder at the end of the pinned tier and puts its name in the field, selected: Enter keeps what is typed, Escape keeps the name it came with. */
@@ -232,7 +232,9 @@ export function WebSidebar() {
     rename: (target) => setRenaming({ kind: "workspace", id: target.id }),
     remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
     closeTab: (tab) =>
-      tab.kind !== "web"
+      tab.kind === "new"
+        ? handlers.deleteTab(tab)
+        : tab.kind !== "web"
         ? (places.hide(tab.id), leave(tab))
         : void web
         .closeTab(tab.id)

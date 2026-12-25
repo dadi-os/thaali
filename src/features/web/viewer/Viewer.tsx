@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
-import { neighbourAfterClose, placeAfterOpener } from "../paging";
+import { neighbourAfterClose } from "../paging";
 import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -11,7 +11,6 @@ import { webErrorType } from "../../../shared/api/nas/web";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useSize } from "../../../shared/hooks/useSize";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
-import { useTabSelect } from "../useTabSelect";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
@@ -96,11 +95,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
       setOpenTab(next);
     }
   };
-  const newTab = () =>
-    void actions
-      .createTab(tab.workspace_id, "about:blank", placeAfterOpener(tab))
-      .then((created) => setOpenTab(created.id))
-      .catch((error) => pushToast({ key: "web-new-tab", tone: "error", title: "Couldn’t open a tab", body: failureWords(error) }));
 
   const center = { x: region.width / 2, y: region.height / 2 };
   const zoomBy = (direction: 1 | -1) => setView((held) => zoomTo(region, page, held, stepZoom(held.zoom, direction), center));
@@ -119,7 +113,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
   useMenuAction("tab.reload", () => step("reload"), blocked === null);
   useMenuAction("tab.close", () => void closeTab(), !owned);
-  useMenuAction("tab.new", newTab, !owned);
   useMenuAction("tab.back", () => step("back"), blocked === null && tab.can_back);
   useMenuAction("tab.forward", () => step("forward"), blocked === null && tab.can_forward);
   useMenuAction("tab.zoomIn", () => zoomBy(1));
@@ -133,7 +126,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
   useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
-  useTabSelect(siblings);
 
   const [filled, setFilled] = useState<NasWebRect | null>(null);
   const toRegion = (box: NasWebRect): NasWebRect => ({ x: rect.x + box.x * rect.scale, y: rect.y + box.y * rect.scale, width: box.width * rect.scale, height: box.height * rect.scale });

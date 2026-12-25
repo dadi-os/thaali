@@ -92,6 +92,9 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
   if (isSystemOwned(tree, tab.workspace_id)) {
     return agentTabActions(tab, handlers);
   }
+  if (tab.kind === "new") {
+    return [{ id: "delete", label: "Delete tab", icon: "trash", destructive: true, run: () => handlers.deleteTab(tab) }];
+  }
   const tier = tierOf(tab);
   const web = tab.kind === "web";
   return usable([
@@ -130,7 +133,7 @@ export function nudgeTab(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHa
     }
   } else if (way === "up" && at > 0) {
     handlers.placeTab(tab.id, tier, at - 1);
-  } else if (way === "up" && tier === "temporary") {
+  } else if (way === "up" && tier === "temporary" && tab.kind !== "new") {
     handlers.placeTab(tab.id, "pinned", root.length, null);
   } else if (way === "down" && at < section.length - 1) {
     handlers.placeTab(tab.id, tier, at + 1);

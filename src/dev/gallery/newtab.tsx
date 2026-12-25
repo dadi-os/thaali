@@ -5,11 +5,11 @@ import type { NasWebTree } from "../../types/nas";
 import { CASES } from "./cases";
 import { Connected } from "./files";
 
-/** The new tab page's cases: a blank local tab in a workspace that holds pinned pages, recent pages, a file and a terminal; the box's files are the fixture tree's. */
+/** The new tab page's cases: a new tab in a workspace that holds pinned pages, recent pages, a file and a terminal; the box's files are the fixture tree's. */
 
-const blank = { ...fixtureTab("blank", "w", 0, false, "", "about:blank"), where: "local" as const, state: "frozen" as const };
+const blank = fixtureTab("blank", "w", 0, false, "", "", { kind: "new", state: "frozen" });
 
-function treeWith(pins: number): NasWebTree {
+function treeWith(pins: number, recent = 0): NasWebTree {
   const pinned = Array.from({ length: pins }, (_, i) => fixtureTab(`p${i}`, "w", i, true, ["GitHub", "Linear", "Docs", "Calendar", "Mail"][i] ?? `Pinned ${i}`, `https://${["github.com", "linear.app", "docs.example", "calendar.example", "mail.example"][i] ?? `p${i}.example`}/`));
   return {
     rev: 1,
@@ -22,15 +22,16 @@ function treeWith(pins: number): NasWebTree {
       { ...fixtureTab("r2", "w", 2, false, "Course schedule", "https://msu.example/cse-431/schedule"), last_used_at: "2026-12-24T08:00:00Z" },
       { ...fixtureTab("f1", "w", 3, false, "notes.md", "", { kind: "file", path: "file:///var/home/ankur/projects/thaali/docs/notes.md" }), last_used_at: "2026-12-24T07:30:00Z" },
       { ...fixtureTab("t1", "w", 4, false, "Terminal", "", { kind: "terminal" }), last_used_at: "2026-12-24T07:00:00Z" },
+      ...Array.from({ length: recent }, (_, i) => ({ ...fixtureTab(`m${i}`, "w", 5 + i, false, `Reading ${i + 1}`, `https://reading.example/${i + 1}`), last_used_at: "2026-12-23T07:00:00Z" })),
     ],
   };
 }
 
-function Page({ pins }: { pins: number }) {
-  const [tree] = useState(() => treeWith(pins));
+function Page({ pins, recent }: { pins: number; recent?: number }) {
+  const [tree] = useState(() => treeWith(pins, recent));
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
-      <NewTab tree={tree} tab={blank} onAddress={() => undefined} />
+      <NewTab tree={tree} tab={blank} />
     </div>
   );
 }
@@ -43,6 +44,11 @@ CASES["newtab.page"] = () => (
 CASES["newtab.page.bare"] = () => (
   <Connected>
     <Page pins={0} />
+  </Connected>
+);
+CASES["newtab.page.many"] = () => (
+  <Connected>
+    <Page pins={9} recent={20} />
   </Connected>
 );
 CASES["newtab.page.offline"] = () => <Page pins={3} />;

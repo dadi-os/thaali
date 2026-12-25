@@ -16,6 +16,7 @@ class FakeObserver {
 
 const held: { tree: NasWebTree } = { tree: { rev: 1, workspaces: [], folders: [], tabs: [] } };
 vi.mock("../data/useWebTree", () => ({ useWebTree: () => ({ query: { data: held.tree }, state: { kind: "ready" } }) }));
+vi.mock("../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: {} }) }));
 vi.mock("./useLocalEngine", () => ({ useLocalEngine: () => undefined }));
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } }, isMeshOnline: () => true }));
 vi.mock("../../../shared/desktop/overlay", () => ({
@@ -82,7 +83,7 @@ const local = (id: string, order: number, url: string) => ({ ...fixtureTab(id, "
 const a = local("t-a", 0, "https://a.example/");
 const b = local("t-b", 1, "https://b.example/");
 const c = local("t-c", 2, "https://c.example/");
-const blank = local("t-blank", 3, "");
+const fresh = fixtureTab("t-new", "w", 3, false, "", "", { kind: "new", state: "frozen" });
 const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
 
 let root: Root;
@@ -92,7 +93,7 @@ beforeEach(async () => {
   pendingOpens.clear();
   resetLocal();
   setBrowserEngine(engine);
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, c, blank] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, c, fresh] };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -200,7 +201,7 @@ describe("opening and switching local tabs", () => {
     markLit("t-a", a.url);
     await open("t-a");
     calls.length = 0;
-    await open("t-blank");
+    await open("t-new");
     expect(calls).toEqual(["hideAll"]);
     await open("t-a");
     calls.length = 0;

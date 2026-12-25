@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { setOpenTab } from "../../../contexts/webTab";
 import { WEB_TREE_KEY } from "../../../features/web/data/keys";
+import { plainOf } from "../../../features/web/kinds";
 import { isMeshOnline, nas } from "../../api";
 import { useConnection } from "../../hooks/useConnection";
 import { parseTabHref } from "../../lib/content/tabLink";
-import { Icon, type IconName } from "../../ui/Icon";
+import { Icon } from "../../ui/Icon";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** Props of {@link TabLink}. */
@@ -35,16 +36,6 @@ export function TabLink({ href, children }: TabLinkProps) {
   return id === null ? <span>{children}</span> : <TabChip id={id} label={children} />;
 }
 
-function glyphOf(tab: NasWebTab | null): IconName {
-  if (tab?.kind === "terminal") {
-    return "terminal";
-  }
-  if (tab?.kind === "file") {
-    return tab.path?.endsWith("/") ? "folder" : "doc";
-  }
-  return "globe";
-}
-
 function TabChip({ id, label }: { id: string; label: ReactNode }) {
   const { state: connection } = useConnection();
   const tree = useQuery({ queryKey: WEB_TREE_KEY, queryFn: () => nas.web.tree(), enabled: isMeshOnline(connection) });
@@ -55,7 +46,7 @@ function TabChip({ id, label }: { id: string; label: ReactNode }) {
     <button type="button" disabled={gone} onClick={() => setOpenTab(id)} className="chat-link inline text-left" title={tab?.url}>
       {tab?.favicon_url === undefined || tab.kind === "file" || tab.kind === "terminal" ? (
         <span className="chat-link__glyph">
-          <Icon name={glyphOf(tab)} size={13} />
+          <Icon name={plainOf(tab ?? { kind: "web" }).icon} size={13} />
         </span>
       ) : (
         <img src={nas.web.faviconUrl(tab.favicon_url)} alt="" width={14} height={14} className={tab.state === "live" ? "chat-link__icon" : "chat-link__icon opacity-50"} />
