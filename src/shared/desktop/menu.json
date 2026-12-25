@@ -107,7 +107,6 @@
         { "id": "file.toggleTree", "text": "Toggle File Tree", "accel": "CmdOrCtrl+B" },
         { "id": "file.searchInFiles", "text": "Search in Files", "accel": "CmdOrCtrl+Alt+F" },
         { "id": "terminal.clear", "text": "Clear Terminal", "accel": "CmdOrCtrl+Alt+K" },
-        { "id": "menu.moveTab", "text": "Move Tab to Workspace", "rows": { "source": "workspaces", "action": "tab.moveTo", "empty": "No other workspace" } },
         { "id": "site.permissions", "text": "Site Permissions…" },
         {
           "id": "menu.searchEngine",

@@ -24,6 +24,20 @@ export function homeOf(tab: NasWebTab): string {
   return (tab.kind === "file" ? tab.pinned_path : tab.kind === "terminal" ? tab.pinned_cwd : tab.pinned_url) ?? "";
 }
 
+/** What a pinned tab's home is called, for "Return to …": the bookmark's site (`canvas.example.edu`), the name of a file tab's file or folder, a terminal's directory. */
+export function homeName(tab: NasWebTab): string {
+  const home = homeOf(tab);
+  if (tab.kind === "web") {
+    try {
+      return new URL(home).host.replace(/^www\./, "") || home;
+    } catch {
+      return home;
+    }
+  }
+  const last = home.replace(/\/+$/, "").split("/").pop() ?? home;
+  return tab.kind === "file" ? decodeURIComponent(last) : last;
+}
+
 /** Where a tab is now, in the same terms as {@link homeOf}: the page's address, the link of what the IDE shows (the tab's own link until it shows another), the shell's directory. */
 export function placeOf(tab: NasWebTab, here: Here = {}): string {
   return tab.kind === "file" ? (here.file ?? tab.path ?? "") : tab.kind === "terminal" ? (tab.terminal?.cwd ?? "") : tab.url;

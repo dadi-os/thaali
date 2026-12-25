@@ -18,6 +18,7 @@ import { InlineName } from "../../../shared/ui/InlineName";
 import { onPageDown } from "../local/store";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { homeOf, isAway, type Here } from "../pin";
+import type { NudgeWay } from "../actions";
 import { places } from "../file/places";
 import { tabName } from "../tree";
 import type { TipLines } from "../tips";
@@ -36,14 +37,17 @@ export type RowDrag = {
   wasDragged: () => boolean;
 };
 
-/** Moves a row one place up (-1) or down (1) from the keyboard. */
-export type Nudge = (delta: -1 | 1) => void;
+/** Moves the focused row from the keyboard (see {@link NudgeWay}). */
+export type Nudge = (way: NudgeWay) => void;
 
-/** Alt with an arrow key nudges the focused row; the keyboard path beside every drag. */
+const NUDGE_KEYS: Record<string, NudgeWay> = { ArrowUp: "up", ArrowDown: "down", ArrowRight: "in", ArrowLeft: "out" };
+
+/** Alt with an arrow key moves the focused row as dragging it would: the keyboard path beside every drag, none of which is a menu row. */
 export const nudgeOnKey = (nudge: Nudge) => (event: React.KeyboardEvent<HTMLElement>) => {
-  if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && event.target === event.currentTarget) {
+  const way = event.shiftKey ? (event.key === "ArrowUp" ? "workspace-up" : event.key === "ArrowDown" ? "workspace-down" : undefined) : NUDGE_KEYS[event.key];
+  if (event.altKey && way !== undefined && event.target === event.currentTarget) {
     event.preventDefault();
-    nudge(event.key === "ArrowUp" ? -1 : 1);
+    nudge(way);
   }
 };
 

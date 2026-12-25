@@ -3,14 +3,13 @@ import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
 import { places, usePlaces } from "../file/places";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
-import { setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
+import { useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
 import { useSize } from "../../../shared/hooks/useSize";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { formatAge } from "../../../shared/lib/ux/time";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
-import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { useDragReorder } from "../../../shared/interaction/useDragReorder";
 import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
 import { listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
@@ -23,12 +22,12 @@ import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { isPendingWorkspace, mintPendingWorkspaceId } from "../data/newWorkspace";
 import { webOutbox } from "../data/webOutbox";
-import { endsWork, folderActions, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
+import { endsWork, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "../tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
@@ -45,14 +44,6 @@ const NO_TREE: NasWebTree = { rev: 0, workspaces: [], folders: [], tabs: [] };
 const SPRING_OPEN_MS = 600;
 /** How often the expiry words are re-read, in ms. */
 const TICK_MS = 30_000;
-
-/** Runs the named action of a list when it can run: the keyboard's way to the same moves a menu offers. */
-function runAction(list: ActionList, id: string): void {
-  const action = list.find((entry): entry is Action => entry !== "separator" && entry.id === id);
-  if (action !== undefined && action.disabledReason === undefined) {
-    void action.run();
-  }
-}
 
 /** Arrow keys, Home and End move focus among the rows (`data-nav`) of a list. */
 function navigate(event: KeyboardEvent<HTMLElement>): void {
@@ -91,7 +82,7 @@ export { markPlan, type MarkPlan, type TypeGlyph } from "./tabMark";
 
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
- * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a menu or key path; deleting
+ * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a key path (Alt with the arrows, see `nudgeTab`), never a menu row; deleting
  * asks once in its own row when it cannot be taken back (a workspace, a running shell), and a page tab moves to another workspace only by dragging it onto that workspace's row, where it lands as a temporary tab. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
@@ -177,7 +168,7 @@ export function WebSidebar() {
     if (plan.kind === "tab-place") {
       void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
       if (plan.folder !== null) openFolders.set(plan.folder, true);
-    } else if (plan.kind === "tab-move") void web.moveTab(plan.tab, plan.workspace).catch(failed("Couldn’t move the tab"));
+    } else if (plan.kind === "tab-move") handlers.moveTab(plan.tab, plan.workspace);
     else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.index);
     else void web.placeWorkspace(plan.workspace, plan.index);
   };
@@ -258,7 +249,8 @@ export function WebSidebar() {
     renameFolder: (folder) => setRenaming({ kind: "folder", id: folder.id }),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
     placeFolder: (id, index) => void web.placeFolder(id, index),
-    openTab: (tab) => setOpenTab(tab.id),
+    moveTab: (id, to) => void web.moveTab(id, to).catch(failed("Couldn’t move the tab")),
+    returnHome: (tab) => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page")),
     updatePinned: (tab) => void web.updatePinned(tab),
   };
 
@@ -321,9 +313,9 @@ export function WebSidebar() {
   }
 
   const tabRow = (tab: NasWebTab) => {
-    const list = () => tabActions(tree, tab, handlers);
+    const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) });
     const renamable = list().some((action) => action !== "separator" && action.id === "rename" && action.disabledReason === undefined);
-    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} renaming={renamingOf("tab", tab.id, (name) => web.renameTab(tab.id, name))} onRename={renamable ? () => handlers.renameTab(tab) : undefined} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page"))} onNudge={(delta) => runAction(list(), delta < 0 ? "move-up" : "move-down")} />;
+    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} renaming={renamingOf("tab", tab.id, (name) => web.renameTab(tab.id, name))} onRename={renamable ? () => handlers.renameTab(tab) : undefined} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
   };
   const zoneMark = (tier: Tier) => (drag.markOf("zone", tier).hot === true ? "" : undefined);
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
@@ -331,13 +323,12 @@ export function WebSidebar() {
   const folderContext = useContextActions((target) => {
     const id = target.closest("[data-folder]")?.getAttribute("data-folder");
     const member = id === null || id === undefined ? undefined : tree.folders.find((candidate) => candidate.id === id);
-    return member === undefined ? null : folderActions(tree, member, handlers);
+    return member === undefined ? null : folderActions(member, handlers);
   });
-  /** The folder as a row of the shared Tree, and its tabs under it while it is open: a row that does nothing a menu or key does not also offer. */
+  /** The folder as a row of the shared Tree, and its tabs under it while it is open: dragging or Alt-arrows reorder it, F2 renames it. */
   const folderRows = (member: NasWebFolder): TreeRowData[] => {
     const members = folderTabs(tree, member.workspace_id, member.id);
     const open = openFolders.isOpen(member.id);
-    const list = () => folderActions(tree, member, handlers);
     const naming = renamingOf("folder", member.id, (name) => web.renameFolder(member.id, name));
     const { onPointerDown, ...attrs } = dragAttrs(drag, "folder", member.id, member.name);
     return [
@@ -363,7 +354,7 @@ export function WebSidebar() {
               setRenaming({ kind: "folder", id: member.id });
             } else if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
               event.preventDefault();
-              runAction(list(), event.key === "ArrowUp" ? "move-up" : "move-down");
+              nudgeFolder(tree, member, handlers, event.key === "ArrowUp" ? "up" : "down");
             }
           },
           "data-folder": member.id,
@@ -398,24 +389,12 @@ export function WebSidebar() {
       return <NewWorkspaceCard key={member.id} workspace={member} naming={asking} failed={failedCreate} selected={member.id === workspaceId} onChoose={() => choices.choose(member.id)} onRetry={() => webOutbox.retry()} onDiscard={() => webOutbox.discard(member.id)} />;
     }
     const memberList = () => workspaceActions(tree, member, handlers);
-    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} renaming={renamingOf("workspace", member.id, (name) => web.renameWorkspace(member.id, name))} onRename={() => handlers.rename(member)} onChoose={() => choices.choose(member.id)} onNudge={(delta) => runAction(memberList(), delta < 0 ? "move-up" : "move-down")} />;
+    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} renaming={renamingOf("workspace", member.id, (name) => web.renameWorkspace(member.id, name))} onRename={() => handlers.rename(member)} onChoose={() => choices.choose(member.id)} onNudge={(way) => nudgeWorkspace(tree, member, handlers, way)} />;
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={cardOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
-  const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
-  const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id && !isPendingWorkspace(candidate.id));
-  useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
   useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && !isPendingWorkspace(workspace.id) && openId === null);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
-  useMenuAction(
-    "tab.moveTo",
-    (to) => {
-      if (openId !== null && to !== undefined) {
-        void web.moveTab(openId, to).catch(failed("Couldn’t move the tab"));
-      }
-    },
-    targets.length > 0,
-  );
 
   const making = workspace === null || agentMode || isPendingWorkspace(workspace.id) || content !== null ? null : workspace;
 

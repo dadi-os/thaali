@@ -150,7 +150,7 @@ export function runChord(combo: string): boolean {
   return ids.some((id) => runMenuAction(id));
 }
 
-/** Sets the rows of a list submenu (`agents`, `workspaces`). */
+/** Sets the rows of a list submenu (`agents`). */
 export function setMenuRows(source: string, next: Array<{ arg: string; text: string }>): void {
   if (JSON.stringify(rows[source]) === JSON.stringify(next)) {
     return;

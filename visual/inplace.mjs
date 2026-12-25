@@ -103,6 +103,7 @@ export function inPlaceJobs() {
       { eval: read("[role=dialog]") },
     ]),
     ...addressJobs(job, shot, project, treeRow),
+    ...menuJobs(job, shot),
     job("ide-trash-undo", [
       ...project,
       { eval: rightClick(treeRow("/tsconfig.json")) },
@@ -504,5 +505,36 @@ function addressJobs(job, shot, project, treeRow) {
       { wait: 600 },
       { eval: `document.querySelector("nav[aria-label=Path]")?.textContent ?? "no address"` },
     ]),
+  ];
+}
+
+/** The sidebar's menus once they repeat no gesture: a pinned tab away from its pin (Return to …), a temporary tab, a workspace; rows read back. */
+function menuJobs(job, shot) {
+  const items = { eval: `JSON.stringify([...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim().replace(/\\s+/g, " ")))` };
+  const away = { wait: 500 };
+  const escape = { eval: `document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); 0` };
+  return [
+    job(
+      "tab-menus",
+      [
+        { eval: rightClick('.web-side [role=listitem][aria-label="Pinned, gone elsewhere"]') },
+        { wait: 900 },
+        shot("menu-tab-pinned"),
+        items,
+        escape,
+        away,
+        { eval: rightClick('.web-side [role=listitem][aria-label="Live page"]') },
+        { wait: 900 },
+        shot("menu-tab-temporary"),
+        items,
+        escape,
+        away,
+        { eval: rightClick('.web-side [aria-label="Literature"]') },
+        { wait: 900 },
+        shot("menu-workspace"),
+        items,
+      ],
+      `${ORIGIN}/?fixtures=web-states`,
+    ),
   ];
 }

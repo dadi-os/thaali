@@ -1,5 +1,4 @@
 import { usable } from "../actions";
-import { folderIdOf } from "../tree";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import type { NasWebTab } from "../../../types/nas";
 
@@ -14,7 +13,7 @@ export type ViewerActionDeps = {
   zoomOut?: () => void;
   /** Back to the fitted picture; absent while it is fitted. */
   fit?: () => void;
-  /** Absent for a tab of an agent's workspace, which cannot be pinned or closed from here. */
+  /** Pin Tab (Cmd/Ctrl+D; the sidebar's divider drag is the pointer's way, so it is no menu row). Absent for a tab of an agent's workspace, which cannot be pinned or closed from here. */
   pin?: (pinned: boolean) => void;
   close?: () => void;
   /** Update pinned tab; absent when the tab is not pinned or is already at its bookmark. */
@@ -42,7 +41,7 @@ export function pageActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
   ]);
 }
 
-/** The page menu on the toolbar: the right-click list with what can be done to the tab itself. */
+/** The page menu on the toolbar: the right-click list with what can be done to the tab itself, except pinning, which dragging its row across the divider or Cmd/Ctrl+D does. */
 export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList {
   return usable([
     ...pageActions(tab, deps),
@@ -55,9 +54,6 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
       ? []
       : [
           "separator" as const,
-          tab.pinned
-            ? { id: "unpin", label: "Unpin tab", detail: "It will close after 36 hours unused", icon: "thumbtack" as const, disabledReason: folderIdOf(tab) === null ? undefined : "A tab in a folder stays pinned", run: () => deps.pin?.(false) }
-            : { id: "pin", label: "Pin tab", detail: "A pinned tab never closes on its own", icon: "thumbtack" as const, run: () => deps.pin?.(true) },
           ...(deps.updatePinned === undefined ? [] : [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, run: deps.updatePinned }]),
           { id: "close", label: "Close tab", icon: "close" as const, shortcut: "mod+w", destructive: true, run: deps.close },
         ]),
