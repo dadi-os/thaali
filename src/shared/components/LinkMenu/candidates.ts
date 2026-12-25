@@ -6,11 +6,18 @@ import { agentMarkdown, markdownLink, tabMarkdown } from "../../lib/content/link
 import { closeMatch } from "../../lib/ux/fuzzy";
 import type { AgentRecord } from "../../../types/hath";
 import type { NasWebTab } from "../../../types/nas";
+import type { IconName } from "../../ui/Icon";
 
 /** What a candidate links to, which is also the type mark it carries. */
 export type LinkKind = "agent" | "tab" | "file" | "folder" | "website";
 
-/** One thing the `@` menu offers. */
+/** What a row's mark draws: a tab's own mark, a file's glyph, a folder, an agent, a website, or a command's icon. */
+export type LinkMark = { kind: "tab"; tab: NasWebTab } | { kind: "path"; path: string; folder: boolean } | { kind: "agent" } | { kind: "web" } | { kind: "command"; icon: IconName };
+
+/** What choosing a candidate opens: the agent's thread, the tab, the path, or the address. */
+export type LinkOpen = { kind: "agent"; id: string } | { kind: "tab"; id: string } | { kind: "path"; path: string; folder: boolean } | { kind: "website"; url: string };
+
+/** One thing the `@` menu and the new tab page offer. */
 export type LinkCandidate = {
   key: string;
   kind: LinkKind;
@@ -22,6 +29,8 @@ export type LinkCandidate = {
   at: number[];
   /** The Markdown link inserted: `[label](target)`. */
   markdown: string;
+  mark: LinkMark;
+  open: LinkOpen;
 };
 
 /** What the menu can link to, as the views hold it. */
@@ -34,7 +43,8 @@ export type LinkSources = {
 const EMPTY_AGENTS = 4;
 const EMPTY_TABS = 4;
 const EMPTY_FILES = 4;
-const SHOWN = 9;
+/** How many matches the `@` menu shows. */
+export const SHOWN = 9;
 
 /** The website row for a typed or pasted web address; null when the text is not one. */
 function websiteFor(query: string): LinkCandidate | null {
@@ -44,23 +54,23 @@ function websiteFor(query: string): LinkCandidate | null {
   }
   const address = destination.url.replace(/\(/g, "%28").replace(/\)/g, "%29");
   const label = new URL(destination.url).host.replace(/^www\./, "");
-  return { key: `website:${destination.url}`, kind: "website", label, detail: destination.url.replace(/^https?:\/\//, ""), at: [], markdown: markdownLink(label, address) };
+  return { key: `website:${destination.url}`, kind: "website", label, detail: destination.url.replace(/^https?:\/\//, ""), at: [], markdown: markdownLink(label, address), mark: { kind: "web" }, open: { kind: "website", url: destination.url } };
 }
 
 function tabCandidate(tab: NasWebTab): LinkCandidate {
   const label = tabName(tab);
   const kind = markOf(tab);
   const detail = kind === "web" ? tabHost(tab) : kind === "terminal" ? "Terminal" : (tab.path ?? "").replace(/^file:\/\//, "").replace(`${BOX_HOME}/`, "");
-  return { key: `tab:${tab.id}`, kind: "tab", label, detail, at: [], markdown: tabMarkdown(tab.id, label) };
+  return { key: `tab:${tab.id}`, kind: "tab", label, detail, at: [], markdown: tabMarkdown(tab.id, label), mark: { kind: "tab", tab }, open: { kind: "tab", id: tab.id } };
 }
 
 function agentCandidate(agent: AgentRecord): LinkCandidate {
-  return { key: `agent:${agent.id}`, kind: "agent", label: agent.name, detail: agent.description ?? "", at: [], markdown: agentMarkdown(agent.id, agent.name) };
+  return { key: `agent:${agent.id}`, kind: "agent", label: agent.name, detail: agent.description ?? "", at: [], markdown: agentMarkdown(agent.id, agent.name), mark: { kind: "agent" }, open: { kind: "agent", id: agent.id } };
 }
 
 function pathCandidate(entry: { path: string; is_dir: boolean }): LinkCandidate {
   const parent = parentPath(entry.path);
-  return { key: `path:${entry.path}`, kind: entry.is_dir ? "folder" : "file", label: `${baseName(entry.path)}${entry.is_dir ? "/" : ""}`, detail: parent === BOX_HOME ? "" : parent.slice(BOX_HOME.length + 1), at: [], markdown: fileMarkdownLink(entry.path, entry.is_dir) };
+  return { key: `path:${entry.path}`, kind: entry.is_dir ? "folder" : "file", label: `${baseName(entry.path)}${entry.is_dir ? "/" : ""}`, detail: parent === BOX_HOME ? "" : parent.slice(BOX_HOME.length + 1), at: [], markdown: fileMarkdownLink(entry.path, entry.is_dir), mark: { kind: "path", path: entry.path, folder: entry.is_dir }, open: { kind: "path", path: entry.path, folder: entry.is_dir } };
 }
 
 /** The tabs that can be linked: every kind this app opens, never a blank page, a helper's session or a kind it does not know. Newest used first. */
@@ -72,9 +82,9 @@ function linkableTabs(tabs: readonly NasWebTab[]): NasWebTab[] {
 
 /**
  * What the `@` menu lists for `query`. Before anything is typed, a few active agents, open tabs and the box's newest files; then the best matches across all of them (agents and tabs by name and
- * host, files by path), at most nine, and a website row first when the text is a web address. Agents that are retired are never offered, nor are tabs that cannot be opened.
+ * host, files by path), at most `shown` (nine in the menu), and a website row first when the text is a web address. Agents that are retired are never offered, nor are tabs that cannot be opened.
  */
-export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources): LinkCandidate[] {
+export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources, shown = SHOWN): LinkCandidate[] {
   const typed = query.trim();
   const active = agents.filter((agent) => agent.active);
   const open = linkableTabs(tabs);
@@ -106,5 +116,5 @@ export function linkCandidates(query: string, { agents, tabs, entries }: LinkSou
     }
   }
   const website = websiteFor(typed);
-  return [...(website === null ? [] : [website]), ...scored.sort((a, b) => b.score - a.score).slice(0, SHOWN).map((entry) => entry.candidate)];
+  return [...(website === null ? [] : [website]), ...scored.sort((a, b) => b.score - a.score).slice(0, shown).map((entry) => entry.candidate)];
 }

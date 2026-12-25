@@ -23,7 +23,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const candidate = (label: string): LinkCandidate => ({ key: `agent:${label}`, kind: "agent", label, detail: "", at: [0], markdown: `[${label}](agent:${label})` });
+const candidate = (label: string): LinkCandidate => ({ key: `agent:${label}`, kind: "agent", label, detail: "", at: [0], markdown: `[${label}](agent:${label})`, mark: { kind: "agent" }, open: { kind: "agent", id: label } });
 
 function menu(query: string, items: LinkCandidate[]): LinkMenuState {
   return {
@@ -45,6 +45,6 @@ describe("LinkMenu", () => {
     act(() => root.render(<LinkMenu menu={menu("", [candidate("application-manager"), candidate("finance-specialist")])} />));
     act(() => root.render(<LinkMenu menu={menu("a", [candidate("application-manager")])} />));
     act(() => root.render(<LinkMenu menu={menu("ap", [candidate("application-manager")])} />));
-    expect([...host.querySelectorAll("[role=option]")].map((row) => row.textContent)).toEqual(["application-manageragent"]);
+    expect([...host.querySelectorAll("[role=option]")].map((row) => row.textContent)).toEqual(["application-manager"]);
   });
 });

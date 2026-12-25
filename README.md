@@ -194,7 +194,7 @@ The menu is one table, `src/shared/desktop/menu.json` (names, nesting, accelerat
 | Menu | Items |
 | --- | --- |
 | Dadi | About, Check for Updates… (with a status line under it), Settings… (System), Provision Client…, Disconnect from Dadi, Forget This Device…, Services, Hide, Hide Others, Show All, Quit |
-| File | New Tab, New Workspace…, Open Location…, Close Tab (unloads a loaded tab; it never deletes), Close Window, Reopen Closed Tab, Print… |
+| File | New Tab (the only way to make a tab: terminals, files and folders are made from the new tab page), New Workspace…, Open Location…, Go to File… (inside a file tab), Close Tab (unloads a loaded tab; it never deletes), Close Window, Reopen Closed Tab, Print… |
 | Edit (macOS) | Undo, Redo, Cut, Copy, Paste, Paste and Match Style, Delete, Select All, Find…, Emoji & Symbols, Start Dictation |
 | View | Reload Page, Stop Loading, Zoom In, Zoom Out, Actual Size, Enter Full Screen, Enter Tab Full Screen (Cmd+Shift+F on macOS, Ctrl+Shift+F on Windows and Linux; reads Exit Tab Full Screen while it is on), Reload Dadi |
 | Go | Home, Hath, Yaad, Planner, Chaavi, Ghar |
@@ -467,7 +467,7 @@ The cause is read from the block's first entry only, and Ankur's message wins ov
 
 | Capability | What the user can do | Where in code | Backend / API | States |
 | --- | --- | --- | --- | --- |
-| Global shortcuts | Cmd/Ctrl+K (Talk to Dadi), Cmd/Ctrl+F (search the open thread), Ctrl+` (new terminal), Cmd/Ctrl+Q (quit, menu), planner d/w/m/t and Left/Right (not while typing) | `src/shared/interaction/shortcuts.ts`, `src/shared/layout/shell/AppShell.tsx`, `src/pages/PlannerPage.tsx` | none | - |
+| Global shortcuts | Cmd/Ctrl+K (Talk to Dadi), Cmd/Ctrl+F (search the open thread), Cmd/Ctrl+Q (quit, menu), planner d/w/m/t and Left/Right (not while typing) | `src/shared/interaction/shortcuts.ts`, `src/shared/layout/shell/AppShell.tsx`, `src/pages/PlannerPage.tsx` | none | - |
 | One context menu | Right-click opens the nouns' action list; native menu never shows; text fields get Cut/Copy/Paste/Select all; selected text gets Copy | `src/shared/interaction/contextMenu.ts`, `src/shared/overlay/ContextMenuHost.tsx` | none | - |
 | Selection scope | Window chrome is not selectable; data-selectable regions are; Cmd/Ctrl+A selects the region under the pointer | `src/shared/interaction/selection.ts` | none | - |
 
@@ -660,6 +660,8 @@ A webview cannot be see-through on stock CEF, so on macOS the view is cut instea
 ### The new tab page
 
 A new tab is a page the app draws itself (`newtab/index.tsx`), in the page's slot: nothing is loaded or fetched and no native view exists while it shows, and the tab stays a pointer until something is opened. One focused field takes an address or a search and also finds the workspace's tabs and the box's files and folders (`useBoxEntries`, the glob quick open shares; `~/x` and `/x` search the box by path), in one list whose rows carry a type mark in words (web, file, folder, terminal). Matching is `closeMatch` (a run of the text, or a near-contiguous subsequence), so a mixed list is not flooded by scattered letters; a file with an open tab is listed once, as the tab. Before typing it offers the pinned tabs, the tabs used last (5) and New terminal; an address or text that matches nothing puts the address-bar row (go, or search) first, otherwise it follows the matches. Enter opens the row in place of the blank tab (an address loads in it; a file, folder, terminal or other tab opens with the existing actions, then the blank tab is deleted, Cmd-Z restores it), Cmd/Ctrl-Enter opens it as another tab and keeps the blank one, arrows and Tab move, Escape clears then leaves the field. In full screen, or for a streamed blank tab, the address bar still opens ready instead (`AddressBar` `ready`). `npm run visual -- --out <dir> --flow newtab` captures empty, typing, files, address, search, terminal, none, keys and offline.
+
+The new tab page is the one creation and navigation surface; no other button, menu or shortcut makes a tab of a specific kind. One field; its first row is what Enter does, said in words under the list (Cmd/Ctrl-Enter keeps the blank tab). Plain text searches the workspace's tabs, agents and the box's files (the `@` link menu's sources, `shared/components/LinkMenu/candidates.ts`) and offers the web; `/` or `~/` names a box place (and offers to create it); `@name` an agent; `?words` a web search; `:` a command line (`:term`, `:e path`, `:mkdir path`; a command that needs a path completes instead of running). Rows are marked by the shared tab mark (`CandidateMark`), never by a kind word. The sidebar header has two buttons: New tab (plus) and New folder (folder with a plus: an empty pinned folder named New folder, name in the field; Escape keeps the name; Cmd+Z deletes it).
 
 ### The `@` link menu
 

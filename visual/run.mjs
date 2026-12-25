@@ -1093,7 +1093,7 @@ function webFoldersJobs(home, row, dragTo, release) {
     job("menu-folder", "web-folders", [context(folder("Scratch"))]),
     job("menu-tab-terminal", "web-folders", [...opened, context(tab("Terminal"))]),
     job("menu-tab-page", "web-folders", [...opened, context(tab("canvas.example.edu"))]),
-    job("menu-plus", "web-folders", [{ eval: 'document.querySelector(".web-side button[aria-label=\'New…\']").click(); 0' }, { wait: 500 }]),
+    job("new-folder", "web-folders", [{ eval: 'document.querySelector(".web-side button[aria-label=\'New folder\']").click(); 0' }, { wait: 900 }, read('({ field: document.activeElement?.getAttribute("aria-label"), value: document.activeElement?.value, selected: document.activeElement?.selectionStart === 0 && document.activeElement?.selectionEnd === document.activeElement?.value?.length })')]),
     job("rename", "web-folders", [focus(`${folder("Scratch")}.querySelector("button")`), key("F2"), { wait: 600 }, read('({ field: document.activeElement?.getAttribute("aria-label"), value: document.activeElement?.value })')]),
     job("focus", "web-folders", [...opened, focus(`${folder("Course project")}.querySelector("button")`), key("ArrowDown"), key("ArrowDown"), { wait: 400 }, read('document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent')]),
     job("drag-tab-folder", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),

@@ -616,6 +616,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onMenu={setMenu}
         fullscreen={allowed}
         onEditing={setTyping}
+        pageField={blank && !taken}
         onLeave={() => (allowed ? sendFullscreen({ type: "toggle" }) : setOpenTab(null))}
       />
       {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
@@ -625,7 +626,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         {/* A new tab in full screen is a plain ground under the bar, its address ready: the app's own blank page, with its links into Dadi, is not shown on a shared screen. */}
         {blank && !taken ? (
           <ErrorBoundary label="The new tab page">
-            <NewTab tree={tree} tab={tab} onAddress={(url) => setLaunch({ tab: pointer.id, url })} />
+            <NewTab tree={tree} tab={tab} editRequest={editRequest} onAddress={(url) => setLaunch({ tab: pointer.id, url })} />
           </ErrorBoundary>
         ) : null}
         {blank ? null : <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />}

@@ -29,7 +29,7 @@ function treeWith(pins: number): NasWebTree {
 function Page({ pins }: { pins: number }) {
   const [tree] = useState(() => treeWith(pins));
   return (
-    <div style={{ position: "relative", width: 1000, height: 640 }}>
+    <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
       <NewTab tree={tree} tab={blank} onAddress={() => undefined} />
     </div>
   );

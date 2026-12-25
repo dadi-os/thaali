@@ -213,6 +213,8 @@ export type ToolbarProps = {
   fullscreen?: boolean;
   /** Hears whether an address is being typed. */
   onEditing?: (editing: boolean) => void;
+  /** The tab shows the new tab page, whose own field is the address field: the bar has no address of its own. */
+  pageField?: boolean;
 };
 
 /** The download glyph with the share of the one in flight, or the count of the finished ones. */
@@ -232,13 +234,13 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 }
 
 /** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi (over a full-screen tab, the way out of full screen). A thin bar under it runs while the page loads. */
-export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing }: ToolbarProps) {
+export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing, pageField = false }: ToolbarProps) {
   return (
     <div data-web-toolbar="" className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
       <IconButton icon="chevron" label="Forward" disabled={blocked !== null || !tab.can_forward} title={blocked ?? "Forward"} onClick={() => onNavigate("forward")} />
       <IconButton icon={tab.loading ? "close" : "retry"} label={tab.loading ? "Stop loading" : "Reload"} disabled={blocked !== null} title={blocked ?? (tab.loading ? "Stop loading" : "Reload")} onClick={() => onNavigate(tab.loading ? "stop" : "reload")} />
-      <AddressBar tab={tab} editable={blocked === null} ready={fullscreen} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />
+      {pageField ? <span className="flex-1" /> : <AddressBar tab={tab} editable={blocked === null} ready={fullscreen} reason={blocked} editRequest={editRequest} onGo={onGo} onEditing={onEditing} />}
       {zoom === 1 ? null : (
         <button type="button" aria-label={`Zoom ${Math.round(zoom * 100)} percent: fit to width`} title="Fit to width" onClick={onFit} className="ui-trans ui-hover-fill h-8 flex-none rounded-[8px] px-2 font-numeric text-[12.5px] text-ink-muted outline-none">
           {`${Math.round(zoom * 100)}%`}

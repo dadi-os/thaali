@@ -125,6 +125,7 @@ export function useWebActions() {
       await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, folders: [...tree.folders, folder] }));
       webOutbox.enqueue({ kind: "newFolder", id, workspace, body: { id, name }, folder }, "create the folder", () => void settle(), () => void settle());
+      recordUndo({ label: "create the folder", undo: () => waited(() => nas.web.deleteFolder(id)) });
       return folder;
     },
     renameFolder: async (id: string, name: string): Promise<void> => {

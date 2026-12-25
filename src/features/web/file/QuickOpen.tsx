@@ -3,16 +3,12 @@ import { AnimatePresence, motion } from "motion/react";
 import { isMeshOnline } from "../../../shared/api";
 import { BOX_SEARCH_LIMIT, useBoxEntries } from "../../../shared/components/Files/useBoxEntries";
 import { useConnection } from "../../../shared/hooks/useConnection";
-import { useMenuAction } from "../../../shared/desktop/menu";
 import { pressLink } from "../../../shared/interaction/linkDrag";
 import { useListNav } from "../../../shared/interaction/useListNav";
 import { BOX_HOME, baseName, fileMarkdownLink, parentPath } from "../../../shared/lib/content/fileLink";
 import { fuzzyMatch, rank } from "../../../shared/lib/ux/fuzzy";
-import { Modal } from "../../../shared/overlay/Modal";
 import { FADE, SPRING_GLIDE, stagger } from "../../../shared/motion";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
-import { useNewTerminal } from "../terminal/useNewTerminal";
-import { useOpenFile } from "./useOpenFile";
 
 /** How many of the newest paths the palette searches; Nas answers newest first. */
 /** How many matches are drawn. */
@@ -32,39 +28,20 @@ function Marked({ text, at, offset = 0 }: { text: string; at: number[]; offset?:
   );
 }
 
-/**
- * Quick open, Cmd/Ctrl-O: a field and the newest files of the box under it, in type alone. Typing narrows by subsequence (`sch` finds `schedule.ts`) with the best match first;
- * the arrows move, Enter opens the path as a tab, Cmd/Ctrl-Enter makes the tab and keeps the palette's place, Escape leaves.
- * The palette is also the seed of the `@` link menu: the field, the keyboard list (`useListNav`) and the matching (`fuzzy`) are the shared parts.
- */
-export function QuickOpen() {
-  const [open, setOpen] = useState(false);
-  const openBox = useOpenFile();
-  useMenuAction("file.quickOpen", () => setOpen(true));
-  return (
-    <Modal open={open} onClose={() => setOpen(false)} label="Open a file" panelClassName="" panelStyle={{ width: 620, maxWidth: "calc(100% - 64px)", padding: 0, overflow: "hidden" }}>
-      <PathPalette root={BOX_HOME} terminal onChoose={(path, folder, background) => void openBox(path, folder, { background })} onClose={() => setOpen(false)} />
-    </Modal>
-  );
-}
-
 /** Props of {@link PathPalette}. */
 export type PathPaletteProps = {
   /** The folder searched: the files and folders under it, named from it. */
   root: string;
   /** Places shown before, newest first, listed above the rest while nothing is typed. */
   recent?: readonly string[];
-  /** Offers New terminal among the matches. */
-  terminal?: boolean;
   /** A path was chosen; `background` is Cmd or Ctrl held, which keeps the palette's place. */
   onChoose: (path: string, folder: boolean, background: boolean) => void;
   onClose: () => void;
 };
 
-/** The palette's field and list, for the app's quick open (the whole home, opening tabs) and for an IDE tab's Go to File (its root, opening in place). */
-export function PathPalette({ root, recent = [], terminal = false, onChoose, onClose }: PathPaletteProps) {
+/** The palette's field and list, for an IDE tab's Go to File (its root, opening in place). */
+export function PathPalette({ root, recent = [], onChoose, onClose }: PathPaletteProps) {
   const { state: connection } = useConnection();
-  const newTerminal = useNewTerminal();
   const [query, setQuery] = useState("");
   const field = useRef<HTMLInputElement>(null);
   useEffect(() => field.current?.focus(), []);
@@ -76,19 +53,13 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
     return query.trim() === "" ? [...new Set([...recent.filter((path) => path.startsWith(`${root}/`)), ...names])] : names;
   }, [entries, recent, query, root]);
   const rows = useMemo(() => rank(paths, query, (path) => path.slice(root.length + 1)).slice(0, SHOWN), [paths, query, root]);
-  const lead = terminal && query.trim() !== "" && fuzzyMatch(query.trim(), "New terminal") !== null ? 1 : 0;
   const choose = (index: number, background: boolean) => {
-    if (index < lead) {
-      void newTerminal();
-      onClose();
-      return;
-    }
-    onChoose(rows[index - lead]!.item, folders.has(rows[index - lead]!.item), background);
+    onChoose(rows[index]!.item, folders.has(rows[index]!.item), background);
     if (!background) {
       onClose();
     }
   };
-  const nav = useListNav(rows.length + lead, query, choose);
+  const nav = useListNav(rows.length, query, choose);
   const list = useRef<HTMLDivElement>(null);
   useEffect(() => {
     list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
@@ -101,7 +72,7 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
         role="combobox"
         aria-expanded
         aria-controls="quick-open-list"
-        aria-activedescendant={rows.length + lead === 0 ? undefined : `quick-open-${nav.active}`}
+        aria-activedescendant={rows.length === 0 ? undefined : `quick-open-${nav.active}`}
         aria-label="Open a file"
         autoComplete="off"
         spellCheck={false}
@@ -123,23 +94,16 @@ export function PathPalette({ root, recent = [], terminal = false, onChoose, onC
               <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
             ))}
           </div>
-        ) : rows.length + lead === 0 ? (
+        ) : rows.length === 0 ? (
           <p role="status" className="px-5 py-8 text-center text-[13px] text-ink-muted">
             Nothing matches “{query}”
           </p>
         ) : (
           <>
             {query.trim() === "" ? <p className="px-5 pt-1 pb-1.5 text-[11.5px] font-semibold tracking-wide text-ink-faint uppercase">{recent.length > 0 ? "Recent, then newest" : "Newest"}</p> : null}
-            {lead === 0 ? null : (
-              <div id="quick-open-0" role="option" aria-selected={nav.active === 0} onPointerMove={() => nav.setActive(0)} onClick={() => choose(0, false)} className="relative mx-1.5 flex cursor-default items-baseline gap-3 rounded-[10px] px-3.5 py-2 text-[13.5px] text-ink">
-                {nav.active === 0 ? <motion.span layoutId="quick-open-active" transition={SPRING_GLIDE} className="absolute inset-0 rounded-[10px] bg-[var(--hl-on)]" /> : null}
-                <span className="relative">New terminal</span>
-                <span className="relative min-w-0 flex-1 truncate text-right text-[12px] text-ink-faint">in the box home</span>
-              </div>
-            )}
             <AnimatePresence initial={false}>
               {rows.map(({ item: path }, rowIndex) => {
-                const index = rowIndex + lead;
+                const index = rowIndex;
                 const relative = path.slice(root.length + 1);
                 const name = baseName(path);
                 const where = parentPath(path) === root ? "" : relative.slice(0, relative.length - baseName(path).length - 1);

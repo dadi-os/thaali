@@ -29,10 +29,9 @@
       "text": "File",
       "items": [
         { "id": "tab.new", "text": "New Tab", "accel": "CmdOrCtrl+T" },
-        { "id": "terminal.new", "text": "New Terminal", "accel": "Ctrl+`" },
         { "id": "workspace.new", "text": "New Workspace…", "accel": "CmdOrCtrl+Shift+N" },
         { "id": "tab.openLocation", "text": "Open Location…", "accel": "CmdOrCtrl+L" },
-        { "id": "file.quickOpen", "text": "Open File…", "accel": "CmdOrCtrl+O" },
+        { "id": "file.quickOpen", "text": "Go to File…", "accel": "CmdOrCtrl+O" },
         { "separator": true },
         { "id": "file.save", "text": "Save", "accel": "CmdOrCtrl+S" },
         { "id": "tab.close", "text": "Close Tab", "accel": "CmdOrCtrl+W" },

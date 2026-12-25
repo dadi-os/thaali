@@ -17,8 +17,8 @@ export function newTabJobs() {
   const job = (name, steps, { query = "gallery=newtab.page", scenario = "normal" } = {}) => ({
     name: `flow-newtab-${name}`,
     url: `${ORIGIN}/?${scenario === "" ? "" : `fixtures=${scenario}&`}${query}`,
-    width: 1000,
-    height: 640,
+    width: 1440,
+    height: 900,
     settleMs: 2500,
     steps: [{ waitFor: `document.querySelector(${JSON.stringify(field)})` }, ...steps, { wait: 600 }, { shot: `flow-newtab-${name}.png` }, { eval: read("[data-new-tab] [role=option]") }],
   });
@@ -32,6 +32,10 @@ export function newTabJobs() {
     job("address", typed("example.com")),
     job("search", typed("best pizza near me")),
     job("terminal", typed("term")),
+    job("make-file", typed("~/projects/new-note.md")),
+    job("commands", typed(":")),
+    job("command-arg", typed(":mkdir ~/projects/fresh")),
+    job("agent", typed("@app")),
     job("none", typed("zzqx")),
     job("keys", typed("notes", [{ eval: press(field, "ArrowDown") }, { eval: press(field, "Tab") }, { wait: 300 }])),
     job("offline", [], { query: "gallery=newtab.page.offline" }),

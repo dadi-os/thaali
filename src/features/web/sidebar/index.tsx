@@ -1,12 +1,11 @@
 import { ConfirmDialog } from "../../../shared/overlay/ConfirmDialog";
 import { helperOf } from "../terminal/helper";
-import { useNewTerminal } from "../terminal/useNewTerminal";
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
 import { places, usePlaces } from "../file/places";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
-import { runMenuAction, setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
+import { setMenuRows, useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
 import { useSize } from "../../../shared/hooks/useSize";
@@ -19,8 +18,6 @@ import { listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/mo
 import { Button, IconButton } from "../../../shared/ui/Button";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
 import { DragGhost } from "../../../shared/ui/DragGhost";
-import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
-import { Icon } from "../../../shared/ui/Icon";
 import { Skeleton } from "../../../shared/ui/Skeleton";
 import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
@@ -31,7 +28,7 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "../tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, folderTabs, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, isSystemOwned as isSystemOwnedWorkspace, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Expandable } from "../../../shared/ui/Expandable";
 import { DeleteDialog, FieldDialog, MoveDialog, type FieldAsk, type MoveAsk } from "./dialogs";
@@ -78,12 +75,13 @@ function tabFolder(tree: NasWebTree, id: string | null): string | null {
   return tab === undefined ? null : folderIdOf(tab);
 }
 
-/** The sidebar's one line of heading: the name of the workspace on show, and, while the pointer or the keyboard is on it, the plus that makes something new in it. */
-function Header({ title, onNew }: { title: string; onNew?: (anchor: DOMRect) => void }) {
+/** The sidebar's one line of heading: the name of the workspace on show and, while the pointer or the keyboard is on it, the two things that add to it: a new tab (the plus) and a new folder (a folder with a plus). */
+function Header({ title, onNewTab, onNewFolder }: { title: string; onNewTab?: () => void; onNewFolder?: () => void }) {
   return (
-    <div className="web-section flex h-10 flex-none items-center pr-2 pl-4">
+    <div className="web-section flex h-10 flex-none items-center gap-0.5 pr-2 pl-4">
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-semibold text-ink-muted">{title}</span>
-      {onNew === undefined ? null : <IconButton icon="plus" label="New…" size={24} iconSize={14} className="web-quiet flex-none text-ink-muted" aria-haspopup="menu" onClick={(event) => onNew(event.currentTarget.getBoundingClientRect())} />}
+      {onNewFolder === undefined ? null : <IconButton icon="folderPlus" label="New folder" size={24} iconSize={15} className="web-quiet flex-none text-ink-muted" onClick={onNewFolder} />}
+      {onNewTab === undefined ? null : <IconButton icon="plus" label="New tab" size={24} iconSize={14} className="web-quiet flex-none text-ink-muted" onClick={onNewTab} />}
     </div>
   );
 }
@@ -101,7 +99,6 @@ export function WebSidebar() {
   useMountFlash("sidebar");
   const { query, state } = useWebTree();
   const web = useWebActions();
-  const newTerminal = useNewTerminal();
   const [ending, setEnding] = useState<NasWebTab | null>(null);
   const choices = useSidebarChoices();
   const choicesRef = useRef(choices);
@@ -119,7 +116,6 @@ export function WebSidebar() {
   const [agentsOpen, setAgentsOpen] = useState(false);
   const openFolders = useOpenFolders();
   const [namingFolder, setNamingFolder] = useState<string | null>(null);
-  const [newAnchor, setNewAnchor] = useState<DOMRect | null>(null);
   const [newRow, setNewRow] = useState<NewRow>(IDLE);
   /** The workspace that was on show when the plus was pressed, so Escape can put it back. */
   const beforeNew = useRef<string | null>(null);
@@ -221,22 +217,15 @@ export function WebSidebar() {
   }, [hovered]);
 
   const failed = (title: string) => (error: unknown) => pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
-  const newTabIn = (target: NasWebWorkspace, folder: NasWebFolder | null) =>
+  const newTab = (target: NasWebWorkspace) =>
     void web
-      .createTab(target.id, "about:blank", undefined, folder?.id ?? null)
-      .then((created) => {
-        if (folder !== null) openFolders.set(folder.id, true);
-        setOpenTab(created.id);
-      })
+      .createTab(target.id, "about:blank")
+      .then((created) => setOpenTab(created.id))
       .catch(failed("Couldn’t open a tab"));
-  const newTerminalIn = (target: NasWebWorkspace, folder: NasWebFolder | null) => {
-    if (folder !== null) openFolders.set(folder.id, true);
-    void newTerminal({ workspace: target.id, folder: folder?.id ?? null });
-  };
-  const newTab = (target: NasWebWorkspace) => newTabIn(target, null);
+  /** Makes an empty pinned folder at the end of the pinned tier and puts its name in the field, selected: Enter keeps what is typed, Escape keeps the name it came with. */
   const newFolder = (target: NasWebWorkspace) =>
     void web
-      .createFolder(target.id, "New folder")
+      .createFolder(target.id, uniqueName("New folder", foldersOf(tree, target.id).map((folder) => folder.name)))
       .then((folder) => {
         openFolders.set(folder.id, true);
         setNamingFolder(folder.id);
@@ -258,7 +247,6 @@ export function WebSidebar() {
   const reopenable = places.lastClosed(new Set(tree.tabs.filter((candidate) => candidate.workspace_id === workspaceId && candidate.kind !== "web").map((candidate) => candidate.id)));
   useMenuAction("tab.reopen", () => (places.show(reopenable!), setOpenTab(reopenable!)), reopenable !== undefined);
   const handlers: WebActionHandlers = {
-    newTab,
     rename: (target) => setField({ title: "Rename workspace", label: "Name", initial: target.name, confirm: "Rename", submit: (value) => web.renameWorkspace(target.id, value) }),
     remove: setRemoval,
     moveTab: (tab) => setMoving({ tab }),
@@ -279,9 +267,6 @@ export function WebSidebar() {
     renameTab: (tab) => setField({ title: tab.kind === "terminal" ? "Rename terminal" : "Rename tab", label: "Name", initial: tab.title, confirm: "Rename", submit: (value) => web.renameTab(tab.id, value) }),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index, folder) => void web.placeTab(id, tier, index, folder),
-    newTabIn,
-    newTerminalIn,
-    newFolder,
     renameFolder: (folder) => setNamingFolder(folder.id),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
     placeFolder: (id, index) => void web.placeFolder(id, index),
@@ -386,7 +371,7 @@ export function WebSidebar() {
   };
   const folderRowOf = (member: NasWebFolder) => {
     const rows = folderTabs(tree, member.workspace_id, member.id);
-    const list = () => folderActions(tree, workspace!, member, handlers);
+    const list = () => folderActions(tree, member, handlers);
     return (
       <FolderRow
         key={member.id}
@@ -426,7 +411,6 @@ export function WebSidebar() {
   const openTree = openId === null ? undefined : tree.tabs.find((candidate) => candidate.id === openId);
   const targets = openTree === undefined || isSystemOwnedWorkspace(tree, openTree.workspace_id) ? [] : mine.filter((candidate) => candidate.id !== openTree.workspace_id && !isPendingWorkspace(candidate.id));
   useEffect(() => setMenuRows("workspaces", targets.map((candidate) => ({ arg: candidate.id, text: candidate.name }))), [targets.map((candidate) => candidate.id + candidate.name).join("\n")]);
-  useMenuAction("terminal.new", () => void newTerminal(), workspace !== null && !isPendingWorkspace(workspace.id));
   useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && !isPendingWorkspace(workspace.id) && openId === null);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
   useMenuAction(
@@ -439,10 +423,12 @@ export function WebSidebar() {
     targets.length > 0,
   );
 
+  const making = workspace === null || agentMode || isPendingWorkspace(workspace.id) || content !== null ? null : workspace;
+
   return (
     <aside className="web-side" data-region="sidebar" style={{ width: split.width }} aria-label="Browser workspaces">
       <Splitter split={split} label="Resize browser sidebar" />
-      <Header title={workspace?.name ?? "Browser"} onNew={workspace === null || agentMode || isPendingWorkspace(workspace.id) || content !== null ? undefined : setNewAnchor} />
+      <Header title={workspace?.name ?? "Browser"} onNewTab={making === null ? undefined : () => newTab(making)} onNewFolder={making === null ? undefined : () => newFolder(making)} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}
       <div ref={bodyRef} className="flex min-h-0 flex-1 flex-col">
         {content !== null ? (
@@ -463,14 +449,6 @@ export function WebSidebar() {
                         <AnimatePresence initial={false}>{root.pinned.map(entryRow)}</AnimatePresence>
                       </div>
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
-                      {workspace === null || isPendingWorkspace(workspace.id) ? null : (
-                        <button type="button" data-nav="" onClick={() => newTab(workspace)} className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
-                          <span className="flex size-4 flex-none items-center justify-center">
-                            <Icon name="plus" size={15} />
-                          </span>
-                          <span className="web-title text-[13.5px]">New tab</span>
-                        </button>
-                      )}
                       <div className="web-zone flex flex-none flex-col" data-drop="zone:temporary" data-hot={zoneMark("temporary")} style={{ minHeight: keepRoom }}>
                         <AnimatePresence initial={false}>{root.temporary.map(entryRow)}</AnimatePresence>
                       </div>
@@ -502,12 +480,6 @@ export function WebSidebar() {
         )}
       </div>
       {ghost === null ? null : <DragGhost label={ghost.label} x={ghost.x} y={ghost.y} blocked={ghost.target !== null && ghost.over === null} />}
-      <AnchoredMenu
-        anchor={newAnchor}
-        onClose={() => setNewAnchor(null)}
-        width={190}
-        actions={workspace === null ? [] : [{ id: "new-tab", label: "New tab", icon: "plus", run: () => newTab(workspace) }, { id: "new-terminal", label: "New terminal", icon: "terminal", shortcut: "ctrl+`", run: () => newTerminalIn(workspace, null) }, { id: "new-folder", label: "New folder", icon: "folder", run: () => newFolder(workspace) }, "separator", { id: "open-file", label: "Open file…", shortcut: "mod+o", run: () => void runMenuAction("file.quickOpen") }]}
-      />
       {dialogs}
     </aside>
   );

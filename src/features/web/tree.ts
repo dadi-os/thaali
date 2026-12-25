@@ -228,3 +228,15 @@ export function tabHost(tab: NasWebTab): string {
     return tab.url;
   }
 }
+
+/** `base` when no name in `taken` is it, else `base 2`, `base 3` and on: the first that is free, compared without regard to case. */
+export function uniqueName(base: string, taken: readonly string[]): string {
+  const used = new Set(taken.map((name) => name.toLowerCase()));
+  let n = 1;
+  let name = base;
+  while (used.has(name.toLowerCase())) {
+    n += 1;
+    name = `${base} ${n}`;
+  }
+  return name;
+}

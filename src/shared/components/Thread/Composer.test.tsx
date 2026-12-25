@@ -124,7 +124,7 @@ describe("Composer @ link menu", () => {
     act(() => root.unmount());
     root = createRoot(host);
     typeAt("ask @");
-    expect([...host.querySelectorAll("[role=option]")].map((row) => row.textContent)).toEqual(["schedule-specialistagent"]);
+    expect([...host.querySelectorAll("[role=option]")].map((row) => row.textContent)).toEqual(["schedule-specialist"]);
     expect(host.querySelector("textarea")!.getAttribute("aria-expanded")).toBe("true");
   });
 

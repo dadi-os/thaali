@@ -4,7 +4,7 @@ import { webTree } from "../../dev/fixtures/web";
 import { folderActions, tabActions, workspaceActions, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { newTab: noop, rename: noop, remove: noop, moveTab: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop, newTabIn: noop, newTerminalIn: noop, renameTab: noop, newFolder: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
+const handlers = { rename: noop, remove: noop, moveTab: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, openTab: noop, renameTab: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 const has = (list: ReturnType<typeof tabActions>, id: string) => list.some((a) => a !== "separator" && a.id === id);
 
@@ -81,17 +81,20 @@ describe("action lists", () => {
       expect(has(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers), "pin")).toBe(true);
     });
     it("offers no pin or unpin for a folder", () => {
-      const list = folderActions(withKinds, withKinds.workspaces[0]!, folders[0]!, handlers);
+      const list = folderActions(withKinds, folders[0]!, handlers);
       expect(has(list, "pin") || has(list, "unpin")).toBe(false);
     });
     it("keeps a helper session in a folder", () => {
       expect(has(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "s1")!, handlers), "move-root")).toBe(false);
     });
     it("lists a folder's own actions, with delete destructive", () => {
-      const list = folderActions(withKinds, withKinds.workspaces[0]!, folders[0]!, handlers);
-      expect(ids(list)).toEqual(["new-tab", "new-terminal", "rename", "move-up", "move-down", "delete"]);
+      const list = folderActions(withKinds, folders[0]!, handlers);
+      expect(ids(list)).toEqual(["rename", "move-up", "move-down", "delete"]);
       expect(find(list, "delete").destructive).toBe(true);
-      expect(has(workspaceActions(withKinds, withKinds.workspaces[0]!, handlers), "new-folder")).toBe(true);
+      for (const id of ["new-tab", "new-terminal", "new-folder", "new-file"]) {
+        expect(has(workspaceActions(withKinds, withKinds.workspaces[0]!, handlers), id)).toBe(false);
+        expect(has(folderActions(withKinds, folders[0]!, handlers), id)).toBe(false);
+      }
     });
   });
 });

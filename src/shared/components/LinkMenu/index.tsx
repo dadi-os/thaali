@@ -11,6 +11,7 @@ import { useListNav, type ListNav } from "../../interaction/useListNav";
 import { FADE, MENU, SPRING_GLIDE, stagger } from "../../motion";
 import { MarkedText } from "../../ui/MarkedText";
 import { useBoxEntries } from "../Files/useBoxEntries";
+import { CandidateMark } from "./CandidateMark";
 import { linkCandidates, type LinkCandidate } from "./candidates";
 import { findTrigger, insertAtCaret, insertLink, type Trigger } from "./trigger";
 
@@ -142,7 +143,7 @@ export type LinkMenuProps = {
 
 /**
  * The `@` link menu: a list of agents, open tabs, the box's files and folders and a pasted website, opening above its parent (position the parent `relative`) with the shared menu motion, the
- * highlight gliding between rows and rows arriving in a light stagger. Each row is its name, where it lives and what it is, in words.
+ * highlight gliding between rows and rows arriving in a light stagger. Each row is its mark, its name and where it lives.
  */
 export function LinkMenu({ menu }: LinkMenuProps) {
   const list = useRef<HTMLDivElement>(null);
@@ -167,13 +168,15 @@ export function LinkMenu({ menu }: LinkMenuProps) {
                 className="relative flex h-9 cursor-default items-center gap-3 rounded-[10px] px-3 text-[14px] text-ink"
               >
                 {index === menu.nav.active ? <motion.span layoutId="link-menu-active" transition={SPRING_GLIDE} className="absolute inset-0 rounded-[10px] bg-[var(--hl-on)]" /> : null}
+                <span className="relative flex size-4 flex-none items-center justify-center text-ink-muted">
+                  <CandidateMark mark={item.mark} />
+                </span>
                 <span className="relative max-w-[60%] flex-none truncate">
                   <MarkedText text={item.label} at={item.at} />
                 </span>
                 <span dir="rtl" className="relative min-w-0 flex-1 truncate text-left text-[12.5px] text-ink-faint">
                   <bdi>{item.detail}</bdi>
                 </span>
-                <span className="relative flex-none text-[11.5px] text-ink-faint">{item.kind}</span>
               </motion.div>
             ))}
           </div>

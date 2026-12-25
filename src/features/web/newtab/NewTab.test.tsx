@@ -13,7 +13,13 @@ const newTerminal = vi.hoisted(() => vi.fn());
 vi.mock("../data/useWebActions", () => ({ useWebActions: () => web, failureWords: (error: unknown) => String(error) }));
 vi.mock("../file/useOpenFile", () => ({ useOpenFile: () => openFile }));
 vi.mock("../terminal/useNewTerminal", () => ({ useNewTerminal: () => newTerminal }));
+const nas = vi.hoisted(() => ({ makeFolder: vi.fn(), writeFile: vi.fn() }));
+const openAgent = vi.hoisted(() => vi.fn());
 vi.mock("../../../shared/desktop/browser", () => ({ focusApp: () => Promise.resolve() }));
+vi.mock("../../../shared/api", async (original) => ({ ...(await original<typeof import("../../../shared/api")>()), isMeshOnline: () => true, nas }));
+vi.mock("../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: {} }) }));
+vi.mock("../../../contexts/chat", () => ({ openAgent }));
+vi.mock("@tanstack/react-query", async (original) => ({ ...(await original<typeof import("@tanstack/react-query")>()), useQuery: () => ({ data: [{ id: "ag1", name: "application-manager", active: true, description: "" }] }) }));
 vi.mock("../../../shared/components/Files", () => ({ useBoxEntries: () => ({ entries: [{ path: "/var/home/dadi/projects/Card.tsx", is_dir: false }, { path: "/var/home/dadi/projects", is_dir: true }], truncated: false, status: "ready", error: null }) }));
 
 import { NewTab } from ".";
@@ -38,6 +44,9 @@ beforeEach(() => {
   web.createTab.mockReset().mockResolvedValue({ id: "made" });
   web.deleteTab.mockReset().mockResolvedValue(undefined);
   openFile.mockReset().mockImplementation(async () => setOpenTab("file-tab"));
+  nas.makeFolder.mockReset().mockResolvedValue({});
+  nas.writeFile.mockReset().mockResolvedValue({});
+  openAgent.mockReset();
   newTerminal.mockReset().mockImplementation(async () => setOpenTab("term-tab"));
   onAddress.mockReset();
   act(() => root.render(<NewTab tree={tree} tab={blank} onAddress={onAddress} />));
@@ -60,9 +69,16 @@ const press = async (key: string, extra: KeyboardEventInit = {}) => {
 const rows = () => [...host.querySelectorAll("[role=option]")].map((row) => row.textContent);
 
 describe("the new tab page", () => {
-  it("offers the pinned tabs and a new terminal before anything is typed, with the first row ready", () => {
-    expect(rows()).toEqual(["GitHubgithub.comweb", "New terminalIn the box hometerminal"]);
+  it("offers the pinned tabs and what it can make before anything is typed, with the first row ready and what Enter does said", () => {
+    expect(rows()).toEqual(["GitHubgithub.com", "New terminalA shell in the box home", "New file:e ~/folder/name.md", "New folder:mkdir ~/folder/name"]);
     expect(host.querySelector("[role=option][aria-selected=true]")?.textContent).toContain("GitHub");
+    expect(host.textContent).toContain("↵ Switch to GitHub");
+  });
+
+  it("has no kind words in a row: the mark is a glyph", () => {
+    type("card");
+    expect(rows().join(" ")).not.toMatch(/\b(file|folder|web|terminal)$/);
+    expect(host.querySelector("[role=option] svg, [role=option] .web-mark")).not.toBeNull();
   });
 
   it("loads a typed address in the blank tab itself", async () => {
@@ -75,6 +91,7 @@ describe("the new tab page", () => {
   it("opens a file in place of the blank tab: the file tab opens, then the blank tab goes", async () => {
     type("card");
     expect(rows()[0]).toContain("Card.tsx");
+    expect(host.textContent).toContain("↵ Open Card.tsx");
     await press("Enter");
     expect(openFile).toHaveBeenCalledWith("/var/home/dadi/projects/Card.tsx", false);
     expect(web.deleteTab).toHaveBeenCalledWith(blank);
@@ -86,7 +103,7 @@ describe("the new tab page", () => {
     expect(rows()[0]).toContain("projects/");
     await press("Enter");
     expect(openFile).toHaveBeenLastCalledWith("/var/home/dadi/projects", true);
-    type("new term");
+    type(":term");
     await press("Enter");
     expect(newTerminal).toHaveBeenCalled();
     setOpenTab(blank.id);
@@ -94,6 +111,32 @@ describe("the new tab page", () => {
     await press("Enter");
     expect(getOpenTab()).toBe("p");
     expect(web.deleteTab).toHaveBeenCalledTimes(3);
+  });
+
+  it("makes a file or folder at a typed path, then opens it", async () => {
+    type("~/projects/notes.md");
+    expect(host.textContent).toContain("↵ Create ~/projects/notes.md and open it");
+    await press("Enter");
+    expect(nas.writeFile).toHaveBeenCalledWith("/var/home/dadi/projects/notes.md", "");
+    expect(openFile).toHaveBeenLastCalledWith("/var/home/dadi/projects/notes.md", false);
+    type(":mkdir ~/projects/fresh");
+    await press("Enter");
+    expect(nas.makeFolder).toHaveBeenCalledWith("/var/home/dadi/projects/fresh");
+    expect(openFile).toHaveBeenLastCalledWith("/var/home/dadi/projects/fresh", true);
+  });
+
+  it("completes a command that needs a path instead of running it", async () => {
+    type(":e");
+    await press("Enter");
+    expect(field().value).toBe(":e ");
+    expect(openFile).not.toHaveBeenCalled();
+  });
+
+  it("jumps to an agent with @ and leaves the blank tab", async () => {
+    type("@app");
+    await press("Enter");
+    expect(openAgent).toHaveBeenCalledWith("ag1");
+    expect(web.deleteTab).not.toHaveBeenCalled();
   });
 
   it("keeps the blank tab with Cmd-Enter, opening beside it", async () => {
@@ -125,11 +168,6 @@ describe("the new tab page", () => {
     field().focus();
     await press("Escape");
     expect(document.activeElement).not.toBe(field());
-  });
-
-  it("says when nothing but the web matches", () => {
-    type("zzqx");
-    expect(host.querySelector("[role=status]")?.textContent).toBe("No tab or file matches.");
   });
 
   it("keeps drawing as the list changes where scrollIntoView returns a promise, as Chromium 156 (CEF) does", () => {

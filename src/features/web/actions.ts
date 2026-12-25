@@ -33,7 +33,6 @@ export function copyTabLink(tabId: string): Promise<void> {
 }
 
 export type WebActionHandlers = {
-  newTab: (workspace: NasWebWorkspace) => void;
   rename: (workspace: NasWebWorkspace) => void;
   remove: (workspace: NasWebWorkspace) => void;
   moveTab: (tab: NasWebTab) => void;
@@ -47,11 +46,6 @@ export type WebActionHandlers = {
   placeWorkspace: (id: string, index: number) => void;
   /** Puts a tab at `index` of `tier` in `folder` (null is the root); left out, it stays in its folder. */
   placeTab: (id: string, tier: Tier, index: number, folder?: string | null) => void;
-  /** Opens a new tab in the folder, or at the workspace's root when it is null. */
-  newTabIn: (workspace: NasWebWorkspace, folder: NasWebFolder | null) => void;
-  /** Opens a new terminal in the folder, or at the workspace's root when it is null. */
-  newTerminalIn: (workspace: NasWebWorkspace, folder: NasWebFolder | null) => void;
-  newFolder: (workspace: NasWebWorkspace) => void;
   renameFolder: (folder: NasWebFolder) => void;
   deleteFolder: (folder: NasWebFolder) => void;
   placeFolder: (id: string, index: number) => void;
@@ -117,12 +111,10 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
 }
 
 /** What can be done to a folder of one of the user's workspaces. Deleting asks Nas, which refuses while the folder holds tabs. */
-export function folderActions(tree: NasWebTree, workspace: NasWebWorkspace, folder: NasWebFolder, handlers: WebActionHandlers): ActionList {
+export function folderActions(tree: NasWebTree, folder: NasWebFolder, handlers: WebActionHandlers): ActionList {
   const siblings = sectionOf(tree, folder.workspace_id, null, "pinned");
   const at = siblings.indexOf(folder.id);
   return usable([
-    { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTabIn(workspace, folder) },
-    { id: "new-terminal", label: "New terminal", icon: "terminal", run: () => handlers.newTerminalIn(workspace, folder) },
     { id: "rename", label: "Rename…", shortcut: "F2", icon: "pencil", run: () => handlers.renameFolder(folder) },
     "separator",
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeFolder(folder.id, at - 1) },
@@ -137,9 +129,6 @@ export function workspaceActions(tree: NasWebTree, workspace: NasWebWorkspace, h
   const siblings = workspacesOf(tree);
   const at = siblings.findIndex((other) => other.id === workspace.id);
   return usable([
-    { id: "new-tab", label: "New tab", icon: "plus", run: () => handlers.newTab(workspace) },
-    { id: "new-terminal", label: "New terminal", icon: "terminal", run: () => handlers.newTerminalIn(workspace, null) },
-    { id: "new-folder", label: "New folder", icon: "folder", run: () => handlers.newFolder(workspace) },
     { id: "rename", label: "Rename…", icon: "pencil", run: () => handlers.rename(workspace) },
     "separator",
     { id: "move-up", label: "Move up", disabledReason: stuck(at, siblings.length, "up"), run: () => handlers.placeWorkspace(workspace.id, at - 1) },
