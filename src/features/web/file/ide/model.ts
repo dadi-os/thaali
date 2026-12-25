@@ -18,17 +18,25 @@ export type TreeRow =
   | { kind: "empty"; path: string; depth: number }
   | { kind: "error"; path: string; depth: number; message: string }
   /** Something new being named at the top of the folder `path`. */
-  | { kind: "draft"; path: string; depth: number };
+  | { kind: "draft"; path: string; depth: number }
+  /** Where an entry of the folder `path` was just removed: its Undo. */
+  | { kind: "gone"; path: string; depth: number };
 
-/** The rows under `root` in reading order: each expanded folder is followed by its entries, as many levels down as are open. `draft` is a folder something new is being named in: its row leads that folder's entries (in place of Empty). */
-export function flatten(root: string, expanded: ReadonlySet<string>, listings: ReadonlyMap<string, Listing>, draft: string | null = null): TreeRow[] {
+/** Where a removed entry stood: its folder, and the entry it came after (null: first). */
+export type GonePlace = { folder: string; after: string | null };
+
+/** The rows under `root` in reading order: each expanded folder is followed by its entries, as many levels down as are open. `draft` is a folder something new is being named in: its row leads that folder's entries (in place of Empty). `gone` is where an entry was just removed: its Undo row stands there, after the entry it followed (and that entry's open rows). */
+export function flatten(root: string, expanded: ReadonlySet<string>, listings: ReadonlyMap<string, Listing>, draft: string | null = null, gone: GonePlace | null = null): TreeRow[] {
   const rows: TreeRow[] = [];
   const walk = (folder: string, depth: number) => {
     const listing = listings.get(folder);
     if (folder === draft) {
       rows.push({ kind: "draft", path: folder, depth });
     }
-    if (folder === draft && listing?.state === "ready" && listing.entries.length === 0) {
+    if (gone?.folder === folder && gone.after === null) {
+      rows.push({ kind: "gone", path: folder, depth });
+    }
+    if ((folder === draft || gone?.folder === folder) && listing?.state === "ready" && listing.entries.length === 0) {
       return;
     }
     if (listing === undefined || listing.state === "loading") {
@@ -43,6 +51,9 @@ export function flatten(root: string, expanded: ReadonlySet<string>, listings: R
         rows.push({ kind: "entry", path: entry.path, entry, depth, open });
         if (open) {
           walk(entry.path, depth + 1);
+        }
+        if (gone?.folder === folder && gone.after === entry.path) {
+          rows.push({ kind: "gone", path: folder, depth });
         }
       }
     }

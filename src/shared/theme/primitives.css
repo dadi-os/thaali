@@ -1027,6 +1027,21 @@
   }
 }
 
+/* The Undo row's hairline running down its time; it waits full while the pointer rests on the row (the timer restarts). */
+.undo-drain {
+  animation: drain 6s linear both;
+}
+
+.undo-drain[data-resting] {
+  animation: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .undo-drain {
+    display: none;
+  }
+}
+
 /* A row that was just named, made or put back: a sage wash that glows in and settles, the one emphasis a success gets. */
 @keyframes landed {
   0% {

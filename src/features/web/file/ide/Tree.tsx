@@ -14,6 +14,7 @@ import type { NasFileEntry } from "../../../../types/nas";
 import { listKey } from "../explorer/useFolder";
 import { Loading, Notice } from "../Notice";
 import { InlineName } from "../../../../shared/ui/InlineName";
+import { UndoRow } from "../../../../shared/ui/UndoRow";
 import { flatten, freeName, type Listing } from "./model";
 import type { Session } from "./session";
 import { useIde } from "./context";
@@ -58,7 +59,8 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
   );
   const naming = session.naming;
   const draftIn = naming?.kind === "create" ? naming.folder : null;
-  const rows = useMemo(() => flatten(session.root, session.expanded, listings, draftIn), [session.root, session.snapshot(), listings, draftIn]);
+  const gone = session.gone;
+  const rows = useMemo(() => flatten(session.root, session.expanded, listings, draftIn, gone), [session.root, session.snapshot(), listings, draftIn, gone]);
   const namesIn = (folder: string) => {
     const listing = listings.get(folder);
     return new Set(listing?.state === "ready" ? listing.entries.map((one) => one.name) : []);
@@ -105,7 +107,10 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
             label: <InlineName create value={freeName(folder ? "New folder" : "untitled", namesIn(row.path))} label={folder ? "New folder’s name" : "New file’s name"} validate={refusal(row.path, null)} onSubmit={name.submit} onCancel={name.cancel} />,
           };
         }
-        return { id: `${row.kind}:${row.path}`, depth: row.depth, kind: row.kind === "draft" ? "empty" : row.kind, onRetry: row.kind === "error" ? () => void refetchOf(row.path) : undefined };
+        if (row.kind === "gone" && gone !== null) {
+          return { id: `gone:${row.path}`, depth: row.depth, kind: "custom", body: <UndoRow key={gone.text} entry={gone.entry} text={gone.text} onGone={() => session.gone === gone && session.setGone(null)} /> };
+        }
+        return { id: `${row.kind}:${row.path}`, depth: row.depth, kind: row.kind === "draft" || row.kind === "gone" ? "empty" : row.kind, onRetry: row.kind === "error" ? () => void refetchOf(row.path) : undefined };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, git, session.snapshot(), listings],

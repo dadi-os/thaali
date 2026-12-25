@@ -20,6 +20,11 @@ export type Action = {
   selected?: boolean;
   /** A count at the row's end, in tabular figures, for a choice that narrows to that many. */
   count?: number;
+  /**
+   * Something that cannot be taken back asks once, in its own row: the first press arms it (the row tints and says this),
+   * the second runs it. "Press again to erase School’s tabs and sign-ins".
+   */
+  confirm?: string;
   /** The menu stays open after the row is chosen, for a menu of toggles. */
   keepOpen?: boolean;
   /** Runs the action. A rejected promise reaches the person as a toast. */

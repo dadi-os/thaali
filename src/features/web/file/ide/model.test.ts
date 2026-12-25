@@ -36,6 +36,16 @@ describe("flatten", () => {
   });
 });
 
+describe("the Undo row of a removed entry", () => {
+  it("stands where the entry was: after the one it followed, or first", () => {
+    const src = entry(`${R}/src`, "folder");
+    const listings = new Map<string, Listing>([[R, ready(src, entry(`${R}/b.ts`, "file"))], [src.path, ready()]]);
+    expect(flatten(R, new Set(), listings, null, { folder: R, after: src.path }).map((row) => row.kind)).toEqual(["entry", "gone", "entry"]);
+    expect(flatten(R, new Set(), listings, null, { folder: R, after: null }).map((row) => row.kind)).toEqual(["gone", "entry", "entry"]);
+    expect(flatten(R, new Set([src.path]), listings, null, { folder: src.path, after: null }).map((row) => `${row.kind}:${row.depth}`)).toEqual(["entry:0", "gone:1", "entry:0"]);
+  });
+});
+
 describe("freeName", () => {
   it("numbers a default name past the ones taken", () => {
     expect(freeName("New folder", new Set(["a"]))).toBe("New folder");

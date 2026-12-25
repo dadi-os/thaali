@@ -198,6 +198,25 @@ export const HINT = {
   transition: { duration: FAST_S, ease: EASE },
 } as const;
 
+/** How long a row that asks before it runs stays armed after its first press, in ms, before it quietly lets go. */
+export const ARM_MS = 4_000;
+
+/** A row armed by its first press: a tint that sweeps in from its start, quick enough to read as the press's answer. */
+export const ARM = {
+  initial: { opacity: 0, scaleX: 0.2 },
+  animate: { opacity: 1, scaleX: 1 },
+  exit: { opacity: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { scaleX: { duration: 0.26, ease: EASE }, opacity: { duration: FAST_S, ease: EASE } },
+} as const;
+
+/** One line of words replaced by another in the same place (a label becoming its question): the old drops away as the new rises in. */
+export const SWAP = {
+  initial: { opacity: 0, y: 6 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -6, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: FAST_S, ease: EASE },
+} as const;
+
 /** Delay in seconds between the entries of a list that arrives together, capped so a long list does not drag. */
 export function stagger(index: number, step = 0.03, max = 0.3): number {
   return Math.min(index * step, max);

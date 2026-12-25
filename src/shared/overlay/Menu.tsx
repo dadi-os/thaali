@@ -1,10 +1,10 @@
-import { useEffect, useRef, type KeyboardEvent } from "react";
-import { motion } from "motion/react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { AnimatePresence, motion } from "motion/react";
 import { pushToast } from "../../contexts/toasts";
 import { Icon } from "../ui/Icon";
 import { Truncate } from "../ui/Truncate";
 import { tidyActions, type Action, type ActionList } from "../interaction/actions";
-import { MENU } from "../motion";
+import { ARM, ARM_MS, MENU, SWAP } from "../motion";
 
 /** Turn a key combination such as "mod+shift+k" into what a menu row shows: ⌘⇧K on a Mac. */
 function shortcutLabel(shortcut: string): string {
@@ -54,6 +54,15 @@ export type MenuSurfaceProps = {
 export function MenuSurface({ actions, onChosen, origin = "top left", width = 220 }: MenuSurfaceProps) {
   const ref = useRef<HTMLDivElement>(null);
   const rows = tidyActions(actions);
+  /** The row that asks before it runs and has been pressed once. */
+  const [armed, setArmed] = useState<string | null>(null);
+  useEffect(() => {
+    if (armed === null) {
+      return undefined;
+    }
+    const timer = setTimeout(() => setArmed(null), ARM_MS);
+    return () => clearTimeout(timer);
+  }, [armed]);
 
   useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
@@ -90,18 +99,33 @@ export function MenuSurface({ actions, onChosen, origin = "top left", width = 22
             type="button"
             role="menuitem"
             disabled={row.disabledReason !== undefined}
-            title={row.disabledReason ?? row.detail}
+            title={row.disabledReason ?? (armed === row.id ? undefined : row.detail)}
+            aria-describedby={armed === row.id ? `${row.id}-ask` : undefined}
+            data-armed={armed === row.id ? "" : undefined}
             className={["menu-item", row.selected ? "hl-on" : "", "ui-trans", "ui-hover-fill"].join(" ")}
-            style={row.destructive ? { color: "var(--error)" } : undefined}
+            style={{ position: "relative", ...(row.destructive ? { color: "var(--error)" } : null) }}
+            onPointerEnter={() => armed !== null && armed !== row.id && setArmed(null)}
+            onFocus={() => armed !== null && armed !== row.id && setArmed(null)}
             onClick={() => {
+              if (row.confirm !== undefined && armed !== row.id) {
+                setArmed(row.id);
+                return;
+              }
               if (row.keepOpen !== true) {
                 onChosen();
               }
               runAction(row);
             }}
           >
-            <span style={{ display: "flex", width: 15, color: row.destructive ? "var(--error)" : "var(--ink-muted)" }}>{row.icon ? <Icon name={row.icon} size={15} /> : null}</span>
-            <Truncate text={row.label} style={{ flex: 1, minWidth: 0 }} />
+            <AnimatePresence>{armed === row.id ? <motion.span key="arm" aria-hidden {...ARM} className="pointer-events-none absolute inset-0 origin-left rounded-[inherit] bg-[var(--error-fill)]" /> : null}</AnimatePresence>
+            <span style={{ position: "relative", display: "flex", width: 15, color: row.destructive ? "var(--error)" : "var(--ink-muted)" }}>{row.icon ? <Icon name={row.icon} size={15} /> : null}</span>
+            <span style={{ position: "relative", display: "grid", flex: 1, minWidth: 0 }}>
+              <AnimatePresence initial={false} mode="popLayout">
+                <motion.span key={armed === row.id ? "ask" : "say"} id={armed === row.id ? `${row.id}-ask` : undefined} {...SWAP} style={{ gridArea: "1 / 1", minWidth: 0, fontWeight: armed === row.id ? 600 : undefined }}>
+                  <Truncate text={armed === row.id ? row.confirm! : row.label} style={{ minWidth: 0 }} />
+                </motion.span>
+              </AnimatePresence>
+            </span>
             {row.shortcut ? <span style={{ fontSize: 12, color: "var(--ink-faint)" }}>{shortcutLabel(row.shortcut)}</span> : null}
             {row.count === undefined ? null : <span style={{ fontSize: 12.5, color: "var(--ink-muted)", fontVariantNumeric: "tabular-nums" }}>{row.count}</span>}
             {row.selected ? (

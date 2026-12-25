@@ -1,16 +1,15 @@
 import { useState, type ReactNode } from "react";
-import { note } from "../../../../contexts/note";
+import { useQueryClient } from "@tanstack/react-query";
 import { pushToast } from "../../../../contexts/toasts";
 import { recordUndo } from "../../../../contexts/undo";
 import { nas } from "../../../../shared/api";
 import { openWithDefaultApp } from "../../../../shared/desktop/download";
 import type { ActionList } from "../../../../shared/interaction/actions";
 import { childPath, parentPath } from "../../../../shared/lib/content/fileLink";
-import { ConfirmDialog } from "../../../../shared/overlay/ConfirmDialog";
 import { failureFacts } from "../../../../shared/states/failure";
 import type { NasFileEntry } from "../../../../types/nas";
 import { MovePicker } from "../explorer";
-import { useRefreshFiles } from "../explorer/useFolder";
+import { listKey, useRefreshFiles } from "../explorer/useFolder";
 import { createFolder, fileActions, moveEntries, putBack, renameEntry, trashEntries, type Moved } from "../fileActions";
 import { useOpenFile } from "../useOpenFile";
 import type { Naming, Session } from "./session";
@@ -22,9 +21,9 @@ import type { Naming, Session } from "./session";
  */
 export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header") => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; dialogs: ReactNode } {
   const openBox = useOpenFile();
+  const queryClient = useQueryClient();
   const refresh = useRefreshFiles();
   const [moving, setMoving] = useState<NasFileEntry[] | null>(null);
-  const [trashing, setTrashing] = useState<NasFileEntry[] | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -80,6 +79,37 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     session.name(null);
     session.land(moved);
   };
+  /**
+   * Moves entries to the trash at once (it is kept 14 days, so nothing asks first): the tree shows an Undo row where the first stood, and Cmd-Z works too.
+   * A refusal partway keeps what moved, with its undo, and says why in a toast.
+   */
+  const trash = async (entries: NasFileEntry[]) => {
+    const folder = parentPath(entries[0]!.path);
+    const listed = queryClient.getQueriesData<{ entries: NasFileEntry[] }>({ queryKey: listKey(folder) }).find(([, data]) => data !== undefined)?.[1]?.entries ?? [];
+    const at = listed.findIndex((one) => one.path === entries[0]!.path);
+    const after = at > 0 ? listed[at - 1]!.path : null;
+    const moves: Moved[] = [];
+    try {
+      await trashEntries(entries, (one) => moves.push(one));
+    } catch (failure) {
+      pushToast({ key: `trash:${folder}`, tone: "error", title: "Couldn’t move it to the trash", body: failureFacts(failure).message });
+    } finally {
+      for (const one of moves) {
+        if (session.current === one.from || session.current.startsWith(`${one.from}/`)) {
+          session.show(parentPath(one.from));
+        }
+        session.forget(one.from);
+      }
+      if (moves.length > 0) {
+        const entry = { label: "move to the trash", undo: () => putBack(moves).then(() => moves.forEach((one) => session.land(one.from))).finally(refresh) };
+        recordUndo(entry);
+        const name = entries.find((one) => one.path === moves[0]!.from)!.name;
+        session.setGone({ folder, after, entry, text: moves.length === 1 ? `Moved ${name} to the trash` : `Moved ${moves.length} items to the trash` });
+      }
+      await refresh();
+    }
+  };
+
   const naming = {
     submit: async (name: string) => {
       const now = session.naming;
@@ -104,10 +134,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
           setError(null);
           setMoving(entries);
         },
-        onTrash: (entries) => {
-          setError(null);
-          setTrashing(entries);
-        },
+        onTrash: (entries) => void trash(entries),
       }),
       ...(entry === null
         ? []
@@ -119,7 +146,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     ];
   };
 
-  const first = moving?.[0] ?? trashing?.[0];
+  const first = moving?.[0];
   const dialogs = (
     <>
       <MovePicker
@@ -144,35 +171,6 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
           )
         }
         onTreeError={(failure) => setError(failureFacts(failure).message)}
-      />
-      <ConfirmDialog
-        open={trashing !== null}
-        title={trashing === null ? "" : trashing.length === 1 ? `Move ${trashing[0]!.name} to the trash?` : `Move ${trashing.length} items to the trash?`}
-        detail="It stays in the trash for 14 days, then it is removed."
-        confirmLabel="Move to trash"
-        pending={pending}
-        error={error}
-        onCancel={() => setTrashing(null)}
-        onConfirm={() =>
-          void settle(
-            async () => {
-              const moves: Moved[] = [];
-              try {
-                await trashEntries(trashing!, (one) => moves.push(one));
-              } finally {
-                for (const one of moves) {
-                  if (session.current === one.from || session.current.startsWith(`${one.from}/`)) {
-                    session.show(parentPath(one.from));
-                  }
-                  session.forget(one.from);
-                }
-                undoable("move to the trash", moves);
-              }
-              note("Moved to the trash. Cmd-Z puts it back.");
-            },
-            () => setTrashing(null),
-          )
-        }
       />
     </>
   );

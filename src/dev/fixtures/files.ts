@@ -298,15 +298,14 @@ export class FixtureFiles {
     return { path: to };
   }
 
-  /** `POST /fs/trash`: the entry leaves the tree. */
+  /** `POST /fs/trash`: the entry moves under ~/.trash/<day>/, where it can be moved back (Cmd-Z), as Nas keeps it. */
   trash(path: string): NasFilePath {
     this.node(path);
-    for (const key of [...this.nodes.keys()]) {
-      if (key === path || key.startsWith(`${path}/`)) {
-        this.nodes.delete(key);
-      }
+    const to = `${HOME}/.trash/${new Date().toISOString().slice(0, 10)}/${path.slice(HOME.length + 1)}`;
+    if (!this.nodes.has(parentOf(to))) {
+      this.addFolder(parentOf(to), 0);
     }
-    return { path: `${HOME}/.trash/${path.slice(HOME.length + 1)}` };
+    return this.move(path, this.nodes.has(to) ? `${to}.${Date.now()}` : to);
   }
 
   private freeName(folder: string, name: string): string {

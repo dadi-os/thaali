@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getNote, resetNote } from "./note";
 import { getToasts, resetToasts } from "./toasts";
-import { recordUndo, resetUndo, undoLast } from "./undo";
+import { canUndo, recordUndo, resetUndo, subscribeUndo, takeBack, undoLast } from "./undo";
 
 describe("the undo stack", () => {
   beforeEach(() => {
@@ -34,5 +34,23 @@ describe("the undo stack", () => {
     await undoLast();
     expect(getToasts()).toMatchObject([{ tone: "error", title: "Couldn’t undo: delete the tab", body: "refused" }]);
     expect(getNote()).toBeNull();
+  });
+
+  it("takes back one action from anywhere on the stack, once, and says when it can", async () => {
+    const order: string[] = [];
+    const first = { label: "trash a.md", undo: () => order.push("a") };
+    recordUndo(first);
+    recordUndo({ label: "rename b", undo: () => order.push("b") });
+    const heard = vi.fn();
+    const stop = subscribeUndo(heard);
+    expect(canUndo(first)).toBe(true);
+    await takeBack(first);
+    await takeBack(first);
+    expect(order).toEqual(["a"]);
+    expect(canUndo(first)).toBe(false);
+    expect(heard).toHaveBeenCalled();
+    stop();
+    await undoLast();
+    expect(order).toEqual(["a", "b"]);
   });
 });

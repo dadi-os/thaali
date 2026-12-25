@@ -2,7 +2,11 @@ import type { EditorState } from "@codemirror/state";
 import { stepDoc, type Doc, type DocEvent } from "../doc";
 import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
 import type { NasFileEntry } from "../../../../types/nas";
-import { opensFor } from "./model";
+import type { Undoable } from "../../../../contexts/undo";
+import { opensFor, type GonePlace } from "./model";
+
+/** Entries just moved to the trash: where the first stood, what to say, and the undo that puts them back. */
+export type Gone = GonePlace & { text: string; entry: Undoable };
 
 /** A name being typed in place: an entry renamed where it was asked (its tree row, or the stage's heading), or something new standing at the top of its folder under a default name until it is named. */
 export type Naming = { kind: "rename"; entry: NasFileEntry; at: "tree" | "header" } | { kind: "create"; folder: string; type: "file" | "folder" };
@@ -32,6 +36,8 @@ export class Session {
   naming: Naming | null = null;
   /** The path that was just named, made or put back, for a moment: its row glows once. */
   landed: string | null = null;
+  /** What was just moved to the trash, while its Undo row stands in the tree. */
+  gone: Gone | null = null;
   /** Saves what the file on show holds unsaved, now; set by the document on show and awaited before the tab is hidden. */
   flusher: (() => Promise<void>) | null = null;
   private trail: string[];
@@ -120,6 +126,12 @@ export class Session {
     if (naming?.kind === "create" && naming.folder !== this.root) {
       this.expanded.add(naming.folder);
     }
+    this.changed();
+  }
+
+  /** Puts the Undo row of a removal in the tree, or takes it away (null). */
+  setGone(gone: Gone | null): void {
+    this.gone = gone;
     this.changed();
   }
 

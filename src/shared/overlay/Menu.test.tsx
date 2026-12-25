@@ -38,4 +38,31 @@ describe("MenuSurface", () => {
     expect(rows[0]!.classList.contains("hl-on")).toBe(true);
     expect(rows[1]!.classList.contains("hl-on")).toBe(false);
   });
+
+  it("asks once in the row itself before something that cannot be taken back, and lets go when another row is reached", () => {
+    const run = vi.fn();
+    const chosen = vi.fn();
+    act(() =>
+      root.render(
+        <MenuSurface
+          onChosen={chosen}
+          actions={[
+            { id: "rename", label: "Rename", run: vi.fn() },
+            { id: "delete", label: "Delete workspace", destructive: true, confirm: "Press again to erase it", run },
+          ]}
+        />,
+      ),
+    );
+    const del = () => host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[1]!;
+    act(() => del().click());
+    expect(run).not.toHaveBeenCalled();
+    expect(chosen).not.toHaveBeenCalled();
+    expect(del().textContent).toContain("Press again to erase it");
+    expect(del().hasAttribute("data-armed")).toBe(true);
+    act(() => host.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')[0]!.dispatchEvent(new FocusEvent("focusin", { bubbles: true })));
+    expect(del().hasAttribute("data-armed")).toBe(false);
+    act(() => del().click());
+    act(() => del().click());
+    expect(chosen).toHaveBeenCalledTimes(1);
+  });
 });
