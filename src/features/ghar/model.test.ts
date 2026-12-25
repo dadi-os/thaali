@@ -22,7 +22,6 @@ import {
   untaggedDevices,
   warmthMireds,
   warmthPercent,
-  whereOn,
 } from "./model";
 
 const AT = "2026-10-22T20:00:00.000Z";
@@ -188,23 +187,11 @@ describe("the house by tag", () => {
     expect(houseGroups([sofa]).map((group) => group.name)).toEqual(["all lights", "living"]);
   });
 
-  it("names the narrowest tags that hold every lit light, not the tag that holds them all", () => {
-    expect(whereOn([sofa, shelf, counter, bed])).toEqual(["kitchen", "living"]);
-    const hall = light("h6", "Hall", { on: true, tags: ["all lights"] });
-    expect(whereOn([sofa, counter, hall])).toEqual(["kitchen", "living", "all lights"]);
-  });
-
-  it("does not say where when a lit light has no tag", () => {
-    expect(whereOn([sofa, { ...porch, state: { ...porch.state, on: { value: true, changed_at: AT } } }])).toBeNull();
-  });
-
   it("sums the house up in one line", () => {
-    expect(houseLine([sofa, shelf, counter, bed])).toBe("2 lights on: kitchen and living");
+    expect(houseLine([sofa, shelf, counter, bed])).toBe("2 lights on");
     expect(houseLine([shelf, bed])).toBe("All lights are off");
-    expect(houseLine([sofa, unreachable(bed)])).toBe("1 light on: living · 1 unreachable");
+    expect(houseLine([sofa, unreachable(bed)])).toBe("1 light on · 1 unreachable");
     expect(houseLine([kettle])).toBe("1 device");
-    const many = ["a", "b", "c", "d"].map((tag, index) => light(`m${index}`, tag, { on: true, tags: [tag] }));
-    expect(houseLine(many)).toBe("4 lights on");
   });
 });
 

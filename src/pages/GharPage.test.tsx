@@ -19,9 +19,9 @@ vi.mock("../shared/api", () => ({
 }));
 vi.mock("../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: "connected" }) }));
 vi.mock("../shared/layout/Page", () => ({
-  Page: ({ children, aside, asideOpen }: { children: ReactNode; aside?: ReactNode; asideOpen?: boolean }) => (
+  Page: ({ children, aside, asideOpen }: { children: (room: { width: number; height: number; docked: boolean }) => ReactNode; aside?: ReactNode; asideOpen?: boolean }) => (
     <div>
-      {children}
+      {children({ width: 1200, height: 800, docked: true })}
       {asideOpen ? <aside>{aside}</aside> : null}
     </div>
   ),
@@ -82,7 +82,7 @@ const typeInto = (input: HTMLInputElement, value: string) => {
 describe("the Ghar page", () => {
   it("sums the house up and lists it by tag, widest first, with the untagged last and no devices until a tag is opened", async () => {
     await mount();
-    expect(host.textContent).toContain("3 lights on: kitchen lights, living room lights and ankur's room lights · 1 unreachable");
+    expect(host.textContent).toContain("3 lights on · 1 unreachable");
     expect([...host.querySelectorAll("section.ghar-card")].map((section) => section.getAttribute("aria-label"))).toEqual([
       "all lights",
       "ankur's room lights",

@@ -51,7 +51,6 @@ export function TagDevicesDialog({ target, devices, taken, disabled, width, onCl
       locked={sending}
       width={width}
       title={target.kind === "new" ? "New tag" : `Add to ${target.tag.name}`}
-      subtitle={target.kind === "new" ? "A tag groups devices so they switch and dim together." : undefined}
       footer={
         <>
           <span role={clash ? "alert" : undefined} style={{ flex: 1, minWidth: 0, fontSize: 13, color: "var(--error)" }}>

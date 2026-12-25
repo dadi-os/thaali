@@ -298,45 +298,10 @@ export function houseGroups(devices: GharDevice[]): HouseGroup[] {
   return bare.length === 0 ? tagged : [...tagged, { key: "untagged", tag: null, name: UNTAGGED, devices: bare }];
 }
 
-/**
- * Where the lit lights are, as the narrowest tags that together hold every one of them: tags are walked smallest first and a tag is
- * named only when it holds a lit light no named tag already covers, so "all lights" is not named when the rooms explain it.
- * @returns the tag names, or null when a lit light carries no tag (the tags would not say where everything lit is)
- */
-export function whereOn(devices: GharDevice[]): string[] | null {
-  const lit = devices.filter((device) => isLight(device) && isOn(device));
-  if (lit.some((device) => device.tags.length === 0)) {
-    return null;
-  }
-  const covered = new Set<string>();
-  const places: string[] = [];
-  const narrowestFirst = tagGroups(devices).sort((a, b) => a.devices.length - b.devices.length || byName(a.tag.name, b.tag.name));
-  for (const group of narrowestFirst) {
-    const fresh = group.devices.filter((device) => isLight(device) && isOn(device) && !covered.has(device.id));
-    if (fresh.length > 0) {
-      places.push(group.tag.name);
-      for (const device of group.devices) {
-        covered.add(device.id);
-      }
-    }
-  }
-  return places;
-}
-
-/** The most places the summary names before it only counts. */
-const PLACES_NAMED = 3;
-
-/** "a", "a and b", "a, b and c". */
-function listed(names: string[]): string {
-  return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-/** The house in one line: "3 lights on: kitchen lights and living room lights · 1 unreachable". */
+/** The house in one line: "3 lights on · 1 unreachable". The tags under it say which. */
 export function houseLine(devices: GharDevice[]): string {
   const { lights, on, unreachable } = summarize(devices);
-  const places = on > 0 ? whereOn(devices) : null;
-  const where = places !== null && places.length > 0 && places.length <= PLACES_NAMED ? `: ${listed(places)}` : "";
-  const state = lights === 0 ? `${devices.length} ${devices.length === 1 ? "device" : "devices"}` : on === 0 ? "All lights are off" : `${on} ${on === 1 ? "light" : "lights"} on${where}`;
+  const state = lights === 0 ? `${devices.length} ${devices.length === 1 ? "device" : "devices"}` : on === 0 ? "All lights are off" : `${on} ${on === 1 ? "light" : "lights"} on`;
   return unreachable > 0 ? `${state} · ${unreachable} unreachable` : state;
 }
 

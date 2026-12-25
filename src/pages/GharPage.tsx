@@ -317,35 +317,39 @@ export function GharPage() {
 
   return (
     <Page name="ghar" aside={aside} asideOpen={side !== null} onAsideClose={closeSide} asideWidth={INSPECTOR_WIDTH} dockAbove={DOCK_ABOVE}>
-      <PageHeader
-        title="Ghar"
-        meta={state.kind === "ready" ? houseLine(devices) : undefined}
-        trailing={
-          kept ? (
-            <ButtonGroup>
-              <AnimatePresence initial={false}>
-                {anyOn ? (
-                  <motion.span key="all-off" style={{ display: "flex" }} {...FADE}>
-                    <Button tone="sage" size="lg" icon="power" disabled={disabled} onClick={() => void house.run(allOff(devices))}>
-                      All off
+      {(room) => (
+        <>
+          <PageHeader
+            title="Ghar"
+            meta={state.kind === "ready" ? houseLine(devices) : undefined}
+            trailing={
+              kept && !(side !== null && !room.docked) ? (
+                <ButtonGroup>
+                  <AnimatePresence initial={false}>
+                    {anyOn ? (
+                      <motion.span key="all-off" style={{ display: "flex" }} {...FADE}>
+                        <Button tone="sage" size="lg" icon="power" disabled={disabled} onClick={() => void house.run(allOff(devices))}>
+                          All off
+                        </Button>
+                      </motion.span>
+                    ) : null}
+                  </AnimatePresence>
+                  {devices.length > 0 ? (
+                    <Button tone="sage" size="lg" disabled={disabled} onClick={() => startTagging({ kind: "new", preselected: [] })}>
+                      New tag
                     </Button>
-                  </motion.span>
-                ) : null}
-              </AnimatePresence>
-              {devices.length > 0 ? (
-                <Button tone="sage" size="lg" disabled={disabled} onClick={() => startTagging({ kind: "new", preselected: [] })}>
-                  New tag
-                </Button>
-              ) : null}
-              <Button tone="fill" size="lg" icon="plus" disabled={disabled} aria-expanded={pairing !== null} onClick={startPairing}>
-                Add device
-              </Button>
-            </ButtonGroup>
-          ) : undefined
-        }
-      />
-      {state.kind === "ready" && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Ghar reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={retry} /> : null}
-      {body}
+                  ) : null}
+                  <Button tone="fill" size="lg" icon="plus" disabled={disabled} aria-expanded={pairing !== null} onClick={startPairing}>
+                    Add device
+                  </Button>
+                </ButtonGroup>
+              ) : undefined
+            }
+          />
+          {state.kind === "ready" && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Ghar reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={retry} /> : null}
+          {body}
+        </>
+      )}
     </Page>
   );
 }
