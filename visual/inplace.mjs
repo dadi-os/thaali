@@ -102,6 +102,15 @@ export function inPlaceJobs() {
       shot("ide-move-open"),
       { eval: read("[role=dialog]") },
     ]),
+    job("ide-go-to-file", [
+      ...project,
+      { eval: `window.__dadiMenu?.("file.quickOpen") ?? document.dispatchEvent(new KeyboardEvent("keydown", { key: "o", metaKey: true, bubbles: true, cancelable: true })); 0` },
+      { wait: 90 },
+      shot("ide-go-opening"),
+      { wait: 600 },
+      shot("ide-go-open"),
+      { eval: `JSON.stringify({ dialog: document.querySelector("[role=dialog][aria-label='Go to a file']")?.getBoundingClientRect() ?? null, focused: document.activeElement?.tagName })` },
+    ]),
     job("ide-trash-undo", [
       ...project,
       { eval: rightClick(treeRow("/tsconfig.json")) },
