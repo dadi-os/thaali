@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMeshOnline, nas } from "../../../../shared/api";
 import { useConnection } from "../../../../shared/hooks/useConnection";
@@ -26,7 +26,7 @@ const WIDE = "@max-[420px]:hidden";
 
 /**
  * A folder as the stage shows it: its entries in a list by name, modified or size, the rows in view only (a folder of thousands costs what one of ten does) (finding is the address's, above it).
- * Enter or a double press opens a row (a folder shows in place, a file takes the stage), Backspace goes up a level, the right button offers the file actions.
+ * Enter or a double press opens a row (a folder shows in place, a file takes the stage) and Backspace goes up a level, which only look around: the tab and its tree stay where they are; the right button offers the file actions.
  */
 export function Folder({ path, entry }: { path: string; entry: NasFileEntry | null }) {
   const { session, actionsFor, hidden, git } = useIde();
@@ -44,8 +44,15 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
     return actionsFor(found ?? entry);
   });
   const rows = useMemo(() => arrange(withGhosts(query.data?.entries ?? [], git?.ghosts.get(path)), sort, ""), [query.data, sort, git, path]);
+  useEffect(() => {
+    setPlace(0);
+    setTop(0);
+    scroller.current?.scrollTo({ top: 0 });
+    // Another folder starts at its first row.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [path]);
   const { from, to } = windowOf(top, size.height, ROW, rows.length);
-  const open = (row: NasFileEntry) => session.show(row.path);
+  const open = (row: NasFileEntry) => session.look(row.path);
   const keys = (event: KeyboardEvent) => {
     const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
     if (step !== 0) {
@@ -59,7 +66,7 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
       open(rows[place]!);
     } else if (event.key === "Backspace" && path !== session.root) {
       event.preventDefault();
-      session.show(parentPath(path));
+      session.look(parentPath(path));
     }
   };
 

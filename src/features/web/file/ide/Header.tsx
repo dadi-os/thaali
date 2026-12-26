@@ -122,7 +122,8 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
         void openBox(to, folder, { background: true });
       } else {
         close();
-        session.show(to);
+        if (folder) session.enter(to);
+        else session.choose(to);
       }
     },
   });
@@ -193,7 +194,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
                       </span>
                     ) : (
                       <span key={part.path}>
-                        <button type="button" data-crumb onClick={() => session.show(part.path)} title={part.path} className="ui-trans text-ink-faint hover:text-ink focus-visible:text-ink">
+                        <button type="button" data-crumb onClick={() => session.look(part.path)} title={part.path} className="ui-trans text-ink-faint hover:text-ink focus-visible:text-ink">
                           {part.name}
                         </button>
                         <span aria-hidden className="px-[3px] text-ink-ghost">/</span>

@@ -67,9 +67,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
         nas
           .trashFile(path)
           .then(() => {
-            if (session.current === path || session.current.startsWith(`${path}/`)) {
-              session.show(naming.folder);
-            }
+            session.removed(path);
             session.forget(path);
           })
           .finally(refresh),
@@ -77,7 +75,8 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     await refresh();
     session.name(null);
     session.land(path);
-    session.show(path);
+    session.uncover(path);
+    session.look(path);
   };
   const rename = async (entry: NasFileEntry, name: string) => {
     const moved = await renameEntry(entry, name);
@@ -103,9 +102,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
       pushToast({ key: `trash:${folder}`, tone: "error", title: "Couldn’t move it to the trash", body: failureFacts(failure).message });
     } finally {
       for (const one of moves) {
-        if (session.current === one.from || session.current.startsWith(`${one.from}/`)) {
-          session.show(parentPath(one.from));
-        }
+        session.removed(one.from);
         session.forget(one.from);
       }
       if (moves.length > 0) {
@@ -136,7 +133,7 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
       { id: "ide.new-file", label: "New file", icon: "doc", run: () => session.name({ kind: "create", folder, type: "file" }) },
       ...fileActions(entry === null ? [] : [entry], {
         onNewFolder: () => session.name({ kind: "create", folder, type: "folder" }),
-        onOpen: entry === null || clicks ? undefined : (one) => session.show(one.path),
+        onOpen: entry === null || clicks ? undefined : (one) => session.look(one.path),
         onRename: (one) => session.name({ kind: "rename", entry: one, at }),
         onMove: (entries) => {
           setError(null);

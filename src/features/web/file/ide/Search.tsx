@@ -45,7 +45,7 @@ export function Search({ session, onClose }: SearchProps) {
   const open = (index: number) => {
     const row = matches[index];
     if (row?.kind === "match") {
-      session.show(row.path, { line: row.line });
+      session.look(row.path, { line: row.line });
     }
   };
   const nav = useListNav(matches.length, pattern, open);

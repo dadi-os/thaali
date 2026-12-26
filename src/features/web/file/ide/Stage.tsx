@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { nas } from "../../../../shared/api";
 import { pushToast } from "../../../../contexts/toasts";
-import { fileHref, parentPath } from "../../../../shared/lib/content/fileLink";
+import { parentPath } from "../../../../shared/lib/content/fileLink";
 import { failureProps } from "../../../../shared/lib/ux/moduleState";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
@@ -14,7 +14,6 @@ import { Loading, Notice } from "../Notice";
 import { useEntry } from "../useEntry";
 import { OpenWithButton } from "../viewers/Notice";
 import { bytesLabel } from "../viewers/useBytes";
-import { places } from "../places";
 import { targetOf } from "../target";
 import { DeletedFile } from "../git/DeletedFile";
 import { useIde } from "./context";
@@ -51,7 +50,7 @@ function Other({ entry, surface, tooLarge }: { entry: NasFileEntry; surface: Exc
 }
 
 /**
- * What the IDE tab shows in its main area: the selected folder or file, found by the session's place. It states what it waits on or cannot do in its own words: loading, offline, failed, gone,
+ * What the IDE tab shows in its main area: the selected folder or file, found by what the session shows. It states what it waits on or cannot do in its own words: loading, offline, failed, gone,
  * no permission, too large, and, inside a file, changed under unsaved edits and refused saves.
  */
 export function Stage() {
@@ -65,10 +64,11 @@ export function Stage() {
   })();
   const shown = state.kind === "ready" ? state.data : null;
   useEffect(() => {
-    if (shown !== null) {
-      places.set(tab.id, fileHref(shown.path, shown.kind === "folder"));
+    // A link may name a folder without its closing slash: what it is is known once it is read.
+    if (shown?.kind === "folder" && shown.path === session.place && session.place !== session.root) {
+      session.enter(shown.path);
     }
-  }, [tab.id, shown?.path, shown?.kind]);
+  }, [session, shown?.path, shown?.kind]);
   if (gone && git?.files.get(path) === "deleted") {
     return <DeletedFile path={path} />;
   }
@@ -83,8 +83,8 @@ export function Stage() {
               Save my edits as a new file
             </Button>
           ) : null}
-          <Button tone="sage" size="md" pill onClick={() => session.show(path === session.root ? session.root : parentPath(path))}>
-            {path === session.root ? "Stay here" : "Open its folder"}
+          <Button tone="sage" size="md" pill onClick={() => (path === session.place || path === session.root ? session.enter(parentPath(path)) : session.look(parentPath(path)))}>
+            Open its folder
           </Button>
         </Notice>
       </>

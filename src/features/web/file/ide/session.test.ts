@@ -12,11 +12,11 @@ describe("Session", () => {
 
   it("walks a trail back and forward, and a new place drops what was ahead", () => {
     const session = new Session(R, `${R}/a`);
-    session.show(`${R}/b`);
-    session.show(`${R}/c`);
+    session.look(`${R}/b`);
+    session.look(`${R}/c`);
     session.go(-1);
     expect(session.current).toBe(`${R}/b`);
-    session.show(`${R}/d`);
+    session.look(`${R}/d`);
     session.go(1);
     expect(session.current).toBe(`${R}/d`);
     session.go(-1);
@@ -28,16 +28,16 @@ describe("Session", () => {
     const session = new Session(R, `${R}/a`);
     let calls = 0;
     session.subscribe(() => (calls += 1));
-    session.show(`${R}/b`);
+    session.look(`${R}/b`);
     expect(calls).toBeGreaterThan(0);
     expect(session.snapshot()).toBeGreaterThan(0);
   });
 
   it("carries the end of a line range in the reveal", () => {
     const session = new Session("/r", "/r/a");
-    session.show("/r/a", { line: 40, endLine: 52 });
+    session.look("/r/a", { line: 40, endLine: 52 });
     expect(session.reveal).toMatchObject({ line: 40, endLine: 52 });
-    session.show("/r/a", { line: 3 });
+    session.look("/r/a", { line: 3 });
     expect(session.reveal?.endLine).toBeUndefined();
   });
 
@@ -58,33 +58,75 @@ describe("Session", () => {
     expect(session.viewState()).toMatchObject({ open_files: [], active: undefined });
     session.adopt(`${R}/a.md`, {} as never);
     expect(session.viewState()).toMatchObject({ open_files: [`${R}/a.md`], active: `${R}/a.md` });
-    session.show(`${R}/src`);
+    session.look(`${R}/src`);
     expect(session.viewState()).toMatchObject({ open_files: [`${R}/a.md`], active: undefined });
     for (let i = 0; i < 80; i += 1) session.adopt(`${R}/${i}.md`, {} as never);
-    session.show(`${R}/a.md`);
+    session.look(`${R}/a.md`);
     expect(session.viewState().open_files).toHaveLength(50);
     expect(session.viewState().open_files).toContain(`${R}/a.md`);
   });
 
-  it("goes into a folder, which becomes the root, and Back comes out to the tree there was", () => {
-    const session = new Session(R, `${R}/a.md`);
+  it("moves with the tree: a folder becomes the root and the place, a file becomes the place, and the stage follows both", () => {
+    const session = new Session(R, R);
+    session.choose(`${R}/src/x.ts`);
+    expect([session.root, session.place, session.current, session.selected]).toEqual([R, `${R}/src/x.ts`, `${R}/src/x.ts`, `${R}/src/x.ts`]);
     session.enter(`${R}/src`);
-    expect([session.root, session.current]).toEqual([`${R}/src`, `${R}/src`]);
-    session.show(`${R}/src/x.ts`);
-    expect(session.go(-1)).toBe(true);
-    expect(session.go(-1)).toBe(true);
-    expect([session.root, session.current]).toEqual([R, `${R}/a.md`]);
-    expect(session.go(1)).toBe(true);
-    expect(session.root).toBe(`${R}/src`);
+    expect([session.root, session.place, session.current]).toEqual([`${R}/src`, `${R}/src`, `${R}/src`]);
+    session.enter(session.above!);
+    expect([session.root, session.place, session.current]).toEqual([R, R, R]);
   });
 
-  it("moves the tree to a place outside it: into a folder, or to the folder that holds a file", () => {
+  it("looks around on the stage without moving the tab or its tree", () => {
+    const session = new Session(R, R);
+    const open = [...session.expanded];
+    session.look(`${R}/src`);
+    session.look(`${R}/src/lib/deep`);
+    session.look(`${R}/src/lib/deep/x.ts`);
+    expect([session.root, session.place, session.selected, [...session.expanded]]).toEqual([R, R, R, open]);
+    expect(session.current).toBe(`${R}/src/lib/deep/x.ts`);
+    session.enter(R);
+    expect(session.current).toBe(R);
+  });
+
+  it("selects a row without moving anything", () => {
+    const session = new Session(R, R);
+    session.select(`${R}/a.md`);
+    expect([session.place, session.current, session.canBack]).toEqual([R, R, false]);
+  });
+
+  it("steps back through moves and looks, bringing the tree back with them", () => {
+    const session = new Session(R, `${R}/a.md`);
+    session.enter(`${R}/src`);
+    session.look(`${R}/src/x.ts`);
+    session.go(-1);
+    expect([session.place, session.current]).toEqual([`${R}/src`, `${R}/src`]);
+    session.go(-1);
+    expect([session.root, session.place, session.current]).toEqual([R, `${R}/a.md`, `${R}/a.md`]);
+    session.go(1);
+    expect([session.root, session.place]).toEqual([`${R}/src`, `${R}/src`]);
+  });
+
+  it("goes to what a link names: into a folder, or to a file in the tree that holds it, else in its folder", () => {
     const session = new Session(`${R}/src`, `${R}/src/x.ts`);
     session.visit({ path: `${R}/docs/guide.md`, folder: false });
-    expect(session.root).toBe(`${R}/docs`);
+    expect([session.root, session.place]).toEqual([`${R}/docs`, `${R}/docs/guide.md`]);
     session.visit({ path: R, folder: true });
-    expect([session.root, session.current]).toEqual([R, R]);
-    session.visit({ path: `${R}/src`, folder: true });
+    session.visit({ path: `${R}/src/lib/y.ts`, folder: false });
     expect(session.root).toBe(R);
+    session.visit({ path: `${R}/src/lib/y.ts`, folder: false }, `${R}/src/lib`);
+    expect(session.root).toBe(`${R}/src/lib`);
+  });
+
+  it("leaves what was removed: the tab only when it was in it, else the stage alone", () => {
+    const session = new Session(R, R);
+    session.look(`${R}/src/x.ts`);
+    session.removed(`${R}/src/x.ts`);
+    expect([session.place, session.current]).toEqual([R, `${R}/src`]);
+    session.choose(`${R}/a.md`);
+    session.removed(`${R}/a.md`);
+    expect([session.place, session.current]).toEqual([R, R]);
+    session.enter(`${R}/src`);
+    session.removed(`${R}/src`);
+    expect([session.root, session.place]).toEqual([R, R]);
   });
 });

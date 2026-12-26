@@ -2,10 +2,13 @@ import { BOX_HOME, ancestorsOf, parentPath } from "../../../../shared/lib/conten
 import type { NasFileEntry } from "../../../../types/nas";
 import type { FileTarget } from "../target";
 
-/** The folder the IDE's tree is rooted at for a link: the folder itself, or the folder a file is in. Never above the box home. */
+/** The folder the IDE's tree is rooted at for a link: the folder itself, or the folder a file is in (the box home for a file outside it). */
 export function rootOf(target: FileTarget): string {
-  const root = target.folder ? target.path : parentPath(target.path);
-  return root.startsWith(BOX_HOME) ? root : BOX_HOME;
+  if (target.folder) {
+    return target.path;
+  }
+  const root = parentPath(target.path);
+  return root === BOX_HOME || root.startsWith(`${BOX_HOME}/`) ? root : BOX_HOME;
 }
 
 /** A folder's listing as the tree holds it. */

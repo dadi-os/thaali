@@ -40,8 +40,8 @@ export type TreeProps = {
 
 /**
  * The file tree of an IDE tab: the root's folders and files by name, folders opened in place and listed on demand, one request each, answered from the cache the explorer and the live follow share.
- * Drawn by the shared Tree, which draws only the rows in view and follows the ARIA tree keys; a press opens a file or shows a folder
- * and opens it in place, and a double press goes into the folder, which becomes the root; Cmd-click opens it in a tab of its own; the right button offers the file actions.
+ * Drawn by the shared Tree, which draws only the rows in view and follows the ARIA tree keys; a press
+ * selects a row (and folds or unfolds a folder), a double press or Enter moves the tab there: into the folder, which becomes the root, or to the file; Cmd-click opens it in a tab of its own; the right button offers the file actions.
  */
 export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
   const { git, naming: name } = useIde();
@@ -88,7 +88,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
             icon: <Icon name={folder ? (row.open ? "folderOpen" : "folder") : "doc"} size={14} />,
             expandable: folder,
             open: row.open,
-            selected: session.current === row.path,
+            selected: session.selected === row.path,
             trailing:
               mark === undefined && !unsaved ? undefined : (
                 <>
@@ -132,14 +132,18 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
       onOpenInTab(row.entry);
       return;
     }
-    if ("detail" in event && event.detail > 1) {
-      if (event.detail === 2 && row.entry.kind === "folder") session.enter(row.path);
+    if (!("detail" in event) || event.detail === 2) {
+      if (row.entry.kind === "folder") session.enter(row.path);
+      else session.choose(row.path);
+      return;
+    }
+    if (event.detail > 2) {
       return;
     }
     if (row.entry.kind === "folder") {
-      session.toggle(row.path, !(row.open && session.current === row.path));
+      session.toggle(row.path, !(row.open && session.selected === row.path));
     }
-    session.show(row.path);
+    session.select(row.path);
   };
 
   const root = listings.get(session.root);
@@ -166,7 +170,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
       rowHeight={ROW}
       text="text-[13.5px]"
       rows={treeData}
-      activeId={draftIn !== null ? DRAFT : naming?.kind === "rename" && naming.at === "tree" ? naming.entry.path : session.current}
+      activeId={draftIn !== null ? DRAFT : naming?.kind === "rename" && naming.at === "tree" ? naming.entry.path : session.selected}
       containerProps={context}
       onActivate={press}
       onToggle={(id, open) => session.toggle(id, open)}

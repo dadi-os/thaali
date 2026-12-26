@@ -985,6 +985,9 @@ function fileTabJobs() {
   const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
   const job = (name, steps, extra = {}) => ({ name: `flow-file-tab-${name}`, url: `${ORIGIN}/?fixtures=web-files`, width: 1440, height: 900, settleMs: 6000, steps: [...steps, { shot: `flow-file-tab-${name}.png` }], ...extra });
   const row = (suffix) => ({ eval: `document.querySelector('[role=treeitem][data-path$="${suffix}"]')?.click(); 0` });
+  const twice = (role, suffix) => ({ eval: `(() => { const el = document.querySelector('[role=${role}][data-path$="${suffix}"]'); for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })); })(); 0` });
+  const go = (suffix) => twice("treeitem", suffix);
+  const look = (suffix) => twice("option", suffix);
   const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
   const key = (k, mods = {}) => ({ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(mods)} })); 0` });
@@ -995,21 +998,24 @@ function fileTabJobs() {
   const SCHEDULE = "/var/home/ankur/projects/thaali/src/schedule.ts";
   const wait = { wait: 1400 };
   const project = [open("thaali"), wait];
-  const inSrc = [...project, row("/src"), { wait: 500 }, row("/src/App.tsx"), wait];
-  const edit = [...inSrc, row("/src/schedule.ts"), wait];
+  const inSrc = [...project, row("/src"), { wait: 500 }, go("/src/App.tsx"), wait];
+  const edit = [...inSrc, go("/src/schedule.ts"), wait];
   return [
     job("folder", project),
     job("git-folder", [...project, row("/src"), { wait: 800 }]),
-    job("git-gutter", [...inSrc, row("/src/App.tsx"), wait]),
-    job("git-peek", [...inSrc, row("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 500 }]),
-    job("git-diff", [...inSrc, row("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show changes"), { wait: 800 }]),
-    job("git-ghost", [...inSrc, row("/src/legacy.ts"), wait]),
+    job("git-gutter", [...inSrc, go("/src/App.tsx"), wait]),
+    job("git-peek", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 500 }]),
+    job("git-diff", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show changes"), { wait: 800 }]),
+    job("git-ghost", [...inSrc, go("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),
     job("file-menu", [...inSrc, { eval: `document.querySelector("button[aria-label='File menu']").click(); 0` }, { wait: 500 }]),
-    job("enter-folder", [...project, { eval: `(() => { const el = document.querySelector('[role=treeitem][data-path$="/src"]'); for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); })(); 0` }, wait]),
+    job("enter-folder", [...project, go("/src"), wait]),
     job("file-menu", [...inSrc, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
-    job("folders-open", [...inSrc, row("/components"), { wait: 500 }, row("/src/components/Card.tsx"), wait]),
+    job("look-around", [...project, look("/src"), wait, look("/src/components"), wait]),
+    job("look-file", [...project, look("/src"), wait, look("/src/App.tsx"), wait]),
+    job("return-home", [...project, go("/src"), wait, look("/src/App.tsx"), wait, { eval: `document.querySelector("[role=listitem][data-open]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })); 0` }, wait]),
+    job("folders-open", [...inSrc, row("/components"), { wait: 500 }, go("/src/components/Card.tsx"), wait]),
     job("markdown", [open("dadi-notes.md"), wait]),
     job("markdown-source", [open("dadi-notes.md"), wait]),
     job("image", [open("receipt.png"), wait]),
@@ -1022,16 +1028,16 @@ function fileTabJobs() {
     job("large-directory-scrolled", [open("big"), wait, { eval: `document.querySelectorAll("[role=listbox]")[0]?.parentElement && (document.querySelectorAll(".scroll")[1].scrollTop = 20000); 0` }, { wait: 500 }]),
     job("edit-dirty", [...edit, type("// reviewed\n"), { wait: 400 }]),
     job("edit-saved", [...edit, type("// reviewed\n"), { wait: 300 }, save, { wait: 700 }]),
-    job("follow", [...inSrc, row("/src/schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }]),
-    job("follow-diff", [...inSrc, row("/src/schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }, pressText("Changes"), { wait: 900 }]),
+    job("follow", [...inSrc, go("/src/schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }]),
+    job("follow-diff", [...inSrc, go("/src/schedule.ts"), wait, helper(SCHEDULE, "// the helper moved the rooms\nexport const rooms = [\"B-204\"];\n"), { wait: 1200 }, pressText("Changes"), { wait: 900 }]),
     job("pending", [...edit, type("// mine\n"), { wait: 300 }, helper(SCHEDULE, "export const rooms = [];\n"), { wait: 1200 }]),
     job("conflict-diff", [...edit, type("// mine\n"), { wait: 300 }, helper(SCHEDULE, "export const rooms = [];\n"), { wait: 1200 }, pressText("Review"), { wait: 1000 }]),
-    job("two-files-unsaved", [...edit, type("// mine\n"), { wait: 300 }, row("/src/App.tsx"), wait]),
+    job("two-files-unsaved", [...edit, type("// mine\n"), { wait: 300 }, go("/src/App.tsx"), wait]),
     job("search", [...project, key("f", { metaKey: true, altKey: true }), { wait: 500 }, field("input[aria-label='Search in files']", "session"), { wait: 1200 }]),
     job("go-to-file", [...project, key("o", { metaKey: true }), { wait: 600 }, field("input[role=combobox]", "card"), { wait: 600 }]),
     job("failed", [{ eval: "window.__fixtures.failFiles(500); 0" }, open("thaali"), wait]),
     job("narrow", project, { width: 700, height: 800 }),
-    job("pinned-away", [open("thaali"), wait, row("/src"), { wait: 400 }, row("/src/main.tsx"), wait, { eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.getAttribute("aria-label") === "main.tsx")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); 0` }, { wait: 1200 }]),
+    job("pinned-away", [open("thaali"), wait, row("/src"), { wait: 400 }, go("/src/main.tsx"), wait, { eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.getAttribute("aria-label") === "main.tsx")?.dispatchEvent(new MouseEvent("mouseover", { bubbles: true })); 0` }, { wait: 1200 }]),
   ];
 }
 
@@ -1050,13 +1056,13 @@ function terminalTabJobs() {
     job("live", [open("thaali"), wait]),
     job("more-menu", [open("thaali"), wait, { eval: `document.querySelector("button[aria-label='Terminal menu']").click(); 0` }, { wait: 500 }]),
     job("busy", [open("build"), wait]),
-    job("long", [open("logs"), wait]),
+    job("long", [open("journalctl"), wait]),
     job("find", [open("thaali"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); 0` }, { wait: 500 }, { eval: `(() => { const el = document.querySelector("input[aria-label='Find in the terminal']"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "error"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),
     job("menu", [open("thaali"), wait, press("Actions"), { wait: 500 }]),
     job("dropped", [open("thaali"), wait, { eval: `window.__pty.refuse("pt-live", "pty_dial_failed"); window.__pty.drop("pt-live"); 0` }, { wait: 700 }]),
-    job("reconnecting", [open("flaky link"), { wait: 4200 }]),
+    job("reconnecting", [open("flaky-link"), { wait: 4200 }]),
     job("ended", [open("short-lived"), { wait: 1800 }]),
-    job("gone", [open("old shell"), wait]),
+    job("gone", [open("Terminal"), wait]),
     job("refused", [open("refused"), wait]),
     job("old-box", [open("old box"), wait]),
     job("agents-both", [...agent("application-manager")]),

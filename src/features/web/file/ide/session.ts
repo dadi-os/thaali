@@ -3,7 +3,7 @@ import { stepDoc, type Doc, type DocEvent } from "../doc";
 import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
 import type { NasFileEntry, NasWebViewState } from "../../../../types/nas";
 import type { Undoable } from "../../../../contexts/undo";
-import { opensFor, type GonePlace } from "./model";
+import { opensFor, rootOf, type GonePlace } from "./model";
 
 /** Entries just moved to the trash: where the first stood, what to say, and the undo that puts them back. */
 export type Gone = GonePlace & { text: string; entry: Undoable };
@@ -25,12 +25,20 @@ const EXPANDED_MAX = 200;
 const TRAIL_MAX = 50;
 
 /**
- * Everything one IDE tab holds while the app runs, outside React so it survives the tab being switched away from: the root of its tree, what it shows, the trail of what it showed,
+ * Everything one IDE tab holds while the app runs, outside React so it survives the tab being switched away from. The tab is at one *place*, which the file tree sets: the folder the tree is rooted at,
+ * or a file chosen in it. The place names the tab, is what a pin keeps and is what the box is told. What the stage *shows* follows the place, and can then look around on its own (`look`) without moving it.
+ * Also here: the trail of what was shown,
  * which folders are open, and for each file the document's state against the box and the editor's state (the unsaved text, the undo history, the cursor). It is dropped when the tab is.
  */
 export class Session {
+  /** The folder the file tree is rooted at. */
   root: string;
+  /** Where the tab is: {@link root}, or a file chosen in the tree. */
+  place: string;
+  /** What the stage shows. */
   current: string;
+  /** The tree's highlighted row; the place until another row is pressed. */
+  selected: string;
   readonly expanded = new Set<string>();
   readonly docs = new Map<string, Doc>();
   readonly editors = new Map<string, EditorState>();
@@ -44,16 +52,18 @@ export class Session {
   gone: Gone | null = null;
   /** Saves what the file on show holds unsaved, now; set by the document on show and awaited before the tab is hidden. */
   flusher: (() => Promise<void>) | null = null;
-  /** Each place shown, with the root the tree had then, so stepping back out of a folder that was gone into brings its tree back. */
-  private trail: Array<{ path: string; root: string }>;
+  /** Each thing shown, with where the tab was then, so Back brings the tree back too. */
+  private trail: Array<{ path: string; place: string; root: string }>;
   private at = 0;
   private version = 0;
   private readonly listeners = new Set<() => void>();
 
   constructor(root: string, current: string) {
     this.root = root;
+    this.place = current;
     this.current = current;
-    this.trail = [{ path: current, root }];
+    this.selected = current;
+    this.trail = [{ path: current, place: current, root }];
     this.expandFor(current);
   }
 
@@ -78,43 +88,79 @@ export class Session {
     return path === this.root || path.startsWith(`${this.root}/`);
   }
 
-  /** Goes into `folder`: it becomes the root of the tree and the place on show. Back comes out again. */
+  /** Moves the tab to `folder`: the tree is rooted there and the stage shows what is in it. */
   enter(folder: string): void {
-    this.root = folder;
-    this.current = folder;
+    this.moveTo(folder, folder);
+  }
+
+  /** Moves the tab to the file `path`, chosen in the tree or named by the address: the stage shows it. The tree keeps its folder while it holds the file. */
+  choose(path: string): void {
+    this.moveTo(path, this.holds(path) ? this.root : rootOf({ path, folder: false }));
+  }
+
+  /** Moves the tab to what a link names. `root` is the folder a file is shown in: by default the tree's own while it holds the file, else the file's folder. */
+  visit(target: { path: string; folder: boolean; line?: { from: number; to: number } }, root?: string): void {
+    if (target.folder) {
+      this.enter(target.path);
+      return;
+    }
+    this.moveTo(target.path, root ?? (this.holds(target.path) ? this.root : rootOf(target)));
+    if (target.line !== undefined) {
+      this.look(target.path, { line: target.line.from, endLine: target.line.to });
+    }
+  }
+
+  private moveTo(place: string, root: string): void {
+    this.root = root;
+    this.place = place;
+    this.selected = place;
+    this.current = place;
     this.push();
-    this.expandFor(folder);
+    this.expandFor(place);
     this.changed();
   }
 
   private push(): void {
-    this.trail = [...this.trail.slice(0, this.at + 1), { path: this.current, root: this.root }].slice(-TRAIL_MAX);
+    const last = this.trail[this.at]!;
+    if (last.path === this.current && last.place === this.place && last.root === this.root) {
+      return;
+    }
+    this.trail = [...this.trail.slice(0, this.at + 1), { path: this.current, place: this.place, root: this.root }].slice(-TRAIL_MAX);
     this.at = this.trail.length - 1;
   }
 
-  /** Shows what a link names: a folder outside the tree is gone into, anything else is shown in the tree that holds it. */
-  visit(target: { path: string; folder: boolean; line?: { from: number; to: number } }): void {
-    if (target.folder && !this.holds(target.path)) {
-      this.enter(target.path);
-    } else {
-      this.show(target.path, target.line && { line: target.line.from, endLine: target.line.to });
+  /** Shows `path` on the stage only: the tab, its tree and its name stay where they are. */
+  look(path: string, at?: { line: number; col?: number; endLine?: number }): void {
+    if (at !== undefined) {
+      this.reveal = { path, line: at.line, col: at.col ?? 1, ...(at.endLine === undefined ? {} : { endLine: at.endLine }), nonce: (this.reveal?.nonce ?? 0) + 1 };
     }
+    this.current = path;
+    this.push();
+    this.changed();
   }
 
-  /** Shows `path` and puts it on the trail; its folders open in the tree, which moves to the folder of a place outside it. A place already on show only moves the reveal. */
-  show(path: string, place?: { line: number; col?: number; endLine?: number }): void {
-    if (place !== undefined) {
-      this.reveal = { path, line: place.line, col: place.col ?? 1, ...(place.endLine === undefined ? {} : { endLine: place.endLine }), nonce: (this.reveal?.nonce ?? 0) + 1 };
-    }
-    if (path !== this.current) {
-      this.current = path;
-      if (!this.holds(path) && path.startsWith(`${BOX_HOME}/`)) {
-        this.root = parentPath(path);
-      }
-      this.push();
-    }
-    this.expandFor(path);
+  /** Highlights a row of the tree and moves nothing. */
+  select(path: string): void {
+    this.selected = path;
     this.changed();
+  }
+
+  /** Opens the tree down to `path` and highlights it. */
+  uncover(path: string): void {
+    this.expandFor(path);
+    this.select(path);
+  }
+
+  /** `path` was removed: a tab that was in it goes to the folder that held it, and a stage that was only looking at it looks there. */
+  removed(path: string): void {
+    const within = (one: string) => one === path || one.startsWith(`${path}/`);
+    if (within(this.root)) {
+      this.enter(parentPath(path));
+    } else if (within(this.place)) {
+      this.enter(this.root);
+    } else if (within(this.current)) {
+      this.look(parentPath(path));
+    }
   }
 
   /** Steps along the trail; false at either end. */
@@ -124,9 +170,14 @@ export class Session {
       return false;
     }
     this.at = next;
-    this.current = this.trail[next]!.path;
-    this.root = this.trail[next]!.root;
-    this.expandFor(this.current);
+    const held = this.trail[next]!;
+    this.current = held.path;
+    this.root = held.root;
+    if (this.place !== held.place) {
+      this.place = held.place;
+      this.selected = held.place;
+      this.expandFor(held.place);
+    }
     this.changed();
     return true;
   }
@@ -156,11 +207,13 @@ export class Session {
     this.changed();
   }
 
-  /** Starts typing a name in place, or stops (null). Something new opens its folder first, so it stands where it will be. */
+  /** Starts typing a name in place, or stops (null). The tree opens down to it first, so it stands where it will be. */
   name(naming: Naming | null): void {
     this.naming = naming;
-    if (naming?.kind === "create" && naming.folder !== this.root) {
-      this.expanded.add(naming.folder);
+    if (naming?.kind === "create") {
+      this.expandFor(`${naming.folder}/new`);
+    } else if (naming?.kind === "rename" && naming.at === "tree") {
+      this.expandFor(naming.entry.path);
     }
     this.changed();
   }
@@ -183,17 +236,9 @@ export class Session {
     }, LANDED_MS);
   }
 
-  /** Roots the tree at `root`: the folder above, or the one the tab opened at. The place on show stays. */
-  reroot(root: string): void {
-    this.root = root;
-    this.trail[this.at] = { path: this.current, root };
-    this.expandFor(this.current);
-    this.changed();
-  }
-
-  /** The folder above the root, or null at the box home. */
+  /** The folder above the root, or null at the box home and outside it. */
   get above(): string | null {
-    return this.root === BOX_HOME ? null : parentPath(this.root);
+    return this.root.startsWith(`${BOX_HOME}/`) ? parentPath(this.root) : null;
   }
 
   /** The document of `path`, if one is open. */
@@ -253,8 +298,10 @@ export class Session {
     const expanded = [...this.expanded].map(rebase);
     this.expanded.clear();
     expanded.forEach((path) => this.expanded.add(path));
-    this.trail = this.trail.map((held) => ({ path: rebase(held.path), root: rebase(held.root) }));
+    this.trail = this.trail.map((held) => ({ path: rebase(held.path), place: rebase(held.place), root: rebase(held.root) }));
     this.current = rebase(this.current);
+    this.place = rebase(this.place);
+    this.selected = rebase(this.selected);
     this.root = rebase(this.root);
     this.changed();
   }
