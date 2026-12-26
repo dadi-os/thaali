@@ -13,6 +13,15 @@ describe("normalizeMathDelimiters", () => {
     expect(normalizeMathDelimiters(money)).toBe(money);
   });
 
+  it("sets an equation with no LaTeX marks, and a letter alone", () => {
+    expect(normalizeMathDelimiters("The recurrence is $T(n) = 2T(n/2) + n$, for any $n$.")).toBe("The recurrence is $$T(n) = 2T(n/2) + n$$, for any $$n$$.");
+  });
+
+  it("leaves shell names and prices with operators alone", () => {
+    const text = "Set $HOME/$USER or $PATH; the $5 + $20 plan costs $25.";
+    expect(normalizeMathDelimiters(text)).toBe(text);
+  });
+
   it("rewrites \\( \\) as inline dollars", () => {
     expect(normalizeMathDelimiters("so \\( a \\rightarrow b \\) holds")).toBe("so $$a \\rightarrow b$$ holds");
   });

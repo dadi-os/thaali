@@ -12,10 +12,10 @@ const INLINE = /(?<!\\)\\\(([\s\S]+?)(?<!\\)\\\)/g;
 
 /**
  * `$ … $` that reads as LaTeX, not money: no space or digit just inside the opening `$`,
- * no space before the closing one, a `\`, `^` or `_` inside, and not touching a word or
- * another `$` on either side. `$\rightarrow$` and `$x^2$` match; `$5 and $10` does not.
+ * no space before the closing one, a LaTeX mark or an operator inside (or one letter alone), and not touching
+ * a word or another `$` on either side. `$\rightarrow$`, `$T(n) = n$` and `$x$` match; `$5 and $10` does not.
  */
-const SINGLE_DOLLAR = /(?<![\\$\w])\$(?![\s\d$])([^$\n]*?[\\^_][^$\n]*?)(?<![\s\\])\$(?![\w$])/g;
+const SINGLE_DOLLAR = /(?<![\\$\w])\$(?![\s\d$])([^$\n]*?[\\^_=+*/<>(){}][^$\n]*?|[A-Za-z])(?<![\s\\])\$(?![\w$])/g;
 
 type Segment = { code: boolean; text: string };
 
