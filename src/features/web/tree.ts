@@ -1,4 +1,5 @@
-import { homeOf, isAway, placeOf, type Here } from "./pin";
+import { BOX_HOME } from "../../shared/lib/content/fileLink";
+import { placeOf, type Here } from "./pin";
 import { plainOf } from "./kinds";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
 
@@ -177,12 +178,10 @@ export function leftWords(msLeft: number): string {
   return `${Math.round(hours / 24)} days`;
 }
 
-/** What a tab is called where only its page's identity is wanted: the host of its address (`domain` from Nas, else read from the address), or "Blank page". */
+/** A page's domain, read from the address it is on now (the box's own `domain` can be a step behind a page open here, so it only stands in for a missing address), or "Blank page". */
 export function tabDomain(tab: NasWebTab): string {
-  if (tab.domain !== undefined && tab.domain !== "") {
-    return tab.domain.replace(/^www\./, "");
-  }
-  return tab.url === "" || tab.url === "about:blank" ? "Blank page" : tabHost(tab).replace(/^www\./, "");
+  const host = tab.url === "" || tab.url === "about:blank" ? (tab.domain ?? "") : tabHost(tab);
+  return host === "" ? "Blank page" : host.replace(/^www\./, "");
 }
 
 /** The last part of a box path, `file://Projects/course/notes.md` being `notes.md`. */
@@ -190,32 +189,35 @@ function basename(path: string): string {
   return path.replace(/\/+$/, "").split("/").pop() ?? path;
 }
 
-/** What to call a tab: its title, else its address's host, else "Blank page". A tab of any other kind is called by its title, else its file's name, else its kind. */
+/** A shell's directory in one word: its last folder, `~` at the box home. */
+function directoryName(cwd: string): string {
+  return cwd.replace(/\/+$/, "") === BOX_HOME ? "~" : basename(cwd) || "/";
+}
+
+/**
+ * What a tab is called, always from what it shows and never typed by anyone: a page's domain, the file or folder a file tab is at, and in a terminal the command
+ * that is running, else its shell's directory. `here` is where a file tab is now. Any other kind is called by its title, else its kind.
+ */
 export function tabName(tab: NasWebTab, here: Here = {}): string {
-  if (tab.kind !== "web") {
-    if (tab.pinned && (tab.kind === "file" || tab.kind === "terminal") && homeOf(tab) !== "") {
-      // A pinned file or terminal at home is called by its home; away, by the file, folder or directory it is at.
-      const named = basename(isAway(tab, here) ? placeOf(tab, here) : homeOf(tab));
-      return named === "" ? plainOf(tab).name : tab.kind === "file" ? decodeURIComponent(named) : named;
+  switch (tab.kind) {
+    case "web":
+      return tabDomain(tab);
+    case "file": {
+      const name = basename(placeOf(tab, here).replace(/#.*$/, ""));
+      return name === "" ? plainOf(tab).name : decodeURIComponent(name);
     }
-    return tab.title !== "" ? tab.title : tab.path !== undefined && tab.path !== "" ? basename(tab.path) : plainOf(tab).name;
-  }
-  // A pinned tab at its bookmark is called by the bookmark's site; away from it, by the page it is on.
-  if (tab.pinned && tab.pinned_url !== undefined && tab.pinned_url !== "" && tab.url === tab.pinned_url) {
-    try {
-      return new URL(tab.pinned_url).host.replace(/^www\./, "") || tab.title;
-    } catch {
-      // not an address: the title below
+    case "terminal": {
+      const { busy, command, cwd } = tab.terminal ?? {};
+      return busy === true && command !== undefined && command !== "" ? command : cwd !== undefined && cwd !== "" ? directoryName(cwd) : plainOf(tab).name;
     }
+    default:
+      return tab.title !== "" ? tab.title : plainOf(tab).name;
   }
-  if (tab.title !== "") {
-    return tab.title;
-  }
-  try {
-    return new URL(tab.url).host || plainOf(tab).name;
-  } catch {
-    return tab.url === "" ? plainOf(tab).name : tab.url;
-  }
+}
+
+/** What a tab is about in words, for a link to it and for search, where a domain alone says too little: the page's title, else {@link tabName}. */
+export function tabTitle(tab: NasWebTab, here: Here = {}): string {
+  return tab.kind === "web" && tab.title.trim() !== "" ? tab.title.trim() : tabName(tab, here);
 }
 
 /** The host of a tab's address, for words such as "signed out of github.com"; the whole address when it has none. */

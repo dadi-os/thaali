@@ -98,7 +98,7 @@ const show = async (id: string) => {
 describe("every kind of tab opens and shows its view", () => {
   it("an agent's box tab opens a session on its own id and connects", async () => {
     await show("t-box");
-    expect(host.querySelector('[role="region"]')?.getAttribute("aria-label")).toBe("Browser: Agent page");
+    expect(host.querySelector('[role="region"]')?.getAttribute("aria-label")).toBe("Browser: agent.example");
     expect(opened).toEqual(["t-box"]);
     expect(connected).toEqual(["t-box"]);
   });

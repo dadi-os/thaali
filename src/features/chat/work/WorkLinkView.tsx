@@ -14,6 +14,7 @@ import { Icon } from "../../../shared/ui/Icon";
 import { useOpenTask } from "../../agents/openTask";
 import { WEB_TREE_KEY } from "../../web/data/keys";
 import type { WorkLink } from "./links";
+import { tabTitle } from "../../web/tree";
 
 /** The ids of the agents Hath lists, as the views that fetch them hold them; empty until one has. This never fetches. */
 export function useAgentIds(): ReadonlySet<string> {
@@ -60,8 +61,8 @@ export function WorkLinkView({ link, label }: WorkLinkViewProps) {
 function TabName({ id, label }: { id: string; label: ReactNode }) {
   const { state: connection } = useConnection();
   const tree = useQuery({ queryKey: WEB_TREE_KEY, queryFn: () => nas.web.tree(), enabled: label === undefined && isMeshOnline(connection) });
-  const title = tree.data?.tabs.find((tab) => tab.id === id)?.title.trim();
-  return <TabLink href={`${TAB_SCHEME}${encodeURIComponent(id)}`}>{label ?? (title === undefined || title === "" ? "Tab" : title)}</TabLink>;
+  const tab = tree.data?.tabs.find((candidate) => candidate.id === id);
+  return <TabLink href={`${TAB_SCHEME}${encodeURIComponent(id)}`}>{label ?? (tab === undefined ? "Tab" : tabTitle(tab))}</TabLink>;
 }
 
 function TaskLink({ address, label }: { address: string; label: ReactNode }) {

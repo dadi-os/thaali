@@ -24,9 +24,9 @@ const rows = (host: HTMLElement) => [...host.querySelectorAll(".tab-card-line")]
 describe("a tab's card", () => {
   it("draws the header and exactly the model's lines, as plain text with no icon, bar or box", () => {
     const card = draw({ last_used_at: new Date(NOW - 5 * MIN).toISOString() });
-    expect(card.querySelector(".tab-card-name")?.textContent).toBe("Page");
+    expect(card.querySelector(".tab-card-name")?.textContent).toBe("a.example");
     expect(card.querySelector(".tab-card-host")?.textContent).toBe("a.example/deep");
-    expect(rows(card)).toEqual(["State: Loaded", "Pinned: Stays open", "Home: docs.example.com/home", "Last used: 5 min ago"]);
+    expect(rows(card)).toEqual(["Page: Page", "State: Loaded", "Pinned: Stays open", "Home: docs.example.com/home", "Last used: 5 min ago"]);
     expect(card.querySelectorAll(".tab-card-line svg, [role=meter]")).toHaveLength(0);
   });
 

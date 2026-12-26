@@ -63,6 +63,7 @@ export type CardLine = { label: string; value: string };
  *
  * | line        | shown when                                    | label       | value                                         |
  * |-------------|-----------------------------------------------|-------------|-----------------------------------------------|
+ * | page        | a page with a title                           | Page        | the page's title                              |
  * | state       | always                                        | State       | Loaded / Not loaded / Waking up / Crashed     |
  * | keeping     | pinned                                        | Pinned      | Stays open                                    |
  * |             | a helper is working in it                     | Helper      | Working                                       |
@@ -80,6 +81,9 @@ export type TabCardModel = { title: string; host: string; lines: CardLine[] };
 export function tabCard(tab: NasWebTab, context: { now: number; here?: Here }): TabCardModel {
   const lines: CardLine[] = [];
   if (tab.kind === "web") {
+    if (tab.title.trim() !== "" && tab.title.trim() !== tabName(tab)) {
+      lines.push({ label: "Page", value: tab.title.trim() });
+    }
     lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Not loaded" });
   } else if (tab.kind === "terminal") {
     lines.push({ label: "State", value: tab.state === "gone" ? "Session gone" : tab.terminal?.busy === true ? "Running a command" : "At a prompt" });
@@ -108,7 +112,7 @@ export function tabCard(tab: NasWebTab, context: { now: number; here?: Here }): 
   } else if (!Number.isNaN(used)) {
     lines.push({ label: "Last used", value: agoWords(Math.max(0, context.now - used)) });
   }
-  return { title: tabName(tab), host: tabSubject(tab), lines };
+  return { title: tabName(tab, context.here), host: tabSubject(tab), lines };
 }
 
 /** What a workspace's tooltip says: its name, how many tabs it holds and how many are pinned. */

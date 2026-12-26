@@ -160,10 +160,7 @@ export class FixtureWeb {
         bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved] });
         return { tab: moved, reopened: true, previous_id: tab.id };
       }
-      if (typeof input.title === "string" && Object.keys(input).length === 1) {
-        bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? { ...x, title: input.title as string } : x)) });
-        return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
-      }
+      if ("title" in input) throw fail(400, "invalid_request", "unknown field title");
       if ("favorite" in input || "favorite_after" in input) throw fail(400, "invalid_request", "unknown field favorite");
       const folder = typeof input.folder_id === "string" ? (input.folder_id === "" ? null : input.folder_id) : folderIdOf(tab);
       if (input.view_state !== undefined || input.path !== undefined) {

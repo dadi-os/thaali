@@ -277,15 +277,6 @@ export function useWebActions() {
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, path: link } : tab)) });
       webOutbox.enqueue({ kind: "patch", id, body: { path: link, device: deviceId() } }, "follow the file tab", undefined, () => void settle());
     },
-    /** Gives a file, terminal or session tab of Ankur's a new name; waits for Nas, so a refusal reaches the dialog that asked. */
-    renameTab: async (id: string, title: string) => {
-      const was = held()?.tabs.find((tab) => tab.id === id)?.title;
-      const renamed = await waited(() => nas.web.patchTab(id, { title }));
-      if (was !== undefined && was !== title) {
-        recordUndo({ label: "rename the tab", undo: () => waited(() => nas.web.patchTab(id, { title: was })) });
-      }
-      return renamed;
-    },
     /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();
@@ -340,7 +331,7 @@ export function useWebActions() {
               }
               const folder = folderIdOf(tab);
               const place = tab.kind === "file" ? { path: tab.path } : { cwd: tab.terminal?.cwd ?? tab.pinned_cwd };
-              await waited(() => nas.web.createTab(tab.workspace_id, { id: mintTabId(), kind: tab.kind as "file" | "terminal", ...place, title: tab.title, pinned: tab.pinned, ...(folder === null ? {} : { folder_id: folder }) }));
+              await waited(() => nas.web.createTab(tab.workspace_id, { id: mintTabId(), kind: tab.kind as "file" | "terminal", ...place, pinned: tab.pinned, ...(folder === null ? {} : { folder_id: folder }) }));
             },
           });
         }

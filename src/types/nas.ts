@@ -147,6 +147,8 @@ export type NasHelperState = "working" | "idle" | "asking";
 export type NasWebTerminalState = {
   alive: boolean;
   busy: boolean;
+  /** The command that occupies it, as typed where the system still knows it (`npm run dev`); absent at a prompt. */
+  command?: string;
   cwd?: string;
   helper?: NasHelperState;
 };

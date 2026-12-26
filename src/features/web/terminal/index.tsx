@@ -18,8 +18,7 @@ import { copyTabLink } from "../actions";
 import { places } from "../file/places";
 import { Loading, Notice } from "../file/Notice";
 import { useInterrupt } from "../viewer/interrupt";
-import { InlineName } from "../../../shared/ui/InlineName";
-import { folderIdOf, isSystemOwned } from "../tree";
+import { tabName, folderIdOf, isSystemOwned } from "../tree";
 import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
 import { HELPER_WORD, helperOf, helperTask } from "./helper";
@@ -67,7 +66,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const started = useRef(false);
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
   const [menu, setMenu] = useState<DOMRect | null>(null);
-  const [renaming, setRenaming] = useState(false);
   const mine = !isSystemOwned(tree, tab.workspace_id);
   const interrupt = useInterrupt(tab);
   const helper = helperOf(tab);
@@ -113,7 +111,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
 
   const actions = useMemo<ActionList>(
     () => [
-      ...(mine ? [{ id: "rename", label: "Rename", icon: "pencil" as const, run: () => setRenaming(true) }] : []),
       { id: "find", label: "Find in scrollback", icon: "search" as const, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
       { id: "clear", label: "Clear screen", icon: "eraser", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
@@ -121,7 +118,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       { id: "end", label: "End shell", icon: "power", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, run: close },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [mine, helper, task, tab.id, tab.title, phase.phase],
+    [helper, task, tab.id, phase.phase],
   );
 
   const band = (() => {
@@ -141,17 +138,11 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
     <div className="flex min-h-0 flex-1 flex-col" style={{ background: "var(--term-bg)" }}>
       <header data-web-toolbar="" className="flex h-11 flex-none items-center gap-0.5 border-b border-rule pr-2 pl-4">
         <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          {renaming ? (
-            <span className="flex h-7 w-[min(280px,40vw)] min-w-0 flex-none items-center self-center">
-              <InlineName value={tab.title === "" ? "Terminal" : tab.title} label="Terminal name" maxLength={120} onSubmit={(name) => web.renameTab(tab.id, name).then(() => setRenaming(false))} onCancel={() => setRenaming(false)} className="text-[13px] font-semibold" />
-            </span>
-          ) : (
-            <span data-selectable className="truncate text-[13px] font-semibold text-ink">
-              {tab.title === "" ? "Terminal" : tab.title}
-            </span>
-          )}
+          <span data-selectable className="truncate text-[13px] font-semibold text-ink">
+            {tabName(tab)}
+          </span>
           <span data-selectable title={tab.terminal?.cwd} className="truncate font-numeric text-[11.5px] text-ink-faint">
-            {shortCwd(tab.terminal?.cwd)}
+            {shortCwd(tab.terminal?.cwd) === tabName(tab) ? null : shortCwd(tab.terminal?.cwd)}
           </span>
         </div>
         <span className="flex flex-none items-center gap-2.5 text-[12.5px] text-ink-muted" role="status">

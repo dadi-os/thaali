@@ -27,7 +27,7 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "../tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, tabTitle, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
 import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
@@ -103,8 +103,8 @@ export function WebSidebar() {
   const [agentsOpen, setAgentsOpen] = useState(false);
   const openFolders = useOpenFolders();
   /** The row whose name is being typed over in place: a folder (a new one is made under "New folder" and named here), a workspace or a tab. */
-  const [renaming, setRenaming] = useState<{ kind: "folder" | "workspace" | "tab"; id: string } | null>(null);
-  const renamingOf = (kind: "folder" | "workspace" | "tab", id: string, submit: (name: string) => Promise<unknown>) =>
+  const [renaming, setRenaming] = useState<{ kind: "folder" | "workspace"; id: string } | null>(null);
+  const renamingOf = (kind: "folder" | "workspace", id: string, submit: (name: string) => Promise<unknown>) =>
     renaming?.kind === kind && renaming.id === id ? { onSubmit: (name: string) => submit(name).then(() => setRenaming(null)), onCancel: () => setRenaming(null) } : null;
   const [newRow, setNewRow] = useState<NewRow>(IDLE);
   /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a new tab opens there. Escape keeps the default name (see stepNewRow). */
@@ -179,7 +179,7 @@ export function WebSidebar() {
     link: (id) => {
       const held = parseDrop(id);
       const tab = held?.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === held.id) : undefined;
-      return tab === undefined || tab.kind === "new" ? null : { label: tabName(tab), markdown: tabMarkdown(tab.id, tabName(tab)) };
+      return tab === undefined || tab.kind === "new" ? null : { label: tabTitle(tab), markdown: tabMarkdown(tab.id, tabTitle(tab)) };
     },
   });
   const ghost = dragging.ghost;
@@ -245,7 +245,6 @@ export function WebSidebar() {
         .deleteTab(tab)
         .then(() => leave(tab))
         .catch(failed(tab.kind === "terminal" ? "Couldn’t end the shell" : "Couldn’t delete the tab")),
-    renameTab: (tab) => setRenaming({ kind: "tab", id: tab.id }),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index, folder) => void web.placeTab(id, tier, index, folder),
     renameFolder: (folder) => setRenaming({ kind: "folder", id: folder.id }),
@@ -316,8 +315,7 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) });
-    const renamable = list().some((action) => action !== "separator" && action.id === "rename" && action.disabledReason === undefined);
-    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} renaming={renamingOf("tab", tab.id, (name) => web.renameTab(tab.id, name))} onRename={renamable ? () => handlers.renameTab(tab) : undefined} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
+    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
   };
   const zoneMark = (tier: Tier) => (drag.markOf("zone", tier).hot === true ? "" : undefined);
   const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";

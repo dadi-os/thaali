@@ -5,7 +5,7 @@ import { isSystemOwned, workspacesOf } from "./tree";
 import { folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type NudgeWay, type WebActionHandlers } from "./actions";
 
 const noop = () => undefined;
-const handlers = { rename: noop, remove: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, moveTab: noop, returnHome: noop, renameTab: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
+const handlers = { rename: noop, remove: noop, closeTab: noop, deleteTab: noop, updatePinned: noop, placeWorkspace: noop, placeTab: noop, moveTab: noop, returnHome: noop, renameFolder: noop, deleteFolder: noop, placeFolder: noop } satisfies WebActionHandlers;
 const find = (list: ReturnType<typeof tabActions>, id: string) => list.find((a): a is Action => a !== "separator" && a.id === id)!;
 const has = (list: ReturnType<typeof tabActions>, id: string) => list.some((a) => a !== "separator" && a.id === id);
 
@@ -87,7 +87,7 @@ describe("action lists", () => {
     };
     it("offers a terminal its own actions, and the page-only actions to pages only", () => {
       const terminal = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers);
-      expect(ids(terminal)).toEqual(["rename", "update-pinned", "close", "delete"]);
+      expect(ids(terminal)).toEqual(["update-pinned", "close", "delete"]);
       expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell keeps running" });
       expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", detail: "Ends its shell", destructive: true });
       expect(ids(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers))).toEqual(["copy-url", "close", "delete"]);

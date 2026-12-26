@@ -1,7 +1,7 @@
 import { classifyAddress } from "../../../features/web/address";
 import { targetOf } from "../../../features/web/file/target";
 import { kindOf } from "../../../features/web/kinds";
-import { tabHost, tabName } from "../../../features/web/tree";
+import { tabHost, tabTitle } from "../../../features/web/tree";
 import { BOX_HOME, baseName, fileMarkdownLink, parentPath } from "../../lib/content/fileLink";
 import { agentMarkdown, markdownLink, tabMarkdown } from "../../lib/content/linkMarkdown";
 import { matchName } from "../../lib/ux/fuzzy";
@@ -90,7 +90,7 @@ export function agentGroup(typed: string, agents: readonly AgentRecord[]): Group
 }
 
 function tabCandidate(tab: NasWebTab): LinkCandidate {
-  const label = tabName(tab);
+  const label = tabTitle(tab);
   const kind = kindOf(tab);
   const where = kind === "web" ? tabHost(tab.pinned && tab.pinned_url ? { ...tab, url: tab.pinned_url } : tab) : homePath(kind === "terminal" ? (tab.terminal?.cwd ?? "") : parentPath(targetOf(tab).path));
   return { key: `tab:${tab.id}`, label, detail: where, detailIsPath: kind !== "web", at: [], markdown: tabMarkdown(tab.id, label), mark: { kind: "tab", tab }, open: { kind: "tab", id: tab.id } };

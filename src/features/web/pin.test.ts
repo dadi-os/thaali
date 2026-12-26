@@ -23,9 +23,10 @@ describe("pinned tab as a bookmark", () => {
     expect(isAway(pinned({ pinned_url: undefined, url: "https://other.example/" }))).toBe(false);
   });
 
-  it("names the tab by the bookmark's site at home and by the page away", () => {
+  it("names a page by its domain, at its bookmark and away from it", () => {
     expect(tabName(pinned({}))).toBe("docs.example");
-    expect(tabName(pinned({ url: "https://docs.example/deep", title: "Deep page" }))).toBe("Deep page");
+    expect(tabName(pinned({ url: "https://docs.example/deep", title: "Deep page" }))).toBe("docs.example");
+    expect(tabName(pinned({ url: "https://www.other.example/x", title: "Other" }))).toBe("other.example");
     expect(isAway(pinned({ url: "https://docs.example/deep" }))).toBe(true);
   });
 
@@ -104,6 +105,15 @@ describe("pinned file and terminal tabs as bookmarks", () => {
     expect(tabName(file(), { file: "file:///var/home/ankur/projects/thaali/src/My%20file.ts" })).toBe("My file.ts");
     expect(tabName(shell())).toBe("projects");
     expect(tabName(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/ankur/Inbox" } }))).toBe("Inbox");
+  });
+
+  it("names a terminal by the command that is running, then by its directory again, whatever title it holds", () => {
+    const at = (terminal: Partial<NonNullable<NasWebTab["terminal"]>>) => tabName(shell({ title: "typed name", terminal: { alive: true, busy: false, cwd: "/var/home/ankur/projects/thaali", ...terminal } }));
+    expect(at({ busy: true, command: "npm run dev" })).toBe("npm run dev");
+    expect(at({})).toBe("thaali");
+    expect(at({ busy: true })).toBe("thaali");
+    expect(at({ cwd: "/var/home/ankur" })).toBe("~");
+    expect(at({ cwd: "/" })).toBe("/");
   });
 
   it("makes the place the home with Cmd-Z to put the old one back, and does nothing at home", async () => {

@@ -17,28 +17,29 @@ describe("tooltip content", () => {
   const base = { ...tab("t4"), pinned: false, pinned_url: undefined, created_by: "user", driving: undefined, state: "live" as const, where: "box" as const, last_used_at: new Date(now - 5 * 60_000).toISOString(), expires_at: new Date(now + 18 * 3_600_000).toISOString() };
 
   it("names the page and its host", () => {
-    expect(tabCard(tab("t7"), { now })).toMatchObject({ title: "Inbox", host: "mail.example.com/u/0" });
+    expect(tabCard(tab("t7"), { now })).toMatchObject({ title: "mail.example.com", host: "mail.example.com/u/0" });
+    expect(lines(tab("t7"))[0]).toBe("Page: Inbox");
   });
 
   it("follows the rule table: state, then what keeps or closes it, then home, then when", () => {
-    expect(lines(base)).toEqual(["State: Loaded", "Closes: in 18 h", "Last used: 5 min ago"]);
-    expect(lines({ ...base, state: "frozen" })[0]).toBe("State: Not loaded");
-    expect(lines({ ...base, state: "crashed" })[0]).toBe("State: Crashed");
-    expect(lines({ ...base, state: "waking" })[0]).toBe("State: Waking up");
-    expect(lines({ ...base, expires_at: undefined })).toEqual(["State: Loaded", "Last used: 5 min ago"]);
-    expect(lines({ ...base, expires_at: new Date(now - 1).toISOString() })[1]).toBe("Closes: now");
+    expect(lines(base)).toEqual(["Page: Lab 4 handout (PDF)", "State: Loaded", "Closes: in 18 h", "Last used: 5 min ago"]);
+    expect(lines({ ...base, state: "frozen" })[1]).toBe("State: Not loaded");
+    expect(lines({ ...base, state: "crashed" })[1]).toBe("State: Crashed");
+    expect(lines({ ...base, state: "waking" })[1]).toBe("State: Waking up");
+    expect(lines({ ...base, expires_at: undefined })).toEqual(["Page: Lab 4 handout (PDF)", "State: Loaded", "Last used: 5 min ago"]);
+    expect(lines({ ...base, expires_at: new Date(now - 1).toISOString() })[2]).toBe("Closes: now");
   });
 
   it("says Pinned, with its bookmark only when the tab has left it", () => {
     const pinned = { ...base, pinned: true, url: "https://www.canvas.example.edu/courses/201", pinned_url: "https://www.canvas.example.edu/courses/201" };
-    expect(lines(pinned)).toEqual(["State: Loaded", "Pinned: Stays open", "Last used: 5 min ago"]);
+    expect(lines(pinned)).toEqual(["Page: Lab 4 handout (PDF)", "State: Loaded", "Pinned: Stays open", "Last used: 5 min ago"]);
     expect(lines({ ...pinned, url: "https://elsewhere.example/page" })).toContain("Home: canvas.example.edu/courses/201");
   });
 
   it("says an agent's tab closes an hour after use, and that a helper is working while one is", () => {
     const agent = { ...base, created_by: "agent:finance", expires_at: new Date(now + 90 * 60_000).toISOString() };
-    expect(lines(agent)[1]).toBe("Closes: in 1 h 30 min");
-    expect(lines({ ...agent, driving: { task: "task/browser/r", since: "2026-12-01T00:00:00Z", instruction: "x" } })[1]).toBe("Helper: Working");
+    expect(lines(agent)[2]).toBe("Closes: in 1 h 30 min");
+    expect(lines({ ...agent, driving: { task: "task/browser/r", since: "2026-12-01T00:00:00Z", instruction: "x" } })[2]).toBe("Helper: Working");
   });
 
   it("says Last opened for a tab the engine opened here, and never memory or processor", () => {

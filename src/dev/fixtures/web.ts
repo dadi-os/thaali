@@ -107,8 +107,8 @@ function terminals(): NasWebTree {
     tabs: [
       ...base.tabs.filter((t) => t.id !== "c3" && t.workspace_id !== "w-appmgr"),
       shell("pt-live", here, 20, "thaali", { terminal: { alive: true, busy: false, cwd } }),
-      shell("pt-busy", here, 21, "build", { terminal: { alive: true, busy: true, cwd } }),
-      shell("pt-long", here, 22, "logs", { terminal: { alive: true, busy: true, cwd: "/var/home/ankur" } }),
+      shell("pt-busy", here, 21, "build", { terminal: { alive: true, busy: true, command: "npm run build", cwd } }),
+      shell("pt-long", here, 22, "logs", { terminal: { alive: true, busy: true, command: "journalctl -f", cwd: "/var/home/ankur" } }),
       shell("pt-reconnect", here, 23, "flaky link", { terminal: { alive: true, busy: false, cwd } }),
       shell("pt-gone", here, 24, "old shell", { state: "gone", terminal: { alive: false, busy: false } }),
       shell("pt-ended", here, 25, "short-lived", { terminal: { alive: true, busy: false, cwd } }),

@@ -37,7 +37,6 @@ export type WebActionHandlers = {
   remove: (workspace: NasWebWorkspace) => void;
   closeTab: (tab: NasWebTab) => void;
   /** Asks for a new name for a file or terminal tab. */
-  renameTab: (tab: NasWebTab) => void;
   /** Deletes a tab for good (Cmd+Z brings it back). */
   deleteTab: (tab: NasWebTab) => void;
   /** Update pinned tab: the page it is on becomes the bookmark, or the bookmark's address is asked for. */
@@ -99,7 +98,6 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
   const web = tab.kind === "web";
   return usable([
     ...(homeOf(tab) !== "" ? [{ id: "return-home", label: `Return to ${homeName(tab)}`, icon: "back" as const, disabledReason: isAway(tab, here) ? undefined : "Already there", run: () => handlers.returnHome(tab) }] : []),
-    ...(web ? [] : [{ id: "rename", label: "Rename", shortcut: "F2", icon: "pencil" as const, disabledReason: tier === "pinned" && (tab.kind === "file" || tab.kind === "terminal") && homeOf(tab) !== "" ? "A pinned tab is named by its home" : undefined, run: () => handlers.renameTab(tab) }]),
     ...(tier === "pinned" && (web || tab.kind === "file" || tab.kind === "terminal") ? [{ id: "update-pinned", label: "Update pinned tab", detail: web ? "The page it is on becomes its bookmark" : "Where it is now becomes its home", icon: "thumbtack" as const, disabledReason: web && pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     "separator",
     ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),

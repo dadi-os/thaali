@@ -30,7 +30,7 @@ describe("tab row close and delete", () => {
     const onClose = vi.fn();
     const onDelete = vi.fn();
     const { button, morph, mark } = render("live", onClose, onDelete);
-    expect(button.getAttribute("aria-label")).toBe("Close Page");
+    expect(button.getAttribute("aria-label")).toBe("Close a.example");
     expect(morph.hasAttribute("data-x")).toBe(false);
     expect(mark.hasAttribute("data-unloaded")).toBe(false);
     const img = mark.querySelector("img")!;
@@ -63,7 +63,7 @@ describe("tab row close and delete", () => {
     const onClose = vi.fn();
     const onDelete = vi.fn();
     const { button, morph, mark } = render("frozen", onClose, onDelete);
-    expect(button.getAttribute("aria-label")).toBe("Delete Page");
+    expect(button.getAttribute("aria-label")).toBe("Delete a.example");
     expect(morph.hasAttribute("data-x")).toBe(true);
     expect(mark.hasAttribute("data-unloaded")).toBe(true);
     // The box holds an icon for it, but an unloaded tab shows only its kind's glyph.

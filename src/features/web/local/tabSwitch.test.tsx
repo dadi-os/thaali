@@ -151,7 +151,7 @@ describe("opening and switching local tabs", () => {
       expect(pictures).toEqual(["data:image/jpeg;base64,PICB"]);
       await open("t-c");
       expect(slot()?.querySelector("img[data-page-picture]")).toBeNull();
-      expect(slot()?.querySelector("[data-waiting]")?.textContent).toContain("t-c");
+      expect(slot()?.querySelector("[data-waiting]")?.textContent).toContain("c.example");
     } finally {
       engine.show = show;
       forgetSnapshots(["t-a", "t-b"]);
@@ -184,7 +184,7 @@ describe("opening and switching local tabs", () => {
 
   it("fills the slot with the tab's mark and name while a tab never seen loads, and clears it once the page is on screen", async () => {
     await open("t-a");
-    expect(slot()?.querySelector("div[data-page-picture]")?.textContent).toContain("t-a");
+    expect(slot()?.querySelector("div[data-page-picture]")?.textContent).toContain("a.example");
     await act(async () => pendingOpens.get("t-a")?.());
     expect(slot()?.querySelector("[data-page-picture]")).toBeNull();
   });
@@ -194,7 +194,7 @@ describe("opening and switching local tabs", () => {
     await open("t-b");
     await act(async () => pendingOpens.get("t-a")?.());
     // t-b is still loading: its slot keeps the mark until its own open answers.
-    expect(slot()?.querySelector("div[data-page-picture]")?.textContent).toContain("t-b");
+    expect(slot()?.querySelector("div[data-page-picture]")?.textContent).toContain("b.example");
   });
 
   it("hides the page for a tab the app draws itself, and when the region closes", async () => {

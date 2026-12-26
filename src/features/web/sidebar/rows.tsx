@@ -133,9 +133,9 @@ export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; si
 const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 
 /**
- * One tab of the chosen workspace: an icon and a title. A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
+ * One tab of the chosen workspace: an icon and its name, which is what it shows ({@link tabName}). A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
  */
-export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, onRename, onClose, onDelete, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; renaming?: RowRename | null; onRename?: () => void; onClose: () => void; onDelete: () => void; /** Deleting cannot be taken back (a shell with work running): the row's delete asks this in the row on its first press. */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; /** Deleting cannot be taken back (a shell with work running): the row's delete asks this in the row on its first press. */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
   const { armed, arm, disarm } = useArm<"delete">();
   const context = useContextActions(actions);
@@ -173,7 +173,6 @@ export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, on
             return;
           }
           nudgeOnKey(onNudge)(event);
-          renameOnKey(onRename)(event);
           if (event.key === "Enter" && event.target === event.currentTarget) {
             toggle();
           }
@@ -191,10 +190,8 @@ export function TabRow({ tab, here = {}, tip, actions, drag, renaming = null, on
               {deleteAsks}
             </motion.span>
           </span>
-        ) : renaming === null ? (
-          <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
         ) : (
-          <InlineName value={tab.title === "" ? name : tab.title} label={tab.kind === "terminal" ? "Terminal name" : "Tab name"} maxLength={120} away={onPageDown} onSubmit={renaming.onSubmit} onCancel={renaming.onCancel} className={`text-[13.5px] ${open ? "font-medium" : ""}`} />
+          <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
         )}
 
         {tab.audio === undefined ? null : (
@@ -304,7 +301,7 @@ export function AgentWorkspaceRow({ workspace, tip, selected, onChoose }: { work
 }
 
 /**
- * One live tab of the agent workspace on show: its page's icon and title, as a user's tab reads, grayed, with nothing that changes it. It opens in the page region like any other tab. A quiet pulse on the mark says a helper is working in it; whose
+ * One live tab of the agent workspace on show: its page's icon and name, as a user's tab reads, grayed, with nothing that changes it. It opens in the page region like any other tab. A quiet pulse on the mark says a helper is working in it; whose
  * it is, the instruction, how long since it was used and when it will close are in its tooltip. It cannot be closed, pinned, moved or dragged: it ends by itself an hour after its last use.
  */
 export function AgentTabRow({ tab, tip, actions }: { tab: NasWebTab; tip: ReactNode; actions: () => ActionList }) {
