@@ -93,7 +93,7 @@ export async function windowOpenProbe({ call, targets, connect, evaluate, siteOr
     const cases = [
       ["two", {}], ["empty", {}], ["noargs", {}], ["late", { wait: 7000 }],
       ["link", {}], ["linkopener", { rel: true }], ["noopener", {}], ["onclick", {}], ["form", {}],
-      ["middle", { button: "middle" }], ["cmd", { modifiers: 4 }],
+      ["middle", { button: "middle" }], ["cmd", { modifiers: process.platform === "darwin" ? 4 : 2 }],
     ];
     for (const [id, opts] of cases) {
       const since = new Date().toISOString();
