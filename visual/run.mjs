@@ -892,9 +892,43 @@ function hathSortJobs() {
 }
 
 /**
- * The browser tab in the page region (`--flow viewer`): each state of the picture, each prompt and the fill popover at 1280, 1440 and 1920 wide, the chrome's menu, and
+ * The browser tab in the page region (`--flow viewer`): each state of the picture and each prompt at 1280, 1440 and 1920 wide, the chrome's menu, and
  * the mock's reconnect, failure and input-down states. The pages are the dev mock's painted stand-ins.
  */
+/**
+ * The Chaavi fill list (`--flow fill`; `SNAP_DARK=1` for dark), from the fixture vault as its overlay view draws it (`src/dev/gallery/fill.tsx`): where it
+ * opens under a local tab's toolbar; this site's logins (a site icon where an open tab has one, the type's glyph otherwise); a row hovered; the arrow keys; a checkout (cards and identities first); a search across every item
+ * type; many matches, at rest and scrolled to by the arrow keys; a login saved for another site asking before it fills; nothing saved; nothing matching; loading, locked, not answering and a page
+ * that is not https. Each frame reads back the field, the rows and which one Enter would fill.
+ */
+function fillJobs() {
+  const dark = process.env.SNAP_DARK === "1" ? "dark" : "light";
+  const read = `(() => { const rows = [...document.querySelectorAll("[role=option]")]; const input = document.querySelector("input"); return JSON.stringify({ field: input ? (input.value || input.placeholder) : null, focus: document.activeElement?.tagName ?? null, rows: rows.map((r) => r.innerText.replace(/\\n/g, " / ")), on: rows.findIndex((r) => r.getAttribute("aria-selected") === "true"), says: [...document.querySelectorAll("[data-ds-case] p")].map((p) => p.textContent), buttons: [...document.querySelectorAll("button:not([role=option])")].map((b) => b.textContent || b.getAttribute("aria-label")) }); })()`;
+  const type = (text) => ({ eval: `(() => { const input = document.querySelector("input"); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(input, ${JSON.stringify(text)}); input.dispatchEvent(new Event("input", { bubbles: true })); return 0; })()` });
+  const key = (name) => ({ eval: `document.querySelector("input").dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(name)}, bubbles: true, cancelable: true })); 0` });
+  const frame = (name) => [{ wait: 450 }, { shot: `flow-fill-${name}-${dark}.png` }, { eval: read }];
+  const job = (name, id, steps = [], size = [400, 440]) => ({ name: `flow-fill-${name}`, url: `${ORIGIN}/?fixtures=normal&gallery=web.fill.${id}`, width: size[0], height: size[1], settleMs: 1200, steps: [...steps, ...frame(name)] });
+  return [
+    job("inplace", "inplace", [], [960, 560]),
+    job("site", "site"),
+    job("hover", "site", [{ hover: "[role=option]:nth-of-type(2)" }]),
+    job("arrow", "site", [key("ArrowDown")]),
+    job("checkout", "checkout"),
+    job("search", "site", [type("pass")]),
+    job("search-types", "site", [type("an")]),
+    job("search-many", "many", [type("service")]),
+    job("search-scrolled", "many", [type("service"), ...Array.from({ length: 9 }, () => key("ArrowDown")), { wait: 300 }]),
+    job("other-site", "site", [type("apple")]),
+    job("other-site-asking", "site", [type("apple"), key("Enter")]),
+    job("empty", "empty"),
+    job("no-match", "site", [type("zebra crossing")]),
+    job("loading", "loading"),
+    job("locked", "locked"),
+    job("unreachable", "unreachable"),
+    job("insecure", "insecure"),
+  ];
+}
+
 function viewerJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
   /** The pointer over the open tab's page, as a person's would be. */
@@ -931,10 +965,6 @@ function viewerJobs() {
     ...each("prompt-auth", "web-viewer", [open("Lab 4"), settle, prompt("t4", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }), { wait: 600 }]),
     ...each("prompt-files", "web-viewer", [open("Lab 4"), settle, prompt("t4", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }), { wait: 900 }]),
     ...each("prompt-passkey", "web-viewer", [open("Lab 4"), settle, prompt("t4", "passkey", { op: "get", rp_id: "canvas.example.edu", origin: "https://canvas.example.edu", candidates: [{ item: "pk1", username: "ankur@example.com", created: new Date(Date.now() - 20 * 86400000).toISOString() }] }), { wait: 600 }]),
-    ...each("fill-one", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "single", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 700 }]),
-    ...each("fill-many", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "many", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
-    ...each("fill-card", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "pay", field: "password", rect: window.__mock.field(), gesture: true, kind: "payment" }); 0` }, { wait: 900 }]),
-    ...each("fill-none", "web-viewer", [open("Lab 4"), settle, { eval: `window.__fixtures.emit("nas", "/events?v=4", { type: "tab_field_focus", tab: "t4", form: "none", field: "password", rect: window.__mock.field(), gesture: true, kind: "login" }); 0` }, { wait: 900 }]),
   ];
 }
 
@@ -1825,7 +1855,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

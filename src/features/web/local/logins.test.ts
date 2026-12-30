@@ -4,7 +4,7 @@ vi.mock("../../../shared/api", () => ({ chaavi: {} }));
 vi.mock("../../../shared/desktop/browser", () => ({ fillLocal: vi.fn() }));
 
 import type { ChaaviItem, ChaaviUriMatch } from "../../../types/chaavi";
-import { autofillItem, saveDecision, uriCovers } from "./logins";
+import { matchOf, registrableDomain, saveDecision, uriCovers } from "./logins";
 
 /** A fixture login: made-up sites and names only. */
 const login = (id: string, username: string | null, uris: Array<string | [string, ChaaviUriMatch]>, used?: string): ChaaviItem => ({
@@ -19,8 +19,6 @@ const login = (id: string, username: string | null, uris: Array<string | [string
   type: "login",
   login: { username, uris: uris.map((u) => (typeof u === "string" ? { uri: u, match: "default" } : { uri: u[0], match: u[1] })), hasPassword: true, hasTotp: false, passkeys: [] },
 });
-
-const card: ChaaviItem = { id: "c", name: "Card", folderId: null, favorite: false, hasNotes: false, fields: [], revisionDate: null, lastUsed: null, type: "card", card: { cardholderName: null, brand: null, expMonth: null, expYear: null, hasNumber: true, hasCode: true } };
 
 describe("which saved website covers a page", () => {
   const page = new URL("https://login.example.test/signin?next=/home");
@@ -46,20 +44,23 @@ describe("which saved website covers a page", () => {
   });
 });
 
-describe("filling a sign-in form by itself", () => {
-  it("fills the one login that covers the page", () => {
-    expect(autofillItem("https://login.example.test/", [card, login("a", "ada", ["https://example.test"]), login("b", "bob", ["https://other.test"])])?.id).toBe("a");
+describe("how a saved address relates to a page's host", () => {
+  it("tells the same host from a sibling of the same site and from another site", () => {
+    expect(matchOf("www.github.com", "https://github.com/login")).toBe("exact");
+    expect(matchOf("gist.github.com", "github.com")).toBe("parent");
+    expect(matchOf("github.com", "https://gitlab.com")).toBe("other");
+    expect(matchOf("github.com", "not a url ::")).toBe("other");
+    expect(matchOf("auth.msu.edu", "https://student.msu.edu")).toBe("parent");
+    expect(matchOf("auth.msu.edu", "https://evil-msu.edu")).toBe("other");
+    expect(matchOf("a.example.co.uk", "https://b.example.co.uk")).toBe("parent");
+    expect(matchOf("a.example.co.uk", "https://b.other.co.uk")).toBe("other");
   });
 
-  it("fills nothing when several logins cover the page, or none", () => {
-    expect(autofillItem("https://login.example.test/", [login("a", "ada", ["example.test"]), login("b", "bob", ["https://login.example.test"])])).toBeNull();
-    expect(autofillItem("https://login.example.test/", [login("b", "bob", ["https://other.test"])])).toBeNull();
-  });
-
-  it("fills nothing on an http page, or on a page that is not an address", () => {
-    expect(autofillItem("http://login.example.test/", [login("a", "ada", ["https://example.test"])])).toBeNull();
-    expect(autofillItem("about:blank", [login("a", "ada", ["https://example.test"])])).toBeNull();
-    expect(autofillItem("http://localhost:3000/", [login("a", "ada", [["http://localhost:3000", "host"]])])?.id).toBe("a");
+  it("reads the registrable domain", () => {
+    expect(registrableDomain("auth.msu.edu")).toBe("msu.edu");
+    expect(registrableDomain("www.bbc.co.uk")).toBe("bbc.co.uk");
+    expect(registrableDomain("localhost")).toBe("localhost");
+    expect(registrableDomain("10.0.0.1")).toBe("10.0.0.1");
   });
 });
 

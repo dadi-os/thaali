@@ -1,5 +1,6 @@
 /** Thaali's local browser engine (Rust, `browser.rs`): commands to light and drive a page, and the events it sends back. */
 
+import type { ChaaviItemType } from "../../types/chaavi";
 import { isTauriRuntime } from "./runtime";
 
 /** The page region in logical pixels, relative to the window. */
@@ -14,21 +15,17 @@ export type BrowserEvent =
   | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
   /** A page submitted a login and moved on from its form; `change` when it was a password change (the captured password is the new one). */
   | { kind: "login_submitted"; tab: string; host: string; username: string; change: boolean }
-  /** The sign-in form the top page shows now: a sign-in, the username step of one, a sign-up or change form, or none (`""`). */
-  | { kind: "login_form"; tab: string; form: "login" | "username" | "new" | "" }
   | { kind: "key"; tab: string; key: string }
   | { kind: "audio"; tab: string; playing: boolean }
   /**
-   * A page asked for a passkey. A sign-in (`get`) for the site `rp_id` waits on `answerPasskey` with this `request`; `allow` holds the credential ids the
-   * site accepts (as Chaavi lists them), empty when it accepts any. Making one (`create`) was refused already: Chaavi cannot store a new passkey.
+   * A page asked for a passkey of the site `rp_id` and waits, under this `request`. A sign-in (`get`) is answered with `answerPasskey`; `allow` holds the
+   * credential ids the site accepts (as Chaavi lists them), empty when it accepts any. A new passkey (`create`) for the account `user_name` is answered
+   * with `makePasskey`; `exclude` holds the credential ids the site says the account already has.
    */
-  | { kind: "passkey"; tab: string; op: "get" | "create"; rp_id: string; allow: string[]; request: string }
+  | { kind: "passkey"; tab: string; op: "get" | "create"; rp_id: string; allow: string[]; exclude: string[]; user_name: string; request: string }
   /** The page moved on from the passkey request it was waiting on. */
   | { kind: "passkey_ended"; tab: string }
-  | { kind: "field"; tab: string; field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number }
-  | { kind: "field_blur"; tab: string }
   | { kind: "page_down"; tab: string }
-  | { kind: "chip_key"; tab: string; key: "up" | "down" | "enter" | "esc" }
   | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "sync_recovered"; workspace: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
@@ -49,6 +46,9 @@ export type WarmStatus = { workspace: string; engine: EngineState; sync: SyncSta
 
 /** One saved answer to a permission prompt. */
 export type SavedPermission = { workspace: string; origin: string; permission: string; allowed: boolean };
+
+/** Where a new passkey is kept, or why none is made. */
+export type PasskeyKeep = { to: "item"; item: string } | { to: "new"; name: string } | { to: "held" } | { to: "refuse" };
 
 /** What a lit tab can be told to do. */
 export type BrowserControl =
@@ -120,6 +120,12 @@ export type BrowserEngine = {
    * never comes here), or with no item to refuse it. Rejects, and refuses the request, when the passkey cannot be used.
    */
   answerPasskey(tab: string, request: string, item?: string): Promise<void>;
+  /**
+   * Answers the request for a new passkey a tab's page is waiting on. `item` or `new` has the engine make the key and Chaavi keep it (on that login, which
+   * must hold no passkey, or on a new login of that name); it resolves once Chaavi has it, and only then does the page get its answer. It rejects, and the
+   * page's request fails, when the passkey was not made or not kept. `held` tells the page the account already has a passkey; `refuse` is Not now.
+   */
+  makePasskey(tab: string, request: string, keep: PasskeyKeep): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
   /** A picture (a `data:` URL) of what the tab's page shows now, to stand in for the page view while something is drawn over its area. */
   snapshot(tab: string): Promise<string>;
@@ -144,6 +150,7 @@ const tauriEngine: BrowserEngine = {
   loginMatches: (tab, items) => invoke("browser_login_matches", { tab, items }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
   answerPasskey: (tab, request, item) => invoke("browser_passkey", { tab, request, item: item ?? null }),
+  makePasskey: (tab, request, keep) => invoke("browser_passkey_make", { tab, request, keep }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
   snapshot: (tab) => invoke("browser_snapshot", { tab }),
   subscribe: async (listener) => {
@@ -245,11 +252,16 @@ export function setDefaultBrowser(): Promise<string | null> {
 export type FillResult = { filled: string[]; skipped: string[] };
 
 /**
- * Fills a Chaavi item into a lit local page. The secret is read and written inside the Thaali process; only field names come back. `host` is the site the person was shown.
- * `auto` is the fill a sign-in form gets by itself: only a sign-in form, only its empty fields, and Chaavi is read only when there is one to fill.
+ * Fills a Chaavi item of any type into a lit local page, when the person asks. The values are read and written inside the Thaali process; only field names
+ * come back, and none when the page has no field for the item. `host` is the site the person was shown: a page that has left it is refused.
  */
-export function fillLocal(tab: string, item: string, kind: "login" | "card" | "totp", host: string, auto = false): Promise<FillResult> {
-  return invoke<FillResult>("browser_fill", { tab, item, kind, host, auto });
+export function fillLocal(tab: string, item: string, host: string): Promise<FillResult> {
+  return invoke<FillResult>("browser_fill", { tab, item, host });
+}
+
+/** The Chaavi item types a lit local page has fields for, read from the page without any secret. */
+export function fillableTypes(tab: string): Promise<ChaaviItemType[]> {
+  return invoke<ChaaviItemType[]>("browser_fillable", { tab });
 }
 
 /** Another device pushed `workspace`'s sign-ins at `version`: take them into the profile running here (a push of our own is recognised and ignored). */

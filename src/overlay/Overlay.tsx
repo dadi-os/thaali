@@ -7,14 +7,13 @@ import { MenuSurface } from "../shared/overlay/Menu";
 import { menuPlacement } from "../shared/overlay/AnchoredMenu";
 import type { ToastModule } from "../contexts/toasts";
 import type { Action, ActionList } from "../shared/interaction/actions";
-import { FillPopover } from "../features/web/viewer/FillPopover";
+import { FillList } from "../features/web/local/FillList";
 import { ToastStack } from "../shared/overlay/ToastStack";
 import { PromptCard } from "../shared/overlay/PromptCard";
 import { detectDesktopOs } from "../shared/desktop/os";
-import { ChipList } from "../features/web/local/ChipList";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
-import { onOverlayReply, onOverlaySurface, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayCard, type OverlayFrame, type OverlayRect, type OverlayShadow, type OverlaySurface } from "../shared/desktop/overlay";
+import { onOverlaySurface, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayCard, type OverlayFrame, type OverlayRect, type OverlayShadow, type OverlaySurface } from "../shared/desktop/overlay";
 
 const asActions = (rows: OverlayAction[], id: string): ActionList =>
   rows.map((row): Action | "separator" => (row === "separator" ? row : { ...row, run: () => sendOverlayEvent({ id, type: "action", action: row.id }) }));
@@ -62,7 +61,7 @@ export function cardsOf(root: HTMLElement): OverlayCard[] {
 }
 
 /**
- * The second React root of the app: one surface (a menu, the Chaavi popover, the site permissions, the toasts) in a view of its own, drawn above a running page.
+ * The second React root of the app: one surface (a menu, the Chaavi fill list, the site permissions, the toasts) in a view of its own, drawn above a running page.
  * The view is kept between surfaces, outside the window: when a surface arrives it is drawn there, and once it has been drawn the view is placed, so nothing
  * of the surface before it is ever seen. It then follows its content every frame (a toast rising, gliding or fading) and reports choices and dismissal to the
  * window that opened it. On macOS the view is cut to the rounded cards it draws, with their shadow, so a card looks as it does in the app; elsewhere the view
@@ -73,7 +72,6 @@ export function Overlay({ id }: { id: string }) {
   const [loaded, setLoaded] = useState<{ surface: OverlaySurface; frame: OverlayFrame } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const box = useRef<HTMLDivElement>(null);
-  const replies = useRef(new Map<number, (error: string | null) => void>());
   /** Whether the view is on screen for the surface it holds; false while it is kept outside the window. */
   const placed = useRef(false);
   /** The largest the toast view has been in this showing: it only grows while it is on screen. */
@@ -107,19 +105,12 @@ export function Overlay({ id }: { id: string }) {
       }
     });
     void replaced.then(read);
-    const stop = onOverlayReply((reply) => {
-      if (reply.id === id) {
-        replies.current.get(reply.request)?.(reply.error);
-        replies.current.delete(reply.request);
-      }
-    });
     // A press outside lands in another view, which takes focus from this one.
     const blurred = () => (stays.current ? undefined : dismiss());
     window.addEventListener("blur", blurred);
     return () => {
       window.removeEventListener("blur", blurred);
       void replaced.then((off) => off());
-      void stop.then((off) => off());
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
@@ -131,7 +122,7 @@ export function Overlay({ id }: { id: string }) {
     }
     const toasts = loaded.surface.kind === "toasts";
     stays.current = loaded.surface.kind === "prompt" && loaded.surface.prompt.edit === null;
-    const focus = loaded.surface.kind !== "chip" && !toasts && !stays.current;
+    const focus = !toasts && !stays.current;
     const shadow = window.matchMedia("(prefers-color-scheme: dark)").matches ? SHADOW_DARK : SHADOW_LIGHT;
     let live = true;
     let frame = 0;
@@ -190,40 +181,17 @@ export function Overlay({ id }: { id: string }) {
       break;
     case "fill":
       body = (
-        <FillPopover
-          inline
+        <FillList
           state={surface.state}
-          anchor={new DOMRect(0, 0, 0, 0)}
           host={surface.host}
           now={surface.now}
-          onDismiss={dismiss}
           onUnlock={() => void sendOverlayEvent({ id, type: "action", action: "unlock" })}
-          onFill={(item, confirmOrigin) =>
-            new Promise<void>((resolve, reject) => {
-              const request = Date.now();
-              replies.current.set(request, (error) => (error === null ? resolve() : reject(new Error(error))));
-              void sendOverlayEvent({ id, type: "fill", request, item, confirmOrigin });
-            })
-          }
+          onFill={(item) => void sendOverlayEvent({ id, type: "fill", item }).then(dismiss)}
         />
       );
       break;
     case "display":
       body = <DisplayPanel origin={surface.origin} onAnswer={(share) => void sendOverlayEvent({ id, type: "answer", share })} />;
-      break;
-    case "chip":
-      body = (
-        <ChipList
-          items={surface.items}
-          onChoose={(item) =>
-            new Promise<void>((resolve, reject) => {
-              const request = Date.now();
-              replies.current.set(request, (error) => (error === null ? resolve() : reject(new Error(error))));
-              void sendOverlayEvent({ id, type: "fill", request, item });
-            }).then(dismiss, () => dismiss())
-          }
-        />
-      );
       break;
     case "toasts":
       body = (

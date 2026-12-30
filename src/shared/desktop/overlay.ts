@@ -1,8 +1,7 @@
 import { layeredActive } from "./layered";
 import type { IconName } from "../ui/Icon";
 import type { ToastModule } from "../../contexts/toasts";
-import type { FillState } from "../../features/web/viewer/FillPopover";
-import type { NasWebFillItem } from "../../types/nas";
+import type { FillState } from "../../features/web/local/fill";
 import { isTauriRuntime } from "./runtime";
 
 /** A menu row without its `run`: the overlay draws it and names the row chosen; the window that opened the menu runs it. */
@@ -11,11 +10,10 @@ export type OverlayAction = { id: string; label: string; detail?: string; icon: 
 /** What an overlay draws. */
 export type OverlaySurface =
   | { kind: "menu"; actions: OverlayAction[]; width: number }
+  /** The Chaavi fill list: what the vault can fill this page with, searched in its own view. */
   | { kind: "fill"; state: FillState; host: string; now: number }
   | { kind: "permissions"; workspace: string }
   | { kind: "display"; origin: string }
-  /** The inline suggestion beside a sign-in field: this site's Chaavi logins. It never takes focus from the page. */
-  | { kind: "chip"; items: NasWebFillItem[]; host: string }
   /** The stack of toasts, drawn above a running page. It never takes focus. An empty stack lets the last toast leave before the view is put away. */
   | { kind: "toasts"; toasts: OverlayToast[] }
   /** A question asked in place under the address bar. It takes the keyboard only when it has a line to edit. */
@@ -51,7 +49,8 @@ export type OverlayToast = {
 /** What an overlay reports to the window that opened it. */
 export type OverlayEvent =
   | { id: string; type: "action"; action: string }
-  | { id: string; type: "fill"; request: number; item: NasWebFillItem; confirmOrigin?: string }
+  /** A Chaavi item was chosen to fill the page with, by id. */
+  | { id: string; type: "fill"; item: string }
   | { id: string; type: "answer"; share: boolean }
   | { id: string; type: "dismiss" }
   | { id: string; type: "key"; key: string }
@@ -60,9 +59,6 @@ export type OverlayEvent =
   /** The last toast has left the stack. */
   | { id: string; type: "idle" }
   | { id: string; type: "toast"; toast: number; op: "press" | "close" | "activate" | "submit"; index?: number; value?: string };
-
-/** The window's answer to a `fill` report. */
-export type OverlayReply = { id: string; request: number; error: string | null };
 
 /** Where a surface opens from and how big the window that opened it is, so the overlay can place itself once measured. */
 export type OverlayFrame = {
@@ -75,7 +71,6 @@ export type OverlayFrame = {
 export type OverlayRect = { x: number; y: number; width: number; height: number };
 
 const EVENT = "overlay-event";
-const REPLY = "overlay-reply";
 
 async function invoke<T>(command: string, args: Record<string, unknown>): Promise<T> {
   const { invoke: call } = await import("@tauri-apps/api/core");
@@ -135,34 +130,8 @@ export async function onOverlayEvent(listener: (event: OverlayEvent) => void): P
   return listen<OverlayEvent>(EVENT, (message) => listener(message.payload));
 }
 
-/** From the window: answers a `fill` report. */
-export async function sendOverlayReply(reply: OverlayReply): Promise<void> {
-  const { emit } = await import("@tauri-apps/api/event");
-  await emit(REPLY, reply);
-}
-
-/** From inside an overlay: hears the window's answers. */
-export async function onOverlayReply(listener: (reply: OverlayReply) => void): Promise<() => void> {
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<OverlayReply>(REPLY, (message) => listener(message.payload));
-}
-
 /** From inside an overlay: hears that the window replaced its surface in place, so it reads the new description. */
 export async function onOverlaySurface(listener: (id: string) => void): Promise<() => void> {
   const { listen } = await import("@tauri-apps/api/event");
   return listen<string>("overlay-surface", (message) => listener(message.payload));
-}
-
-const CHIP_KEY = "chip-key";
-
-/** From the window: passes an arrow, Enter or Escape pressed in the page's field on to the suggestion shown beside it. */
-export async function sendChipKey(key: string): Promise<void> {
-  const { emit } = await import("@tauri-apps/api/event");
-  await emit(CHIP_KEY, key);
-}
-
-/** From inside the suggestion: hears the keys pressed in the page's field. Returns the function that stops listening. */
-export async function onChipKey(listener: (key: string) => void): Promise<() => void> {
-  const { listen } = await import("@tauri-apps/api/event");
-  return listen<string>(CHIP_KEY, (message) => listener(message.payload));
 }

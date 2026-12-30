@@ -421,22 +421,16 @@ pub enum BrowserEvent {
     /// it was a password change (`change`: the password is the new one) are told; React decides whether Chaavi holds it already. The password stays in this
     /// process until saved, compared or dropped.
     LoginSubmitted { tab: String, host: String, username: String, change: bool },
-    /// The top page's sign-in form changed: `form` is `login`, `username` (a first step), `new` (sign-up or password change) or empty when none is shown.
-    LoginForm { tab: String, form: String },
     /// A browser-level chord (the modifier plus `key`) pressed while a page had focus; React runs it as it would a press in its own window.
     Key { tab: String, key: String },
     /// Whether the page is making sound.
     Audio { tab: String, playing: bool },
-    /// A sign-in field has focus (or stopped having it) at this box of the page's own viewport, for the inline suggestion.
-    Field { tab: String, field: String, x: f64, y: f64, w: f64, h: f64 },
-    FieldBlur { tab: String },
     /// The page was pressed.
     PageDown { tab: String },
-    /// An arrow, Enter or Escape pressed in the field while the suggestion is shown.
-    ChipKey { tab: String, key: String },
-    /// A page asked for a passkey. `op` `get` is a sign-in for the site `rp_id` that is waiting on `browser_passkey` with this `request`; `allow` holds the
-    /// credential ids the site accepts (standard base64), empty when it accepts any. `op` `create` was refused already, since Chaavi cannot store a new passkey.
-    Passkey { tab: String, op: String, rp_id: String, allow: Vec<String>, request: String },
+    /// A page asked for a passkey of the site `rp_id` and is waiting, under this `request`. `op` `get` is a sign-in, answered with `browser_passkey`; `allow`
+    /// holds the credential ids the site accepts (standard base64), empty when it accepts any. `op` `create` is a new passkey for the account `user_name`,
+    /// answered with `browser_passkey_make`; `exclude` holds the credential ids the site says the account has already.
+    Passkey { tab: String, op: String, rp_id: String, allow: Vec<String>, exclude: Vec<String>, user_name: String, request: String },
     /// The page moved on from the passkey request it was waiting on.
     PasskeyEnded { tab: String },
     /// A page asked to share the screen; answered with `browser_display_answer`.
@@ -720,7 +714,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
     let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
-    let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("fields.js"), include_str!("links.js"), include_str!("paint.js"), keys).replace("__LOGIN_FORM__", crate::chaavi_fill::LOGIN_FORM);
+    let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("form_watch.js"), include_str!("links.js"), include_str!("paint.js"), keys).replace("__LOGIN_FORM__", crate::chaavi_fill::LOGIN_FORM);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
@@ -1302,18 +1296,13 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
     emit(app, BrowserEvent::LoginSubmitted { tab: tab.to_string(), host, username, change });
 }
 
-/// Tells React which sign-in form the top page shows now.
-pub(crate) fn emit_login_form(app: &AppHandle, tab: &str, form: &str) {
-    emit(app, BrowserEvent::LoginForm { tab: tab.to_string(), form: form.to_string() });
-}
-
 /// The app's undo, which a page's script sends only when the page had no use for the key; kept out of [`PAGE_CHORDS`], which are swallowed outright.
 pub(crate) const UNDO_CHORD: &str = "mod+z";
 
 /// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
-/// back, forward, pin, tab full screen, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
-pub(crate) const PAGE_CHORDS: [&str; 27] = [
-    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+=", "mod+-", "mod+0",
+/// back, forward, pin, tab full screen, the Chaavi fill, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
+pub(crate) const PAGE_CHORDS: [&str; 28] = [
+    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+\\", "mod+=", "mod+-", "mod+0",
     "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
 
@@ -1334,19 +1323,8 @@ pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
     emit(app, BrowserEvent::Audio { tab: tab.to_string(), playing });
 }
 
-/// Tells React where the focused sign-in field is.
-pub(crate) fn emit_field(app: &AppHandle, tab: &str, c: &serde_json::Value) {
-    let n = |k: &str| c[k].as_f64().unwrap_or(0.0);
-    let kind = c["kind"].as_str().filter(|k| ["username", "password", "otp"].contains(k)).unwrap_or("username").to_string();
-    emit(app, BrowserEvent::Field { tab: tab.to_string(), field: kind, x: n("x"), y: n("y"), w: n("w"), h: n("h") });
-}
-
 pub(crate) fn emit_page_down(app: &AppHandle, tab: &str) {
     emit(app, BrowserEvent::PageDown { tab: tab.to_string() });
-}
-
-pub(crate) fn emit_field_blur(app: &AppHandle, tab: &str) {
-    emit(app, BrowserEvent::FieldBlur { tab: tab.to_string() });
 }
 
 /// Tells React a page entered (`on`) or left the HTML full screen of one of its elements.
@@ -1354,15 +1332,10 @@ pub(crate) fn emit_page_fullscreen(app: &AppHandle, tab: &str, on: bool) {
     emit(app, BrowserEvent::PageFullscreen { tab: tab.to_string(), on });
 }
 
-pub(crate) fn emit_chip_key(app: &AppHandle, tab: &str, key: &str) {
-    if ["up", "down", "enter", "esc"].contains(&key) {
-        emit(app, BrowserEvent::ChipKey { tab: tab.to_string(), key: key.to_string() });
-    }
-}
-
 /// Tells React a page asked for a passkey (`passkey.rs`).
-pub(crate) fn emit_passkey(app: &AppHandle, tab: &str, op: &str, rp_id: &str, allow: Vec<String>, request: &str) {
-    emit(app, BrowserEvent::Passkey { tab: tab.to_string(), op: op.to_string(), rp_id: rp_id.to_string(), allow, request: request.to_string() });
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn emit_passkey(app: &AppHandle, tab: &str, op: &str, rp_id: &str, allow: Vec<String>, exclude: Vec<String>, user_name: &str, request: &str) {
+    emit(app, BrowserEvent::Passkey { tab: tab.to_string(), op: op.to_string(), rp_id: rp_id.to_string(), allow, exclude, user_name: user_name.to_string(), request: request.to_string() });
 }
 
 /// Tells React the page's passkey request is over without an answer.

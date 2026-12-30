@@ -76,6 +76,7 @@ const engine: BrowserEngine = {
   answerDisplay: async () => undefined,
   dropLogin: async () => undefined,
   answerPasskey: async () => undefined,
+  makePasskey: async () => undefined,
   evaluate: async (tab, script) => (evaluated.push(`${tab} ${script}`), "false"),
   snapshot: async () => "data:image/jpeg;base64,AAAA",
   subscribe: async () => () => undefined,

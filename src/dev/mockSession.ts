@@ -1,8 +1,5 @@
-import { installFillSource, type FillSource } from "../features/web/viewer/fill";
 import type { InputMessage, MetaMessage } from "../features/web/viewer/protocol";
 import { installSessionFactory, type Session, type SessionFrame, type SessionState } from "../features/web/viewer/session";
-import type { NasWebFillItem, NasWebFillOffer } from "../types/nas";
-import { ago, DAY, HOUR } from "./fixtures/time";
 import { paintPage, type MockPageState } from "./mockPage";
 
 /** What a visual flow or a person at the console can change about every mock session. */
@@ -13,8 +10,6 @@ export type MockControls = {
   drop: (phase: "reconnecting" | "failed" | "inputDown") => void;
   /** Brings every dropped session back. */
   restore: () => void;
-  /** Where the mock page's sign-in field is, in the page's px, for a flow to focus. */
-  field: () => { x: number; y: number; width: number; height: number };
 };
 
 declare global {
@@ -130,31 +125,12 @@ export function createMockSession(tab: string): Session {
   };
 }
 
-const LOGIN: NasWebFillItem = { id: "i-northwind", name: "Northwind careers", username: "ankur@example.com", folder: "Applications", type: "login", match: "exact", last_used: { at: ago(2 * HOUR), by: "browser-helper:application-manager", how: "autofill" } };
-const LOGIN_OLD: NasWebFillItem = { id: "i-northwind-2", name: "Northwind (old)", username: "ankur.d@example.com", folder: "Applications", type: "login", match: "exact", last_used: { at: ago(9 * DAY), by: "thaali", how: "autofill" } };
-const CARD: NasWebFillItem = { id: "i-visa", name: "Visa", type: "card", match: "other", hint: "Visa ending 4242" };
-
-/** The mock vault answers by the form's name: `single` has one login for the domain, `none` has nothing, a payment field has a card, and any other form has two logins. */
-function fillSource(): FillSource {
-  return {
-    async offer(focus) {
-      const items = focus.kind === "payment" ? [CARD] : focus.form === "single" ? [LOGIN] : focus.form === "none" ? [] : [LOGIN, LOGIN_OLD, CARD];
-      return { offer: "offer-1", items } satisfies NasWebFillOffer;
-    },
-    async fill() {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    },
-  };
-}
-
-/** Puts the mock session, the mock fill source and the console controls where the real ones go; called once by the fixtures at start. */
+/** Puts the mock session and the console controls where the real ones go; called once by the fixtures at start. */
 export function installMockSessions(): void {
   installSessionFactory(createMockSession);
-  installFillSource(fillSource());
   window.__mock = {
     latency: 40,
     drop: (phase) => open.forEach((session) => session.setState(phase === "inputDown" ? { phase: "live", inputDown: true } : { phase, error: phase === "failed" ? "the stream ended" : "the connection dropped" })),
-    field: () => ({ x: size.width - 340, y: 100, width: 300, height: 44 }),
     restore: () => open.forEach((session) => session.setState({ phase: "live" })),
   };
 }

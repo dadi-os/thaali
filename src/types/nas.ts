@@ -1,5 +1,3 @@
-import type { ChaaviLastUsed } from "./chaavi";
-
 /** What an entry of the box's file tree is. */
 export type NasFileKind = "file" | "folder" | "symlink";
 
@@ -369,26 +367,6 @@ export type NasWebInputAck = { ack_seq: number };
 
 /** A rectangle in the tab's viewport, in CSS px. */
 export type NasWebRect = { x: number; y: number; width: number; height: number };
-
-/** Nas event `tab_field_focus` (chaavi-native.md): the user focused a form field; `gesture` is true when Thaali's own input caused it. */
-export type NasWebFieldFocus = { type: "tab_field_focus"; tab: string; form: string; field: string; rect: NasWebRect; gesture: boolean; kind: "login" | "signup" | "payment" | "otp" };
-
-/** What Nas offers to fill a field with: ids and non-secret facts only, never a value. */
-export type NasWebFillItem = {
-  id: string;
-  name: string;
-  username?: string;
-  folder?: string;
-  type: "login" | "card" | "totp";
-  match: "exact" | "parent" | "other";
-  /** Brand and last four for a card; nothing else. */
-  hint?: string;
-  last_used?: ChaaviLastUsed;
-  has_totp?: boolean;
-};
-
-/** The offer for one focused field: single-use, naming the logins that match the page's exact domain (`exact`), cards and one-time codes, and anything else the vault holds for other sites. There is no gate in v1; one can sit behind the same fill call later. */
-export type NasWebFillOffer = { offer: string; items: NasWebFillItem[] };
 
 /** What a device reports about a local tab (`PATCH /web/tabs/:id/local`): any subset. */
 export type NasWebLocalPatch = {

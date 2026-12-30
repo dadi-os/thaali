@@ -5,6 +5,7 @@ import { initApi } from "./shared/api";
 import { prepareTarget } from "./shared/desktop/os";
 import { installUiLog } from "./shared/desktop/uiLog";
 import { installInteraction } from "./shared/interaction";
+import { installScrollEdges } from "./shared/interaction/scrollEdges";
 import { loadMarkFont } from "./shared/lib/fonts";
 import { RootFailure } from "./shared/states/RootFailure";
 import "./shared/theme/index.css";
@@ -12,6 +13,7 @@ import "./shared/theme/index.css";
 async function bootOverlay(id: string): Promise<void> {
   await Promise.all([prepareTarget(), loadMarkFont()]);
   const { Overlay } = await import("./overlay/Overlay");
+  installScrollEdges();
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <MotionConfig reducedMotion="user">
       <Overlay id={id} />

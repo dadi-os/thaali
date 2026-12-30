@@ -61,7 +61,7 @@ describe("the menu table", () => {
 
   it("keeps the Rust page-chord list the same as the page's", () => {
     const rust = readFileSync(join(SRC, "../src-tauri/src/browser.rs"), "utf8");
-    const listed = [...rust.slice(rust.indexOf("PAGE_CHORDS: [&str;")).split("];")[0]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+    const listed = [...rust.slice(rust.indexOf("PAGE_CHORDS: [&str;")).split("];")[0]!.matchAll(/"([^"]+)"/g)].map((m) => m[1]!.split("\\\\").join("\\"));
     expect(listed).toEqual(PAGE_CHORDS);
   });
 });

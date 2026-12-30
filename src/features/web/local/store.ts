@@ -1,4 +1,3 @@
-import { pushToast } from "../../../contexts/toasts";
 import type { BrowserEvent, WarmStatus } from "../../../shared/desktop/browser";
 import type { NasWebDownload, NasWebLocalPatch, NasWebTab, NasWebTree } from "../../../types/nas";
 
@@ -18,8 +17,11 @@ type Listener = () => void;
 export type PermissionAsk = { workspace: string; origin: string; permission: string };
 let asks = new Map<string, PermissionAsk>();
 
-/** A passkey sign-in a tab's page is waiting on: the site it is for, the credential ids the site accepts (none: any) and the request to answer. */
-export type PasskeyAsk = { rpId: string; allow: string[]; request: string };
+/**
+ * A passkey request a tab's page is waiting on, for the site `rpId`: a sign-in (`get`, with the credential ids the site accepts, none meaning any) or a new
+ * passkey (`create`, for the account `userName`, with the credential ids the site says that account already has), and the request to answer.
+ */
+export type PasskeyAsk = { op: "get" | "create"; rpId: string; allow: string[]; exclude: string[]; userName: string; request: string };
 let passkeyAsks = new Map<string, PasskeyAsk>();
 
 let playing = new Set<string>();
@@ -43,7 +45,6 @@ export type LoginOffer = { host: string; username: string; change: boolean };
 let offers = new Map<string, LoginOffer>();
 /** The Chaavi item each tab was last filled from, to tell which login a password-only or change form belongs to. */
 const filledFrom = new Map<string, string>();
-const loginForms = new Set<(tab: string, form: "login" | "username" | "new" | "") => void>();
 
 /** Remembers that `tab` was just filled from Chaavi item `item`. */
 export function noteFilled(tab: string, item: string): void {
@@ -53,12 +54,6 @@ export function noteFilled(tab: string, item: string): void {
 /** The Chaavi item `tab` was last filled from, if any. */
 export function lastFilledOf(tab: string): string | undefined {
   return filledFrom.get(tab);
-}
-
-/** Hears the sign-in form a lit tab's page shows, as it changes; returns the unsubscribe function. */
-export function onLoginForm(listener: (tab: string, form: "login" | "username" | "new" | "") => void): () => void {
-  loginForms.add(listener);
-  return () => void loginForms.delete(listener);
 }
 
 const NEVER_KEY = "thaali.neverSaveLogin";
@@ -78,27 +73,12 @@ export function neverSaveFor(host: string): void {
   localStorage.setItem(NEVER_KEY, JSON.stringify([...new Set([...neverSavedHosts(), host])]));
 }
 
-/** Where the sign-in field with focus is, in the page's own viewport. */
-export type FocusedField = { field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number };
-let fields = new Map<string, FocusedField>();
 const pageDowns = new Set<() => void>();
 
 /** Hears a press on the native page, which never reaches this document; returns the unsubscribe function. */
 export function onPageDown(listener: () => void): () => void {
   pageDowns.add(listener);
   return () => void pageDowns.delete(listener);
-}
-const chipKeys = new Set<(tab: string, key: "up" | "down" | "enter" | "esc") => void>();
-
-/** The sign-in field that has focus on a lit tab, if any. */
-export function fieldOf(tab: string): FocusedField | undefined {
-  return fields.get(tab);
-}
-
-/** Hears the keys pressed in the page's field while a suggestion is shown; returns the unsubscribe function. */
-export function onChipKey(listener: (tab: string, key: "up" | "down" | "enter" | "esc") => void): () => void {
-  chipKeys.add(listener);
-  return () => void chipKeys.delete(listener);
 }
 
 /** The login a tab's page just submitted, offered for saving. */
@@ -248,7 +228,6 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     sleeping.add(event.tab);
     const next = new Map(lit);
     next.delete(event.tab);
-    fields.delete(event.tab);
     publish(next);
     return;
   }
@@ -259,33 +238,12 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     publish(new Map(lit));
     return;
   }
-  if (event.kind === "field") {
-    fields = new Map(fields).set(event.tab, { field: event.field, x: event.x, y: event.y, w: event.w, h: event.h });
-    publish(new Map(lit));
-    return;
-  }
-  if (event.kind === "field_blur") {
-    if (fields.has(event.tab)) {
-      fields = new Map(fields);
-      fields.delete(event.tab);
-      publish(new Map(lit));
-    }
-    return;
-  }
   if (event.kind === "page_down") {
     pageDowns.forEach((listener) => listener());
     return;
   }
-  if (event.kind === "chip_key") {
-    chipKeys.forEach((listener) => listener(event.tab, event.key));
-    return;
-  }
   if (event.kind === "passkey") {
-    if (event.op === "create") {
-      pushToast({ key: "web-passkey", tone: "info", title: "Chaavi can’t save a new passkey yet", body: "The page was told no. Use another method here, or make the passkey with a Bitwarden app signed in to Chaavi." });
-      return;
-    }
-    passkeyAsks = new Map(passkeyAsks).set(event.tab, { rpId: event.rp_id, allow: event.allow, request: event.request });
+    passkeyAsks = new Map(passkeyAsks).set(event.tab, { op: event.op, rpId: event.rp_id, allow: event.allow, exclude: event.exclude, userName: event.user_name, request: event.request });
     publish(new Map(lit));
     return;
   }
@@ -296,10 +254,6 @@ export function applyBrowserEvent(event: BrowserEvent): void {
   if (event.kind === "display") {
     displays = [...displays, { id: event.id, origin: event.origin }];
     publish(new Map(lit));
-    return;
-  }
-  if (event.kind === "login_form") {
-    loginForms.forEach((listener) => listener(event.tab, event.form));
     return;
   }
   if (event.kind === "login_submitted") {
@@ -319,11 +273,6 @@ export function applyBrowserEvent(event: BrowserEvent): void {
   if (held === undefined) {
     return;
   }
-  if (event.url !== undefined && event.url !== held.url && fields.has(event.tab)) {
-    // A new page has no focused field until it takes one.
-    fields = new Map(fields);
-    fields.delete(event.tab);
-  }
   publish(
     new Map(lit).set(event.tab, {
       url: event.url ?? held.url,
@@ -341,7 +290,6 @@ export function markDim(tab: string): void {
   if (lit.has(tab)) {
     const next = new Map(lit);
     next.delete(tab);
-    fields.delete(tab);
     filledFrom.delete(tab);
     publish(next);
   }

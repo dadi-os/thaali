@@ -7,7 +7,6 @@ import { pushToast } from "../../../contexts/toasts";
 import { closePrompt, showPrompt } from "../../../contexts/prompts";
 import { revealFile } from "../../../shared/desktop/download";
 import { browserEngine, defaultBrowserStatus, focusApp, setDefaultBrowser, type BrowserControl, type PageRect } from "../../../shared/desktop/browser";
-import { confirmOwner } from "../../../shared/desktop/owner";
 import { webOutbox } from "../data/webOutbox";
 import { endSwitch, flash, markContent } from "../../../shared/diagnostics/flash";
 import { coveredSince, isPageCovered, setPageLayer, subscribeCovered } from "../../../shared/desktop/layers";
@@ -15,23 +14,21 @@ import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
 import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import type { ActionList } from "../../../shared/interaction/actions";
-import type { NasWebFieldFocus, NasWebTab, NasWebTree } from "../../../types/nas";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITIVE_SCRIPT, snapshotOf, snapshotVersion, subscribeSnapshots } from "./snapshots";
 import { TabMark } from "../sidebar";
 import { Toolbar } from "../viewer/chrome";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
 import { folderIdOf, isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
-import type { FillState } from "../viewer/FillPopover";
-import { localFillSource } from "./fillSource";
 import { describeActions, useOverlay } from "./useOverlay";
-import { useFieldChip } from "./useFieldChip";
+import { useFill } from "./useFill";
 import { countScript, FindBar } from "./bars";
 import { neighbourAfterClose } from "../paging";
 import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
 import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
-import { askOf, clearAsk, localDownloads, fieldOf, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -65,7 +62,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [failure, setFailure] = useState<string | null>(null);
   const owned = isSystemOwned(tree, tab.workspace_id);
   const [sitePermissions, setSitePermissions] = useState(false);
-  const [fill, setFill] = useState<{ state: FillState; anchor: DOMRect } | null>(null);
+  const fill = useFill(pointer.id, tab.url);
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
   const [downloadsAt, setDownloadsAt] = useState<DOMRect | null>(null);
@@ -104,7 +101,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setHover(false);
     setHint(false);
   };
-  const shown = barShown(allowed, { hint, hover, typing, busy: finding || menu !== null || downloadsAt !== null || fill !== null || sitePermissions || shownFailure !== null, covered });
+  const shown = barShown(allowed, { hint, hover, typing, busy: finding || menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions || shownFailure !== null, covered });
   /** How the page view is placed now, read by the effect that reports it (which outlives a render). */
   const placing = useRef({ taken, allowed, shown });
   placing.current = { taken, allowed, shown };
@@ -373,33 +370,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [covered, pointer.id]);
 
-  const pageHost = () => new URL(tab.url).hostname;
   const hostOf = () => {
     try {
-      return pageHost();
+      return new URL(tab.url).hostname;
     } catch {
       return "";
-    }
-  };
-  const raiseFill = async () => {
-    const box = region.current?.getBoundingClientRect();
-    if (box === undefined) {
-      return;
-    }
-    const anchor = new DOMRect(box.right - 372, box.top + 6, 1, 1);
-    setFill({ anchor, state: { kind: "loading" } });
-    try {
-      const found = await engine.evaluate(pointer.id, "(()=>{const v=(e)=>{const r=e.getBoundingClientRect();return r.width>4&&r.height>4};const i=[...document.querySelectorAll('input')].filter(v);const t=(e)=>(e.getAttribute('autocomplete')||'').toLowerCase();return JSON.stringify(i.some(e=>t(e).includes('cc-number'))?'payment':i.some(e=>t(e).includes('one-time-code'))&&!i.some(e=>e.type==='password')?'otp':'login')})()");
-      const kind = JSON.parse(JSON.parse(found) as string) as NasWebFieldFocus["kind"];
-      const offer = await localFillSource(pointer.id, pageHost).offer({ type: "tab_field_focus", tab: pointer.id, form: "", field: "", rect: { x: 0, y: 0, width: 0, height: 0 }, gesture: true, kind });
-      setFill({ anchor, state: { kind: "offer", offer } });
-    } catch (error) {
-      if (/locked/i.test(failureWords(error))) {
-        setFill({ anchor, state: { kind: "locked" } });
-        return;
-      }
-      setFill({ anchor, state: { kind: "unreachable" } });
-      pushToast({ key: "web-fill", tone: "error", title: "Couldn’t reach Chaavi", body: failureWords(error) });
     }
   };
 
@@ -416,6 +391,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const pageActions: ActionList = [
     "separator",
     { id: "find", label: "Find in page", icon: "search", shortcut: "mod+f", run: () => setFinding(true) },
+    { id: "fill", label: "Fill from Chaavi", icon: "key", shortcut: "mod+\\", disabledReason: tab.state === "live" ? undefined : "The page is not open yet", run: fill.raise },
     { id: "print", label: "Print", icon: "download", run: () => void control({ op: "print" }) },
     { id: "site-permissions", label: "Site permissions", icon: "shield", run: () => setSitePermissions(true) },
   ];
@@ -467,6 +443,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("tab.forward", () => step("forward"), tab.can_forward);
   useMenuAction("tab.print", () => void control({ op: "print" }));
   useMenuAction("site.permissions", () => setSitePermissions(true));
+  useMenuAction("tab.fill", fill.raise, tab.state === "live");
   useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
   useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
@@ -508,7 +485,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (asked !== null) {
       return;
     }
-    if (menu !== null || downloadsAt !== null || fill !== null || sitePermissions) {
+    if (menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions) {
       surfaced.current = true;
     }
     if (menu !== null) {
@@ -526,22 +503,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         })),
       );
       void overlay.open({ kind: "menu", actions: rows, width: 280 }, downloadsAt, { action: run, dismiss: () => setDownloadsAt(null) }).catch(failed);
-    } else if (fill !== null) {
-      const state = fill.state;
+    } else if (fill.state !== null) {
+      // The list opens under the toolbar's Chaavi key, at the page's top right corner.
+      const box = region.current?.getBoundingClientRect() ?? new DOMRect(window.innerWidth, 0, 0, 0);
       void overlay
-        .open({ kind: "fill", state, host: hostOf(), now: Date.now() }, fill.anchor, {
-          fill: async (item, confirmOrigin) => {
-            if (state.kind === "offer") {
-              await localFillSource(pointer.id, pageHost).fill(state.offer.offer, item, confirmOrigin);
-            }
-          },
-          action: (id) => {
-            if (id === "unlock") {
-              void confirmOwner("Unlock Chaavi to fill a login").then(() => raiseFill(), (error) => pushToast({ key: "web-fill", tone: "error", title: "Couldn’t unlock Chaavi", body: failureWords(error) }));
-            }
-          },
-          dismiss: () => setFill(null),
-        })
+        .open({ kind: "fill", state: fill.state, host: hostOf(), now: Date.now() }, new DOMRect(box.right - 332, box.top + 6, 1, 1), { fill: fill.fill, action: (id) => (id === "unlock" ? fill.unlock() : undefined), dismiss: fill.dismiss })
         .catch(failed);
     } else if (sitePermissions) {
       void overlay.open({ kind: "permissions", workspace: pointer.workspace_id }, null, { dismiss: () => setSitePermissions(false) }).catch(failed);
@@ -560,11 +526,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, downloadsAt, fill, sitePermissions, asked === null]);
-
-  // With the bar tucked the page sits above where its slot is drawn, by the bar's height.
-  const lift = taken && allowed && !shown ? Math.max(0, (region.current?.getBoundingClientRect().top ?? EDGE_PX) - (bar.current?.getBoundingClientRect().top ?? 0) - EDGE_PX) : 0;
-  useFieldChip({ tab: pointer.id, region, lift, host: hostOf(), field: fieldOf(pointer.id), busy: menu !== null || downloadsAt !== null || fill !== null || sitePermissions || asked !== null });
+  }, [menu, downloadsAt, fill.state, sitePermissions, asked === null]);
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
@@ -582,12 +544,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         downloads={localDownloads()}
         blocked={null}
         zoom={zoomOf(pointer.id)}
-        fillReady={tab.state === "live"}
         editRequest={editRequest}
         onNavigate={step}
         onGo={(url) => engine.control(tab.id, { op: "navigate", url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
         onFit={() => zoomBy(0)}
-        onFill={() => void raiseFill()}
+        onFill={tab.state === "live" ? fill.raise : undefined}
         onDownloads={setDownloadsAt}
         onMenu={setMenu}
         fullscreen={allowed}

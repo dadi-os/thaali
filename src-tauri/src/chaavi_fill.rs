@@ -1,23 +1,15 @@
-//! Chaavi fill for local pages. The secret is read from Chaavi here, in the Thaali process, and
-//! written straight into the page by a script; React only ever names the item and the kind. The
-//! values are never logged, never returned and never sent as an event: the command answers with
-//! the names of the fields it filled.
+//! Chaavi fill for local pages: one command for every item type, run only when the person asks for it. The
+//! values are read from Chaavi here, in the Thaali process, and written straight into the page by a script;
+//! React only ever names the item. The values are never logged, never returned and never sent as an event:
+//! the command answers with the names of the fields it filled. Nothing is ever filled by itself.
 
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
 
 use crate::net::MeshState;
 
 const CHAAVI_HOST: &str = "chaavi.dadi";
-
-#[derive(Deserialize, Debug, Clone, Copy)]
-#[serde(rename_all = "snake_case")]
-pub enum FillKind {
-    Login,
-    Card,
-    Totp,
-}
 
 #[derive(Serialize)]
 pub struct FillResult {
@@ -28,80 +20,18 @@ pub struct FillResult {
 /// The shared reading of a page's sign-in fields (`login_form.js`): the fill below, the page's form watcher and the save capture all use it.
 pub(crate) const LOGIN_FORM: &str = include_str!("login_form.js");
 
-/// The page-side half. It runs once, leaves no globals, refuses unless the page is still on `host`
-/// (or a subdomain of it), and returns only field names. `secrets` is a flat object of strings, or null to ask which login
-/// fields are there and still empty without filling anything. `auto` is a fill nobody asked for: it fills only a sign-in form
-/// (never a sign-up or change form), only empty fields, nothing when a field already holds something else, and nothing when the
-/// form posts to another site. No fill ever submits.
-const PAGE_SCRIPT: &str = r#"(() => {
-  const host = __HOST__, kind = __KIND__, secrets = __SECRETS__, auto = __AUTO__;
-  const page = location.hostname;
-  if (location.protocol !== "https:" && page !== "localhost" && page !== "127.0.0.1") return JSON.stringify({ error: "insecure_page" });
-  if (page !== host && !page.endsWith("." + host)) return JSON.stringify({ error: "origin_changed" });
-  const visible = (el) => { const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 4 && r.height > 4 && s.visibility !== "hidden" && s.display !== "none" && !el.disabled && !el.readOnly; };
-  // The fields of the page, also in open shadow roots and in frames of the same origin (a frame of another origin is not reachable from here).
-  const collect = (root, out) => {
-    for (const el of root.querySelectorAll("input,select,textarea")) out.push(el);
-    for (const el of root.querySelectorAll("*")) {
-      if (el.shadowRoot) collect(el.shadowRoot, out);
-      if (el.tagName === "IFRAME") { try { if (el.contentDocument) collect(el.contentDocument, out); } catch (e) { /* another origin */ } }
-    }
-    return out;
-  };
-  const token = (el) => (el.getAttribute("autocomplete") || "").toLowerCase().split(/\s+/);
-  const hint = (el) => ((el.name || "") + " " + (el.id || "") + " " + (el.getAttribute("aria-label") || "") + " " + (el.placeholder || "")).toLowerCase();
-  const set = (el, value) => {
-    const win = el.ownerDocument.defaultView || window;
-    const proto = el.tagName === "SELECT" ? win.HTMLSelectElement.prototype : el.tagName === "TEXTAREA" ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(proto, "value").set.call(el, value);
-    el.dispatchEvent(new win.Event("input", { bubbles: true, composed: true }));
-    el.dispatchEvent(new win.Event("change", { bubbles: true, composed: true }));
-  };
-  const filled = [], skipped = [];
-  const put = (name, el, value) => { if (el && value) { set(el, value); filled.push(name); } else { skipped.push(name); } };
-  const text = (el) => el.tagName === "INPUT" && ["text", "email", "tel", "search", ""].includes((el.type || "").toLowerCase());
-  if (kind === "login") {
-    const form = (__LOGIN_FORM__)(document);
-    const site = (h) => { const l = h.toLowerCase().split("."); return l.slice(l.length > 2 && l[l.length - 1].length === 2 && ["co", "com", "org", "net", "ac", "edu", "gov"].includes(l[l.length - 2]) ? -3 : -2).join("."); };
-    if (auto && ((form.kind !== "login" && form.kind !== "username") || (form.action !== null && site(form.action) !== site(page)))) return JSON.stringify({ filled, skipped: ["form"] });
-    const user = form.user && !form.user.readOnly ? form.user : null;
-    const pw = form.password || (auto ? null : form.current || form.fresh[0] || null);
-    if (secrets === null) return JSON.stringify({ empty: [["username", user], ["password", pw]].filter(([, el]) => el && el.value === "").map(([name]) => name) });
-    if (auto) {
-      // A field the person already typed in is theirs: a different value there means another account, and nothing is filled.
-      if ((user && user.value !== "" && user.value !== secrets.username) || (pw && pw.value !== "" && pw.value !== secrets.password)) return JSON.stringify({ filled, skipped: ["typed"] });
-      if (user && user.value === "") put("username", user, secrets.username);
-      if (pw && pw.value === "") put("password", pw, secrets.password);
-      return JSON.stringify({ filled, skipped });
-    }
-    put("username", user, secrets.username);
-    put("password", pw, secrets.password);
-    return JSON.stringify({ filled, skipped });
-  }
-  const inputs = collect(document, []).filter(visible);
-  if (kind === "totp") {
-    const code = inputs.find((el) => token(el).includes("one-time-code")) || inputs.find((el) => text(el) && /otp|code|token|verif/.test(hint(el)));
-    put("code", code, secrets.code);
-  } else if (kind === "card") {
-    const by = (t, re) => inputs.find((el) => token(el).includes(t)) || inputs.find((el) => re.test(hint(el)));
-    put("number", by("cc-number", /card.?num|cardnumber/), secrets.number);
-    put("name", by("cc-name", /card.?holder|name.?on/), secrets.name);
-    put("code", by("cc-csc", /cvv|cvc|csc|security.?code/), secrets.code);
-    const month = by("cc-exp-month", /exp.*month|month/), year = by("cc-exp-year", /exp.*year|year/), both = by("cc-exp", /expir|exp.?date|mm.?\/?.?yy/);
-    if (month && year) { put("month", month, secrets.month); put("year", year, secrets.year); }
-    else if (both) { put("expiry", both, secrets.month + "/" + secrets.year.slice(-2)); }
-  }
-  return JSON.stringify({ filled, skipped });
-})()"#;
+/// The page-side half of a fill (`fill_page.js`): one script for every item type. It answers with field names only.
+const FILL_PAGE: &str = include_str!("fill_page.js");
 
-/// The page script for one fill, with its placeholders filled in.
-pub(crate) fn page_script(host: &str, kind: &str, secrets: &Value, auto: bool) -> Result<String, String> {
-    Ok(PAGE_SCRIPT
+/// The page script for one fill, with its placeholders filled in. `values` null asks which fields the page has for `kind`; no `kind` asks which item types
+/// the page has fields for. The values go in last, so nothing in them is read as a placeholder.
+fn page_script(host: Option<&str>, kind: Option<&str>, values: &Value, custom: &[String]) -> String {
+    FILL_PAGE
         .replace("__LOGIN_FORM__", LOGIN_FORM)
-        .replace("__HOST__", &serde_json::to_string(host).map_err(|e| e.to_string())?)
-        .replace("__KIND__", &serde_json::to_string(kind).map_err(|e| e.to_string())?)
-        .replace("__AUTO__", if auto { "true" } else { "false" })
-        .replace("__SECRETS__", &secrets.to_string()))
+        .replace("__HOST__", &serde_json::json!(host).to_string())
+        .replace("__TYPE__", &serde_json::json!(kind).to_string())
+        .replace("__CUSTOM__", &serde_json::json!(custom).to_string())
+        .replace("__VALUES__", &values.to_string())
 }
 
 pub(crate) fn proxy_url(app: &AppHandle, path: &str) -> Result<String, String> {
@@ -136,23 +66,99 @@ fn text(value: &Value, key: &str) -> String {
     value.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
 }
 
-/// The secrets one fill needs, as a flat object of strings, from the Chaavi route for `kind`.
-async fn secrets(app: &AppHandle, item: &str, kind: FillKind) -> Result<Value, String> {
-    let id = urlencode(item);
-    Ok(match kind {
-        FillKind::Login => {
-            let v = chaavi_post(app, &format!("/v1/items/{id}/login")).await?;
-            serde_json::json!({ "username": text(&v, "username"), "password": text(&v, "password") })
+/// Asks Chaavi for JSON as Thaali. Chaavi answers a refusal as `{ error: { type, message } }`; its type is passed on (`vault_locked`, `not_found`, ...).
+async fn chaavi_json(app: &AppHandle, method: reqwest::Method, path: &str, body: Option<&Value>) -> Result<Value, String> {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let mut request = reqwest::Client::new().request(method, proxy_url(app, path)?).header("X-Dadi-Actor", "thaali").timeout(std::time::Duration::from_secs(8));
+    if let Some(body) = body {
+        request = request.json(body);
+    }
+    let response = request.send().await.map_err(|e| format!("chaavi_unreachable: {e}"))?;
+    let status = response.status();
+    let answer = response.json::<Value>().await;
+    if !status.is_success() {
+        let code = answer.ok().and_then(|v| v["error"]["type"].as_str().map(str::to_string)).unwrap_or_else(|| "chaavi_error".into());
+        return Err(format!("{code}: Chaavi answered {status}"));
+    }
+    answer.map_err(|_| "chaavi_error: Chaavi sent an unreadable answer".to_string())
+}
+
+/// What each item type keeps behind a reveal: the type, the secret (named as the page script names the field it fills) and the catalog flag that says the
+/// item holds one. A bank account's PIN is never written into a page.
+const REVEALED: [(&str, &str, &str); 9] = [
+    ("identity", "ssn", "hasSsn"),
+    ("identity", "passportNumber", "hasPassportNumber"),
+    ("identity", "licenseNumber", "hasLicenseNumber"),
+    ("bankAccount", "accountNumber", "hasAccountNumber"),
+    ("bankAccount", "iban", "hasIban"),
+    ("driversLicense", "licenseNumber", "hasLicenseNumber"),
+    ("passport", "passportNumber", "hasPassportNumber"),
+    ("passport", "nationalIdentificationNumber", "hasNationalIdentificationNumber"),
+    ("note", "notes", "hasNotes"),
+];
+
+/// One secret of item `id`, revealed.
+async fn reveal(app: &AppHandle, id: &str, body: Value) -> Result<Value, String> {
+    Ok(text(&chaavi_json(app, reqwest::Method::POST, &format!("/v1/items/{id}/reveal"), Some(&body)).await?, "value").into())
+}
+
+/// The values one fill writes, as a flat object of strings keyed as the page script names them. `entry` is the item as Chaavi lists it (no secret), `wants`
+/// the fields the page has for it: only a secret the page has a field for is read. A login is read from Chaavi's login and one-time-code routes and a card
+/// from its card route (each records the use); every other type from what the catalog lists, with its secrets revealed one at a time.
+async fn values(app: &AppHandle, id: &str, entry: &Value, kind: &str, wants: &[String]) -> Result<Value, String> {
+    let wanted = |name: &str| wants.iter().any(|w| w == name);
+    let mut out = serde_json::Map::new();
+    match kind {
+        "login" => {
+            if wanted("username") || wanted("password") {
+                let v = chaavi_post(app, &format!("/v1/items/{id}/login")).await?;
+                out.insert("username".into(), text(&v, "username").into());
+                out.insert("password".into(), text(&v, "password").into());
+            }
+            if wanted("code") && entry["login"]["hasTotp"].as_bool().unwrap_or(false) {
+                let v = chaavi_post(app, &format!("/v1/items/{id}/totp")).await?;
+                out.insert("code".into(), text(&v, "code").into());
+            }
         }
-        FillKind::Card => {
+        "card" => {
             let v = chaavi_post(app, &format!("/v1/items/{id}/card")).await?;
-            serde_json::json!({ "number": text(&v, "number"), "name": text(&v, "cardholderName"), "code": text(&v, "code"), "month": text(&v, "expMonth"), "year": text(&v, "expYear") })
+            for key in ["number", "cardholderName", "code", "expMonth", "expYear", "brand"] {
+                out.insert(key.into(), text(&v, key).into());
+            }
         }
-        FillKind::Totp => {
-            let v = chaavi_post(app, &format!("/v1/items/{id}/totp")).await?;
-            serde_json::json!({ "code": text(&v, "code") })
+        _ => {
+            if let Some(listed) = entry[kind].as_object() {
+                for (key, value) in listed {
+                    if let Some(said) = value.as_str() {
+                        out.insert(key.clone(), said.into());
+                    }
+                }
+            }
+            for (_, secret, held) in REVEALED.iter().filter(|(of, secret, _)| *of == kind && wanted(secret)) {
+                let has = if *held == "hasNotes" { &entry[*held] } else { &entry[kind][*held] };
+                if has.as_bool().unwrap_or(false) {
+                    out.insert((*secret).into(), reveal(app, id, serde_json::json!({ "field": secret })).await?);
+                }
+            }
         }
-    })
+    }
+    for field in entry["fields"].as_array().into_iter().flatten() {
+        let name = text(field, "name");
+        let key = format!("custom:{name}");
+        if !wanted(&key) {
+            continue;
+        }
+        match field["type"].as_str() {
+            Some("text") => {
+                out.insert(key, text(field, "value").into());
+            }
+            Some("hidden") if field["hasValue"].as_bool().unwrap_or(false) => {
+                out.insert(key, reveal(app, id, serde_json::json!({ "field": "custom", "name": name })).await?);
+            }
+            _ => {}
+        }
+    }
+    Ok(Value::Object(out))
 }
 
 pub(crate) fn urlencode(s: &str) -> String {
@@ -160,27 +166,34 @@ pub(crate) fn urlencode(s: &str) -> String {
 }
 
 /// Runs `script` in the tab's top document and reads back the JSON object it returned.
-async fn run_page(app: &AppHandle, tab: &str, host: &str, script: String) -> Result<Value, String> {
+async fn run_page(app: &AppHandle, tab: &str, script: String) -> Result<Value, String> {
     let answer = crate::browser::browser_eval(app.clone(), tab.to_string(), script).await?;
     // `answer` is the JSON-encoded string the script returned: names only.
     let inner: String = serde_json::from_str(&answer).map_err(|_| "fill_failed: the page gave no answer".to_string())?;
     let parsed: Value = serde_json::from_str(&inner).map_err(|_| "fill_failed: the page gave no answer".to_string())?;
-    if let Some(error) = parsed.get("error").and_then(Value::as_str) {
-        return Err(format!("{error}: the page is no longer on {host}"));
+    match parsed.get("error").and_then(Value::as_str) {
+        Some("insecure_page") => Err("insecure_page: Chaavi fills only pages served over https".into()),
+        Some(error) => Err(format!("{error}: the page moved to another site")),
+        None => Ok(parsed),
     }
-    Ok(parsed)
 }
 
 fn names(parsed: &Value, key: &str) -> Vec<String> {
     parsed.get(key).and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect()).unwrap_or_default()
 }
 
-/// Fills `item` into the lit tab `tab`, which must still be on `host` (or a subdomain). Never submits. `auto` is the fill a page's sign-in form gets by
-/// itself: the page is first asked, without any secret, whether it has an empty username or password to fill, and Chaavi is read (and the use recorded)
-/// only when it has; fields already holding something are never overwritten.
+/// The Chaavi item types the lit tab's page has fields for (`login`, `card`, `identity`, ...), read from the page without any secret, so the fill list can
+/// put what the page asks for first.
 #[tauri::command]
-pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: String, item: String, kind: FillKind, host: String, auto: Option<bool>) -> Result<FillResult, String> {
-    let auto = auto.unwrap_or(false) && matches!(kind, FillKind::Login);
+pub async fn browser_fillable(app: AppHandle, tab: String) -> Result<Vec<String>, String> {
+    Ok(names(&run_page(&app, &tab, page_script(None, None, &Value::Null, &[])).await?, "has"))
+}
+
+/// Fills the Chaavi item `item`, of whatever type, into the lit tab `tab`, which must still be on `host` (or a subdomain): the site the person was shown.
+/// The page is first asked, without any secret, which fields it has for the item; only those are read from Chaavi and written straight into the page, and
+/// the use is recorded. A page with no field for the item reads nothing and answers with nothing filled. Never submits.
+#[tauri::command]
+pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: String, item: String, host: String) -> Result<FillResult, String> {
     if host.is_empty() || host.contains('"') {
         return Err("invalid_request: the page host is missing".into());
     }
@@ -193,18 +206,26 @@ pub async fn browser_fill(app: AppHandle, _mesh: State<'_, MeshState>, tab: Stri
     if page != host && !page.ends_with(&format!(".{host}")) {
         return Err(format!("origin_changed: the page is no longer on {host}"));
     }
-    let kind_name = format!("{kind:?}").to_lowercase();
-    if auto {
-        let probe = run_page(&app, &tab, &host, page_script(&host, &kind_name, &Value::Null, true)?).await?;
-        if names(&probe, "empty").is_empty() {
-            return Ok(FillResult { filled: Vec::new(), skipped: names(&probe, "skipped") });
-        }
+    let id = urlencode(&item);
+    let entry = chaavi_json(&app, reqwest::Method::GET, &format!("/v1/items/{id}"), None).await?;
+    let kind = text(&entry, "type");
+    let custom: Vec<String> = entry["fields"].as_array().into_iter().flatten().filter(|f| matches!(f["type"].as_str(), Some("text" | "hidden"))).map(|f| text(f, "name")).collect();
+    let probe = run_page(&app, &tab, page_script(Some(&host), Some(&kind), &Value::Null, &custom)).await?;
+    let wants = names(&probe, "wants");
+    if wants.is_empty() {
+        return Ok(FillResult { filled: Vec::new(), skipped: Vec::new() });
     }
-    let values = secrets(&app, &item, kind).await?;
-    let parsed = run_page(&app, &tab, &host, page_script(&host, &kind_name, &values, auto)?).await?;
+    let values = values(&app, &id, &entry, &kind, &wants).await?;
+    let parsed = run_page(&app, &tab, page_script(Some(&host), Some(&kind), &values, &custom)).await?;
     let filled = names(&parsed, "filled");
-    if matches!(kind, FillKind::Login) && filled.iter().any(|f| f == "password") {
+    if kind == "login" && filled.iter().any(|f| f == "password") {
         remember_fill(&tab, &item, text(&values, "password").as_str());
+    }
+    // Chaavi's login, card and one-time-code routes record the use themselves; a fill of any other type is recorded here, as a fill.
+    if !filled.is_empty() && kind != "login" && kind != "card" {
+        if let Err(e) = chaavi_json(&app, reqwest::Method::POST, &format!("/v1/items/{id}/used"), Some(&serde_json::json!({ "how": "autofill" }))).await {
+            crate::logutil::emit_with("warn", &format!("the fill was not recorded as a use: {e}"), Some("fill_use_unrecorded"));
+        }
     }
     Ok(FillResult { filled, skipped: names(&parsed, "skipped") })
 }
@@ -317,7 +338,6 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 frames.lock().unwrap().top = v["frame"]["id"].as_str().map(str::to_string);
                 if let Some(tab_id) = tab.get() {
                     PAGES.lock().unwrap_or_else(|e| e.into_inner()).entry(tab_id.clone()).or_default().password_shown = false;
-                    crate::browser::emit_login_form(&handle, &tab_id, "");
                     crate::passkey::navigated(&handle, &tab_id);
                     after_navigation(&handle, &tab_id);
                 }
@@ -333,6 +353,11 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 }
             }
             "Runtime.executionContextsCleared" => frames.lock().unwrap().contexts.clear(),
+            "WebAuthn.credentialAdded" => {
+                if let Some(tab_id) = tab.get() {
+                    crate::passkey::made(&handle, &tab_id, &v);
+                }
+            }
             "Runtime.bindingCalled" => {
                 if v["name"] != name {
                     return;
@@ -358,17 +383,13 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                     return;
                 }
                 match c["t"].as_str() {
-                    Some("field") => return crate::browser::emit_field(&handle, &tab_id, &c),
                     Some("paint") => return crate::browser::mark_painted(&handle, &tab_id),
                     Some("pagedown") => return crate::browser::emit_page_down(&handle, &tab_id),
-                    Some("field_blur") => return crate::browser::emit_field_blur(&handle, &tab_id),
-                    Some("chipkey") => return crate::browser::emit_chip_key(&handle, &tab_id, c["key"].as_str().unwrap_or_default()),
                     // Carries the nonce, as a chord does: a page that found the binding cannot claim the window by saying it is full screen.
                     Some("fullscreen") if c["n"] == nonce.as_str() => return crate::browser::emit_page_fullscreen(&handle, &tab_id, c["on"].as_bool().unwrap_or(false)),
                     Some("form") => {
-                        let form = c["form"].as_str().filter(|f| ["login", "username", "new"].contains(f)).unwrap_or_default();
                         PAGES.lock().unwrap_or_else(|e| e.into_inner()).entry(tab_id.clone()).or_default().password_shown = c["password"].as_bool().unwrap_or(false);
-                        return crate::browser::emit_login_form(&handle, &tab_id, form);
+                        return;
                     }
                     // The submitted form went away without a navigation (a single-page sign-in moved on).
                     Some("login_done") => return offer(&handle, &tab_id),
@@ -477,4 +498,26 @@ pub async fn browser_save_login(app: AppHandle, tab: String, item: Option<String
 #[tauri::command]
 pub fn browser_drop_login(state: State<'_, crate::browser::BrowserState>, tab: String) {
     state.logins.lock().unwrap().remove(&tab);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_script_fills_every_placeholder_and_leaves_values_alone() {
+        let values = serde_json::json!({ "password": "__HOST__ __TYPE__ __CUSTOM__" });
+        let script = page_script(Some("example.test"), Some("login"), &values, &["Member id".to_string()]);
+        assert!(script.contains(r#""password":"__HOST__ __TYPE__ __CUSTOM__""#));
+        assert!(script.contains(r#"["Member id"]"#));
+        let survey = page_script(None, None, &Value::Null, &[]);
+        for placeholder in ["(__LOGIN_FORM__)", "__HOST__", "__TYPE__", "__CUSTOM__", "__VALUES__"] {
+            assert!(!survey.contains(placeholder), "{placeholder} is left in the script");
+        }
+    }
+
+    #[test]
+    fn the_bank_pin_and_private_key_are_never_read_for_a_page() {
+        assert!(REVEALED.iter().all(|(_, secret, _)| !["pin", "privateKey", "password", "totp", "number", "code"].contains(secret)));
+    }
 }

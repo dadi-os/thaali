@@ -12,23 +12,19 @@ import { useConnection } from "../../../shared/hooks/useConnection";
 import { useSize } from "../../../shared/hooks/useSize";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
-import type { NasWebDownload, NasWebFieldFocus, NasWebRect, NasWebTab, NasWebTree } from "../../../types/nas";
+import type { NasWebDownload, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { folderIdOf, isSystemOwned, siblingsOf, visualTabs } from "../tree";
 import { Toolbar } from "./chrome";
-import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, pictureRect, stepZoom, zoomTo, type Size, type View } from "./fit";
-import { FillPopover, type FillState } from "./FillPopover";
-import { installedFillSource, planFill } from "./fill";
+import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, stepZoom, zoomTo, type Size, type View } from "./fit";
 import { useInterrupt } from "./interrupt";
-import { FilledMark, InputNotice, StatusLayer } from "./notices";
+import { InputNotice, StatusLayer } from "./notices";
 import { PromptSurface } from "./prompts";
 import { viewerStatus } from "./status";
-import { useDownloads, useFieldFocus, usePrompts } from "./useTabData";
+import { useDownloads, usePrompts } from "./useTabData";
 import { useViewerSession } from "./useViewerSession";
 import { menuActions, pageActions, type ViewerActionDeps } from "./viewerActions";
 import { Viewport } from "./Viewport";
-
-type FillOpen = { state: FillState; anchor: DOMRect; focus: NasWebFieldFocus };
 
 /**
  * One tab, whoever's it is, as the page region beside the sidebar: a toolbar with the address bar on one line, and the page's picture (fitted, with black bars, zoomable) with the prompt it is waiting on. Both
@@ -42,7 +38,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const interrupt = useInterrupt(tab);
   const prompts = usePrompts(tab.id);
   const downloads = useDownloads(tab.id);
-  const focus = useFieldFocus(tab.id);
   const owned = isSystemOwned(tree, tab.workspace_id);
   const live = tab.state === "live";
   const { session, state } = useViewerSession(tab.id, live);
@@ -56,12 +51,9 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     setView(FITTED);
     setPage(PAGE_SIZE);
   }, [tab.id]);
-  const rect = pictureRect(region, page, view);
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const [list, setList] = useState<DOMRect | null>(null);
   const [editRequest, setEditRequest] = useState(0);
-  const [fill, setFill] = useState<FillOpen | null>(null);
-  const source = installedFillSource();
   const prompt = prompts[0];
 
   const working = tab.driving !== undefined;
@@ -127,46 +119,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
 
-  const [filled, setFilled] = useState<NasWebRect | null>(null);
-  const toRegion = (box: NasWebRect): NasWebRect => ({ x: rect.x + box.x * rect.scale, y: rect.y + box.y * rect.scale, width: box.width * rect.scale, height: box.height * rect.scale });
-  const raise = async (focused: NasWebFieldFocus, fromKey = false) => {
-    const bounds = boxRef.current?.getBoundingClientRect();
-    if (source === null || bounds === undefined) {
-      return;
-    }
-    const at = toRegion(focused.rect);
-    const anchor = new DOMRect(bounds.left + at.x, bounds.top + at.y, at.width, at.height);
-    try {
-      const offer = await source.offer(focused);
-      const plan = planFill(focused.kind, offer.items);
-      if (plan.kind === "auto") {
-        await source.fill(offer.offer, plan.item);
-        setFilled(focused.rect);
-      } else if (plan.kind === "choose") {
-        setFill({ anchor, focus: focused, state: { kind: "offer", offer } });
-      } else if (fromKey) {
-        setFill({ anchor, focus: focused, state: { kind: "offer", offer } });
-      }
-    } catch (error) {
-      if (fromKey || webErrorType(error) === "unconfigured") {
-        setFill({ anchor, focus: focused, state: { kind: webErrorType(error) === "unconfigured" ? "unconfigured" : "unreachable" } });
-      }
-    }
-  };
-  useEffect(() => {
-    setFilled(null);
-    if (focus !== null && status.kind === "live" && prompt === undefined && !working) {
-      void raise(focus);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus]);
-  useEffect(() => {
-    if (filled === null) {
-      return undefined;
-    }
-    const timer = setTimeout(() => setFilled(null), 2400);
-    return () => clearTimeout(timer);
-  }, [filled]);
   useEffect(() => setView((held) => clampView(region, page, held)), [region, page]);
 
   const finished = (download: NasWebDownload) => download.state === "done" && download.path !== undefined;
@@ -190,12 +142,10 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
         downloads={downloads}
         blocked={blocked}
         zoom={view.zoom}
-        fillReady={source !== null && focus !== null && status.kind === "live" && !working}
         editRequest={editRequest}
         onNavigate={step}
         onGo={(url) => navigate({ url })}
         onFit={fit}
-        onFill={() => focus !== null && void raise(focus, true)}
         onDownloads={setList}
         onMenu={setMenu}
         onLeave={() => setOpenTab(null)}
@@ -217,24 +167,9 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
         onWake={() => void wake()}
       >
         <StatusLayer status={status} onWake={() => void wake()} onRetry={() => session?.retry()} />
-        {filled === null ? null : <FilledMark rect={toRegion(filled)} />}
         <InputNotice inputDown={state?.inputDown === true} />
         <AnimatePresence>{prompt === undefined ? null : <PromptSurface key={prompt.id} tab={tab.id} prompt={prompt} />}</AnimatePresence>
       </Viewport>
-      {fill === null ? null : (
-        <FillPopover
-          state={fill.state}
-          anchor={fill.anchor}
-          host={new URL(tab.url, "http://invalid").host}
-          now={Date.now()}
-          onFill={async (item, confirmOrigin) => {
-            if (fill.state.kind === "offer") {
-              await source?.fill(fill.state.offer.offer, item, confirmOrigin);
-            }
-          }}
-          onDismiss={() => setFill(null)}
-        />
-      )}
       <AnchoredMenu actions={menuActions(tab, deps)} anchor={menu} onClose={() => setMenu(null)} width={220} />
       <AnchoredMenu actions={downloadActions} anchor={list} onClose={() => setList(null)} width={260} />
     </div>

@@ -1,5 +1,33 @@
 import type { ChaaviItem, ChaaviUri } from "../../../types/chaavi";
-import { matchOf, registrableDomain } from "./fillSource";
+
+/** Second-level labels under which a registered name takes three labels (`example.co.uk`); the few that matter, since there is no public-suffix list in the app. */
+const SECOND_LEVEL = new Set(["co", "com", "org", "net", "ac", "edu", "gov"]);
+
+/** The registrable domain of a host: `auth.msu.edu` and `student.msu.edu` are both `msu.edu`; `www.bbc.co.uk` is `bbc.co.uk`. An address (IP) or a name with no dot is its own. */
+export function registrableDomain(host: string): string {
+  const name = host.toLowerCase().replace(/\.$/, "");
+  if (/^[\d.]+$/.test(name) || name.includes(":") || !name.includes(".")) {
+    return name;
+  }
+  const labels = name.split(".");
+  const take = labels.length > 2 && labels[labels.length - 1]!.length === 2 && SECOND_LEVEL.has(labels[labels.length - 2]!) ? 3 : 2;
+  return labels.slice(-take).join(".");
+}
+
+/** How a saved address relates to the page's host: the same host, another host under the same registrable domain (a sign-in page of the same institution), or another site. */
+export function matchOf(pageHost: string, savedUri: string): "exact" | "parent" | "other" {
+  let saved: string;
+  try {
+    saved = new URL(savedUri.includes("://") ? savedUri : `https://${savedUri}`).hostname.replace(/^www\./, "");
+  } catch {
+    return "other";
+  }
+  const page = pageHost.replace(/^www\./, "");
+  if (saved === page) {
+    return "exact";
+  }
+  return registrableDomain(saved) === registrableDomain(page) ? "parent" : "other";
+}
 
 /** A Chaavi login item. */
 export type LoginItem = Extract<ChaaviItem, { type: "login" }>;
@@ -7,14 +35,14 @@ export type LoginItem = Extract<ChaaviItem, { type: "login" }>;
 const logins = (items: readonly ChaaviItem[]): LoginItem[] => items.filter((item): item is LoginItem => item.type === "login");
 
 /** Pages a fill may go to: https, or plain http on this machine's own loopback. */
-function fillable(page: URL): boolean {
+export function fillable(page: URL): boolean {
   return page.protocol === "https:" || (page.protocol === "http:" && (page.hostname === "localhost" || page.hostname === "127.0.0.1"));
 }
 
 /**
- * Whether a saved website covers the page for a fill nobody asked for, by the rule saved with it (the Bitwarden ones): `default` and `domain` the same
- * registrable domain, `host` the same host and port, `startsWith` and `exact` the address itself. A `regex` or `never` rule never fills by itself, nor does
- * an http page for a website saved as https.
+ * Whether a saved website covers the page, by the rule saved with it (the Bitwarden ones): `default` and `domain` the same registrable domain, `host` the
+ * same host and port, `startsWith` and `exact` the address itself. A `regex` or `never` rule covers nothing, nor does a website saved as https cover an
+ * http page. A login that covers the page is offered as this site's; any other is another site's, and asks before it fills.
  */
 export function uriCovers(page: URL, saved: ChaaviUri): boolean {
   if (saved.match === "never" || saved.match === "regex") {
@@ -41,21 +69,6 @@ export function uriCovers(page: URL, saved: ChaaviUri): boolean {
   }
 }
 
-/** The one login to fill into the page at `pageUrl` without asking: the only login with a password whose website covers the page. Several, or none, fill nothing. */
-export function autofillItem(pageUrl: string, items: readonly ChaaviItem[]): LoginItem | null {
-  let page: URL;
-  try {
-    page = new URL(pageUrl);
-  } catch {
-    return null;
-  }
-  if (!fillable(page)) {
-    return null;
-  }
-  const covering = logins(items).filter((item) => item.login.hasPassword && item.login.uris.some((uri) => uriCovers(page, uri)));
-  return covering.length === 1 ? covering[0]! : null;
-}
-
 /**
  * The Chaavi logins whose passkey can answer a page's request for the site `rpId`: the passkey is for exactly that site and, when the site named the
  * credentials it accepts (`allow`), is one of them. Chaavi serves a login's first passkey, so that is the one looked at.
@@ -65,6 +78,28 @@ export function passkeyItems(ask: { rpId: string; allow: readonly string[] }, it
     const [passkey] = item.login.passkeys;
     return passkey !== undefined && passkey.rpId === ask.rpId && (ask.allow.length === 0 || ask.allow.includes(passkey.credentialId));
   });
+}
+
+/**
+ * Where a new passkey for the page at `pageUrl` could be kept besides a new login: the Chaavi logins whose website covers the page and that hold no passkey
+ * yet (a login keeps one passkey, and a new one never replaces it). A login with the passkey's account name comes first.
+ */
+export function passkeyHomes(pageUrl: string, userName: string, items: readonly ChaaviItem[]): LoginItem[] {
+  let page: URL;
+  try {
+    page = new URL(pageUrl);
+  } catch {
+    return [];
+  }
+  const same = (item: LoginItem) => (item.login.username ?? "").toLowerCase() === userName.toLowerCase();
+  return logins(items)
+    .filter((item) => item.login.passkeys.length === 0 && item.login.uris.some((uri) => uriCovers(page, uri)))
+    .sort((a, b) => Number(same(b)) - Number(same(a)));
+}
+
+/** Whether Chaavi already holds one of the passkeys the site says the account has (`exclude`), for the site `rpId`: the site wants no second one. */
+export function holdsPasskey(ask: { rpId: string; exclude: readonly string[] }, items: readonly ChaaviItem[]): boolean {
+  return logins(items).some((item) => item.login.passkeys.some((passkey) => passkey.rpId === ask.rpId && ask.exclude.includes(passkey.credentialId)));
 }
 
 /** A login a page submitted and moved on from; `change` when it was a password change form and the password is the new one. */

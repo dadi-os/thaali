@@ -198,13 +198,13 @@ export type ToolbarProps = {
   blocked: string | null;
   /** How far the picture is zoomed, as a multiple of the fitted size. */
   zoom: number;
-  fillReady: boolean;
   /** Counts requests to start typing an address (`mod+l`). */
   editRequest: number;
   onNavigate: (action: "back" | "forward" | "reload" | "stop") => void;
   onGo: (url: string) => Promise<void>;
   onFit: () => void;
-  onFill: () => void;
+  /** Opens the Chaavi fill list; absent where a page cannot be filled (a page on the box, one not open yet). */
+  onFill?: () => void;
   onDownloads: (anchor: DOMRect) => void;
   onMenu: (anchor: DOMRect) => void;
   /** Leaves the page region for the app behind it; the tab stays open in the sidebar. In full screen it leaves full screen instead. */
@@ -232,7 +232,7 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 }
 
 /** Back, forward and reload (stop while loading), the address bar, and on its right the zoom (only while zoomed), the fill key, downloads, the menu and, last, the X that returns to Dadi (over a full-screen tab, the way out of full screen). A thin bar under it runs while the page loads. */
-export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing }: ToolbarProps) {
+export function Toolbar({ tab, downloads, blocked, zoom, editRequest, onNavigate, onGo, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false, onEditing }: ToolbarProps) {
   return (
     <div data-web-toolbar="" className="relative flex h-11 flex-none items-center gap-0.5 px-2">
       <IconButton icon="back" label="Back" disabled={blocked !== null || !tab.can_back} title={blocked ?? "Back"} onClick={() => onNavigate("back")} />
@@ -244,7 +244,7 @@ export function Toolbar({ tab, downloads, blocked, zoom, fillReady, editRequest,
           {`${Math.round(zoom * 100)}%`}
         </button>
       )}
-      {fillReady ? <IconButton icon="key" label="Fill from Chaavi" onClick={onFill} /> : null}
+      {onFill === undefined ? null : <IconButton icon="key" label="Fill from Chaavi" title={`Fill from Chaavi (${navigator.platform.startsWith("Mac") ? "⌘" : "Ctrl+"}\\)`} onClick={onFill} />}
       {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
       <IconButton icon="dots" label="Page menu" iconSize={20} className="more-btn" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
       {fullscreen ? <IconButton icon="restore" label="Exit full screen" iconSize={16} className="ml-1" onClick={onLeave} /> : <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />}

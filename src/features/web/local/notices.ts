@@ -74,3 +74,26 @@ export function passkeyPrompt(site: string, choices: PasskeyChoice[], tab: strin
     onDismiss: answers.refuse,
   };
 }
+
+/** How many logins a new passkey is offered to besides a new one: the prompt is a row of buttons. */
+const HOMES_SHOWN = 2;
+
+/**
+ * A page's request to make a passkey, asked under the address bar. It stays until answered: the page is waiting. The passkey goes on a Chaavi login of
+ * the site that has none yet (one button each, the first `HOMES_SHOWN`) or on a new login; Not now, or leaving it, refuses the request.
+ */
+export function passkeySavePrompt(site: string, account: string, homes: { item: string; name: string }[], tab: string, answers: { into: (item: string) => void; fresh: () => void; refuse: () => void }): PromptInput {
+  const shown = homes.slice(0, HOMES_SHOWN);
+  return {
+    key: passkeyKey(tab),
+    module: "chaavi",
+    title: `Save a passkey for ${site} in Chaavi?`,
+    ...(account === "" ? {} : { body: account }),
+    actions: [
+      ...shown.map((home, i) => ({ label: `Add to ${home.name}`, fill: i === 0, run: () => answers.into(home.item) })),
+      { label: "New login", fill: shown.length === 0, run: answers.fresh },
+      { label: "Not now", run: answers.refuse },
+    ],
+    onDismiss: answers.refuse,
+  };
+}

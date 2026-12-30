@@ -106,6 +106,7 @@
         { "id": "file.reveal", "text": "Reveal in File Tree", "accel": "CmdOrCtrl+Shift+E" },
         { "id": "file.searchInFiles", "text": "Search in Files", "accel": "CmdOrCtrl+Alt+F" },
         { "id": "terminal.clear", "text": "Clear Terminal", "accel": "CmdOrCtrl+Alt+K" },
+        { "id": "tab.fill", "text": "Fill from Chaavi…", "accel": "CmdOrCtrl+\\" },
         { "id": "site.permissions", "text": "Site Permissions…" },
         {
           "id": "menu.searchEngine",

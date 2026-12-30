@@ -138,7 +138,7 @@ pub async fn overlay_place(app: AppHandle, state: State<'_, OverlayState>, id: S
     }
     if before.is_none() {
         wv.show().map_err(|e| e.to_string())?;
-        // A notice or a suggestion beside a field never takes the keyboard from the page under it.
+        // A notice never takes the keyboard from the page under it.
         if focus.unwrap_or(true) {
             wv.set_focus().map_err(|e| e.to_string())?;
         }

@@ -107,15 +107,6 @@ export function InputNotice({ inputDown }: { inputDown: boolean }) {
   return inputDown ? <Pill>Input is not reaching the page</Pill> : null;
 }
 
-/** The quiet sign that Chaavi filled the field: a small key at its right edge that fades by itself. The value is never shown. */
-export function FilledMark({ rect }: { rect: { x: number; y: number; width: number; height: number } }) {
-  return (
-    <motion.span {...FADE} role="status" aria-label="Filled from Chaavi" className="pointer-events-none absolute flex size-5 items-center justify-center rounded-full bg-sage-fill text-sage-text" style={{ left: rect.x + rect.width - 26, top: rect.y + (rect.height - 20) / 2 }}>
-      <Icon name="key" size={11} />
-    </motion.span>
-  );
-}
-
 /** What a crash reason from Nas (`process_exit`, `oom`) says to a person. */
 function crashDetail(reason: string | null | undefined): string | undefined {
   if (reason === "process_exit") {

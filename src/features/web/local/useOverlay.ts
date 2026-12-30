@@ -2,9 +2,8 @@ import { useEffect, useRef } from "react";
 import { logLine } from "../../../shared/lib/log";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { tidyActions } from "../../../shared/interaction/actions";
-import { closeOverlay, onOverlayEvent, openOverlay, overlaysAvailable, sendOverlayReply, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
+import { closeOverlay, onOverlayEvent, openOverlay, overlaysAvailable, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
 import { replayPageKey } from "./pageKeys";
-import type { NasWebFillItem } from "../../../types/nas";
 
 /** What happens when the surface reports something. */
 export type OverlayHandlers = {
@@ -12,8 +11,8 @@ export type OverlayHandlers = {
   action?: (id: string) => void;
   /** The screen share question was answered. */
   answer?: (share: boolean) => void;
-  /** A Chaavi item was chosen; a rejection is shown in the popover. */
-  fill?: (item: NasWebFillItem, confirmOrigin?: string) => Promise<void>;
+  /** A Chaavi item was chosen to fill the page with, by id; the list has already asked to go. */
+  fill?: (item: string) => void;
   /** A toast in the stack reported a press, a close or a click. */
   toast?: (toast: number, op: "press" | "close" | "activate" | "submit", index?: number, value?: string) => void;
   /** The last toast has left the stack. */
@@ -82,11 +81,8 @@ export function useOverlay(name: string, warm = false) {
         replayPageKey(event.key);
       } else if (event.type === "toast") {
         current.toast?.(event.toast, event.op, event.index, event.value);
-      } else if (current.fill !== undefined) {
-        void current.fill(event.item, event.confirmOrigin).then(
-          () => sendOverlayReply({ id, request: event.request, error: null }),
-          (error) => sendOverlayReply({ id, request: event.request, error: error instanceof Error ? error.message : String(error) }),
-        );
+      } else {
+        current.fill?.(event.item);
       }
     });
     return () => {

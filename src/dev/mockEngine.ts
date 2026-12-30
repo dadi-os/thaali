@@ -77,6 +77,7 @@ export function installMockEngine(setEngine: (engine: BrowserEngine) => void): v
     answerDisplay: async () => undefined,
     dropLogin: async () => undefined,
     answerPasskey: async () => undefined,
+    makePasskey: async () => undefined,
     evaluate: async () => "false",
     snapshot: async (tab) => paint(tab),
     subscribe: async (listener) => {

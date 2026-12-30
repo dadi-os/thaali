@@ -7,5 +7,3 @@ export const webPromptsKey = (tab: string) => ["nas", "web", "prompts", tab] as 
 /** Everything the downloads of every tab have reported, by download id. */
 export const WEB_DOWNLOADS_KEY = ["nas", "web", "downloads"] as const;
 
-/** The fill offer raised by the last field a tab's user focused. */
-export const webFieldKey = (tab: string) => ["nas", "web", "field", tab] as const;

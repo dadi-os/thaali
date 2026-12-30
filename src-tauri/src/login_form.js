@@ -1,4 +1,4 @@
-// Login form detection: the one reading of a page's sign-in fields that the fill, the page's form watcher (`fields.js`) and the
+// Login form detection: the one reading of a page's sign-in fields that the fill (`fill_page.js`), the page's form watcher (`form_watch.js`) and the
 // save capture (`login_capture.js`) share, so each finds the same username and password. It is an expression, spliced into each
 // script in place of `__LOGIN_FORM__`; it leaves no global.
 // It looks at the visible inputs of `doc`, its open shadow roots and its frames of the same origin (another origin is out of reach).
