@@ -23,7 +23,8 @@ vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ clos
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t), dismissToastKey: () => undefined }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
-import { markDim, markLit } from "../local/store";
+import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
+import { litPage, markDim, markLit, shuttingOf } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 import { useWebActions, type WebActions } from "./useWebActions";
 import { withQueued } from "./useWebTree";
@@ -142,19 +143,158 @@ describe("useWebActions", () => {
     expect(createTab).toHaveBeenLastCalledWith("other-workspace", { url: "https://news.example/story" });
   });
 
-  it("moves a tab to another workspace as a temporary tab, and Undo puts it back pinned in its folder", async () => {
-    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [{ ...tab("a", true, 0), folder_id: "f1" }, tab("b", false, 1)] });
-    moveTab.mockResolvedValue({ tab: { ...tab("a2", false, 0), workspace_id: "other" }, reopened: true, previous_id: "a" });
-    await actions.moveTab("a", "other");
-    expect(moveTab).toHaveBeenCalledWith("a", { workspace_id: "other", pinned: false });
-    await undoLast();
-    expect(moveTab).toHaveBeenLastCalledWith("a2", { workspace_id: "w", pinned: true, folder_id: "f1" });
+});
+
+describe("moving a tab to another workspace", () => {
+  const two: NasWebTree = { ...tree, workspaces: [fixtureWorkspace("w", "W", 0), fixtureWorkspace("v", "V", 1)], folders: [{ id: "f1", workspace_id: "w", name: "Course", order: 0 }] };
+  const local = (id: string, pinned: boolean, order: number, extra: Partial<NasWebTab> = {}): NasWebTab => ({ ...tab(id, pinned, order), where: "local", ...extra });
+  const shown = () => withQueued(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!);
+  const placeOf = (id: string) => {
+    const { workspace_id, pinned, folder_id, order, pinned_url } = shown().tabs.find((t) => t.id === id)!;
+    return { workspace_id, pinned, folder_id, order, pinned_url };
+  };
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 10));
+  beforeEach(() => {
+    setOpenTab(null);
+    engineClose.mockClear();
+    patchLocal.mockReset().mockResolvedValue({});
+    markDim("a");
   });
 
-  it("does not move a tab optimistically and throws so the caller can say why", async () => {
-    moveTab.mockRejectedValue(new Error("busy"));
-    await expect(actions.moveTab("a", "other")).rejects.toThrow("busy");
-    expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.map((t) => t.id)).toEqual(["a", "b"]);
+  it("shows a pinned tab pinned there at once, at the root with its bookmark, keeps it there over a tree read before the box heard, and takes the sidebar along when it is the open tab", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [local("a", true, 0, { folder_id: "f1", pinned_url: "https://a.example/home" }), local("b", false, 0), { ...local("c", false, 0), workspace_id: "v" }, { ...local("d", true, 0), workspace_id: "v" }] });
+    const stale = client.getQueryData<NasWebTree>(WEB_TREE_KEY)!;
+    let answer: (moved: unknown) => void = () => undefined;
+    moveTab.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const follow = vi.fn();
+    setOpenTab("a");
+    await actions.moveTab("a", "v", follow);
+    expect(placeOf("a")).toEqual({ workspace_id: "v", pinned: true, folder_id: undefined, order: 1, pinned_url: "https://a.example/home" });
+    expect(placeOf("c")).toMatchObject({ pinned: false, order: 0 });
+    expect(follow.mock.calls).toEqual([["w", "v"]]);
+    expect(getOpenTab()).toBe("a");
+    expect(moveTab).toHaveBeenCalledWith("a", { workspace_id: "v", pinned: true });
+    client.setQueryData(WEB_TREE_KEY, stale);
+    expect(placeOf("a")).toMatchObject({ workspace_id: "v", pinned: true });
+    answer({ tab: { ...local("a", true, 1, { pinned_url: "https://a.example/home" }), workspace_id: "v" }, reopened: false });
+    await settled();
+    expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.find((t) => t.id === "a")!.workspace_id).toBe("v");
+    expect(toasts).toEqual([]);
+  });
+
+  it("leaves the sidebar where it is when the tab is not the open one, and a temporary tab stays temporary and lands last", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [local("a", false, 0), local("b", false, 1), { ...local("c", false, 0), workspace_id: "v" }] });
+    moveTab.mockResolvedValue({ tab: {}, reopened: false });
+    const follow = vi.fn();
+    setOpenTab("b");
+    await actions.moveTab("a", "v", follow);
+    expect(placeOf("a")).toMatchObject({ workspace_id: "v", pinned: false, order: 1 });
+    expect(moveTab).toHaveBeenCalledWith("a", { workspace_id: "v", pinned: false });
+    expect(follow).not.toHaveBeenCalled();
+    await settled();
+  });
+
+  it("is undone through the queue to its workspace, folder, tier, place and bookmark", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [local("z", true, 0, { folder_id: "f1" }), local("a", true, 1, { folder_id: "f1", pinned_url: "https://a.example/home" }), local("b", false, 0)] });
+    moveTab.mockResolvedValue({ tab: {}, reopened: false });
+    await actions.moveTab("a", "v");
+    await settled();
+    await undoLast();
+    expect(placeOf("a")).toEqual({ workspace_id: "w", pinned: true, folder_id: "f1", order: 1, pinned_url: "https://a.example/home" });
+    await settled();
+    expect(moveTab).toHaveBeenLastCalledWith("a", { workspace_id: "w", pinned: true, folder_id: "f1", after: "z", pinned_url: "https://a.example/home" });
+  });
+
+  it("swaps in the id the box reopened a box tab under: in the held tree, as the open tab and in what is still queued for it", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [tab("a", false, 0), tab("b", false, 1)] });
+    let answer: (moved: unknown) => void = () => undefined;
+    moveTab.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    patchTab.mockResolvedValue({});
+    setOpenTab("a");
+    await actions.moveTab("a", "v");
+    await actions.placeTab("a", "pinned", 0);
+    expect(placeOf("a")).toMatchObject({ workspace_id: "v", pinned: true });
+    answer({ tab: { ...tab("a2", false, 0), workspace_id: "v", state: "frozen" }, reopened: true, previous_id: "a" });
+    await settled();
+    const held = client.getQueryData<NasWebTree>(WEB_TREE_KEY)!;
+    expect(held.tabs.map((t) => t.id).sort()).toEqual(["a2", "b"]);
+    expect(getOpenTab()).toBe("a2");
+    expect(patchTab).toHaveBeenCalledWith("a2", { pinned: true, after: "" });
+  });
+
+  it("undoes the move of a box tab under the id the box gave it, and follows the id it is given back under", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [tab("a", false, 0), tab("b", false, 1)] });
+    moveTab.mockResolvedValue({ tab: { ...tab("a2", false, 0), workspace_id: "v" }, reopened: true, previous_id: "a" });
+    setOpenTab("a");
+    await actions.moveTab("a", "v");
+    await settled();
+    moveTab.mockResolvedValue({ tab: tab("a3", false, 0), reopened: true, previous_id: "a2" });
+    await undoLast();
+    await settled();
+    expect(moveTab).toHaveBeenLastCalledWith("a2", { workspace_id: "w", pinned: false, after: "" });
+    expect(getOpenTab()).toBe("a3");
+  });
+
+  it("sends an undo recorded before a box tab was reopened to the id it has now", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [{ ...tab("a", true, 1), pinned_url: "https://a.example/home", url: "https://a.example/deep" }, tab("b", false, 0)] });
+    patchTab.mockResolvedValue({});
+    await actions.updatePinned(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs[0]!);
+    await settled();
+    expect(patchTab).toHaveBeenLastCalledWith("a", { pinned_url: "https://a.example/deep" });
+    moveTab.mockResolvedValue({ tab: { ...tab("a2", true, 0), workspace_id: "v", pinned_url: "https://a.example/deep" }, reopened: true, previous_id: "a" });
+    await actions.moveTab("a", "v");
+    await settled();
+    moveTab.mockResolvedValue({ tab: { ...tab("a3", true, 1), pinned_url: "https://a.example/deep" }, reopened: true, previous_id: "a2" });
+    await undoLast();
+    await settled();
+    await undoLast();
+    await settled();
+    expect(patchTab).toHaveBeenLastCalledWith("a3", { pinned_url: "https://a.example/home" });
+  });
+
+  it("keeps a pinned box tab pinned under the id the box reopened it with, and undoes it to its place", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [tab("z", true, 1), { ...tab("a", true, 2), pinned_url: "https://a.example/home" }, tab("b", false, 0)] });
+    moveTab.mockResolvedValue({ tab: { ...tab("a2", true, 0), workspace_id: "v", pinned_url: "https://a.example/home", state: "frozen" }, reopened: true, previous_id: "a" });
+    await actions.moveTab("a", "v");
+    await settled();
+    expect(moveTab).toHaveBeenCalledWith("a", { workspace_id: "v", pinned: true });
+    expect(placeOf("a2")).toMatchObject({ workspace_id: "v", pinned: true, pinned_url: "https://a.example/home" });
+    moveTab.mockResolvedValue({ tab: { ...tab("a3", true, 1), pinned_url: "https://a.example/home" }, reopened: true, previous_id: "a2" });
+    await undoLast();
+    await settled();
+    expect(moveTab).toHaveBeenLastCalledWith("a2", { workspace_id: "w", pinned: true, after: "z", pinned_url: "https://a.example/home" });
+    expect(placeOf("a3")).toMatchObject({ workspace_id: "w", pinned: true });
+  });
+
+  it("shuts a page running here, which belongs to the profile it leaves, and gives the pointer the address it was on", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [local("a", false, 0, { url: "https://a.example/old" })] });
+    markLit("a", "https://a.example/now", "Now");
+    moveTab.mockResolvedValue({ tab: {}, reopened: false });
+    let gone: () => void = () => undefined;
+    engineClose.mockReturnValueOnce(new Promise<undefined>((resolve) => (gone = () => resolve(undefined))));
+    await actions.moveTab("a", "v");
+    expect(engineClose).toHaveBeenCalledWith("a");
+    expect(litPage("a")).toBeUndefined();
+    expect(shuttingOf("a")).toBeDefined();
+    expect(shown().tabs[0]).toMatchObject({ workspace_id: "v", url: "https://a.example/now" });
+    gone();
+    await settled();
+    expect(shuttingOf("a")).toBeUndefined();
+    expect(patchLocal).toHaveBeenCalledWith("a", { url: "https://a.example/now", title: "Now" });
+    expect(patchLocal.mock.invocationCallOrder[0]!).toBeLessThan(moveTab.mock.invocationCallOrder[0]!);
+  });
+
+  it("says why when the box refuses, stops showing it moved, and tells the sidebar the way back once the tree is read", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...two, tabs: [local("a", false, 0), local("b", false, 1)] });
+    const stale = client.getQueryData<NasWebTree>(WEB_TREE_KEY)!;
+    moveTab.mockRejectedValue(new ApiError('HTTP 409: {"error":{"type":"conflict","message":"workspace v is being deleted"}}', "http://nas.dadi", "r", 409));
+    const follow = vi.fn();
+    setOpenTab("a");
+    await actions.moveTab("a", "v", follow);
+    await settled();
+    expect(toasts[0]).toMatchObject({ tone: "error", title: "Couldn’t move the tab", body: "workspace v is being deleted (conflict)" });
+    expect(follow.mock.calls).toEqual([["w", "v"], ["v", "w"]]);
+    expect(withQueued(stale).tabs.find((t) => t.id === "a")!.workspace_id).toBe("w");
   });
 });
 

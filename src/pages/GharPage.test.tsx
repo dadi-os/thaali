@@ -6,15 +6,18 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionGlobalConfig } from "motion/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { devices } from "../dev/fixtures/ghar";
+import { GHAR_DEVICES_KEY } from "../shared/api/ghar";
 import type { GharDevice } from "../types/ghar";
 
-const api = vi.hoisted(() => ({ createTag: vi.fn(), addTagDevices: vi.fn() }));
+const api = vi.hoisted(() => ({ createTag: vi.fn(), addTagDevices: vi.fn(), renameTag: vi.fn(), deleteTag: vi.fn() }));
 
 vi.mock("../shared/api", () => ({
   isMeshOnline: (state: string) => state === "connected",
   ghar: {
     createTag: api.createTag,
     addTagDevices: api.addTagDevices,
+    renameTag: api.renameTag,
+    deleteTag: api.deleteTag,
   },
 }));
 vi.mock("../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: "connected" }) }));
@@ -37,18 +40,24 @@ const query = (list: GharDevice[], patch: object = {}) => ({ data: { devices: li
 const house = {
   connected: true,
   devicesQuery: query(devices("normal")),
-  pending: new Set<string>(),
   run: vi.fn(),
   write: vi.fn(async (_label: string, action: () => Promise<unknown>) => {
-    await action();
-    return true;
+    try {
+      await action();
+      return true;
+    } catch (error) {
+      refusals.push((error as Error).message);
+      return false;
+    }
   }),
 };
+const refusals: string[] = [];
 let root: Root;
 let host: HTMLElement;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  refusals.length = 0;
   house.devicesQuery = query(devices("normal"));
   host = document.createElement("div");
   document.body.appendChild(host);
@@ -61,6 +70,7 @@ afterEach(() => {
 
 async function mount(path = "/ghar") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(GHAR_DEVICES_KEY, house.devicesQuery.data);
   await act(async () => {
     root.render(
       <QueryClientProvider client={client}>
@@ -70,6 +80,7 @@ async function mount(path = "/ghar") {
       </QueryClientProvider>,
     );
   });
+  return client;
 }
 
 const group = (name: string) => host.querySelector<HTMLElement>(`section[aria-label="${name}"]`)!;
@@ -209,5 +220,52 @@ describe("the Ghar page", () => {
     expect(host.textContent).toContain("No devices yet");
     expect(button(host, "Add device")).toBeDefined();
     expect(button(host, "New tag")).toBeUndefined();
+  });
+
+  const rename = async (tag: string, name: string) => {
+    act(() => host.querySelector<HTMLButtonElement>(`[aria-label="${tag} options"]`)!.click());
+    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent?.includes("Rename tag"))!.click());
+    const input = host.querySelector<HTMLInputElement>('input[aria-label="Tag name"]')!;
+    act(() => typeInto(input, name));
+    await act(async () => void input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  };
+  const tagsIn = (client: QueryClient) => [...new Set(client.getQueryData<{ devices: GharDevice[] }>(GHAR_DEVICES_KEY)!.devices.flatMap((device) => device.tags.map((tag) => tag.name)))];
+
+  it("renames a tag before Ghar answers, and puts the name back when it refuses", async () => {
+    let refuse!: (error: Error) => void;
+    api.renameTag.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    const client = await mount();
+    await rename("reading", "study");
+    expect(api.renameTag).toHaveBeenCalledWith(expect.any(String), "study");
+    expect(tagsIn(client)).toContain("study");
+    expect(tagsIn(client)).not.toContain("reading");
+    await act(async () => refuse(new Error("timed out")));
+    expect(tagsIn(client)).toContain("reading");
+    expect(tagsIn(client)).not.toContain("study");
+    expect(refusals).toEqual(["timed out"]);
+  });
+
+  it("refuses a name another tag has in Ghar's words, sending nothing", async () => {
+    const client = await mount();
+    await rename("reading", "climate");
+    expect(api.renameTag).not.toHaveBeenCalled();
+    expect(house.write).toHaveBeenCalledWith("Renaming reading", expect.any(Function));
+    expect(refusals).toEqual(["tag name already exists: climate"]);
+    expect(tagsIn(client)).toContain("reading");
+  });
+
+  it("deletes a tag before Ghar answers, with its Undo, and takes both back when it refuses", async () => {
+    let refuse!: (error: Error) => void;
+    api.deleteTag.mockReturnValue(new Promise((_resolve, reject) => (refuse = reject)));
+    const client = await mount();
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="reading options"]')!.click());
+    const item = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((candidate) => candidate.textContent?.includes("Delete tag"))!;
+    await act(async () => item().click());
+    expect(tagsIn(client)).not.toContain("reading");
+    expect(host.querySelector("[data-undo-row]")!.textContent).toContain("Deleted reading");
+    await act(async () => refuse(new Error("timed out")));
+    expect(tagsIn(client)).toContain("reading");
+    expect(host.querySelector("[data-undo-row]")).toBeNull();
+    expect(refusals).toEqual(["timed out"]);
   });
 });

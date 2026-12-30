@@ -347,6 +347,20 @@ export function markDim(tab: string): void {
   }
 }
 
+/** The pages the engine is shutting, by tab, until each is gone. */
+const shutting = new Map<string, Promise<unknown>>();
+
+/** Notes that the engine is shutting a tab's page, `closing` settling once it is gone, so the tab is not opened again over the page that is leaving. */
+export function markShutting(tab: string, closing: Promise<unknown>): void {
+  shutting.set(tab, closing);
+  void closing.finally(() => shutting.get(tab) === closing && shutting.delete(tab));
+}
+
+/** The shutting of a tab's page that is still going on, to wait for before opening the tab again; undefined when none is. */
+export function shuttingOf(tab: string): Promise<unknown> | undefined {
+  return shutting.get(tab);
+}
+
 /** Empties the store (tests). */
 export function resetLocal(): void {
   sleeping.clear();

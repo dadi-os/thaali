@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { planner } from "../../shared/api";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import { recordUndo } from "../../contexts/undo";
+import { patchOptimistic } from "../../shared/lib/ux/optimistic";
 import type { Plan } from "../../types/planner";
 import { hasEnded } from "./layout";
 
@@ -24,17 +25,7 @@ export function setAttendedOptimistic(client: QueryClient, write: (planId: strin
 
 /** Shows `patch` on one plan in every cached plan list at once, then runs `write`; a failed write puts every list back and rethrows, and lists refetch either way. */
 export async function patchPlanOptimistic(client: QueryClient, planId: string, patch: Partial<Plan>, write: () => Promise<unknown>): Promise<void> {
-  await client.cancelQueries({ queryKey: PLANS_KEY });
-  const before = client.getQueriesData<Plan[]>({ queryKey: PLANS_KEY });
-  client.setQueriesData<Plan[]>({ queryKey: PLANS_KEY }, (plans) => (Array.isArray(plans) ? plans.map((plan) => (plan.id === planId ? { ...plan, ...patch } : plan)) : plans));
-  try {
-    await write();
-  } catch (error) {
-    for (const [key, plans] of before) client.setQueryData(key, plans);
-    throw error;
-  } finally {
-    void client.invalidateQueries({ queryKey: PLANS_KEY });
-  }
+  await patchOptimistic<Plan[]>(client, PLANS_KEY, (plans) => (Array.isArray(plans) ? plans.map((plan) => (plan.id === planId ? { ...plan, ...patch } : plan)) : plans), write);
 }
 
 /** Says whether Ankur was at a plan, or clears the answer: shown at once everywhere, put back with a toast when the write fails. Cmd+Z takes it back. */

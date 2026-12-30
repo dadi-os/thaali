@@ -66,6 +66,16 @@ const REMINDERS_SHOWN = 5;
 export function AgentSheetPanel({ agent, latest, tasks, onHaltTask, reminders, onCancelReminder, parent, onSelectAgent, onOpenThread, onClose, now }: AgentSheetPanelProps) {
   const openTask = useOpenTask();
   const [allReminders, setAllReminders] = useState(false);
+  /** Hath's reason for each cancel it refused, held here because the row leaves while it is asked. */
+  const [refusals, setRefusals] = useState<Record<string, string | null>>({});
+  const cancelReminder = async (id: string) => {
+    setRefusals((held) => ({ ...held, [id]: null }));
+    try {
+      await onCancelReminder(id);
+    } catch (failure) {
+      setRefusals((held) => ({ ...held, [id]: failure instanceof Error ? failure.message : String(failure) }));
+    }
+  };
   const facts = agentFacts({ agent, latest, now, parent });
   const known = reminders.kind === "ready" ? reminders.items : [];
   const active = activeReminders(known);
@@ -116,7 +126,7 @@ export function AgentSheetPanel({ agent, latest, tasks, onHaltTask, reminders, o
                 <AnimatePresence initial={false}>
                   {shown.map((reminder) => (
                     <motion.div key={reminder.id} {...RISE} layout="position">
-                      <ReminderRow reminder={reminder} onCancel={onCancelReminder} now={now} />
+                      <ReminderRow reminder={reminder} onCancel={cancelReminder} error={refusals[reminder.id] ?? null} now={now} />
                     </motion.div>
                   ))}
                 </AnimatePresence>

@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { hath, isMeshOnline, nas } from "../../../shared/api";
-import type { AgentRecord } from "../../../types/hath";
+import type { AgentRecord, Reminder } from "../../../types/hath";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { AGENTS_QUERY_KEY, agentsQueryOptions, latestThreadQuery } from "../../../shared/hooks/useEvents";
 import { openAgent } from "../../../contexts/chat";
+import { patchOptimistic } from "../../../shared/lib/ux/optimistic";
 import { getPresence, subscribePresence } from "../../../contexts/presence";
 import { AgentSheetPanel, type SheetFeed } from "./Panel";
 import type { LatestThreadFeed } from "./facts";
@@ -58,14 +59,15 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
   }
   const agent: AgentRecord = { ...listed, ...detail.data, presence: presences[agentId] ?? listed.presence };
   const parent = agents.data?.find((candidate) => candidate.id === agent.parent_agent_id && candidate.active) ?? null;
-  const refreshReminders = () => queryClient.invalidateQueries({ queryKey: ["agent-reminders"] });
   const haltTask = async (taskId: string) => {
     await hath.haltSession(agentId, taskId);
-    await Promise.all([
-      queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY }),
-      queryClient.invalidateQueries({ queryKey: ["agent", agentId] }),
-      queryClient.invalidateQueries({ queryKey: ["nas", "tasks"] }),
-    ]);
+    void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
+    void queryClient.invalidateQueries({ queryKey: ["agent", agentId] });
+    void queryClient.invalidateQueries({ queryKey: ["nas", "tasks"] });
+  };
+  /** Takes the reminder off the list at once, keeps it off over a read that lands meanwhile, and puts just it back if Hath refuses. */
+  const cancelReminder = async (id: string) => {
+    await patchOptimistic<Reminder[]>(queryClient, ["agent-reminders", agentId], (held) => held.filter((one) => one.id !== id), () => hath.cancelReminder(id));
   };
   const latestFeed: LatestThreadFeed = latest.error !== null ? { kind: "error" } : latest.data === undefined ? { kind: "loading" } : { kind: "ready", page: latest.data };
   const sheetTasks = agent.sessions.tasks.map((row): SheetTask => {
@@ -81,10 +83,7 @@ export function AgentSheet({ agentId, onSelect, onClose }: AgentSheetProps) {
       tasks={sheetTasks}
       onHaltTask={haltTask}
       reminders={feedOf(reminders)}
-      onCancelReminder={async (id) => {
-        await hath.cancelReminder(id);
-        await refreshReminders();
-      }}
+      onCancelReminder={cancelReminder}
       parent={parent}
       onSelectAgent={onSelect}
       onOpenThread={() => openAgent(agentId)}

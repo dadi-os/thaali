@@ -83,7 +83,7 @@ export { markPlan, type MarkPlan } from "./tabMark";
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
  * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a key path (Alt with the arrows, see `nudgeTab`), never a menu row; deleting
- * asks once in its own row when it cannot be taken back (a workspace, a running shell), and a page tab moves to another workspace only by dragging it onto that workspace's row, where it lands as a temporary tab. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
+ * asks once in its own row when it cannot be taken back (a workspace, a running shell), and a page tab moves to another workspace only by dragging it onto that workspace's row, where it lands at once, pinned if it was pinned and temporary if it was not; when it is the open tab the list goes there with it. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
 export function WebSidebar() {
@@ -146,6 +146,10 @@ export function WebSidebar() {
   const groups = agentTabGroups(tree);
   const workspaceId = selectedWorkspace(tree, choices.chosen, choices.agentChosen);
   const workspace = tree.workspaces.find((candidate) => candidate.id === workspaceId) ?? null;
+  const shownRef = useRef(workspaceId);
+  shownRef.current = workspaceId;
+  /** The open tab changed workspace (a move, its undo or its refusal): the list goes with it, unless he has chosen another workspace since. */
+  const follow = (from: string, to: string) => shownRef.current === from && choicesRef.current.choose(to);
   const tabs = workspace === null ? { pinned: [], temporary: [] } : tabsOf(tree, workspace.id);
   const agentMode = workspace !== null && groups.some((group) => group.workspace.id === workspace.id);
   const agentTabs = agentMode ? [...tabs.pinned, ...tabs.temporary] : [];
@@ -249,7 +253,7 @@ export function WebSidebar() {
     renameFolder: (folder) => setRenaming({ kind: "folder", id: folder.id }),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
     placeFolder: (id, index) => void web.placeFolder(id, index),
-    moveTab: (id, to) => void web.moveTab(id, to).catch(failed("Couldn’t move the tab")),
+    moveTab: (id, to) => void web.moveTab(id, to, follow).catch(failed("Couldn’t move the tab")),
     returnHome: (tab) => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page")),
     updatePinned: (tab) => void web.updatePinned(tab),
   };

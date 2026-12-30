@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } fr
 
 /**
  * A value the user is dragging, shown in place of the real one until the real one changes: the drag follows the pointer,
- * the command is sent once on release, and the dragged value stays until Ghar's accepted state arrives.
+ * the command is sent once on release, and the dragged value stays until the device's value changes.
  * @returns the value to show and the setter a slider's `onDrag` calls
  */
 export function useDraft(value: number): [number, (next: number) => void] {

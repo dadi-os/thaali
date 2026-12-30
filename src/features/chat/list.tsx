@@ -133,7 +133,7 @@ export function ConversationList({
     setHalting((held) => new Set(held).add(target.agentId));
     try {
       const result = await hath.stopAgent(target.agentId);
-      await queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
+      void queryClient.invalidateQueries({ queryKey: AGENTS_QUERY_KEY });
       if (result.halt_failed.length === 0) {
         note(`Stopped ${target.name}`);
       } else {

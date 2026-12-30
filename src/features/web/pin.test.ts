@@ -38,18 +38,20 @@ describe("pinned tab as a bookmark", () => {
   });
 
   it("updates to the page it is on and can undo", async () => {
-    const setPinnedUrl = vi.fn().mockResolvedValue(undefined);
-    await updatePinnedTab(pinned({ url: "https://www.docs.example/deep/" }), { setPinnedUrl, failure: String });
-    expect(setPinnedUrl).toHaveBeenCalledWith("t1", "https://www.docs.example/deep/");
+    const putPinnedUrl = vi.fn().mockResolvedValue(undefined);
+    const setPinnedUrl = vi.fn();
+    await updatePinnedTab(pinned({ url: "https://www.docs.example/deep/" }), { putPinnedUrl, setPinnedUrl, failure: String });
+    expect(putPinnedUrl).toHaveBeenCalledWith("t1", "https://www.docs.example/deep/");
     expect(getToasts()).toEqual([]);
     expect(getNote()?.text).toBe("Pinned tab updated to docs.example/deep");
     await undoLast();
-    expect(setPinnedUrl).toHaveBeenLastCalledWith("t1", "https://docs.example/start");
+    expect(putPinnedUrl).toHaveBeenLastCalledWith("t1", "https://docs.example/start");
+    expect(setPinnedUrl).not.toHaveBeenCalled();
   });
 
   it("asks for the address when the page is not running, and sends only the bookmark on Confirm", async () => {
     const setPinnedUrl = vi.fn().mockResolvedValue(undefined);
-    await updatePinnedTab(pinned({ state: "frozen" }), { setPinnedUrl, failure: String });
+    await updatePinnedTab(pinned({ state: "frozen" }), { putPinnedUrl: vi.fn(), setPinnedUrl, failure: String });
     const [prompt] = getPrompts();
     expect(prompt!.edit).toMatchObject({ value: "https://docs.example/start", confirmLabel: "Confirm" });
     await submitPrompt(prompt!.id, "wiki.example");
@@ -59,7 +61,7 @@ describe("pinned tab as a bookmark", () => {
 
   it("shows why an address was refused and keeps asking", async () => {
     const setPinnedUrl = vi.fn().mockRejectedValue(new Error("invalid_url"));
-    await updatePinnedTab(pinned({ state: "frozen" }), { setPinnedUrl, failure: (e) => (e as Error).message });
+    await updatePinnedTab(pinned({ state: "frozen" }), { putPinnedUrl: vi.fn(), setPinnedUrl, failure: (e) => (e as Error).message });
     const [prompt] = getPrompts();
     await submitPrompt(prompt!.id, "how do I cook rice");
     expect(getPrompts()[0]!.error).toBe("That is not a web address");
@@ -118,7 +120,7 @@ describe("pinned file and terminal tabs as bookmarks", () => {
 
   it("makes the place the home with Cmd-Z to put the old one back, and does nothing at home", async () => {
     const setHome = vi.fn(async () => undefined);
-    const deps = { setHome, failure: String };
+    const deps = { putHome: setHome };
     await updatePinnedHome(file(), {}, deps);
     expect(setHome).not.toHaveBeenCalled();
     await updatePinnedHome(file(), { file: "file:///var/home/ankur/projects/thaali/src/" }, deps);

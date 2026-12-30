@@ -3,7 +3,7 @@ import { copyRich, copyText } from "../../desktop/clipboard";
 import { tidyActions, type ActionList } from "../../interaction/actions";
 import { requestReply } from "../../../contexts/reply";
 import { plainText } from "./format";
-import { applyThreadRead, getChatState, seqToMark, type ChatMessage, type Conversation } from "../../../contexts/chat";
+import { applyThreadRead, clearUnread, getChatState, seqToMark, type ChatMessage, type Conversation } from "../../../contexts/chat";
 
 /** What a conversation's actions need from the surface that shows it. */
 export type ConversationActionDeps = {
@@ -22,16 +22,22 @@ export type ConversationActionDeps = {
 /** What a surface that draws a conversation (a Now tile, a rail row) is handed for its menu: it adds the details anchored to itself. */
 export type SurfaceActionDeps = Omit<ConversationActionDeps, "onShowDetails">;
 
-/** Mark a conversation read through its newest confirmed message, as opening it would; a thread not yet loaded is asked for its newest message first. */
+/** Mark a conversation read through its newest confirmed message, as opening it would; a thread not yet loaded is asked for its newest message first. The unread count clears at once and comes back if this fails. */
 async function markRead(agentId: string): Promise<void> {
   const state = getChatState();
   const held = seqToMark(state.threads[agentId] ?? [], state.readSeq[agentId]);
-  const seq = held ?? Math.max(-1, ...(await hath.listMessages(agentId, { limit: 1 })).messages.map((m) => m.seq));
-  if (seq < 0) {
-    throw new Error("This thread has no messages to mark read.");
+  const putBack = clearUnread(agentId);
+  try {
+    const seq = held ?? Math.max(-1, ...(await hath.listMessages(agentId, { limit: 1 })).messages.map((m) => m.seq));
+    if (seq < 0) {
+      throw new Error("This thread has no messages to mark read.");
+    }
+    const mark = await hath.markThreadRead(agentId, seq);
+    applyThreadRead(mark.agent_id, mark.read_seq, mark.unread);
+  } catch (error) {
+    putBack();
+    throw error;
   }
-  const mark = await hath.markThreadRead(agentId, seq);
-  applyThreadRead(mark.agent_id, mark.read_seq, mark.unread);
 }
 
 /**

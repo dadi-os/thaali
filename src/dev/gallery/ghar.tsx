@@ -22,10 +22,10 @@ const kettle: GharDevice = { ...desk, id: "kettle", name: "Kettle", kind: "plug"
 const withPower = (group: HouseGroup, on: boolean): HouseGroup => ({ ...group, devices: group.devices.map((device) => ({ ...device, state: { ...device.state, on: { value: on, changed_at: device.state.on?.changed_at ?? "" }, reachable: { value: true, changed_at: "" } } })) });
 
 /** A device's pebble as a tag's grid draws it, alone. */
-function Cell({ device, selected = false, busy = false, disabled = false }: { device: GharDevice; selected?: boolean; busy?: boolean; disabled?: boolean }) {
+function Cell({ device, selected = false, disabled = false }: { device: GharDevice; selected?: boolean; disabled?: boolean }) {
   return (
     <div style={{ width: 120 }}>
-      <DevicePebble device={device} size={72} selected={selected} busy={busy} disabled={disabled} onToggle={noop} onSelect={noop} />
+      <DevicePebble device={device} size={72} selected={selected} disabled={disabled} onToggle={noop} onSelect={noop} />
     </div>
   );
 }
@@ -53,7 +53,6 @@ function Group({ group, open = false, renaming = false, disabled = false, width 
         renaming={renaming}
         onRenaming={noop}
         selectedId={null}
-        busy={new Set()}
         disabled={disabled}
         actions={group.tag === null ? [] : tagActions({ disabled, onRename: noop, onAddDevices: noop, onDelete: noop })}
         onSwitch={noop}
@@ -70,7 +69,6 @@ function Group({ group, open = false, renaming = false, disabled = false, width 
   );
 }
 
-CASES["ghar.pebble.busy"] = () => <Cell device={desk} busy />;
 CASES["ghar.pebble.disabled"] = () => <Cell device={desk} disabled />;
 CASES["ghar.pebble.unreachable"] = () => <Cell device={ceiling} />;
 CASES["ghar.pebble.selected.plug"] = () => <Cell device={kettle} selected />;

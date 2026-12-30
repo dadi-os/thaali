@@ -64,7 +64,7 @@ function LightRow({ light, house }: LightRowProps) {
       type="button"
       aria-pressed={on}
       title={`Switch ${on ? "off" : "on"} ${light.name}`}
-      disabled={!house.connected || !isReachable(light) || house.pending.has(light.id)}
+      disabled={!house.connected || !isReachable(light)}
       className={`ui-trans ui-hover-fill flex w-full items-center gap-2.5 rounded-[10px] px-2 text-left text-[13px] ${on ? "text-ink" : "text-ink-muted"} ${isReachable(light) ? "" : "opacity-45"}`}
       style={{ height: LIGHT_ROW }}
       onClick={(event) => {
@@ -95,7 +95,7 @@ function LightPill({ light, house }: PillProps) {
       type="button"
       aria-pressed={on}
       title={`Switch ${on ? "off" : "on"} ${light.name}`}
-      disabled={!house.connected || !isReachable(light) || house.pending.has(light.id)}
+      disabled={!house.connected || !isReachable(light)}
       className={`ui-trans flex flex-none items-center gap-2 rounded-full border px-3 text-[13px] hover:border-sage-line ${
         on ? "border-[rgba(240,168,104,.45)] bg-[rgba(240,168,104,.12)] text-ink" : "border-glass-border bg-sage-fill text-ink-muted"
       } ${isReachable(light) ? "" : "opacity-45"}`}

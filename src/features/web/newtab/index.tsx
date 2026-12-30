@@ -13,6 +13,8 @@ import { useConnection } from "../../../shared/hooks/useConnection";
 import { agentsQueryOptions } from "../../../shared/hooks/useEvents";
 import { nearEnd, useListNav } from "../../../shared/interaction/useListNav";
 import { useSettledEnter } from "../../../shared/interaction/useSettledEnter";
+import { startSwitch } from "../../../shared/diagnostics/flash";
+import { homePath } from "../../../shared/components/LinkMenu/candidates";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { IconButton } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
@@ -22,7 +24,7 @@ import { placeFileTab } from "../file/open";
 import type { FileTarget } from "../file/target";
 import { neighbourAfterClose } from "../paging";
 import { visualTabs } from "../tree";
-import { askFor, newTabRows, readQuery, type Action } from "./rows";
+import { askFor, drawnFromBox, newTabRows, readQuery, type Action } from "./rows";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** Props of {@link NewTab}. */
@@ -53,7 +55,8 @@ async function createAt(path: string, folder: boolean): Promise<FileTarget> {
 /**
  * The surface of a new tab, and the one way to make or reach anything: a single field whose first row is always what Enter does, shown in words under the list (the grammar is `readQuery`'s). Enter turns the
  * tab itself into what is chosen (a page, file, folder or terminal, in its place in the sidebar) or switches to a tab that is already open and takes this one away; Cmd or Ctrl with Enter keeps it and opens
- * beside it. Arrows and Tab move, Escape clears, then leaves the field.
+ * beside it. Arrows and Tab move, Escape clears, then leaves the field. Enter acts at once on a first row this device already holds (an address, a search, an open tab, an agent, a kind); it waits for the box
+ * only while the first row is one of the box's and the box has not answered for the text typed, and the page says it is looking meanwhile. Making a file or folder waits for the box, which decides whether something is there already, and the line under the list says so.
  */
 export function NewTab({ tree, tab }: NewTabProps) {
   const engine = useSearchEngine();
@@ -65,6 +68,11 @@ export function NewTab({ tree, tab }: NewTabProps) {
   const files = useFoundFiles(askFor(reading));
   const field = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** The text an Enter is being held for, until the box has answered for it. */
+  const [heldFor, setHeldFor] = useState<string | null>(null);
+  /** The path being made, from the key press until the box has answered; a second press makes nothing more. */
+  const [creating, setCreating] = useState<string | null>(null);
+  const creatingNow = useRef(false);
   const rows = useMemo(() => newTabRows(reading, { tree, tab, agents: agents.data ?? [], entries: files.entries, looking: files.looking, engine }), [reading, tree, tab, agents.data, files.entries, files.looking, engine]);
 
   useEffect(() => {
@@ -119,7 +127,14 @@ export function NewTab({ tree, tab }: NewTabProps) {
         await openPath({ path: action.path, folder: action.folder }, keep);
         return;
       case "create":
-        await openPath(await createAt(action.path, action.folder), keep);
+        creatingNow.current = true;
+        setCreating(`${homePath(action.path)}${action.folder ? "/" : ""}`);
+        try {
+          await openPath(await createAt(action.path, action.folder), keep);
+        } finally {
+          creatingNow.current = false;
+          setCreating(null);
+        }
         return;
       case "address":
         await (keep ? beside(web.createTab(tab.workspace_id, action.url, tab.id)) : web.become(tab, { kind: "web", url: action.url }));
@@ -130,13 +145,20 @@ export function NewTab({ tree, tab }: NewTabProps) {
   };
   const choose = (index: number, keep: boolean) => {
     const row = rows[index];
-    if (row !== undefined) {
+    if (row !== undefined && !(row.action.kind === "create" && creatingNow.current)) {
+      // This tab becoming what was chosen is a switch to it: the time from here to its page being up is logged as one.
+      if (!keep && row.action.kind !== "complete" && row.action.kind !== "agent" && row.action.kind !== "tab") {
+        startSwitch(tab.id);
+      }
       void run(row.action, keep).catch((error) => pushToast({ key: "newtab-open", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
     }
   };
 
   const nav = useListNav(rows.length, query, choose);
-  const waits = useSettledEnter(files.settled, query, (keep) => choose(0, keep));
+  const first = rows[0];
+  const answered = files.settled || (first !== undefined && !drawnFromBox(first));
+  const waits = useSettledEnter(answered, query, (keep) => choose(0, keep));
+  const holding = heldFor === query && !answered;
   useEffect(() => {
     if (nav.active === 0) {
       list.current?.scrollTo?.({ top: 0 });
@@ -150,7 +172,7 @@ export function NewTab({ tree, tab }: NewTabProps) {
   const status =
     files.status === "offline" && (empty || askFor(reading) !== null) ? { text: "Files appear when dadi is reachable.", tone: "muted" }
     : files.status === "failed" ? { text: `Your files didn’t load. ${failureProps(files.error).detail}`, tone: "error" }
-    : files.looking && (empty || files.indexing) ? { text: "Looking…", tone: "muted" }
+    : holding || (files.looking && (empty || files.indexing)) ? { text: "Looking…", tone: "muted" }
     : empty && !(reading.mode === "search" && reading.text === "") ? { text: "Nothing matches.", tone: "muted" }
     : null;
   const next = rows[nav.active];
@@ -185,7 +207,9 @@ export function NewTab({ tree, tab }: NewTabProps) {
                 } else {
                   setQuery("");
                 }
-              } else if (!waits(event, nav.active)) {
+              } else if (waits(event, nav.active)) {
+                setHeldFor(query);
+              } else {
                 nav.onKeyDown(event);
               }
             }}
@@ -216,7 +240,9 @@ export function NewTab({ tree, tab }: NewTabProps) {
           )}
         </div>
         <p className="flex h-6 flex-none items-center gap-3 px-3 text-[12px] text-ink-faint" aria-live="polite">
-          {next === undefined ? (
+          {creating !== null ? (
+            <span className="min-w-0 flex-1 truncate">Creating {creating}…</span>
+          ) : next === undefined ? (
             <span>Type to search · <kbd className="font-sans">/</kbd> path · <kbd className="font-sans">@</kbd> agent · <kbd className="font-sans">:</kbd> kind</span>
           ) : (
             <>

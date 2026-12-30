@@ -31,13 +31,16 @@ import { neighbourAfterClose } from "../paging";
 import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
 import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
-import { askOf, clearAsk, localDownloads, fieldOf, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, localDownloads, fieldOf, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
   const box = element.getBoundingClientRect();
   return { x: Math.round(box.left), y: Math.round(box.top), width: Math.max(1, Math.round(box.width)), height: Math.max(1, Math.round(box.height)) };
 }
+
+/** The workspace each page lit from this viewer was opened in, which is the profile it runs in. */
+const openedIn = new Map<string, string>();
 
 /**
  * A tab whose page runs on this device. The toolbar is the same one a box tab has; below it is the slot the native page is laid over. Opening the tab lights it
@@ -175,18 +178,29 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     let cancelled = false;
     const place = () => pageRectFor(measure(element), placing.current.taken, placing.current.allowed, placing.current.shown, bar.current?.getBoundingClientRect().top ?? 0);
     const rect = place();
+    // A page belongs to the profile it was opened in: a tab that has changed workspace since (a move, or one taken back) has it shut, and opens again in the profile it is in now.
+    if (litPage(pointer.id) !== undefined && (openedIn.get(pointer.id) ?? pointer.workspace_id) !== pointer.workspace_id) {
+      markShutting(pointer.id, engine.close(pointer.id).catch(() => undefined));
+      markDim(pointer.id);
+    }
     const warm = litPage(pointer.id) !== undefined;
     // The tab is marked lit before the page is created: the engine reports its load as it goes, and a report for a tab not yet marked would be dropped.
     let light: Promise<unknown>;
     if (litPage(pointer.id) === undefined) {
       // A pinned tab opens at its bookmark, whatever page it was left on.
       const start = pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url;
-      markLit(pointer.id, start);
       // The engine puts the view on screen once the page has painted, over the picture the slot holds; it is never seen blank.
-      light = engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
-        markDim(pointer.id);
-        throw error;
-      });
+      const open = () => {
+        markLit(pointer.id, start);
+        openedIn.set(pointer.id, pointer.workspace_id);
+        return engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
+          markDim(pointer.id);
+          throw error;
+        });
+      };
+      // A tab moved to another workspace has its page shut in the profile it left; it opens in this one once the engine has let go of that page.
+      const leaving = shuttingOf(pointer.id);
+      light = leaving === undefined ? open() : leaving.then(() => (cancelled ? Promise.reject(new Error("The tab was left before its page opened.")) : open()));
     } else {
       light = engine.show(pointer.id, true, rect);
     }
@@ -241,9 +255,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       reportNow.current = () => undefined;
       setPageLayer(null);
     };
-    // The page is lit once per opening of this tab; later address changes arrive as engine events. Nothing is hidden here: the next tab's show takes this page off.
+    // The page is lit once per opening of this tab, and again when the tab changes workspace, which is another profile; later address changes arrive as engine events. Nothing is hidden here: the next tab's show takes this page off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pointer.id]);
+  }, [pointer.id, pointer.workspace_id]);
 
   // Full screen coming or going, and the bar coming up or tucking, move the page view without the slot changing size, which no observer sees. A bar that
   // tucks hands the keyboard back to the page (it may have been in the address).

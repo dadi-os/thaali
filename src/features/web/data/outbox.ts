@@ -2,9 +2,18 @@ import { ApiError } from "../../../shared/api/errors";
 import type { NasWebTabTarget } from "../../../shared/api/nas/web";
 import type { NasWebFolder, NasWebTab, NasWebWorkspace } from "../../../types/nas";
 
-/** The field a patch carries that Nas takes alone (a file tab's view state or current path): such a patch never merges with another change to the tab, only with a newer one of the same field. */
-function aloneKey(op: OutboxOp): "view_state" | "path" | null {
-  return op.kind === "patch" ? ("view_state" in op.body ? "view_state" : "path" in op.body ? "path" : null) : null;
+/**
+ * The part of a tab a patch is about when it is sent apart from the tab's other changes, merging only with a newer patch of the same part: a file tab's view state or current path, each of which Nas takes alone,
+ * or a pinned tab's bookmark, which Nas refuses in one request with an unpin that was asked for after it.
+ */
+function apartKey(op: OutboxOp): "view_state" | "path" | "bookmark" | null {
+  return op.kind !== "patch" ? null : "view_state" in op.body ? "view_state" : "path" in op.body ? "path" : "pinned_url" in op.body || "pinned_path" in op.body || "pinned_cwd" in op.body ? "bookmark" : null;
+}
+
+/** Whether a patch is the app's own note of where a file tab was left, which the next one replaces and nobody is told about. */
+function isPlaceNote(op: OutboxOp): boolean {
+  const key = apartKey(op);
+  return key === "view_state" || key === "path";
 }
 
 /** A change to the box that was already applied on screen and still has to reach Nas. Every kind is safe to send twice. */
@@ -24,7 +33,15 @@ export type OutboxOp =
   /** Makes a folder the device already shows, under the id the device made for it (`f-` and 8 hex digits). `folder` is what the device shows meanwhile. */
   | { kind: "newFolder"; id: string; workspace: string; body: { id: string; name: string }; folder: NasWebFolder }
   /** Renames, repositions or rebinds a folder. */
-  | { kind: "folder"; id: string; body: Record<string, unknown> };
+  | { kind: "folder"; id: string; body: Record<string, unknown> }
+  /** Removes an empty folder. */
+  | { kind: "deleteFolder"; id: string }
+  /**
+   * Moves a page tab to another workspace, as `body` asks Nas: out of its folder unless one is named, and pinned there when `pinned` says so, with the bookmark it had unless one is named. With `after` left out
+   * it lands last in its tier, or first among the temporary tabs when it was pinned and is not any more.
+   * It is never merged with another change to the tab, and none merges across it: a pin or reorder queued before it names a sibling of the workspace the tab left.
+   */
+  | { kind: "move"; id: string; body: { workspace_id: string; pinned: boolean; folder_id?: string; after?: string; pinned_url?: string } };
 
 type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | null; done: Array<() => void>; fail?: (error: unknown) => boolean | void };
 
@@ -65,6 +82,8 @@ export function isTransient(error: unknown): boolean {
 export class Outbox {
   private entries: Entry[] = [];
   private running = false;
+  /** The entry Nas is being asked for now: its request has left, so nothing more can be merged into it. */
+  private sending: Entry | null = null;
   private listeners = new Set<() => void>();
   private version = 0;
 
@@ -80,15 +99,20 @@ export class Outbox {
     }
   }
 
-  /** Queues `op`; `done` runs once it has reached Nas. A patch to a tab that is already queued is merged into it, so a drag and a pin are one request; a view state or a current path is the exception, and a newer one replaces the older. */
+  /**
+   * Queues `op`; `done` runs once it has reached Nas. A patch to a tab that is already queued and not yet on its way is merged into it, so a drag and a pin are one request; a view state or a current path is the exception, and a newer one replaces the older.
+   * Nothing merges into a change queued before a move or a new bookmark of the same tab: it stays in the order it was asked.
+   */
   enqueue(op: OutboxOp, label: string, done?: () => void, fail?: (error: unknown) => boolean | void): void {
     if ((op.kind === "delete" || op.kind === "close") && this.dropUnsent(op.id)) {
       done?.();
       this.changed();
       return;
     }
-    const same = this.entries.find((entry) => entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close" && aloneKey(entry.op) === aloneKey(op));
-    if (same !== undefined && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace" || op.kind === "folder") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace" || same.op.kind === "folder")) {
+    const same = this.entries.filter((entry) => entry !== this.sending && entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close" && apartKey(entry.op) === apartKey(op)).pop();
+    // Merged into a change queued before a move or a bookmark of the same tab, it would be sent ahead of them: a place in the workspace the tab has not reached yet, or an unpin that leaves the bookmark refused.
+    const moved = same !== undefined && this.entries.slice(this.entries.indexOf(same) + 1).some((entry) => entry.op.id === op.id && (entry.op.kind === "move" || apartKey(entry.op) === "bookmark"));
+    if (same !== undefined && !moved && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace" || op.kind === "folder") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace" || same.op.kind === "folder")) {
       same.op = { ...same.op, body: { ...same.op.body, ...op.body } } as OutboxOp;
       if (done !== undefined) same.done.push(done);
     } else {
@@ -111,19 +135,24 @@ export class Outbox {
     return true;
   }
 
-  /** The tabs the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
-  creating(): NasWebTab[] {
-    return this.entries.flatMap((entry) => (entry.op.kind === "create" && entry.failed === null ? [entry.op.tab] : []));
+  /**
+   * The changes the device shows that the box has not taken yet, oldest first, for a tree read from the box meanwhile to be folded with (see `withOp`). A change the queue has given up on
+   * is left out, so what it changed shows as the box holds it while it waits for Retry; a workspace that could not be made is the exception, and stays as a card that says so.
+   */
+  shown(): OutboxOp[] {
+    return this.entries.flatMap((entry) => (entry.failed === null || entry.op.kind === "newWorkspace" ? [entry.op] : []));
   }
 
-  /** The tabs the device shows as what they became while the box still holds a new tab, for a tree read meanwhile to keep. */
-  becoming(): NasWebTab[] {
-    return this.entries.flatMap((entry) => (entry.op.kind === "become" && entry.failed === null ? [entry.op.tab] : []));
-  }
-
-  /** The folders the device shows whose create has not reached the box yet, for a tree read from the box meanwhile to keep. */
-  creatingFolders(): NasWebFolder[] {
-    return this.entries.flatMap((entry) => (entry.op.kind === "newFolder" && entry.failed === null ? [entry.op.folder] : []));
+  /**
+   * The box has reopened the tab `from` under the id `to` (a box page moved to another workspace): everything still queued for it, and every place that names it as the tab to sit after, is turned to the new id.
+   * Left on the old one it would be answered 404, which counts as sent.
+   */
+  retarget(from: string, to: string): void {
+    this.entries.forEach((entry) => {
+      const op = entry.op.id === from ? ({ ...entry.op, id: to } as OutboxOp) : entry.op;
+      entry.op = "body" in op && (op.body as { after?: unknown }).after === from ? ({ ...op, body: { ...op.body, after: to } } as OutboxOp) : op;
+    });
+    this.changed();
   }
 
   /** The workspaces the device shows whose create has not reached the box yet; `failed` is true once the queue has given up on one (it waits for Retry or Discard). */
@@ -148,17 +177,13 @@ export class Outbox {
     return true;
   }
 
-  /** The tabs whose deletion is queued: the tree on screen leaves them out even when it is read again meanwhile. */
-  deleting(): ReadonlySet<string> {
-    return new Set(this.entries.filter((entry) => entry.op.kind === "delete" || entry.op.kind === "close").map((entry) => entry.op.id));
-  }
-
   /** Tries the changes that gave up again. */
   retry(): void {
     this.entries.forEach((entry) => {
       entry.failed = null;
       entry.attempts = 0;
     });
+    this.changed();
     void this.run();
   }
 
@@ -190,14 +215,16 @@ export class Outbox {
     let noticed = false;
     try {
       for (let entry = this.entries.find((e) => e.failed === null); entry !== undefined; entry = this.entries.find((e) => e.failed === null)) {
+        this.sending = entry;
         try {
           await this.deps.send(entry.op);
         } catch (error) {
+          this.sending = null;
           if (!(error instanceof ApiError && error.status === 404)) {
             entry.attempts += 1;
             if (!isTransient(error) || entry.attempts >= MAX_ATTEMPTS) {
               this.entries = this.entries.filter((e) => e !== entry);
-              if (aloneKey(entry.op) !== null) {
+              if (isPlaceNote(entry.op)) {
                 // Where a file tab was left is the app's own note, which the next one replaces: nothing for a person to retry.
                 this.changed();
                 this.deps.dropped(entry.label, error);
@@ -206,6 +233,7 @@ export class Outbox {
               }
               entry.failed = error instanceof Error ? error.message : String(error);
               this.entries.push(entry);
+              this.changed();
               if (entry.fail?.(error) !== true) {
                 this.deps.failed(entry.label, error, () => this.retry());
               }
@@ -219,6 +247,7 @@ export class Outbox {
             continue;
           }
         }
+        this.sending = null;
         this.entries = this.entries.filter((e) => e !== entry);
         this.changed();
         entry.done.forEach((done) => done());

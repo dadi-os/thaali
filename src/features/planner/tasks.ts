@@ -2,6 +2,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { Task } from "../../types/planner";
 import { dateKey, endOfDay, formatUntil, isSameDay, startOfDay } from "./dates";
+import { patchOptimistic } from "../../shared/lib/ux/optimistic";
 import { formatClock } from "../../shared/lib/ux/time";
 
 /** Query key prefix of every cached task list, so one write reaches the day, week, month and someday lists. */
@@ -121,17 +122,7 @@ export async function tickTask(
   taskId: string,
   done: boolean,
 ): Promise<void> {
-  await client.cancelQueries({ queryKey: TASKS_KEY });
-  const before = client.getQueriesData<Task[]>({ queryKey: TASKS_KEY });
-  client.setQueriesData<Task[]>({ queryKey: TASKS_KEY }, (tasks) => (tasks === undefined ? tasks : withDone(tasks, taskId, done)));
-  try {
-    await write(taskId, done);
-  } catch (error) {
-    for (const [key, tasks] of before) client.setQueryData(key, tasks);
-    throw error;
-  } finally {
-    void client.invalidateQueries({ queryKey: TASKS_KEY });
-  }
+  await patchOptimistic<Task[]>(client, TASKS_KEY, (tasks) => withDone(tasks, taskId, done), () => write(taskId, done));
 }
 
 /** Open tasks on `day` for a week badge, and whether any are urgent. */

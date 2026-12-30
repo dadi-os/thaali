@@ -1,9 +1,12 @@
+import { QueryClient } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action } from "../../../shared/interaction/actions";
 import type { NasFileEntry } from "../../../types/nas";
 
 const nas = vi.hoisted(() => ({
   moveFile: vi.fn(),
+  writeFile: vi.fn(),
+  statFile: vi.fn(),
   makeFolder: vi.fn(),
   trashFile: vi.fn(),
   uploadFile: vi.fn(),
@@ -15,7 +18,8 @@ vi.mock("../../../shared/api", () => ({ nas }));
 vi.mock("../../../shared/desktop/clipboard", () => ({ copyText }));
 vi.mock("../../../shared/desktop/download", () => ({ saveFile }));
 
-import { copyLinks, createFolder, fileActions, moveEntries, renameEntry, trashEntries, uploadFiles } from "./fileActions";
+import { ApiError } from "../../../shared/api/errors";
+import { copyLinks, createAtOnce, createFolder, fileActions, moveAtOnce, moveEntries, refusalWords, refuseTaken, renameAtOnce, renameEntry, trashAtOnce, trashEntries, uploadFiles } from "./fileActions";
 
 const HOME = "/var/home/ankur";
 const file: NasFileEntry = { name: "hw 3 (final).pdf", path: `${HOME}/msu/hw 3 (final).pdf`, kind: "file", size: 10, modified: "2026-11-01T00:00:00Z", media_type: "application/pdf" };
@@ -142,5 +146,125 @@ describe("the writes the actions lead to", () => {
   it("copies links through the same function the shortcut uses", async () => {
     await copyLinks([folder]);
     expect(copyText).toHaveBeenCalledWith("file:///var/home/ankur/msu/work/");
+  });
+});
+
+describe("the writes as the listing shows them", () => {
+  const MSU = `${HOME}/msu`;
+  const entry = (name: string, kind: "file" | "folder" = "file"): NasFileEntry => ({ name, path: `${MSU}/${name}`, kind, size: 1, modified: "2026-11-01T00:00:00Z", media_type: "" });
+  const [work, a, c] = [entry("work", "folder"), entry("a.md"), entry("c.md")];
+  let client: QueryClient;
+  /** The names a listing of `folder` holds now; `hidden` picks the listing that shows dotfiles. */
+  const names = (folder = MSU, hidden = false) => client.getQueryData<{ entries: NasFileEntry[] }>(["nas", "files", "list", folder, hidden])!.entries.map((one) => one.name);
+  /** A write that is answered only when the test says so. */
+  function held<T>() {
+    let resolve!: (value: T) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<T>((yes, no) => {
+      resolve = yes;
+      reject = no;
+    });
+    return { promise, resolve, reject };
+  }
+  const listed = () => new Promise((done) => setTimeout(done, 0));
+
+  beforeEach(() => {
+    client = new QueryClient();
+    for (const hidden of [false, true]) {
+      client.setQueryData(["nas", "files", "list", MSU, hidden], { path: MSU, entries: [work, a, c] });
+    }
+    client.setQueryData(["nas", "files", "list", work.path, false], { path: work.path, entries: [] });
+    nas.statFile.mockReset().mockRejectedValue(new ApiError("HTTP 404", "http://nas.dadi", "r", 404));
+    nas.writeFile.mockReset();
+    nas.moveFile.mockReset();
+    nas.trashFile.mockReset();
+  });
+
+  it("renames a row before Nas answers, and names it as it was when Nas refuses", async () => {
+    const write = held<{ path: string }>();
+    nas.moveFile.mockReturnValueOnce(write.promise);
+    const done = renameAtOnce(client, a, "z.md");
+    await listed();
+    expect(names()).toEqual(["work", "c.md", "z.md"]);
+    write.reject(new Error("HTTP 403"));
+    await expect(done).rejects.toThrow("403");
+    expect(names()).toEqual(["work", "a.md", "c.md"]);
+  });
+
+  it("lists a new file and folder before Nas answers, a dotfile only where dotfiles show, and takes them out again when refused", async () => {
+    const file = held<unknown>();
+    const made = held<unknown>();
+    nas.writeFile.mockReturnValueOnce(file.promise);
+    nas.makeFolder.mockReturnValueOnce(made.promise);
+    const first = createAtOnce(client, MSU, ".env", "file");
+    const second = createAtOnce(client, MSU, "notes", "folder");
+    await listed();
+    expect(names()).toEqual(["notes", "work", "a.md", "c.md"]);
+    expect(names(MSU, true)).toContain(".env");
+    file.reject(new Error("HTTP 403"));
+    await expect(first).rejects.toThrow("403");
+    expect(names(MSU, true)).toEqual(["notes", "work", "a.md", "c.md"]);
+    made.reject(new Error("HTTP 500"));
+    await expect(second).rejects.toThrow("500");
+    expect(names()).toEqual(["work", "a.md", "c.md"]);
+  });
+
+  it("moves an entry between held listings before Nas answers, and back when Nas refuses", async () => {
+    const write = held<{ path: string }>();
+    nas.moveFile.mockReturnValueOnce(write.promise);
+    const done = moveAtOnce(client, [a], work.path);
+    await listed();
+    expect(names()).toEqual(["work", "c.md"]);
+    expect(names(work.path)).toEqual(["a.md"]);
+    write.reject(new Error("HTTP 409"));
+    await expect(done).resolves.toMatchObject({ moves: [] });
+    expect(names()).toEqual(["work", "a.md", "c.md"]);
+    expect(names(work.path)).toEqual([]);
+  });
+
+  it("takes every entry off at once, stops at the one the trash refuses, and puts it and the ones not sent back", async () => {
+    const first = held<{ path: string }>();
+    nas.trashFile.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error("HTTP 403"));
+    const done = trashAtOnce(client, [work, a, c]);
+    await listed();
+    expect(names()).toEqual([]);
+    first.resolve({ path: "t/work" });
+    const written = await done;
+    expect(written.moves).toEqual([{ from: work.path, to: "t/work" }]);
+    expect(written.refused).toMatchObject({ entry: a, unsent: 1 });
+    expect(nas.trashFile).toHaveBeenCalledTimes(2);
+    expect(names()).toEqual(["a.md", "c.md"]);
+    expect(refusalWords(written, "HTTP 403", "moved to the trash")).toBe("a.md: HTTP 403. 1 was moved to the trash before it. 1 other was left where it was.");
+  });
+
+  it("writes a new file only where Nas has nothing, since a listing without dotfiles does not show the name is taken", async () => {
+    nas.statFile.mockResolvedValueOnce({ name: ".env", path: `${MSU}/.env`, kind: "file" });
+    await expect(createAtOnce(client, MSU, ".env", "file")).rejects.toThrow("destination exists");
+    expect(nas.writeFile).not.toHaveBeenCalled();
+    expect(names(MSU, true)).toEqual(["work", "a.md", "c.md"]);
+  });
+
+  it("reads the listings again only once no write is still on its way, so one answered first does not take the other off the screen", async () => {
+    const [first, second] = [held<{ path: string }>(), held<{ path: string }>()];
+    nas.moveFile.mockReturnValueOnce(first.promise);
+    nas.trashFile.mockReturnValueOnce(second.promise);
+    const stale = () => client.getQueryState(["nas", "files", "list", MSU, false])!.isInvalidated;
+    const renamed = renameAtOnce(client, a, "z.md");
+    const trashed = trashAtOnce(client, [c]);
+    await listed();
+    first.resolve({ path: `${MSU}/z.md` });
+    await renamed;
+    expect(stale()).toBe(false);
+    expect(names()).toEqual(["work", "z.md"]);
+    second.resolve({ path: "t/c" });
+    await trashed;
+    expect(stale()).toBe(true);
+  });
+
+  it("refuses a name a held listing already has, in Nas's words, and sends nothing", () => {
+    expect(() => refuseTaken(client, MSU, ["c.md"])).toThrow("destination exists");
+    expect(() => refuseTaken(client, MSU, ["new.md"])).not.toThrow();
+    expect(nas.moveFile).not.toHaveBeenCalled();
+    expect(nas.writeFile).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import type { Reminder } from "../../../types/hath";
 import { MarkdownBody } from "../../../shared/components/Markdown";
@@ -14,8 +14,10 @@ import { nextRunWords, recurrenceWords, reminderName } from "./reminders";
 
 export type ReminderRowProps = {
   reminder: Reminder;
-  /** Cancels it; rejects with Hath's reason, which the card shows. */
-  onCancel: (id: string) => Promise<void>;
+  /** Cancels it; the row leaves at once. */
+  onCancel: (id: string) => void;
+  /** Why Hath refused the last cancel, shown in the card, which opens for it; null when none did. */
+  error: string | null;
   /** The time the card's relative words are measured from. */
   now: number;
 };
@@ -27,11 +29,9 @@ export type ReminderRowProps = {
  * reminder is its agent's to change. Right-click (or Shift+F10) offers Copy note and Cancel reminder (Stop repeating for a
  * repeating one), which asks once in the open card.
  */
-export function ReminderRow({ reminder, onCancel, now }: ReminderRowProps) {
-  const [open, setOpen] = useState(false);
+export function ReminderRow({ reminder, onCancel, error, now }: ReminderRowProps) {
+  const [open, setOpen] = useState(error !== null);
   const [confirming, setConfirming] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const repeats = reminder.recurrence !== null;
   const context = useContextActions(() =>
     reminderActions(reminder, {
@@ -42,17 +42,15 @@ export function ReminderRow({ reminder, onCancel, now }: ReminderRowProps) {
     }),
   );
 
-  const cancel = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      await onCancel(reminder.id);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-      setConfirming(false);
-    } finally {
-      setPending(false);
+  useEffect(() => {
+    if (error !== null) {
+      setOpen(true);
     }
+  }, [error]);
+
+  const cancel = () => {
+    setConfirming(false);
+    onCancel(reminder.id);
   };
 
   return (
@@ -88,10 +86,10 @@ export function ReminderRow({ reminder, onCancel, now }: ReminderRowProps) {
           {confirming ? (
             <div className="flex items-center gap-2">
               <span className="mr-auto text-[12.5px] text-ink-muted">{repeats ? "It will not run again." : "The agent will not be woken for it."}</span>
-              <Button tone="danger" size="sm" disabled={pending} onClick={() => void cancel()}>
+              <Button tone="danger" size="sm" onClick={cancel}>
                 {repeats ? "Stop repeating" : "Cancel reminder"}
               </Button>
-              <Button tone="quiet" size="sm" disabled={pending} onClick={() => setConfirming(false)}>
+              <Button tone="quiet" size="sm" onClick={() => setConfirming(false)}>
                 Keep
               </Button>
             </div>

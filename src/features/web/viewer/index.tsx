@@ -10,6 +10,7 @@ import { useRetained } from "../../../shared/hooks/useRetained";
 import { PAGE } from "../../../shared/motion";
 import type { NasWebTab, NasWebTabKind, NasWebTree } from "../../../types/nas";
 import { useWebTree } from "../data/useWebTree";
+import { webOutbox } from "../data/webOutbox";
 import { infoOf, kindOf } from "../kinds";
 import { isSystemOwned, tabName } from "../tree";
 import { LocalViewer } from "../local/LocalViewer";
@@ -37,7 +38,8 @@ export function PageRegion() {
   const tab = id === null || tree === null ? null : (tree.tabs.find((candidate) => candidate.id === id) ?? null);
   const { pathname } = useLocation();
   useEffect(() => {
-    if (id !== null && tree !== null && tab === null) {
+    // A box tab on its way to another workspace is reopened under a new id, and its old one can leave the tree before the answer names the new one: it is not closed.
+    if (id !== null && tree !== null && tab === null && !webOutbox.shown().some((op) => op.kind === "move" && op.id === id)) {
       setOpenTab(null);
       pushToast({ key: "web-tab-gone", tone: "info", title: "That tab was closed" });
     }

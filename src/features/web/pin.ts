@@ -1,4 +1,3 @@
-import { pushToast } from "../../contexts/toasts";
 import { note } from "../../contexts/note";
 import { recordUndo } from "../../contexts/undo";
 import { showPrompt } from "../../contexts/prompts";
@@ -50,23 +49,18 @@ export function isAway(tab: NasWebTab, here: Here = {}): boolean {
   return home !== "" && at(placeOf(tab, here)) !== at(home);
 }
 
-/** What Update pinned tab needs for a file or terminal tab: sending the new home to Nas, and the words of a failure. */
-export type HomeDeps = { setHome: (tab: NasWebTab, home: string) => Promise<unknown>; failure: (error: unknown) => string };
+/** What Update pinned tab needs for a file or terminal tab: `putHome` shows the new home at once and sends it behind, and says so itself if the box refuses it. */
+export type HomeDeps = { putHome: (tab: NasWebTab, home: string) => Promise<unknown> };
 
-/** Update pinned tab for a file or terminal tab: the place it is at becomes its home, a quiet note says so and Cmd+Z puts the old home back. Nothing happens at home or when the place is not known. */
+/** Update pinned tab for a file or terminal tab: the place it is at becomes its home at once, a quiet note says so and Cmd+Z puts the old home back. Nothing happens at home or when the place is not known. */
 export async function updatePinnedHome(tab: NasWebTab, here: Here, deps: HomeDeps): Promise<void> {
   const before = homeOf(tab);
   const now = placeOf(tab, here);
   if (before === "" || now === "" || now === before) {
     return;
   }
-  try {
-    await deps.setHome(tab, now);
-  } catch (error) {
-    pushToast({ key: `web-pin-${tab.id}`, tone: "error", title: "Couldn’t update the pinned tab", body: deps.failure(error) });
-    return;
-  }
-  recordUndo({ label: "update the pinned tab", undo: () => deps.setHome(tab, before) });
+  await deps.putHome(tab, now);
+  recordUndo({ label: "update the pinned tab", undo: () => deps.putHome(tab, before) });
   note("Pinned tab updated");
 }
 
@@ -104,25 +98,23 @@ export function pinAddressFrom(text: string): { url: string } | { error: string 
   return { url: found.url };
 }
 
-/** What Update pinned tab needs: sending the new bookmark to Nas (which loads and opens nothing), and the words of a failure. */
-export type PinDeps = { setPinnedUrl: (id: string, url: string) => Promise<unknown>; failure: (error: unknown) => string };
+/**
+ * What Update pinned tab needs. `putPinnedUrl` shows a bookmark the box is sure to take (the address a page is on, or the bookmark before) at once and sends it behind, and says so itself if the box refuses it.
+ * `setPinnedUrl` sends a typed address and waits, because the box decides whether it is one (`invalid_url`); `failure` is the words of its refusal. Neither loads or opens anything.
+ */
+export type PinDeps = { putPinnedUrl: (id: string, url: string) => Promise<unknown>; setPinnedUrl: (id: string, url: string) => Promise<unknown>; failure: (error: unknown) => string };
 
 /**
- * Update pinned tab, one action for every case. A page running here that is not at its bookmark becomes the bookmark, and a quiet note says so; Cmd+Z puts the old one back. A tab
- * that is not running here shows its bookmark under the address bar, to change in place; Confirm sends it and loads nothing.
+ * Update pinned tab, one action for every case. A page running here that is not at its bookmark becomes the bookmark at once, and a quiet note says so; Cmd+Z puts the old one back. A tab
+ * that is not running here shows its bookmark under the address bar, to change in place; Confirm sends it, waits for the box to take it and loads nothing.
  */
 export async function updatePinnedTab(tab: NasWebTab, deps: PinDeps): Promise<void> {
   const key = `web-pin-${tab.id}`;
   const before = pinnedAddress(tab);
   switch (pinUpdateCase(tab)) {
     case "update":
-      try {
-        await deps.setPinnedUrl(tab.id, tab.url);
-      } catch (error) {
-        pushToast({ key, tone: "error", title: "Couldn’t update the pinned tab", body: deps.failure(error) });
-        return;
-      }
-      recordUndo({ label: "update the pinned tab", undo: () => deps.setPinnedUrl(tab.id, before) });
+      await deps.putPinnedUrl(tab.id, tab.url);
+      recordUndo({ label: "update the pinned tab", undo: () => deps.putPinnedUrl(tab.id, before) });
       note(`Pinned tab updated to ${pinWords(tab.url)}`);
       return;
     case "edit":
@@ -139,7 +131,7 @@ export async function updatePinnedTab(tab: NasWebTab, deps: PinDeps): Promise<vo
             }
             try {
               await deps.setPinnedUrl(tab.id, read.url);
-              recordUndo({ label: "update the pinned tab", undo: () => deps.setPinnedUrl(tab.id, before) });
+              recordUndo({ label: "update the pinned tab", undo: () => deps.putPinnedUrl(tab.id, before) });
               return null;
             } catch (error) {
               return deps.failure(error);

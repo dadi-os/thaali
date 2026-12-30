@@ -1,10 +1,14 @@
+import type { QueryClient, QueryKey } from "@tanstack/react-query";
 import { note } from "../../../contexts/note";
 import { nas } from "../../../shared/api";
+import { ApiError } from "../../../shared/api/errors";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { saveFile } from "../../../shared/desktop/download";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { fileHref, childPath, parentPath } from "../../../shared/lib/content/fileLink";
-import type { NasFileEntry } from "../../../types/nas";
+import type { NasFileEntry, NasFileList } from "../../../types/nas";
+import { arrange, DEFAULT_SORT } from "./explorer/listing";
+import { listKey } from "./explorer/useFolder";
 
 /** What the actions on files need from the surface that shows them; an action whose handler is absent is not offered. */
 export type FileActionDeps = {
@@ -105,6 +109,169 @@ export async function trashEntries(entries: readonly NasFileEntry[], moved?: (on
     const { path } = await nas.trashFile(entry.path);
     moved?.({ from: entry.path, to: path });
   }
+}
+
+/** A folder's listings that have loaded, with and without dotfiles. */
+function listings(client: QueryClient, folder: string): Array<[QueryKey, NasFileList]> {
+  return client.getQueriesData<NasFileList>({ queryKey: listKey(folder) }).filter((held): held is [QueryKey, NasFileList] => held[1] !== undefined);
+}
+
+function drop(client: QueryClient, key: QueryKey, path: string): void {
+  client.setQueryData<NasFileList>(key, (held) => held && { ...held, entries: held.entries.filter((one) => one.path !== path) });
+}
+
+/** Adds `entry` where it sorts, folders first and then by name, leaving the rows already listed in the order they came. */
+function insert(client: QueryClient, key: QueryKey, entry: NasFileEntry): void {
+  client.setQueryData<NasFileList>(key, (held) => {
+    if (held === undefined || held.entries.some((one) => one.path === entry.path)) {
+      return held;
+    }
+    const after = held.entries.findIndex((one) => arrange([one, entry], DEFAULT_SORT, "")[0] === entry);
+    const at = after < 0 ? held.entries.length : after;
+    return { ...held, entries: [...held.entries.slice(0, at), entry, ...held.entries.slice(at)] };
+  });
+}
+
+/**
+ * Shows a write in the held listings at once: `from` leaves its folder and `to` appears in its own (a dotfile only where dotfiles are listed).
+ * @returns what takes back exactly this change and no other, for a write that failed
+ */
+async function relist(client: QueryClient, from: NasFileEntry | null, to: NasFileEntry | null): Promise<() => void> {
+  await Promise.all([from, to].flatMap((entry) => (entry === null ? [] : [client.cancelQueries({ queryKey: listKey(parentPath(entry.path)), predicate: (query) => query.state.data !== undefined })])));
+  const left = from === null ? [] : listings(client, parentPath(from.path)).filter(([, list]) => list.entries.some((one) => one.path === from.path));
+  left.forEach(([key]) => drop(client, key, from!.path));
+  const entered = to === null ? [] : listings(client, parentPath(to.path)).filter(([key, list]) => (!to.name.startsWith(".") || key[4] === true) && !list.entries.some((one) => one.path === to.path));
+  entered.forEach(([key]) => insert(client, key, to!));
+  return () => {
+    entered.forEach(([key]) => drop(client, key, to!.path));
+    left.forEach(([key]) => insert(client, key, from!));
+  };
+}
+
+/** The writes shown in the listings that Nas has not answered for yet. */
+const writing = new WeakMap<QueryClient, number>();
+
+/** A write is on its way: until {@link reread} hears of its end, no listing is read again on its account. */
+function began(client: QueryClient): void {
+  writing.set(client, (writing.get(client) ?? 0) + 1);
+}
+
+/** A write has ended: every listing and stat is read again, without waiting for it, once no other write is on its way (a listing read before Nas took that one would take it off the screen). */
+function reread(client: QueryClient): void {
+  const left = (writing.get(client) ?? 1) - 1;
+  writing.set(client, left);
+  if (left === 0) {
+    void client.invalidateQueries({ queryKey: ["nas", "files"] });
+  }
+}
+
+/**
+ * Refuses names a held listing of `folder` already has, in Nas's words for it, so that nothing is sent.
+ * @throws When one of the names is taken.
+ */
+export function refuseTaken(client: QueryClient, folder: string, names: readonly string[]): void {
+  if (listings(client, folder).some(([, list]) => list.entries.some((one) => names.includes(one.name)))) {
+    throw new Error("destination exists");
+  }
+}
+
+/**
+ * {@link renameEntry}, with the new name listed at once and the old one back if Nas refuses.
+ * @returns the new path
+ */
+export async function renameAtOnce(client: QueryClient, entry: NasFileEntry, name: string): Promise<string> {
+  const next = name.trim();
+  began(client);
+  const back = await relist(client, entry, { ...entry, name: next, path: childPath(parentPath(entry.path), next) });
+  try {
+    return await renameEntry(entry, name);
+  } catch (failure) {
+    back();
+    throw failure;
+  } finally {
+    reread(client);
+  }
+}
+
+/** Whether Nas has something at `path`. */
+async function exists(path: string): Promise<boolean> {
+  try {
+    await nas.statFile(path);
+    return true;
+  } catch (failure) {
+    if (failure instanceof ApiError && failure.status === 404) {
+      return false;
+    }
+    throw failure;
+  }
+}
+
+/**
+ * Makes an empty file or folder named `name` in `folder`, listed at once and taken out again if Nas refuses. A file is written only where Nas has nothing:
+ * a write replaces what is there, and a listing that hides dotfiles does not show that the name is taken.
+ */
+export async function createAtOnce(client: QueryClient, folder: string, name: string, kind: "file" | "folder"): Promise<void> {
+  const path = childPath(folder, name);
+  began(client);
+  const back = await relist(client, null, { name, path, kind, size: 0, modified: new Date().toISOString(), media_type: "" });
+  try {
+    if (kind === "folder") {
+      await createFolder(folder, name);
+    } else if (await exists(path)) {
+      throw new Error("destination exists");
+    } else {
+      await nas.writeFile(path, "");
+    }
+  } catch (failure) {
+    back();
+    throw failure;
+  } finally {
+    reread(client);
+  }
+}
+
+/** Where each entry that was written went; and, when Nas refused one, which it was, why, and how many after it were left alone. */
+export type Written = { moves: Moved[]; refused: { entry: NasFileEntry; failure: unknown; unsent: number } | null };
+
+/** What a toast says of a write that stopped partway: the reason, and what did and did not happen to the others. */
+export function refusalWords(written: Written, reason: string, did: string): string {
+  const { refused, moves } = written;
+  if (refused === null || moves.length + refused.unsent === 0) {
+    return reason;
+  }
+  const rest = refused.unsent === 0 ? "" : ` ${refused.unsent === 1 ? "1 other was" : `${refused.unsent} others were`} left where ${refused.unsent === 1 ? "it was" : "they were"}.`;
+  return `${refused.entry.name}: ${reason.replace(/\.$/, "")}.${moves.length === 0 ? "" : ` ${moves.length} ${moves.length === 1 ? "was" : "were"} ${did} before it.`}${rest}`;
+}
+
+/**
+ * Lists every entry's change at once, then writes them one after another and stops at the first that Nas refuses, as {@link moveEntries} does: the refused one and those not yet sent are
+ * put back, and the ones before it have been written.
+ */
+async function writeEach(client: QueryClient, entries: readonly NasFileEntry[], to: (entry: NasFileEntry) => NasFileEntry | null, write: (entry: NasFileEntry, moved: (one: Moved) => void) => Promise<void>): Promise<Written> {
+  began(client);
+  const backs = await Promise.all(entries.map((entry) => relist(client, entry, to(entry))));
+  const written: Written = { moves: [], refused: null };
+  for (const [index, entry] of entries.entries()) {
+    try {
+      await write(entry, (one) => written.moves.push(one));
+    } catch (failure) {
+      backs.slice(index).forEach((back) => back());
+      written.refused = { entry, failure, unsent: entries.length - index - 1 };
+      break;
+    }
+  }
+  reread(client);
+  return written;
+}
+
+/** {@link moveEntries}, with the entries leaving their folder and appearing in `folder` at once. A refusal stops it there. */
+export function moveAtOnce(client: QueryClient, entries: readonly NasFileEntry[], folder: string): Promise<Written> {
+  return writeEach(client, entries, (entry) => ({ ...entry, path: childPath(folder, entry.name) }), (entry, moved) => moveEntries([entry], folder, moved));
+}
+
+/** {@link trashEntries}, with the entries leaving their folder at once. A refusal stops it there. */
+export function trashAtOnce(client: QueryClient, entries: readonly NasFileEntry[]): Promise<Written> {
+  return writeEach(client, entries, () => null, (entry, moved) => trashEntries([entry], moved));
 }
 
 /**

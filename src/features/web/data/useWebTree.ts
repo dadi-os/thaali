@@ -8,6 +8,7 @@ import { useModuleState } from "../../../shared/hooks/useModuleState";
 import type { NasWebTree } from "../../../types/nas";
 import { liveAgentWorkspaces, workspacesOf } from "../tree";
 import { webOutbox } from "./webOutbox";
+import { withOp } from "./withOp";
 import { localVersion, subscribeLocal, withLocalTree } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 
@@ -35,18 +36,10 @@ export function useWebTree() {
   return { query: seen, state: moduleState };
 }
 
-/** The tree as it will be once the queue has drained: without the tabs whose deletion waits (a read of the tree before Nas has applied it must not bring them back), with the tabs whose creation waits, and with a new tab shown as what it was turned into. */
+/**
+ * What is on screen: what the box last said, folded with what is still on its way to it. Every change the queue has not delivered is applied again, oldest first (see `withOp`), so a tree read or an
+ * event from before the box took one cannot take it back. A change the queue gave up on is not applied (it waits for Retry), and with nothing queued the tree is the one given.
+ */
 export function withQueued(tree: NasWebTree): NasWebTree {
-  const deleting = webOutbox.deleting();
-  const held = deleting.size === 0 || !tree.tabs.some((tab) => deleting.has(tab.id)) ? tree : { ...tree, tabs: tree.tabs.filter((tab) => !deleting.has(tab.id)) };
-  // A tab the device opened and the box has not been told of yet stays where it was put, whatever the box's tree says meanwhile.
-  const unsent = webOutbox.creating().filter((tab) => !held.tabs.some((other) => other.id === tab.id));
-  const made = unsent.length === 0 ? held : { ...held, tabs: [...held.tabs, ...unsent] };
-  const becoming = new Map(webOutbox.becoming().map((tab) => [tab.id, tab]));
-  const withTabs = becoming.size === 0 ? made : { ...made, tabs: made.tabs.map((tab) => (tab.kind === "new" && becoming.has(tab.id) ? { ...becoming.get(tab.id)!, order: tab.order } : tab)) };
-  const unsentFolders = webOutbox.creatingFolders().filter((folder) => !withTabs.folders.some((other) => other.id === folder.id));
-  const withFolders = unsentFolders.length === 0 ? withTabs : { ...withTabs, folders: [...withTabs.folders, ...unsentFolders] };
-  // Likewise a workspace the device made and the box has not answered for: it is last among the user's workspaces.
-  const making = webOutbox.creatingWorkspaces();
-  return making.length === 0 ? withFolders : { ...withFolders, workspaces: [...withFolders.workspaces, ...making.map((entry, at) => ({ ...entry.workspace, order: workspacesOf(withTabs).length + at }))] };
+  return webOutbox.shown().reduce(withOp, tree);
 }

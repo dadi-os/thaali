@@ -4,7 +4,7 @@ import type { NasWebTabTarget } from "../../../shared/api/nas/web";
 import { clearWarning } from "../../../contexts/health";
 import { recordUndo } from "../../../contexts/undo";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebViewState, NasWebWorkspace } from "../../../types/nas";
-import { afterOf, folderIdOf, sectionOf, siblingsOf, tabName, tierOf, workspacesOf, withFolderIn, withTabIn, withWorkspaceAt, type Tier } from "../tree";
+import { afterOf, folderIdOf, sectionOf, siblingsOf, tabName, tierOf, workspacesOf, type Tier } from "../tree";
 import { updatePinnedHome, updatePinnedTab } from "../pin";
 import { places } from "../file/places";
 import { deviceId } from "../file/sync";
@@ -12,14 +12,16 @@ import { findOpenTab } from "../resolveOpen";
 import { tabPathOf, type FileTarget } from "../file/target";
 import { baseName } from "../../../shared/lib/content/fileLink";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
-import { dropReport, litPage, markDim, rememberClosed } from "../local/store";
+import { dropReport, litPage, markDim, markShutting, rememberClosed } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 import { timed } from "../../../shared/diagnostics/flash";
 import { failureWords } from "./failure";
-import { setOpenTab } from "../../../contexts/webTab";
+import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { becomeTab, mintFolderId, mintTabId, newTabOf, withMadeTab } from "./newTab";
 import { forgetSnapshot, forgetSnapshots } from "../local/snapshots";
-import { createdWorkspaces, webOutbox } from "./webOutbox";
+import { createdWorkspaces, reopenedTabs, tabNow, webOutbox } from "./webOutbox";
+import { withQueued } from "./useWebTree";
+import { withOp } from "./withOp";
 import { pendingWorkspace } from "./newWorkspace";
 import type { OutboxOp } from "./outbox";
 
@@ -30,15 +32,20 @@ const fileTab = (target: FileTarget): NasWebTabTarget => ({ kind: "file", path: 
 const terminalTab = (cwd: string | undefined): NasWebTabTarget => (cwd === undefined ? { kind: "terminal" } : { kind: "terminal", cwd });
 
 /**
- * Every change the sidebar can make to the browsing tree. Pinning, reordering, closing and deleting are applied on screen first and reach Nas through the
- * retry queue (see `outbox.ts`); the tree is read again when Nas refuses one, with a toast carrying its reason. Creating a workspace is the same: the card shows first. Renaming, moving a tab to another workspace and deleting are not: they wait for
- * Nas, because a move reopens the page signed out and a delete erases a profile, and they throw so the dialog that asked can show why. Either
- * way the tree is read again afterwards, so what is shown is what Nas holds.
+ * Every change the sidebar can make to the browsing tree. What is on screen is what the box last said folded with what is still on its way to it (see `withQueued`): pinning, reordering, renaming,
+ * closing, deleting, making a tab, folder or workspace and moving a tab to another workspace are shown first and reach Nas through the retry queue (see `outbox.ts`). When Nas refuses one, a toast carries its reason and the tree
+ * is read again, which puts back what it changed. Deleting a workspace is not shown first: it erases a profile and its sign-ins, so it waits for Nas and throws for the row that asked to say why. Closing a page on the box,
+ * taking a terminal home and typing a pinned tab's address wait too, because the page, the shell or the box decides how each ends.
  */
 export function useWebActions() {
   const queryClient = useQueryClient();
-  const held = () => queryClient.getQueryData<NasWebTree>(WEB_TREE_KEY);
+  /** The tree as it is on screen, which every change is worked out from: a tree read while changes wait does not have them yet. */
+  const held = () => {
+    const read = queryClient.getQueryData<NasWebTree>(WEB_TREE_KEY);
+    return read === undefined ? read : withQueued(read);
+  };
   const settle = () => queryClient.invalidateQueries({ queryKey: WEB_TREE_KEY });
+  const show = (op: OutboxOp) => queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : withOp(tree, op)));
 
   /**
    * A tab Nas has just made is put into the held tree before anyone is told to open it. Its own event and the read after it arrive later, and until then the page
@@ -52,14 +59,28 @@ export function useWebActions() {
     return tab;
   };
 
-  /** A change that is applied on screen at once and reaches Nas through the retry queue: it is never taken back, only reported when it finally cannot be sent. */
-  const queued = async (label: string, apply: (tree: NasWebTree) => NasWebTree, op: OutboxOp): Promise<void> => {
+  /**
+   * A change that is shown at once and reaches Nas through the retry queue. The queue keeps it shown over whatever is read meanwhile; once Nas has it, it is put into the held tree again (a tree read before
+   * Nas had it is what may be held by then) and the tree is read. When Nas refuses it, the queue says why and the tree is read again, which is what takes it back.
+   */
+  const queued = async (label: string, asked: OutboxOp): Promise<void> => {
+    // An undo recorded before the box reopened a tab under a new id (a move) still names the old one, which is on screen no more and which the box would answer 404.
+    const tabs = held()?.tabs ?? [];
+    const now = (id: string) => (tabs.some((tab) => tab.id === id) ? id : tabNow(id));
+    const named = now(asked.id) === asked.id ? asked : ({ ...asked, id: now(asked.id) } as OutboxOp);
+    const after = "body" in named ? (named.body as { after?: unknown }).after : undefined;
+    const op = "body" in named && typeof after === "string" && now(after) !== after ? ({ ...named, body: { ...named.body, after: now(after) } } as OutboxOp) : named;
     await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
-    const before = held();
-    if (before !== undefined) {
-      queryClient.setQueryData(WEB_TREE_KEY, apply(before));
-    }
-    webOutbox.enqueue(op, label, () => void settle(), () => void settle());
+    show(op);
+    webOutbox.enqueue(
+      op,
+      label,
+      () => {
+        show(op);
+        void settle();
+      },
+      () => void settle(),
+    );
   };
 
   const waited = async <T>(send: () => Promise<T>): Promise<T> => {
@@ -82,19 +103,17 @@ export function useWebActions() {
     const id = mintTabId();
     const blank = newTabOf(id, workspace);
     const made = withMadeTab(before, target === null ? blank : becomeTab(blank, target), after, folder);
-    await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
-    queryClient.setQueryData(WEB_TREE_KEY, made.tree);
-    webOutbox.enqueue({ kind: "create", id, workspace, body: { id, ...(target ?? { kind: "new" }), ...(after === undefined ? {} : { after }), ...(folder === null ? {} : { folder_id: folder }) }, tab: made.tab }, "open the tab", () => void settle(), () => void settle());
+    await queued("open the tab", { kind: "create", id, workspace, body: { id, ...(target ?? { kind: "new" }), ...(after === undefined ? {} : { after }), ...(folder === null ? {} : { folder_id: folder }) }, tab: made.tab });
     return made.tab;
   };
 
-  const putWorkspace = (id: string, index: number) => queued("move the workspace", (tree) => withWorkspaceAt(tree, id, index), { kind: "workspace", id, body: { order: index } });
+  const putWorkspace = (id: string, index: number) => queued("move the workspace", { kind: "workspace", id, body: { order: index } });
 
   const putFolder = (id: string, index: number) => {
     const tree = held();
     const folder = tree?.folders.find((candidate) => candidate.id === id);
     const section = tree === undefined || folder === undefined ? [] : sectionOf(tree, folder.workspace_id, null, "pinned");
-    return queued("move the folder", (current) => withFolderIn(current, id, index), { kind: "folder", id, body: { after: afterOf(section, id, index) ?? "" } });
+    return queued("move the folder", { kind: "folder", id, body: { after: afterOf(section, id, index) ?? "" } });
   };
 
   /** Puts a tab at `index` of `tier` in `folder` (null is the root); the folder is named to the box only when the tab changes folder, as an older box takes no such field. */
@@ -103,7 +122,76 @@ export function useWebActions() {
     const tab = tree?.tabs.find((candidate) => candidate.id === id);
     const section = tree === undefined || tab === undefined ? [] : sectionOf(tree, tab.workspace_id, folder, tier);
     const change = { pinned: tier === "pinned", after: afterOf(section, id, index) ?? "", ...(tab === undefined || folderIdOf(tab) === folder ? {} : { folder_id: folder ?? "" }) };
-    return queued(tier === "pinned" ? "pin the tab" : "move the tab", (current) => withTabIn(current, id, tier, index, folder), { kind: "patch", id, body: change });
+    return queued(tier === "pinned" ? "pin the tab" : "move the tab", { kind: "patch", id, body: change });
+  };
+
+  const nameFolder = (id: string, name: string) => queued("rename the folder", { kind: "folder", id, body: { name } });
+  const nameWorkspace = (id: string, name: string) => queued("rename the workspace", { kind: "workspace", id, body: { name } });
+
+  /** Removes a folder at once. Nas refuses one that holds tabs (`folder_not_empty`); when the tree on screen shows tabs in it, that refusal is thrown here in Nas's words and nothing is sent. */
+  const removeFolder = async (id: string): Promise<void> => {
+    if (held()?.tabs.some((tab) => folderIdOf(tab) === id) === true) {
+      throw new Error(`folder ${id} still holds tabs; move or close them first (folder_not_empty)`);
+    }
+    await queued("delete the folder", { kind: "deleteFolder", id });
+  };
+
+  /**
+   * Shuts the page of a local tab that runs here, for a tab that is changing profile: the row dims at once, the picture kept of it goes, and the pointer takes the address the page was on, so the tab opens there again.
+   * The engine lets go of the page behind this, and an opening of the tab waits for that (see `shuttingOf`).
+   */
+  const unload = async (id: string): Promise<void> => {
+    const tab = held()?.tabs.find((candidate) => candidate.id === id);
+    const page = tab?.where === "local" ? litPage(id) : undefined;
+    if (tab === undefined || page === undefined) {
+      return;
+    }
+    dropReport(id);
+    forgetSnapshot(id);
+    markShutting(id, browserEngine().close(id).catch(() => undefined));
+    markDim(id);
+    if (page.url !== "" && page.url !== tab.url) {
+      await queued("move the tab", { kind: "local", id, body: { url: page.url, title: page.title } });
+    }
+  };
+
+  /**
+   * Sends the tab `moving.id` to the workspace `body` names, out of `from`, at once. A page of it running here is shut, since it belongs to the profile it leaves, and opens in the other when the tab is shown (the viewer does
+   * the same for a tab that comes back). When the tab is
+   * the open one, `follow` hears where it went, and hears the way back if Nas refuses. A box tab is reopened by Nas under a new id: the answer's tab replaces it in the held tree, in `moving` and as the open tab.
+   */
+  const shift = async (moving: { id: string }, from: string, body: Extract<OutboxOp, { kind: "move" }>["body"], follow?: (from: string, to: string) => void): Promise<void> => {
+    const id = moving.id;
+    const op: OutboxOp = { kind: "move", id, body };
+    const followed = getOpenTab() === id;
+    await unload(id);
+    await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
+    show(op);
+    webOutbox.enqueue(
+      op,
+      "move the tab",
+      () => {
+        const reopened = reopenedTabs.get(moving.id);
+        if (reopened === undefined) {
+          show(op);
+        } else {
+          const was = moving.id;
+          reopenedTabs.delete(was);
+          moving.id = reopened.id;
+          queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, tabs: [...tree.tabs.filter((tab) => tab.id !== was && tab.id !== reopened.id), reopened] }));
+          forgetSnapshot(was);
+          if (getOpenTab() === was) {
+            setOpenTab(reopened.id);
+          }
+        }
+        void settle();
+      },
+      // The tree read next puts the tab back, and the sidebar goes back with it.
+      () => void settle().finally(() => followed && follow?.(body.workspace_id, from)),
+    );
+    if (followed) {
+      follow?.(from, body.workspace_id);
+    }
   };
 
   return {
@@ -147,25 +235,29 @@ export function useWebActions() {
       const before = held();
       const id = mintFolderId();
       const folder: NasWebFolder = { id, workspace_id: workspace, name, order: before === undefined ? 0 : sectionOf(before, workspace, null, "pinned").length };
-      await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
-      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, folders: [...tree.folders, folder] }));
-      webOutbox.enqueue({ kind: "newFolder", id, workspace, body: { id, name }, folder }, "create the folder", () => void settle(), () => void settle());
-      recordUndo({ label: "create the folder", undo: () => waited(() => nas.web.deleteFolder(id)) });
+      await queued("create the folder", { kind: "newFolder", id, workspace, body: { id, name }, folder });
+      recordUndo({ label: "create the folder", undo: () => removeFolder(id) });
       return folder;
     },
     renameFolder: async (id: string, name: string): Promise<void> => {
       const was = held()?.folders.find((folder) => folder.id === id)?.name;
-      await queued("rename the folder", (tree) => ({ ...tree, folders: tree.folders.map((folder) => (folder.id === id ? { ...folder, name } : folder)) }), { kind: "folder", id, body: { name } });
+      await nameFolder(id, name);
       if (was !== undefined && was !== name) {
-        recordUndo({ label: "rename the folder", undo: () => queued("rename the folder", (tree) => ({ ...tree, folders: tree.folders.map((folder) => (folder.id === id ? { ...folder, name: was } : folder)) }), { kind: "folder", id, body: { name: was } }) });
+        recordUndo({ label: "rename the folder", undo: () => nameFolder(id, was) });
       }
     },
-    /** Deletes a folder once Nas has agreed: it refuses (`folder_not_empty`) while the folder holds tabs, and that refusal is thrown as Nas worded it. */
+    /** Deletes a folder at once; one that holds tabs is refused (see {@link removeFolder}) and that is thrown. Cmd+Z makes it again where it was. */
     deleteFolder: async (id: string): Promise<void> => {
       const folder = held()?.folders.find((candidate) => candidate.id === id);
-      await waited(() => nas.web.deleteFolder(id));
+      await removeFolder(id);
       if (folder !== undefined) {
-        recordUndo({ label: `delete ${folder.name}`, undo: () => waited(() => nas.web.createFolder(folder.workspace_id, { id: folder.id, name: folder.name })).then(() => queued("restore the folder position", (tree) => withFolderIn(tree, folder.id, folder.order), { kind: "folder", id: folder.id, body: { order: folder.order } })) });
+        recordUndo({
+          label: `delete ${folder.name}`,
+          undo: async () => {
+            await queued("restore the folder", { kind: "newFolder", id: folder.id, workspace: folder.workspace_id, body: { id: folder.id, name: folder.name }, folder });
+            await queued("restore the folder position", { kind: "folder", id: folder.id, body: { order: folder.order } });
+          },
+        });
       }
     },
     /** Changes a pinned tab's bookmark; the page it is on is left alone. */
@@ -186,7 +278,10 @@ export function useWebActions() {
       }
     },
     /** Update pinned tab, in whichever of its cases the tab is in. */
-    updatePinned: (tab: NasWebTab) => tab.kind === "file" || tab.kind === "terminal" ? updatePinnedHome(tab, { file: places.get(tab.id) }, { setHome: (one, home) => waited(() => nas.web.patchTab(one.id, one.kind === "file" ? { pinned_path: home } : { pinned_cwd: home })), failure: failureWords }) : updatePinnedTab(tab, { setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
+    updatePinned: (tab: NasWebTab) =>
+      tab.kind === "file" || tab.kind === "terminal"
+        ? updatePinnedHome(tab, { file: places.get(tab.id) }, { putHome: (one, home) => queued("update the pinned tab", { kind: "patch", id: one.id, body: one.kind === "file" ? { pinned_path: home } : { pinned_cwd: home } }) })
+        : updatePinnedTab(tab, { putPinnedUrl: (id, url) => queued("update the pinned tab", { kind: "patch", id, body: { pinned_url: url } }), setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     /**
      * Makes a workspace: the card is shown at once under a temporary id and the create goes to Nas through the retry queue. When the box answers, its workspace is put in the held
      * tree and `onMade` hears the temporary and the real id, so the choice can follow; Cmd-Z takes it back while nothing has been opened in it. `id` is the temporary id a card on screen already carries. A create the queue gives up on stays on screen with Retry (see {@link webOutbox}).
@@ -224,13 +319,12 @@ export function useWebActions() {
       );
       return workspace;
     },
-    renameWorkspace: async (id: string, name: string) => {
+    renameWorkspace: async (id: string, name: string): Promise<void> => {
       const was = held()?.workspaces.find((workspace) => workspace.id === id)?.name;
-      const renamed = await waited(() => nas.web.patchWorkspace(id, { name }));
+      await nameWorkspace(id, name);
       if (was !== undefined && was !== name) {
-        recordUndo({ label: "rename the workspace", undo: () => waited(() => nas.web.patchWorkspace(id, { name: was })) });
+        recordUndo({ label: "rename the workspace", undo: () => nameWorkspace(id, was) });
       }
-      return renamed;
     },
     deleteWorkspace: (id: string) => {
       forgetSnapshots((held()?.tabs ?? []).filter((tab) => tab.workspace_id === id).map((tab) => tab.id));
@@ -253,19 +347,7 @@ export function useWebActions() {
      */
     become: async (tab: NasWebTab, chosen: { kind: "web"; url: string } | { kind: "file"; target: FileTarget } | { kind: "terminal"; cwd?: string }): Promise<void> => {
       const target: NasWebTabTarget = chosen.kind === "web" ? { kind: "web", url: chosen.url, ...(localEngineAvailable() ? { where: "local" } : {}) } : chosen.kind === "file" ? fileTab(chosen.target) : terminalTab(chosen.cwd);
-      const shown = (tree: NasWebTree): NasWebTree => ({ ...tree, tabs: tree.tabs.map((other) => (other.id === tab.id && other.kind === "new" ? becomeTab(other, target) : other)) });
-      await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
-      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : shown(tree)));
-      webOutbox.enqueue(
-        { kind: "become", id: tab.id, body: target, tab: becomeTab(tab, target) },
-        "open that",
-        () => {
-          // A tree read while this waited holds the new tab; the queue no longer covers for it.
-          queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : shown(tree)));
-          void settle();
-        },
-        () => void settle(),
-      );
+      await queued("open that", { kind: "become", id: tab.id, body: target, tab: becomeTab(tab, target) });
     },
     /** Remembers where a file tab was left: on screen at once, and sent through the retry queue as a view state, which Nas takes alone and without a new revision. */
     setViewState: (id: string, viewState: NasWebViewState): void => {
@@ -277,10 +359,10 @@ export function useWebActions() {
       queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, path: link } : tab)) });
       webOutbox.enqueue({ kind: "patch", id, body: { path: link, device: deviceId() } }, "follow the file tab", undefined, () => void settle());
     },
-    /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab. Resolves with the tab to show. */
+    /** Opens a page in a workspace: the tab already showing that page when there is one, else a new tab, made as {@link createTab} makes one. Resolves with the tab to show. */
     open: async (workspace: string, url: string): Promise<NasWebTab> => {
       const tree = held();
-      return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? adopt(() => nas.web.createTab(workspace, localEngineAvailable() ? { url, where: "local" } : { url }));
+      return (tree === undefined ? null : findOpenTab(tree, workspace, url)) ?? (localEngineAvailable() ? make(workspace, { kind: "web", url, where: "local" }, {}) : adopt(() => nas.web.createTab(workspace, { url })));
     },
     /**
      * Closes a tab: its page is unloaded and the tab stays as a pointer at the page it was on, a pinned one too (only {@link goHome} returns it to its bookmark). A tab that is already only a pointer is left alone: deleting is
@@ -302,13 +384,13 @@ export function useWebActions() {
         recordUndo({
           label: "close the tab",
           undo: async () => {
-            await queued("reopen the tab", (tree) => ({ ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, url: page.url } : tab)) }), { kind: "local", id, body: { url: page.url, title: page.title } });
+            await queued("reopen the tab", { kind: "local", id, body: { url: page.url, title: page.title } });
             setOpenTab(id);
           },
         });
         // Nas has no close route for a local tab, so the device reports the page it was on as the pointer's address. A pinned tab is not sent home: its drifted address, history and scroll stay the shared current place, and only the double-click returns it to the bookmark.
         if (page.url !== "" && page.url !== local.url) {
-          await queued("close the tab", (tree) => ({ ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? { ...tab, url: page.url } : tab)) }), { kind: "local", id, body: { url: page.url, title: page.title } });
+          await queued("close the tab", { kind: "local", id, body: { url: page.url, title: page.title } });
         } else {
           void settle();
         }
@@ -323,9 +405,8 @@ export function useWebActions() {
     /** Deletes a tab for good, after unloading its page. Cmd+Z makes a local tab again where it was. */
     deleteTab: (tab: NasWebTab): Promise<void> => timed("tab_delete", async () => {
       forgetSnapshot(tab.id);
-      const gone = (tree: NasWebTree): NasWebTree => ({ ...tree, tabs: tree.tabs.filter((other) => other.id !== tab.id) });
       if (tab.kind !== "web") {
-        await queued("delete the tab", gone, { kind: "delete", id: tab.id });
+        await queued("delete the tab", { kind: "delete", id: tab.id });
         if (tab.kind === "file" || tab.kind === "terminal") {
           // A file tab comes back where it was left; a terminal comes back as a new shell in the directory it was in.
           recordUndo({
@@ -343,7 +424,7 @@ export function useWebActions() {
         return;
       }
       if (tab.where !== "local") {
-        await queued("delete the tab", gone, { kind: "close", id: tab.id });
+        await queued("delete the tab", { kind: "close", id: tab.id });
         return;
       }
       const lit = litPage(tab.id) !== undefined;
@@ -353,7 +434,7 @@ export function useWebActions() {
       }
       const siblings = held() === undefined ? [] : siblingsOf(held()!, tab)[tab.pinned ? "pinned" : "temporary"];
       const before = siblings[siblings.findIndex((other) => other.id === tab.id) - 1];
-      await queued("delete the tab", gone, { kind: "delete", id: tab.id });
+      await queued("delete the tab", { kind: "delete", id: tab.id });
       // The row is already gone; the engine shuts the page behind it.
       if (lit) {
         void browserEngine().close(tab.id).catch(() => undefined);
@@ -369,15 +450,31 @@ export function useWebActions() {
         },
       });
     }),
-    /** Reopens a tab in another workspace as a temporary tab there (out of any folder, unpinned, whatever it was); resolves with the tab's new id. Undo puts it back as it was. */
-    moveTab: async (id: string, workspace: string) => {
-      const was = held()?.tabs.find((tab) => tab.id === id);
-      const moved = await waited(() => nas.web.moveTab(id, { workspace_id: workspace, pinned: false }));
-      if (was !== undefined && was.workspace_id !== workspace) {
-        const folder = folderIdOf(was);
-        recordUndo({ label: "move the tab", undo: () => waited(() => nas.web.moveTab(moved.tab.id, { workspace_id: was.workspace_id, pinned: was.pinned, ...(folder === null ? {} : { folder_id: folder }) })) });
+    /**
+     * Moves a page tab to another workspace at once, where it is what it was: a pinned tab lands last among the pinned at the root, out of its folder (which the other workspace does not have) and with its bookmark, and a
+     * temporary tab lands last among the temporary. A tab on this device keeps its id and its page opens in the
+     * other profile, signed out; a box tab is reopened by Nas under a new id, which replaces the old one here when Nas answers. `follow` is told when the open tab changes workspace (see {@link shift}), so the sidebar can show
+     * where it went. Cmd+Z puts it back in its workspace, folder, tier and place, with its bookmark.
+     */
+    moveTab: async (id: string, workspace: string, follow?: (from: string, to: string) => void): Promise<void> => {
+      const tree = held();
+      const was = tree?.tabs.find((tab) => tab.id === id);
+      if (tree === undefined || was === undefined || was.workspace_id === workspace) {
+        return;
       }
-      return moved;
+      const folder = folderIdOf(was);
+      const section = sectionOf(tree, was.workspace_id, folder, tierOf(was));
+      const before = section[section.indexOf(id) - 1] ?? "";
+      const moving = { id };
+      await shift(moving, was.workspace_id, { workspace_id: workspace, pinned: was.pinned }, follow);
+      recordUndo({
+        label: "move the tab",
+        undo: () => {
+          const now = held();
+          const there = before === "" || now === undefined || sectionOf(now, was.workspace_id, folder, tierOf(was)).includes(before);
+          return shift(moving, workspace, { workspace_id: was.workspace_id, pinned: was.pinned, ...(folder === null ? {} : { folder_id: folder }), ...(there ? { after: before } : {}), ...(was.pinned && was.pinned_url !== undefined && was.pinned_url !== "" ? { pinned_url: was.pinned_url } : {}) }, follow);
+        },
+      });
     },
   };
 }

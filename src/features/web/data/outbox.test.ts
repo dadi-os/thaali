@@ -38,10 +38,10 @@ describe("the web outbox", () => {
     const { deps, box } = make(async () => undefined);
     box.enqueue({ kind: "create", id: "t", workspace: "w", body: { id: "t", kind: "new" }, tab: { id: "t", kind: "new" } as NasWebTab }, "open a new tab");
     box.enqueue({ kind: "become", id: "t", body: { kind: "terminal" }, tab: shown }, "open that");
-    expect(box.becoming()).toEqual([shown]);
+    expect(box.shown().map((op) => op.kind)).toEqual(["create", "become"]);
     await flush();
     expect(deps.send.mock.calls.map(([op]) => op.kind)).toEqual(["create", "become"]);
-    expect(box.becoming()).toEqual([]);
+    expect(box.shown()).toEqual([]);
   });
 
   it("counts a 404 on a delete as done", async () => {
@@ -155,12 +155,12 @@ describe("the web outbox", () => {
     stuck.enqueue({ kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: folder.name }, folder }, "create the folder");
     stuck.enqueue({ kind: "folder", id: folder.id, body: { name: "Course" } }, "rename the folder");
     stuck.enqueue({ kind: "folder", id: folder.id, body: { order: 2 } }, "move the folder");
-    expect(stuck.creatingFolders()).toEqual([folder]);
+    expect(stuck.shown().map((op) => op.kind)).toEqual(["delete", "newFolder", "folder"]);
     const sent: OutboxOp[] = [];
     const again = new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage: { getItem: () => JSON.stringify([{ op: { kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: "New folder" }, folder }, label: "x" }, { op: { kind: "folder", id: folder.id, body: { name: "Course", order: 2 } }, label: "y" }]), setItem: () => undefined }, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
     await flush();
     expect(sent.map((op) => op.kind)).toEqual(["newFolder", "folder"]);
-    expect(again.creatingFolders()).toEqual([]);
+    expect(again.shown()).toEqual([]);
   });
 
   it("reports the box's refusal of a folder change once", async () => {
@@ -195,7 +195,7 @@ describe("the web outbox", () => {
     const done = vi.fn();
     box.enqueue({ kind: "delete", id: "t-0000000b" }, "delete the tab", done);
     expect(done).toHaveBeenCalledOnce();
-    expect(box.creating()).toEqual([]);
+    expect(box.shown()).toEqual([{ kind: "delete", id: "busy" }]);
     expect(deps.send).not.toHaveBeenCalled();
     quiet.enqueue({ kind: "delete", id: "never-made" }, "delete the tab");
     await flush();
@@ -213,12 +213,12 @@ describe("the web outbox", () => {
       if (deps.sleep.mock.calls.length >= 3) up = true;
     });
     box.enqueue(created("t-0000000c"), "open the tab");
-    expect(box.creating().map((tab) => tab.id)).toEqual(["t-0000000c"]);
+    expect(box.shown()).toEqual([created("t-0000000c")]);
     await flush();
     expect(sent).toEqual([created("t-0000000c")]);
     expect(deps.reconnecting).toHaveBeenCalledOnce();
     expect(deps.failed).not.toHaveBeenCalled();
-    expect(box.creating()).toEqual([]);
+    expect(box.shown()).toEqual([]);
   });
 
   it("lets the caller take a refused create back quietly", async () => {
@@ -236,6 +236,84 @@ describe("the web outbox", () => {
     const { box } = make(() => new Promise(() => undefined));
     box.enqueue({ kind: "delete", id: "t-local" }, "delete the tab");
     box.enqueue({ kind: "close", id: "t-box" }, "delete the tab");
-    expect([...box.deleting()]).toEqual(["t-local", "t-box"]);
+    expect(box.shown().map((op) => op.id)).toEqual(["t-local", "t-box"]);
+  });
+
+  it("sends a move by itself: no pin or reorder of the tab merges into it, into one queued before it, or into one already on its way", async () => {
+    const sent: OutboxOp[] = [];
+    const { box } = make(() => new Promise(() => undefined));
+    box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned: true, after: "a" } }, "pin the tab");
+    box.enqueue({ kind: "move", id: "t", body: { workspace_id: "v", pinned: false } }, "move the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned: false, after: "b" } }, "move the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { after: "c" } }, "move the tab");
+    box.enqueue({ kind: "move", id: "t", body: { workspace_id: "w", pinned: true, after: "a" } }, "move the tab");
+    expect(box.shown().slice(1)).toEqual([
+      { kind: "patch", id: "t", body: { pinned: true, after: "a" } },
+      { kind: "move", id: "t", body: { workspace_id: "v", pinned: false } },
+      { kind: "patch", id: "t", body: { pinned: false, after: "c" } },
+      { kind: "move", id: "t", body: { workspace_id: "w", pinned: true, after: "a" } },
+    ]);
+    let land: () => void = () => undefined;
+    const { box: one } = make((op) => (sent.push(op), new Promise<void>((resolve) => (land = resolve))));
+    one.enqueue({ kind: "patch", id: "t", body: { pinned: true, after: "" } }, "pin the tab");
+    one.enqueue({ kind: "patch", id: "t", body: { after: "a" } }, "move the tab");
+    land();
+    await flush();
+    land();
+    await flush();
+    expect(sent).toEqual([{ kind: "patch", id: "t", body: { pinned: true, after: "" } }, { kind: "patch", id: "t", body: { after: "a" } }]);
+  });
+
+  it("keeps a bookmark apart from a pin, so an unpin asked for after it does not undo both", () => {
+    const { box } = make(() => new Promise(() => undefined));
+    box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned_url: "https://a.example/" } }, "update the pinned tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned: false } }, "unpin the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned_url: "https://b.example/" } }, "update the pinned tab");
+    expect(box.shown().slice(1)).toEqual([{ kind: "patch", id: "t", body: { pinned_url: "https://b.example/" } }, { kind: "patch", id: "t", body: { pinned: false } }]);
+  });
+
+  it("sends an unpin asked for after a pin and a new bookmark after both, so the bookmark is not refused as one of an unpinned tab", () => {
+    const { box } = make(() => new Promise(() => undefined));
+    box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned: true, after: "a" } }, "pin the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned_url: "https://a.example/" } }, "update the pinned tab");
+    box.enqueue({ kind: "patch", id: "t", body: { pinned: false } }, "unpin the tab");
+    expect(box.shown().slice(1)).toEqual([
+      { kind: "patch", id: "t", body: { pinned: true, after: "a" } },
+      { kind: "patch", id: "t", body: { pinned_url: "https://a.example/" } },
+      { kind: "patch", id: "t", body: { pinned: false } },
+    ]);
+  });
+
+  it("turns what is queued for a tab the box reopened under a new id to that id, and what names it as the tab to sit after", () => {
+    const { box } = make(() => new Promise(() => undefined));
+    box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
+    box.enqueue({ kind: "patch", id: "old", body: { pinned: true, after: "" } }, "pin the tab");
+    box.enqueue({ kind: "patch", id: "other", body: { after: "old" } }, "move the tab");
+    box.enqueue({ kind: "delete", id: "old" }, "delete the tab");
+    box.retarget("old", "new");
+    expect(box.shown().slice(1)).toEqual([{ kind: "patch", id: "new", body: { pinned: true, after: "" } }, { kind: "patch", id: "other", body: { after: "new" } }, { kind: "delete", id: "new" }]);
+  });
+
+  it("stops showing a change it gave up on, until Retry takes it up again", async () => {
+    let refuse = true;
+    const { deps, box } = make(async () => {
+      if (refuse) throw refused(409);
+    });
+    const seen = vi.fn();
+    box.subscribe(seen);
+    box.enqueue({ kind: "move", id: "t", body: { workspace_id: "v", pinned: false } }, "move the tab");
+    expect(box.shown()).toHaveLength(1);
+    await flush();
+    expect(deps.failed).toHaveBeenCalledOnce();
+    expect(box.shown()).toEqual([]);
+    refuse = false;
+    seen.mockClear();
+    box.retry();
+    expect(seen).toHaveBeenCalled();
+    await flush();
+    expect(deps.send).toHaveBeenCalledTimes(2);
   });
 });

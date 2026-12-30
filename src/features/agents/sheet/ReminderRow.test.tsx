@@ -36,8 +36,8 @@ function button(text: string): HTMLButtonElement {
   return found;
 }
 
-function mount(reminder: Reminder, onCancel = vi.fn(() => Promise.resolve())) {
-  act(() => root.render(<ReminderRow reminder={reminder} onCancel={onCancel} now={NOW} />));
+function mount(reminder: Reminder, onCancel = vi.fn(), error: string | null = null) {
+  act(() => root.render(<ReminderRow reminder={reminder} onCancel={onCancel} error={error} now={NOW} />));
   return onCancel;
 }
 
@@ -103,10 +103,9 @@ describe("ReminderRow", () => {
     expect(onOnce).not.toHaveBeenCalled();
   });
 
-  it("shows hath's reason when a cancel fails", async () => {
-    mount(once, vi.fn(() => Promise.reject(new Error("not_found"))));
-    chooseCancel();
-    await act(async () => button("Cancel reminder").click());
+  it("opens to show hath's reason when a cancel was refused", () => {
+    mount(once, vi.fn(), "not_found");
+    expect(host.querySelector("button[aria-expanded]")!.getAttribute("aria-expanded")).toBe("true");
     expect(host.textContent).toContain("not_found");
   });
 });

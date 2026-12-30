@@ -24,6 +24,15 @@ export type Row = Pick<LinkCandidate, "key" | "mark" | "label" | "detail" | "det
   action: Action;
 };
 
+/**
+ * Whether a row is drawn from what the box found: a file or folder, a shell in a folder it found, or something to make, which is offered only where the box has nothing.
+ * While the box has not answered for the text typed, such a first row may not be the answer to it. Every other row comes from what this device holds and is the answer already.
+ */
+export function drawnFromBox(row: Row): boolean {
+  const { action } = row;
+  return action.kind === "path" || action.kind === "create" || (action.kind === "terminal" && action.cwd !== undefined);
+}
+
 /** A row in its place in the list, under the heading of its group. */
 export type ListedRow = Row & { group: string };
 

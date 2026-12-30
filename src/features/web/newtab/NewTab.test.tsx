@@ -180,6 +180,47 @@ describe("while the box looks", () => {
     expect(web.become).not.toHaveBeenCalled();
   });
 
+  it("says it is looking the moment an Enter is held, with the rows before still on screen", async () => {
+    answer({ entries: [PROJECTS], settled: false, looking: true });
+    type("projects");
+    expect(status()).toBeNull();
+    await press("Enter");
+    expect(web.become).not.toHaveBeenCalled();
+    expect([rows().length > 0, status()]).toEqual([true, "Looking…"]);
+    type("projects x");
+    expect(status()).toBeNull();
+  });
+
+  it("acts at once on an address, a search or an open tab, which the box has no say in", async () => {
+    answer({ status: "loading", settled: false, looking: true });
+    type("example.com");
+    await press("Enter");
+    expect(web.become).toHaveBeenLastCalledWith(fresh, { kind: "web", url: "https://example.com" });
+    type("how tall is a giraffe");
+    expect(host.textContent).toContain("↵ Search");
+    await press("Enter");
+    expect(web.become).toHaveBeenLastCalledWith(fresh, { kind: "web", url: expect.stringContaining("how%20tall%20is%20a%20giraffe") });
+    answer({ entries: [CARD], settled: false, looking: true });
+    type("github");
+    expect(host.textContent).toContain("↵ Switch to GitHub");
+    await press("Enter");
+    expect(getOpenTab()).toBe("p");
+  });
+
+  it("takes the key press for a file to make at once, says so, and makes it once however often Enter is pressed", async () => {
+    let stat: (error: unknown) => void = () => undefined;
+    nas.statFile.mockReturnValue(new Promise((_resolve, reject) => (stat = reject)));
+    type("~/projects/notes.md");
+    await press("Enter");
+    await press("Enter");
+    expect(host.textContent).toContain("Creating ~/projects/notes.md…");
+    expect(nas.statFile).toHaveBeenCalledTimes(1);
+    await act(async () => stat(new ApiError("HTTP 404", "http://nas.dadi", "r", 404)));
+    expect(nas.writeFile).toHaveBeenCalledTimes(1);
+    expect(web.become).toHaveBeenCalledTimes(1);
+    expect(host.textContent).not.toContain("Creating");
+  });
+
   it("says when the box is out of reach or refused, and still offers the rest", () => {
     answer({ status: "offline" });
     type("github");

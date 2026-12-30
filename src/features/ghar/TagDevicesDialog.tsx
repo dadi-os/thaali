@@ -9,7 +9,7 @@ import { stateLine } from "./model";
 import { kindGlyph } from "./Pebble";
 
 /** What the dialog is for: a new tag (with the devices to tick at the start), or more devices for a tag there is. */
-export type TagDevicesTarget = { kind: "new"; preselected: string[] } | { kind: "add"; tag: GharTag };
+export type TagDevicesTarget = { kind: "new"; preselected: string[] } | { kind: "add"; tag: GharTag; preselected?: string[] };
 
 export type TagDevicesDialogProps = {
   target: TagDevicesTarget;
@@ -22,17 +22,17 @@ export type TagDevicesDialogProps = {
   /** The panel's width, the inspector's. */
   width: number;
   onClose: () => void;
-  /** Send it; resolves true when Ghar accepted, which closes the panel. `name` is the new tag's name, or the tag's own when adding. */
+  /** Send it; true closes the panel: a new tag once Ghar has made it, devices added to a tag at once. `name` is the new tag's name, or the tag's own when adding. */
   onSubmit: (name: string, deviceIds: string[]) => Promise<boolean>;
 };
 
 /**
  * Choose devices for a tag, in the Ghar page's side panel: a new tag gets a name and at least one device (Ghar keeps no tag without a device), a tag there is
- * gets more of the devices it does not hold yet. It stays open when Ghar refuses, so what was chosen is not lost; the reason is the toast.
+ * gets more of the devices it does not hold yet. A new tag keeps it open when Ghar refuses, so what was chosen is not lost; the reason is the toast.
  */
 export function TagDevicesDialog({ target, devices, taken, disabled, width, onClose, onSubmit }: TagDevicesDialogProps) {
   const [name, setName] = useState("");
-  const [chosen, setChosen] = useState<string[]>(target.kind === "new" ? target.preselected : []);
+  const [chosen, setChosen] = useState<string[]>(target.preselected ?? []);
   const [sending, setSending] = useState(false);
   const trimmed = name.trim();
   const clash = target.kind === "new" && taken.some((other) => other.toLowerCase() === trimmed.toLowerCase());

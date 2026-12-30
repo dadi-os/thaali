@@ -47,7 +47,7 @@ export type WebActionHandlers = {
   renameFolder: (folder: NasWebFolder) => void;
   deleteFolder: (folder: NasWebFolder) => void;
   placeFolder: (id: string, index: number) => void;
-  /** Moves a page tab to another workspace, where it lands as a temporary tab (as dropping it on that workspace's row does). */
+  /** Moves a page tab to another workspace, where it stays pinned or temporary as it was (as dropping it on that workspace's row does). */
   moveTab: (id: string, workspace: string) => void;
   /** Takes a pinned tab back to its pin: the page to its bookmark, a file tab to its file or folder, a terminal to its directory. */
   returnHome: (tab: NasWebTab) => void;

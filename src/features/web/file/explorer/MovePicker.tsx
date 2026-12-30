@@ -15,9 +15,7 @@ export type MovePickerProps = {
   anchor: PopoverAnchor;
   /** The folder the entries are in, where the picker starts. */
   folder: string;
-  /** The move is in flight: Move here rests until it settles. */
-  pending: boolean;
-  /** Why the last attempt failed, kept until the next attempt. */
+  /** Why it cannot move there, or why a folder did not list; kept until the picker opens again. */
   error: string | null;
   /** Leave without moving: Escape, or a press outside. */
   onCancel: () => void;
@@ -36,13 +34,13 @@ function placeOf(folder: string): string {
  * Where to move files, asked beside them: a panel anchored to the row being moved, holding the folder tree (the shared Tree)
  * with the chosen folder marked, and Move here. No close button: Escape or a press outside leaves it.
  */
-export function MovePicker({ entries, anchor, folder, pending, error, onCancel, onMove, onTreeError }: MovePickerProps) {
+export function MovePicker({ entries, anchor, folder, error, onCancel, onMove, onTreeError }: MovePickerProps) {
   const [target, setTarget] = useState(folder);
   useEffect(() => setTarget(folder), [folder, entries]);
   const shown = useRetained(entries);
   const what = shown === null ? "" : shown.length === 1 ? shown[0]!.name : `${shown.length} items`;
   return (
-    <Popover open={entries !== null} anchor={anchor} onClose={() => !pending && onCancel()} widthPx={320} maxHeightPx={440} reserveRoom={false} aria-label={`Move ${what}`}>
+    <Popover open={entries !== null} anchor={anchor} onClose={onCancel} widthPx={320} maxHeightPx={440} reserveRoom={false} aria-label={`Move ${what}`}>
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 p-3">
         <div className="flex min-w-0 flex-col gap-0.5 px-1">
           <Truncate text={`Move ${what}`} className="text-[14px] font-semibold" />
@@ -56,8 +54,8 @@ export function MovePicker({ entries, anchor, folder, pending, error, onCancel, 
             {error}
           </span>
         )}
-        <Button tone="fill" size="lg" disabled={pending || target === folder} onClick={() => onMove(target)}>
-          {pending ? "Moving…" : "Move here"}
+        <Button tone="fill" size="lg" disabled={target === folder} onClick={() => onMove(target)}>
+          Move here
         </Button>
       </div>
     </Popover>

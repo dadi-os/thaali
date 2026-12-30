@@ -138,7 +138,12 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("PATCH", `/web/tabs/${encodeURIComponent(id)}`, change);
     },
 
-    /** PATCH /web/tabs/:id with `workspace_id` — reopens the tab in the destination profile under a new id, so the page is signed out. */
+    /**
+     * PATCH /web/tabs/:id with `workspace_id` — moves a page tab to another workspace, out of its folder unless `folder_id` names one of the destination's. A tab on a device keeps its id (`reopened` false) and its page
+     * is the device's to open in the destination profile; a box tab is reopened there under a new id, frozen and signed out (`reopened` true, `previous_id` the old id). The tab stays pinned or temporary as it was, a pinned one with
+     * its bookmark, unless `pinned` says otherwise. Left without `after`, a tab that was pinned and is
+     * not any more lands first among the temporary tabs, and any other last in its tier. `pinned_url` sets the bookmark of a tab that lands pinned.
+     */
     moveTab(id: string, change: NasWebTabChange & { workspace_id: string }): Promise<NasWebTabPatched> {
       return call("PATCH", `/web/tabs/${encodeURIComponent(id)}`, change);
     },

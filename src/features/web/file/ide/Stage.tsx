@@ -79,7 +79,7 @@ export function Stage() {
         <Header path={path} entry={null} />
         <Notice title="This is gone" detail={held?.dirty === true ? "It was moved, renamed or deleted. Your unsaved edits are still here." : "It was moved, renamed or deleted. Nothing is lost from the tab; it stays pointed here in case it comes back."} subject={path}>
           {held?.dirty === true ? (
-            <Button tone="fill" size="md" onClick={() => void nas.writeFile(path, session.editors.get(path)!.doc.toString()).then(() => query.refetch())}>
+            <Button tone="fill" size="md" onClick={() => void nas.writeFile(path, session.editors.get(path)!.doc.toString()).then(() => query.refetch()).catch((failure: unknown) => pushToast({ key: `save:${path}`, tone: "error", title: "Couldn’t save it", body: failureFacts(failure).message }))}>
               Save my edits as a new file
             </Button>
           ) : null}

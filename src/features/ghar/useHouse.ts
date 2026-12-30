@@ -1,11 +1,28 @@
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
+import { MutationObserver, useMutationState, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { ghar, isMeshOnline } from "../../shared/api";
 import { GHAR_DEVICES_KEY } from "../../shared/api/ghar";
 import { failureTarget, pushToast } from "../../contexts/toasts";
 import { useConnection } from "../../shared/hooks/useConnection";
-import type { GharDevice } from "../../types/ghar";
+import type { GharCommand, GharDevice } from "../../types/ghar";
 import { applyCommand, type DeviceCommand } from "./model";
+
+/** The mutation key of the commands on their way to Ghar. They are held in the query client, so a page opened while one is still travelling shows it too. */
+const COMMAND_KEY = ["ghar", "command"] as const;
+
+/** The commands one device was given together, in order. */
+type Sending = { id: string; commands: GharCommand[] };
+
+/** Each device's latest send. The next one waits for it, so a device gets its commands in the order they were given. */
+const queues = new WeakMap<QueryClient, Map<string, Promise<unknown>>>();
+
+/** The devices with these commands applied over them, in the order they were given. */
+function withSending(answer: { devices: GharDevice[] }, sending: Sending[]): { devices: GharDevice[] } {
+  if (sending.length === 0) {
+    return answer;
+  }
+  return { devices: answer.devices.map((device) => sending.filter((send) => send.id === device.id).flatMap((send) => send.commands).reduce(applyCommand, device)) };
+}
 
 /** First sentence of a transport or Ghar error, for the sheet. */
 export function shownError(err: unknown): string {
@@ -21,48 +38,71 @@ export function shownError(err: unknown): string {
 
 /**
  * The house as the Ghar page and the Home tile use it: devices (each with its tags) under the shared
- * Ghar key (kept live by Ghar's /changes stream), commands that run per device in order and
- * show their result as soon as Ghar accepts them, and registry writes. A command or write Ghar refuses, or that times out, is an
- * error toast naming the device or the write and Ghar's reason; a single device's toast opens that device.
+ * Ghar key (kept live by Ghar's /changes stream), commands that show on the device at once and are sent
+ * per device in order, and registry writes. What shows is what Ghar last reported with the commands still on their way
+ * applied over it, so a read that lands meanwhile does not undo them. A command Ghar refuses, or that times out, stops
+ * being applied, which puts the device back. That, like a failed write, is an error toast naming the device or the write
+ * and Ghar's reason; a single device's toast opens that device.
  */
 export function useHouse() {
   const { state: connection } = useConnection();
   const connected = isMeshOnline(connection);
   const queryClient = useQueryClient();
-  const [pending, setPending] = useState<ReadonlySet<string>>(() => new Set());
+  const sending = useMutationState({ filters: { mutationKey: COMMAND_KEY, status: "pending" }, select: (mutation) => mutation.state.variables as Sending });
 
   const devicesQuery = useQuery({
     queryKey: GHAR_DEVICES_KEY,
     queryFn: () => ghar.listDevices(),
     enabled: connected,
+    select: useCallback((answer: { devices: GharDevice[] }) => withSending(answer, sending), [sending]),
   });
 
-  const accept = (id: string, command: DeviceCommand["command"]) => {
+  /** Writes a command Ghar accepted into the cached answer. A read already under way may be from before it, so it is dropped. */
+  const accept = async (id: string, command: GharCommand) => {
+    await queryClient.cancelQueries({ queryKey: GHAR_DEVICES_KEY });
     queryClient.setQueryData<{ devices: GharDevice[] }>(GHAR_DEVICES_KEY, (current) =>
       current ? { devices: current.devices.map((device) => (device.id === id ? applyCommand(device, command) : device)) } : current,
     );
   };
 
-  /** Sends each device its commands in order, every device at once; resolves when all have settled. */
+  /** Sends one device its commands after those it was already given. */
+  const send = (variables: Sending): Promise<void> => {
+    const queue = queues.get(queryClient) ?? new Map<string, Promise<unknown>>();
+    queues.set(queryClient, queue);
+    const before = queue.get(variables.id);
+    const sender = new MutationObserver<void, Error, Sending>(queryClient, {
+      mutationKey: COMMAND_KEY,
+      // Sent whatever the browser thinks of the network, and `run` says why one failed.
+      networkMode: "always",
+      meta: { inline: true },
+      mutationFn: async ({ id, commands }) => {
+        await before;
+        for (const command of commands) {
+          await ghar.command(id, command);
+          await accept(id, command);
+        }
+      },
+    });
+    const sent = sender.mutate(variables);
+    queue.set(
+      variables.id,
+      // Nothing watches the sender once it has settled, so the cache can let its mutation go.
+      sent.catch(() => undefined).finally(() => sender.reset()),
+    );
+    return sent;
+  };
+
+  /** Shows the commands at once and sends each device its own in order, every device at once; resolves when all have settled. */
   async function run(commands: DeviceCommand[]): Promise<void> {
     if (commands.length === 0) {
       return;
     }
-    const byDevice = new Map<string, DeviceCommand["command"][]>();
+    const byDevice = new Map<string, GharCommand[]>();
     for (const { id, command } of commands) {
       byDevice.set(id, [...(byDevice.get(id) ?? []), command]);
     }
     const ids = [...byDevice.keys()];
-    setPending((current) => new Set([...current, ...ids]));
-    const results = await Promise.allSettled(
-      ids.map(async (id) => {
-        for (const command of byDevice.get(id)!) {
-          await ghar.command(id, command);
-          accept(id, command);
-        }
-      }),
-    );
-    setPending((current) => new Set([...current].filter((id) => !byDevice.has(id))));
+    const results = await Promise.allSettled(ids.map((id) => send({ id, commands: byDevice.get(id)! })));
     const names = new Map(devicesQuery.data?.devices.map((device) => [device.id, device.name]));
     const failed = results.flatMap((result, index) => (result.status === "rejected" ? [{ id: ids[index]!, name: names.get(ids[index]!) ?? "A device", reason: shownError(result.reason) }] : []));
     const [first] = failed;
@@ -94,7 +134,6 @@ export function useHouse() {
   return {
     connected,
     devicesQuery,
-    pending,
     run,
     write,
   };

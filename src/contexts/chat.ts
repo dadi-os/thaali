@@ -196,6 +196,25 @@ export function applyThreadRead(agentId: string, readSeq: number, unread: number
 }
 
 /**
+ * Clear an agent's unread count at once, ahead of Hath's answer; the read mark stays where Hath put it.
+ * Returns what puts the count back when marking failed, unless Hath has since moved the mark or counted them again.
+ */
+export function clearUnread(agentId: string): () => void {
+  const mark = state.readSeq[agentId];
+  const cleared = state.unread[agentId] ?? 0;
+  state = { ...state, unread: { ...state.unread, [agentId]: 0 } };
+  emit();
+  return () => {
+    const since = state.unread[agentId] ?? 0;
+    if (state.readSeq[agentId] !== mark || since >= cleared) {
+      return;
+    }
+    state = { ...state, unread: { ...state.unread, [agentId]: since + cleared } };
+    emit();
+  };
+}
+
+/**
  * Count an agent's message to you that arrived live, as Hath counts it, unless it lands in
  * the chat that is open while the window is visible, which marks it read.
  */

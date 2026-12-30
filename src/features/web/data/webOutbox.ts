@@ -3,11 +3,26 @@ import { pushToast } from "../../../contexts/toasts";
 import { clearWarning, setWarning } from "../../../contexts/health";
 import { logLine } from "../../../shared/lib/log";
 import { failureWords } from "./failure";
-import type { NasWebWorkspace } from "../../../types/nas";
+import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { Outbox, type OutboxOp } from "./outbox";
 
 /** The workspaces the box has answered for, by the temporary id they were shown under until the queue's `done` reads them. */
 export const createdWorkspaces = new Map<string, NasWebWorkspace>();
+
+/** The box tabs a move reopened under a new id, by the id they were shown under until the queue's `done` reads them. */
+export const reopenedTabs = new Map<string, NasWebTab>();
+
+/** The id each box tab a move reopened was given, by the id it had before. */
+const renamed = new Map<string, string>();
+
+/** The id the tab once known as `id` has now: a box tab moved to another workspace is reopened under a new one, and what was recorded before (an undo) still names the old. */
+export function tabNow(id: string): string {
+  let now = id;
+  for (let next = renamed.get(now); next !== undefined; next = renamed.get(now)) {
+    now = next;
+  }
+  return now;
+}
 
 const send = (op: OutboxOp): Promise<unknown> => {
   switch (op.kind) {
@@ -33,6 +48,16 @@ const send = (op: OutboxOp): Promise<unknown> => {
       return nas.web.patchFolder(op.id, op.body as { name?: string; order?: number });
     case "workspace":
       return nas.web.patchWorkspace(op.id, op.body as { name?: string; order?: number });
+    case "deleteFolder":
+      return nas.web.deleteFolder(op.id);
+    case "move":
+      return nas.web.moveTab(op.id, op.body).then((moved) => {
+        if (moved.reopened === true && moved.tab.id !== op.id) {
+          reopenedTabs.set(op.id, moved.tab);
+          renamed.set(op.id, moved.tab.id);
+          webOutbox.retarget(op.id, moved.tab.id);
+        }
+      });
   }
 };
 

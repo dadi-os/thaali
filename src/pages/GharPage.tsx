@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useState, type CSSProperties } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
@@ -12,6 +12,7 @@ import { TagDevicesDialog, type TagDevicesTarget } from "../features/ghar/TagDev
 import { TagGroup } from "../features/ghar/TagGroup";
 import { useHouse } from "../features/ghar/useHouse";
 import { ghar } from "../shared/api";
+import { GHAR_DEVICES_KEY } from "../shared/api/ghar";
 import { Page } from "../shared/layout/Page";
 import { FADE } from "../shared/motion";
 import { UndoRow } from "../shared/ui/UndoRow";
@@ -24,6 +25,7 @@ import { useConnection } from "../shared/hooks/useConnection";
 import { useModuleState } from "../shared/hooks/useModuleState";
 import { useRetained } from "../shared/hooks/useRetained";
 import { failureProps } from "../shared/lib/ux/moduleState";
+import { patchOptimistic } from "../shared/lib/ux/optimistic";
 import { formatRelative } from "../shared/lib/ux/time";
 import type { GharCommand, GharDevice, GharTag } from "../types/ghar";
 
@@ -83,7 +85,8 @@ function Loading() {
  * one). The cards fill the page: a house of few tags has every card open on its devices at the largest pebbles that fit; a house
  * of many is a list of rows that open ({@link houseLayout}). Devices with no tag are one last group that offers to tag them.
  * A device's name opens its inspector beside the list (a drawer when the page is narrow). `?device=` (from a toast) opens that
- * device; `?tag=` opens that tag. A command or write that fails is a toast ({@link useHouse}).
+ * device; `?tag=` opens that tag. Commands, renames and tag changes show at once and are put back when Ghar refuses; a new tag,
+ * which needs Ghar's id, waits for it. A command or write that fails is a toast ({@link useHouse}).
  */
 export function GharPage() {
   const house = useHouse();
@@ -101,6 +104,8 @@ export function GharPage() {
   const [pairing, setPairing] = useState<{ run: number } | null>(null);
   const [tagging, setTagging] = useState<{ target: TagDevicesTarget; run: number } | null>(null);
   const [goneTag, setGoneTag] = useState<GoneTag | null>(null);
+  // Whether the side panel holds something, for an answer that comes back later.
+  const sideTaken = useRef(false);
 
   useEffect(() => {
     if (focusId !== null) {
@@ -139,6 +144,10 @@ export function GharPage() {
     setTagging(null);
   };
   const send = (device: GharDevice, command: GharCommand) => void house.run([{ id: device.id, command }]);
+  /** A registry write that shows on the devices at once, and is put back when it fails; true when Ghar accepted it. */
+  const change = (label: string, apply: (device: GharDevice) => GharDevice, action: () => Promise<unknown>) =>
+    house.write(label, () => patchOptimistic<{ devices: GharDevice[] }>(queryClient, GHAR_DEVICES_KEY, (held) => ({ devices: held.devices.map(apply) }), action));
+  const untag = (tagId: string) => (device: GharDevice) => ({ ...device, tags: device.tags.filter((tag) => tag.id !== tagId) });
   // The side panel holds one thing at a time: choosing a tag's devices or adding a device takes it from the inspector.
   const startTagging = (target: TagDevicesTarget) => {
     setTagging((current) => ({ target, run: (current?.run ?? 0) + 1 }));
@@ -161,40 +170,81 @@ export function GharPage() {
         select(device);
         setRenamingDevice(true);
       },
-      onRemoveFromTag: tag === null ? undefined : () => void house.write(`Removing ${device.name} from ${tag.name}`, () => ghar.removeTagDevice(tag.id, device.id)),
+      onRemoveFromTag:
+        tag === null
+          ? undefined
+          : () => void change(`Removing ${device.name} from ${tag.name}`, (other) => (other.id === device.id ? untag(tag.id)(other) : other), () => ghar.removeTagDevice(tag.id, device.id)),
     });
   };
 
   const renameTag = (tag: GharTag, name: string) => {
     const trimmed = name.trim();
-    if (trimmed.length > 0 && trimmed !== tag.name) {
-      void house.write(`Renaming ${tag.name}`, () => ghar.renameTag(tag.id, trimmed));
-    }
-  };
-
-  /** Deletes a tag at once (its devices stay): an Undo stands where its card was, and Cmd-Z remakes it on the same devices. */
-  const removeTag = async (tag: GharTag, deviceIds: string[], at: number) => {
-    if (!(await house.write(`Deleting ${tag.name}`, () => ghar.deleteTag(tag.id)))) {
+    if (trimmed.length === 0 || trimmed === tag.name) {
       return;
     }
+    const label = `Renaming ${tag.name}`;
+    if (devices.some((device) => device.tags.some((other) => other.id !== tag.id && other.name === trimmed))) {
+      // Ghar's own refusal, in its words, without asking it.
+      void house.write(label, () => Promise.reject(new Error(`tag name already exists: ${trimmed}`)));
+      return;
+    }
+    void change(
+      label,
+      (device) => ({ ...device, tags: device.tags.map((other) => (other.id === tag.id ? { ...other, name: trimmed } : other)) }),
+      () => ghar.renameTag(tag.id, trimmed),
+    );
+  };
+
+  /** Deletes a tag at once (its devices stay): an Undo stands where its card was, and Cmd-Z remakes it on the same devices. A refused delete takes both back. */
+  const removeTag = async (tag: GharTag, deviceIds: string[], at: number) => {
+    const deleted = change(`Deleting ${tag.name}`, untag(tag.id), () => ghar.deleteTag(tag.id));
     const entry: Undoable = {
       label: `delete ${tag.name}`,
       undo: async () => {
-        await ghar.createTag(tag.name, deviceIds);
-        void queryClient.invalidateQueries({ queryKey: ["ghar"] });
+        // The name is free only once Ghar has deleted it.
+        if (await deleted) {
+          await ghar.createTag(tag.name, deviceIds);
+          void queryClient.invalidateQueries({ queryKey: ["ghar"] });
+        }
       },
     };
-    recordUndo(entry);
+    const forget = recordUndo(entry);
     setGoneTag({ at, text: `Deleted ${tag.name}; its devices stay`, entry });
+    if (!(await deleted)) {
+      forget();
+      setGoneTag((current) => (current?.entry === entry ? null : current));
+    }
   };
 
-  const submitTagging = (target: TagDevicesTarget, name: string, deviceIds: string[]) =>
-    target.kind === "add"
-      ? house.write(`Adding to ${name}`, () => ghar.addTagDevices(target.tag.id, deviceIds))
-      : house.write(`Creating ${name}`, async () => {
-          const created = await ghar.createTag(name, deviceIds);
-          open(`tag:${created.id}`, true);
-        });
+  /** Adding to a tag closes the panel at once; a refusal opens it again with the same devices ticked, unless something else has taken its place. */
+  const submitTagging = (target: TagDevicesTarget, name: string, deviceIds: string[]): Promise<boolean> => {
+    if (target.kind === "new") {
+      return house.write(`Creating ${name}`, async () => {
+        const created = await ghar.createTag(name, deviceIds);
+        open(`tag:${created.id}`, true);
+      });
+    }
+    const { tag } = target;
+    void change(
+      `Adding to ${name}`,
+      (device) => (deviceIds.includes(device.id) && !device.tags.some((other) => other.id === tag.id) ? { ...device, tags: [...device.tags, tag] } : device),
+      () => ghar.addTagDevices(tag.id, deviceIds),
+    ).then((accepted) => {
+      if (!accepted && sideTaken.current === false) {
+        startTagging({ kind: "add", tag, preselected: deviceIds });
+      }
+    });
+    return Promise.resolve(true);
+  };
+
+  /** A tag the house already has shows at once; one it does not is Ghar's to make, so that change waits. */
+  const setTags = (device: GharDevice, names: string[]) => {
+    const label = `Tagging ${device.name}`;
+    const known = new Map(devices.flatMap((other) => other.tags.map((tag) => [tag.name, tag] as const)));
+    const action = () => ghar.setDeviceTags(device.id, names);
+    const tags = names.flatMap((name) => known.get(name) ?? []);
+    void (tags.length === names.length ? change(label, (other) => (other.id === device.id ? { ...other, tags } : other), action) : house.write(label, action));
+  };
 
   let body;
   if (state.kind === "loading") {
@@ -240,7 +290,6 @@ export function GharPage() {
               renaming={renamingTag === group.key}
               onRenaming={(next) => setRenamingTag(next ? group.key : null)}
               selectedId={inspected?.id ?? null}
-              busy={house.pending}
               disabled={disabled}
               actions={
                 tag === null
@@ -283,8 +332,8 @@ export function GharPage() {
         disabled={disabled}
         onClose={() => setInspectedId(null)}
         onSend={(command) => send(shownInspector, command)}
-        onRename={(name) => void house.write(`Renaming ${shownInspector.name}`, () => ghar.renameDevice(shownInspector.id, name))}
-        onTags={(names) => void house.write(`Tagging ${shownInspector.name}`, () => ghar.setDeviceTags(shownInspector.id, names))}
+        onRename={(name) => void change(`Renaming ${shownInspector.name}`, (device) => (device.id === shownInspector.id ? { ...device, name } : device), () => ghar.renameDevice(shownInspector.id, name))}
+        onTags={(names) => setTags(shownInspector, names)}
         onIdentify={() => void house.write(`Identifying ${shownInspector.name}`, () => ghar.identify(shownInspector.id))}
       />
     );
@@ -292,6 +341,7 @@ export function GharPage() {
   const shownTagging = useRetained(tagging);
   const side = tagging !== null ? "tag" : pairing !== null ? "pair" : inspected !== null ? "device" : null;
   const shownSide = useRetained(side);
+  sideTaken.current = side !== null;
   const closeSide = () => {
     setInspectedId(null);
     setPairing(null);

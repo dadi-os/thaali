@@ -57,8 +57,6 @@ export type PebbleProps = {
   /** The accessible name and tooltip: what a press does to which device. */
   label: string;
   disabled?: boolean;
-  /** A command for the device is in flight. */
-  busy?: boolean;
   onPress: () => void;
 };
 
@@ -68,7 +66,7 @@ export type PebbleProps = {
  * glass with a quiet glyph; a device Ghar cannot reach has a dashed ring. The glyph settles in on a spring when the device
  * switches. Khisso's `LightPebble` is the same object.
  */
-export function Pebble({ device, size, label, disabled = false, busy = false, onPress }: PebbleProps) {
+export function Pebble({ device, size, label, disabled = false, onPress }: PebbleProps) {
   const state = pebbleState(device);
   const dims = has(device, "level");
   const strength = dims ? (num(device, "brightness") ?? 100) / 100 : 1;
@@ -78,7 +76,7 @@ export function Pebble({ device, size, label, disabled = false, busy = false, on
   const around = 2 * Math.PI * radius;
   const style = { width: size, height: size, "--light": state === "on" ? glowColor(device) : undefined, "--strength": state === "on" ? 0.3 + 0.4 * strength : 0 } as CSSProperties;
   return (
-    <button type="button" className="ghar-pebble" data-state={state} aria-label={label} title={label} aria-pressed={isSwitchable(device) ? state === "on" : undefined} aria-busy={busy ? true : undefined} disabled={disabled} onClick={onPress} style={style}>
+    <button type="button" className="ghar-pebble" data-state={state} aria-label={label} title={label} aria-pressed={isSwitchable(device) ? state === "on" : undefined} disabled={disabled} onClick={onPress} style={style}>
       <AnimatePresence initial={false} mode="popLayout">
         <motion.span key={state === "on" ? "on" : "off"} initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.8, opacity: 0 }} transition={SPRING} style={{ display: "flex" }}>
           <Icon name={kindGlyph(device.kind)} size={Math.max(15, Math.round(size * 0.38))} />
@@ -111,8 +109,6 @@ export type DevicePebbleProps = {
   size: number;
   /** It is the one in the inspector. */
   selected?: boolean;
-  /** A command for it is in flight. */
-  busy?: boolean;
   /** Ghar is unreachable: the pebble shows its last reading and does not switch. */
   disabled?: boolean;
   onToggle: (on: boolean) => void;
@@ -130,14 +126,14 @@ export type DevicePebbleProps = {
  * inspector, and while it is the one there its cell has the selected wash; a right click opens its actions. Where the layout
  * gives the cell room, a lit dimmable light also has its own brightness slider.
  */
-export function DevicePebble({ device, size, selected = false, busy = false, disabled = false, onToggle, onLevel, onSelect, actions }: DevicePebbleProps) {
+export function DevicePebble({ device, size, selected = false, disabled = false, onToggle, onLevel, onSelect, actions }: DevicePebbleProps) {
   const [level, setLevel] = useDraft(num(device, "brightness") ?? 100);
   const context = useContextActions(() => (actions === undefined ? null : actions()));
   const reachable = isReachable(device);
   const switches = isSwitchable(device) && reachable;
   return (
     <div {...context} className="ghar-cell" data-unreachable={reachable ? undefined : ""} data-selected={selected ? "" : undefined}>
-      <Pebble device={device} size={size} label={pressLabel(device)} busy={busy} disabled={switches && (disabled || busy)} onPress={() => (switches ? onToggle(!isOn(device)) : onSelect())} />
+      <Pebble device={device} size={size} label={pressLabel(device)} disabled={switches && disabled} onPress={() => (switches ? onToggle(!isOn(device)) : onSelect())} />
       <button type="button" aria-current={selected ? "true" : "false"} title={`Open ${device.name}`} onClick={onSelect} className="ghar-cell__name ui-trans ui-hover-fill">
         {device.name}
       </button>

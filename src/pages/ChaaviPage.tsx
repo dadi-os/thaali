@@ -26,6 +26,7 @@ import { failureProps } from "../shared/lib/ux/moduleState";
 import { formatRelative } from "../shared/lib/ux/time";
 import { pushToast } from "../contexts/toasts";
 import { failureFacts } from "../shared/states/failure";
+import { showOptimistic } from "../shared/lib/ux/optimistic";
 import type { ChaaviFolder, ChaaviItem, ChaaviUpdateItem } from "../types/chaavi";
 
 /** What is open over the page. */
@@ -84,7 +85,8 @@ function Loading({ width }: { width: number }) {
 /**
  * The Chaavi page: the vault as a folder pane, a searchable list of items and the open item. Chaavi is the vault (a Vaultwarden fork that
  * also serves /v1); the Bitwarden extension fills the browser. `?item=` names the item to open on. The columns resize. A new or edited item is filled in
- * where the open item shows, and a delete asks twice in place; a failure of either toasts through the app's mutation cache. Secrets are asked for only when shown or copied.
+ * where the open item shows, and a delete asks twice in place; a failure of either toasts through the app's mutation cache. A delete, a star, a move and a folder
+ * delete show at once, stay shown over a read that lands meanwhile, and are put back if the vault refuses; a folder rename waits in its field, which says a refusal under it. Secrets are asked for only when shown or copied.
  */
 export function ChaaviPage() {
   const { state: connection } = useConnection();
@@ -129,22 +131,11 @@ export function ChaaviPage() {
 
   const patch = useMutation({
     mutationFn: (input: { id: string; body: ChaaviUpdateItem }) => chaavi.updateItem(input.id, input.body),
-    onMutate: async (input) => {
-      await queryClient.cancelQueries({ queryKey: CHAAVI_ITEMS_KEY });
-      const previous = queryClient.getQueryData<{ items: ChaaviItem[] }>(CHAAVI_ITEMS_KEY);
-      queryClient.setQueryData<{ items: ChaaviItem[] }>(CHAAVI_ITEMS_KEY, (current) =>
-        current === undefined
-          ? current
-          : { items: current.items.map((item) => (item.id === input.id ? { ...item, favorite: input.body.favorite ?? item.favorite, folderId: input.body.folderId === undefined ? item.folderId : input.body.folderId } : item)) },
-      );
-      return { previous };
-    },
-    onError: (_err, _input, context) => {
-      if (context?.previous) {
-        queryClient.setQueryData(CHAAVI_ITEMS_KEY, context.previous);
-      }
-    },
-    onSettled: () => void invalidate(),
+    onMutate: (input) =>
+      showOptimistic<{ items: ChaaviItem[] }>(queryClient, CHAAVI_ITEMS_KEY, (current) => ({
+        items: current.items.map((item) => (item.id === input.id ? { ...item, favorite: input.body.favorite ?? item.favorite, folderId: input.body.folderId === undefined ? item.folderId : input.body.folderId } : item)),
+      })),
+    onSettled: (_data, error, _input, settle) => settle?.(error === null),
   });
 
   const save = useMutation({
@@ -162,18 +153,30 @@ export function ChaaviPage() {
     },
   });
 
+  /** Makes, renames or deletes a folder. A delete shows at once and is put back if the vault refuses; a new folder waits for its id, and a rename for the field to hear whether it was taken. */
   const folderOp = useMutation({
     meta: { inline: true },
-    mutationFn: (input: { op: "create"; path: string } | { op: "rename"; from: string; to: string } | { op: "delete"; id: string }): Promise<unknown> => {
+    mutationFn: (input: { op: "create"; path: string } | { op: "rename"; renames: ChaaviFolder[] } | { op: "delete"; id: string }): Promise<unknown> => {
       if (input.op === "create") {
         return chaavi.createFolder(input.path);
       }
       if (input.op === "rename") {
-        return Promise.all(subtreeRenames(folders, input.from, input.to).map((entry) => chaavi.renameFolder(entry.id, entry.name)));
+        return Promise.all(input.renames.map((entry) => chaavi.renameFolder(entry.id, entry.name)));
       }
       return chaavi.deleteFolder(input.id);
     },
-    onSettled: () => invalidate(),
+    onMutate: async (input) => {
+      if (input.op !== "delete") {
+        return undefined;
+      }
+      const folders = await showOptimistic<{ folders: ChaaviFolder[] }>(queryClient, CHAAVI_FOLDERS_KEY, (current) => ({ folders: current.folders.filter((folder) => folder.id !== input.id) }));
+      const items = await showOptimistic<{ items: ChaaviItem[] }>(queryClient, CHAAVI_ITEMS_KEY, (current) => ({ items: current.items.map((item) => (item.folderId === input.id ? { ...item, folderId: null } : item)) }));
+      return (taken: boolean) => {
+        folders(taken);
+        items(taken);
+      };
+    },
+    onSettled: (_data, error, _input, settle) => (settle === undefined ? invalidate() : settle(error === null)),
   });
 
   /** Stars or files an item, taken back by Cmd+Z. */
@@ -200,10 +203,9 @@ export function ChaaviPage() {
   /** Deletes an item once its menu row or trash button has asked in place; Chaavi keeps it in its trash, out of reach of this app. */
   const remove = useMutation({
     mutationFn: (id: string) => chaavi.deleteItem(id),
-    onSuccess: async () => {
-      await invalidate();
-      setPickedId(null);
-    },
+    // Only this item goes back if the vault refuses: several deletes can be under way at once.
+    onMutate: (id) => showOptimistic<{ items: ChaaviItem[] }>(queryClient, CHAAVI_ITEMS_KEY, (current) => ({ items: current.items.filter((item) => item.id !== id) })),
+    onSettled: (_data, error, _id, settle) => settle?.(error === null),
   });
 
   const ready = state.kind === "ready";
@@ -277,7 +279,7 @@ export function ChaaviPage() {
             key={selected.id}
             item={selected}
             folders={folders}
-            busy={patch.isPending || remove.isPending}
+            busy={patch.isPending}
             onEdit={() => setOverlay({ kind: "edit", item: selected })}
             onToggleFavorite={() => change(selected, { favorite: !selected.favorite })}
             onDelete={() => remove.mutate(selected.id)}
@@ -302,18 +304,15 @@ export function ChaaviPage() {
               const made = (await folderOp.mutateAsync({ op: "create", path })) as ChaaviFolder;
               recordUndo({ label: `make ${path}`, undo: () => chaavi.deleteFolder(made.id).finally(invalidate) });
             }}
-            onRename={(from, to) => {
-              if (activeScope.kind === "folder" && isWithin(activeScope.path, from)) {
-                setScope({ kind: "folder", path: to + activeScope.path.slice(from.length) });
-              }
-              const names = subtreeRenames(folders, from, to).map(({ id }) => ({ id, name: folders.find((folder) => folder.id === id)!.name }));
-              const forget = recordUndo({ label: "rename the folder", undo: () => Promise.all(names.map(({ id, name }) => chaavi.renameFolder(id, name))).finally(invalidate) });
-              return folderOp.mutateAsync({ op: "rename", from, to }).catch((failure: unknown) => {
-                forget();
-                throw failure;
-              });
+            // The field keeps the new name while the vault is asked, and says a refusal under it; the list and the scope follow once it is taken.
+            onRename={async (from, to) => {
+              const renames = subtreeRenames(folders, from, to);
+              const names = renames.map(({ id }) => ({ id, name: folders.find((folder) => folder.id === id)!.name }));
+              await folderOp.mutateAsync({ op: "rename", renames });
+              recordUndo({ label: "rename the folder", undo: () => Promise.all(names.map(({ id, name }) => chaavi.renameFolder(id, name))).finally(invalidate) });
+              setScope((current) => (current.kind === "folder" && isWithin(current.path, from) ? { kind: "folder", path: to + current.path.slice(from.length) } : current));
             }}
-            onDelete={(id) => folderOp.mutateAsync({ op: "delete", id }).catch((failure: unknown) => pushToast({ key: `chaavi-folder-delete:${id}`, tone: "error", title: "Couldn’t delete the folder", body: failureFacts(failure).message }))}
+            onDelete={(id) => void folderOp.mutateAsync({ op: "delete", id }).catch((failure: unknown) => pushToast({ key: `chaavi-folder-delete:${id}`, tone: "error", title: "Couldn’t delete the folder", body: failureFacts(failure).message }))}
           />
           }
         />

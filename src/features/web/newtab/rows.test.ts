@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import type { AgentRecord } from "../../../types/hath";
 import type { NasFindEntry, NasWebTab, NasWebTree } from "../../../types/nas";
-import { askFor, boxPath, newTabRows, readQuery, type NewTabSources } from "./rows";
+import { askFor, boxPath, drawnFromBox, newTabRows, readQuery, type NewTabSources } from "./rows";
 
 const HOME = "/var/home/ankur";
 const blank = fixtureTab("blank", "w", 0, false, "", "", { kind: "new", state: "frozen" });
@@ -148,5 +148,18 @@ describe("@ and ?", () => {
     expect(keys(list("@man"))).toEqual(["agent:ag1"]);
     expect(list("?example.com")).toMatchObject([{ action: { kind: "address", url: "https://www.google.com/search?q=example.com" } }]);
     expect(list("?")).toEqual([]);
+  });
+});
+
+describe("where a row comes from", () => {
+  it("is the box for a file, a folder, a shell in a found folder and something to make, and this device for everything else", () => {
+    const from = (query: string, tabs: NasWebTab[] = [], entries: NasFindEntry[] = []) => list(query, tabs, entries).map((row) => [row.key.split(":")[0], drawnFromBox(row)]);
+    expect(from("resume", [page("t", false, "Resume tips", "https://tips.example/")], [folder("Documents/Resume")])).toEqual([["path", true], ["tab", false], ["address", false]]);
+    expect(from(":term res", [], [folder("Documents/Resume")])).toEqual([["shell", true]]);
+    expect(from("~/fresh.md")).toEqual([["create", true]]);
+    expect(from("example.com")[0]).toEqual(["address", false]);
+    expect(from("@app")).toEqual([["agent", false]]);
+    expect(from("").every(([, box]) => box === false)).toBe(true);
+    expect(from(":").every(([, box]) => box === false)).toBe(true);
   });
 });

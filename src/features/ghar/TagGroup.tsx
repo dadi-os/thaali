@@ -35,8 +35,6 @@ export type TagGroupProps = {
   onRenaming: (renaming: boolean) => void;
   /** The device in the inspector. */
   selectedId: string | null;
-  /** The devices a command is in flight for. */
-  busy: ReadonlySet<string>;
   /** Ghar is unreachable: the controls show their last reading and do nothing. */
   disabled: boolean;
   /** What the row's `...` button and a right-click on it offer ({@link tagActions}); empty for the devices with no tag. */
@@ -65,7 +63,7 @@ export type TagGroupProps = {
  * its devices, a grid of pebbles with their names, ending for a tag in a pebble that adds devices to it. In the list the grid is
  * closed until the name is pressed, and the head row draws the devices as small pebbles (each one switches its device) instead.
  */
-export function TagGroup({ group, layout, open, onOpen, renaming, onRenaming, selectedId, busy, disabled, actions, onSwitch, onLevel, onRename, onTag, onAddDevices, onDeviceToggle, onDeviceLevel, onSelect, deviceActions }: TagGroupProps) {
+export function TagGroup({ group, layout, open, onOpen, renaming, onRenaming, selectedId, disabled, actions, onSwitch, onLevel, onRename, onTag, onAddDevices, onDeviceToggle, onDeviceLevel, onSelect, deviceActions }: TagGroupProps) {
   const summary = summarize(group.devices);
   const [level, setLevel] = useDraft(summary.level);
   const [menuAnchor, setMenuAnchor] = useState<DOMRect | null>(null);
@@ -88,7 +86,6 @@ export function TagGroup({ group, layout, open, onOpen, renaming, onRenaming, se
           device={device}
           size={pebble}
           selected={selectedId === device.id}
-          busy={busy.has(device.id)}
           disabled={disabled}
           onToggle={(next) => onDeviceToggle(device, next)}
           onLevel={roomy ? (next) => onDeviceLevel(device, next) : undefined}
@@ -153,7 +150,7 @@ export function TagGroup({ group, layout, open, onOpen, renaming, onRenaming, se
           <div className="ghar-row__lights">
             {group.devices.slice(0, HEAD_CAP).map((device) => {
               const switches = isSwitchable(device) && isReachable(device);
-              return <Pebble key={device.id} device={device} size={HEAD_PEBBLE} label={pressLabel(device)} busy={busy.has(device.id)} disabled={switches && (disabled || busy.has(device.id))} onPress={() => (switches ? onDeviceToggle(device, !isOn(device)) : onSelect(device))} />;
+              return <Pebble key={device.id} device={device} size={HEAD_PEBBLE} label={pressLabel(device)} disabled={switches && disabled} onPress={() => (switches ? onDeviceToggle(device, !isOn(device)) : onSelect(device))} />;
             })}
             {group.devices.length > HEAD_CAP ? <span>{`+${group.devices.length - HEAD_CAP}`}</span> : null}
           </div>

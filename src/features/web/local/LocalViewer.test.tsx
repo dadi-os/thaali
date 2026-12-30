@@ -112,6 +112,24 @@ describe("LocalViewer", () => {
     expect(calls[0]).toBe("show t1");
   });
 
+  it("shuts the page of a tab that has changed workspace, and opens it in the profile it is in now once the engine has let go", async () => {
+    await mount();
+    const moved: NasWebTab = { ...pointer, workspace_id: "v" };
+    const there: NasWebTree = { ...tree, workspaces: [...tree.workspaces, fixtureWorkspace("v", "V", 1)], tabs: [moved] };
+    let gone: () => void = () => undefined;
+    setBrowserEngine({ ...engine, close: (tab) => (calls.push(`close ${tab}`), new Promise<void>((resolve) => (gone = resolve))) });
+    calls.length = 0;
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><LocalViewer tab={moved} tree={there} /></MemoryRouter></QueryClientProvider>));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    const pages = () => calls.filter((call) => call.startsWith("close") || call.startsWith("open"));
+    expect(pages()).toEqual(["close t1"]);
+    await act(async () => {
+      gone();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(pages()).toEqual(["close t1", "open t1 v https://a.example/"]);
+  });
+
   it("asks about a screen share in an overlay and refuses it when the view goes away unanswered", async () => {
     await mount();
     await act(async () => applyBrowserEvent({ kind: "display", id: 7, origin: "https://meet.example", wants_audio: false }));

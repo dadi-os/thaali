@@ -11,13 +11,14 @@ import type { NasFileEntry } from "../../../../types/nas";
 import { MovePicker } from "../explorer";
 import type { PopoverAnchor } from "../../../../shared/overlay/Popover";
 import { listKey, useRefreshFiles } from "../explorer/useFolder";
-import { createFolder, fileActions, moveEntries, putBack, renameEntry, trashEntries, type Moved } from "../fileActions";
+import { createAtOnce, fileActions, moveAtOnce, putBack, refusalWords, refuseTaken, renameAtOnce, trashAtOnce, type Moved } from "../fileActions";
 import { useOpenFile } from "../useOpenFile";
 import type { Naming, Session } from "./session";
 
 /**
  * The actions on the entries of an IDE tab: new file and folder (made at once under a default name, typed over in place, Cmd-Z takes them back), rename in place, move, trash with Cmd-Z, copy link or path, download, open with the default app, open in a tab of its own.
- * What the tab shows follows its files: a renamed or moved file keeps its edits and its place, and a trashed one that was on show gives way to its folder.
+ * Each write is listed at once and sent after; a refused one is taken back and said in a toast, or under the name where the field is still open.
+ * What the tab shows follows its files once Nas answers: a renamed or moved file keeps its edits and its place, and a trashed one that was on show gives way to its folder.
  * @returns `actionsFor`, the menu for an entry (null is the root's own space), `naming`, which keeps or leaves the name typed in place, and `dialogs`, to be drawn once.
  */
 /** Where the move picker opens: beside the moved entry's row in the tree, else beside its heading, else where focus is. */
@@ -32,7 +33,6 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
   const queryClient = useQueryClient();
   const refresh = useRefreshFiles();
   const [moving, setMoving] = useState<{ entries: NasFileEntry[]; anchor: PopoverAnchor } | null>(null);
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const undoable = (label: string, moves: readonly Moved[]) => {
@@ -40,27 +40,11 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
       recordUndo({ label, undo: () => putBack(moves).then(() => moves.forEach((one) => session.moved(one.to, one.from))).finally(refresh) });
     }
   };
-  const settle = async (work: () => Promise<void>, done: () => void) => {
-    setPending(true);
-    setError(null);
-    try {
-      await work();
-      done();
-    } catch (failure) {
-      setError(failureFacts(failure).message);
-    } finally {
-      setPending(false);
-      await refresh();
-    }
-  };
+  const sayFailed = (key: string, title: string, failure: unknown) => pushToast({ key, tone: "error", title, body: failureFacts(failure).message });
   const folderOf = (entry: NasFileEntry | null) => (entry === null ? session.root : entry.kind === "folder" ? entry.path : parentPath(entry.path));
   const make = async (naming: Extract<Naming, { kind: "create" }>, name: string) => {
     const path = childPath(naming.folder, name);
-    if (naming.type === "folder") {
-      await createFolder(naming.folder, name);
-    } else {
-      await nas.writeFile(path, "");
-    }
+    await createAtOnce(queryClient, naming.folder, name, naming.type);
     recordUndo({
       label: `make ${name}`,
       undo: () =>
@@ -72,56 +56,69 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
           })
           .finally(refresh),
     });
-    await refresh();
-    session.name(null);
     session.land(path);
     session.uncover(path);
     session.look(path);
   };
   const rename = async (entry: NasFileEntry, name: string) => {
-    const moved = await renameEntry(entry, name);
+    const moved = await renameAtOnce(queryClient, entry, name);
     session.moved(entry.path, moved);
     undoable(`rename ${entry.name}`, [{ from: entry.path, to: moved }]);
-    await refresh();
-    session.name(null);
     session.land(moved);
   };
   /**
-   * Moves entries to the trash at once (it is kept 14 days, so nothing asks first): the tree shows an Undo row where the first stood, and Cmd-Z works too.
-   * A refusal partway keeps what moved, with its undo, and says why in a toast.
+   * Moves entries to the trash at once (it is kept 14 days, so nothing asks first). Once Nas says where they went, the tree shows an Undo row where the first stood, and Cmd-Z works too.
+   * A refusal stops it: the refused entry and those after it come back, the ones before it stay gone with their undo, and a toast says which, why and how many.
    */
   const trash = async (entries: NasFileEntry[]) => {
     const folder = parentPath(entries[0]!.path);
     const listed = queryClient.getQueriesData<{ entries: NasFileEntry[] }>({ queryKey: listKey(folder) }).find(([, data]) => data !== undefined)?.[1]?.entries ?? [];
     const at = listed.findIndex((one) => one.path === entries[0]!.path);
     const after = at > 0 ? listed[at - 1]!.path : null;
-    const moves: Moved[] = [];
-    try {
-      await trashEntries(entries, (one) => moves.push(one));
-    } catch (failure) {
-      pushToast({ key: `trash:${folder}`, tone: "error", title: "Couldn’t move it to the trash", body: failureFacts(failure).message });
-    } finally {
-      for (const one of moves) {
-        session.removed(one.from);
-        session.forget(one.from);
-      }
-      if (moves.length > 0) {
-        const entry = { label: "move to the trash", undo: () => putBack(moves).then(() => moves.forEach((one) => session.land(one.from))).finally(refresh) };
-        recordUndo(entry);
-        const name = entries.find((one) => one.path === moves[0]!.from)!.name;
-        session.setGone({ folder, after, entry, text: moves.length === 1 ? name : `${moves.length} items` });
-      }
-      await refresh();
+    const written = await trashAtOnce(queryClient, entries);
+    const { moves, refused } = written;
+    if (refused !== null) {
+      pushToast({ key: `trash:${folder}`, tone: "error", title: `Couldn’t move ${entries.length === 1 ? "it" : "all of them"} to the trash`, body: refusalWords(written, failureFacts(refused.failure).message, "moved to the trash") });
     }
+    for (const one of moves) {
+      session.removed(one.from);
+      session.forget(one.from);
+    }
+    if (moves.length > 0) {
+      const entry = { label: "move to the trash", undo: () => putBack(moves).then(() => moves.forEach((one) => session.land(one.from))).finally(refresh) };
+      recordUndo(entry);
+      const name = entries.find((one) => one.path === moves[0]!.from)!.name;
+      session.setGone({ folder, after, entry, text: moves.length === 1 ? name : `${moves.length} items` });
+    }
+  };
+  /** Moves entries into `folder` at once. A refusal stops it: the refused entry and those after it come back, and a toast says which, why and how many. */
+  const move = async (entries: NasFileEntry[], folder: string) => {
+    const written = await moveAtOnce(queryClient, entries, folder);
+    const { moves, refused } = written;
+    if (refused !== null) {
+      pushToast({ key: `move:${folder}`, tone: "error", title: `Couldn’t move ${entries.length === 1 ? "it" : "all of them"}`, body: refusalWords(written, failureFacts(refused.failure).message, "moved") });
+    }
+    moves.forEach((one) => session.moved(one.from, one.to));
+    undoable("move", moves);
   };
 
   const naming = {
+    // A taken name rejects into the field before anything is sent. The field then closes at once, except in the heading, which keeps the new name until Nas answers and shows a refusal under it.
     submit: async (name: string) => {
       const now = session.naming;
       if (now?.kind === "create") {
-        await make(now, name);
+        refuseTaken(queryClient, now.folder, [name]);
+        session.name(null);
+        void make(now, name).catch((failure: unknown) => sayFailed(`new:${childPath(now.folder, name)}`, "Couldn’t make it", failure));
       } else if (now?.kind === "rename") {
-        await rename(now.entry, name);
+        refuseTaken(queryClient, parentPath(now.entry.path), [name]);
+        if (now.at === "header") {
+          await rename(now.entry, name);
+          session.name(null);
+        } else {
+          session.name(null);
+          void rename(now.entry, name).catch((failure: unknown) => sayFailed(`rename:${now.entry.path}`, "Couldn’t rename it", failure));
+        }
       }
     },
     cancel: () => session.name(null),
@@ -158,23 +155,18 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
         entries={moving?.entries ?? null}
         anchor={moving?.anchor ?? { x: 0, y: 0, radius: 0 }}
         folder={first === undefined ? session.root : parentPath(first.path)}
-        pending={pending}
         error={error}
         onCancel={() => setMoving(null)}
-        onMove={(folder) =>
-          void settle(
-            async () => {
-              const moves: Moved[] = [];
-              try {
-                await moveEntries(moving!.entries, folder, (one) => moves.push(one));
-              } finally {
-                moves.forEach((one) => session.moved(one.from, one.to));
-                undoable("move", moves);
-              }
-            },
-            () => setMoving(null),
-          )
-        }
+        onMove={(folder) => {
+          try {
+            refuseTaken(queryClient, folder, moving!.entries.map((one) => one.name));
+          } catch (failure) {
+            setError(failureFacts(failure).message);
+            return;
+          }
+          setMoving(null);
+          void move(moving!.entries, folder);
+        }}
         onTreeError={(failure) => setError(failureFacts(failure).message)}
       />
     </>
