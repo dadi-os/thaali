@@ -1,4 +1,4 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitHunk, NasGitStatus, NasFindRequest, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitHunk, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
@@ -320,6 +320,12 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     /** POST /fs/find — the files and folders whose names or paths match what was typed, best first, a page from `offset`. Asked as the user, whose home it is. */
     findFiles(request: NasFindRequest, offset: number, signal?: AbortSignal): Promise<NasFound> {
       return transport.request({ baseUrl, path: "/fs/find", method: "POST", body: { ...request, offset }, headers: { "X-Dadi-By": "user" }, signal });
+    },
+
+    /** GET /fs/folders — every folder of the home, or with `since` what changed after that revision of the index `epoch` names. Asked as the user, whose home it is. */
+    folders(since?: { epoch: string; rev: number }, signal?: AbortSignal): Promise<NasFolders> {
+      const query = since === undefined ? "" : `?epoch=${encodeURIComponent(since.epoch)}&since=${since.rev}`;
+      return transport.request({ baseUrl, path: `/fs/folders${query}`, method: "GET", headers: { "X-Dadi-By": "user" }, signal });
     },
 
     /** POST /fs/grep — lines under `cwd` that match the ripgrep `pattern`, at most `limit`; `glob` narrows the files searched. */

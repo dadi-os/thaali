@@ -3,15 +3,14 @@ import type { GitIndex } from "../git/status";
 
 vi.mock("../../../../shared/api", () => ({ nas: {} }));
 
-const { branchWords, crumbs, pathText } = await import("./Header");
+const { branchWords, crumbs } = await import("./Header");
 
 const root = "/var/home/ankur/Projects/thaali";
 const git = (change: Partial<GitIndex>): GitIndex => ({ root, branch: "main", detached: false, ahead: 0, behind: 0, files: new Map(), folders: new Map(), ghosts: new Map(), partial: false, ...change });
 
 describe("the file tab's address", () => {
   it("reads as the root's name and the way down from it, each folder a place to go", () => {
-    expect(pathText(root, `${root}/src/App.tsx`)).toBe("thaali/src/App.tsx");
-    expect(pathText(root, root)).toBe("thaali");
+    expect(crumbs(root, root).map((part) => part.name)).toEqual(["thaali"]);
     expect(crumbs(root, `${root}/src/App.tsx`).map((part) => part.path)).toEqual([root, `${root}/src`, `${root}/src/App.tsx`]);
   });
 });

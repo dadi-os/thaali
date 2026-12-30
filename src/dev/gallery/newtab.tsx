@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { NewTab } from "../../features/web/newtab";
+import { TabStage } from "../../features/web/command/stage";
 import { fixtureTab, fixtureWorkspace } from "../fixtures/web";
 import type { NasWebTree } from "../../types/nas";
 import { CASES } from "./cases";
 import { Connected } from "./files";
 
-/** The new tab page's cases: a new tab in a workspace that holds pinned pages, recent pages, a file and a terminal; the box's files are the fixture tree's. */
+/** The new tab page's cases (the stage with its bar over the leaves): a new tab in a workspace that holds pinned pages, recent pages, a file and a terminal; the box's files are the fixture tree's. */
 
 const blank = fixtureTab("blank", "w", 0, false, "", "", { kind: "new", state: "frozen" });
 
@@ -31,7 +31,11 @@ function Page({ pins, recent }: { pins: number; recent?: number }) {
   const [tree] = useState(() => treeWith(pins, recent));
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
-      <NewTab tree={tree} tab={blank} />
+      <div className="web-region" style={{ position: "absolute", inset: 0 }}>
+        <TabStage tree={tree} tab={blank}>
+          {null}
+        </TabStage>
+      </div>
     </div>
   );
 }

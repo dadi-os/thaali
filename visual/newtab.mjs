@@ -1,6 +1,6 @@
 /**
- * The new tab page (`--flow newtab`) and the `@` link menu (`--flow linkmenu`): each state captured and the list read back as text, so a frame that did nothing is caught.
- * The page is the gallery's `newtab.page` against the fixture box; the menu is the thread composer of `schedule-specialist` on the `normal` scenario.
+ * The `@` link menu (`--flow linkmenu`): each state captured and the list read back as text, so a frame that did nothing is caught. The menu is the thread composer of `schedule-specialist` on the
+ * `normal` scenario. The new tab page and the bar are `--flow slab` (`command.mjs`).
  */
 import { ORIGIN } from "./harness.mjs";
 
@@ -12,68 +12,6 @@ const press = (selector, key, extra = {}) => `document.querySelector(${JSON.stri
 const sidebarRow = (agent) => `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("${agent}"))?.click()`;
 const read = (selector) => `[...document.querySelectorAll(${JSON.stringify(selector)})].map((r) => r.textContent.trim().replace(/\\s+/g, " ")).join(" | ") || "none"`;
 
-export function newTabJobs() {
-  const field = "[data-new-tab] input";
-  const job = (name, steps, { query = "gallery=newtab.page", scenario = "normal" } = {}) => ({
-    name: `flow-newtab-${name}`,
-    url: `${ORIGIN}/?${scenario === "" ? "" : `fixtures=${scenario}&`}${query}`,
-    width: 1440,
-    height: 900,
-    settleMs: 2500,
-    steps: [{ waitFor: `document.querySelector(${JSON.stringify(field)})` }, ...steps, { wait: 1500 }, { shot: `flow-newtab-${name}.png` }, { eval: read("[data-new-tab] [role=option]") }],
-  });
-  /** The whole app: `+ New tab`, then `text` and Enter, with the sidebar's rows read before and after so the place it keeps is seen. */
-  const order = `[...document.querySelectorAll("[role=listitem]")].map((row) => row.textContent.trim().slice(0, 22)).join(" | ")`;
-  const becomes = (kind, text) => ({
-    name: `flow-newtab-becomes-${kind}`,
-    url: `${ORIGIN}/?fixtures=web-files`,
-    width: 1440,
-    height: 900,
-    settleMs: 2500,
-    steps: [
-      { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim().startsWith("New tab")).click(); 0` },
-      { waitFor: `document.querySelector(${JSON.stringify(field)})` },
-      { wait: 1500 },
-      { eval: `[...document.querySelectorAll("[role=listitem]")].pop().scrollIntoView({ block: "end" }); 0` },
-      { wait: 300 },
-      { shot: `flow-newtab-becomes-${kind}-before.png` },
-      { eval: order },
-      { eval: typeInto(field, text) },
-      { wait: 600 },
-      { eval: press(field, "Enter") },
-      { wait: 2000 },
-      { shot: `flow-newtab-becomes-${kind}.png` },
-      { eval: order },
-    ],
-  });
-  const typed = (text, more = []) => [{ eval: typeInto(field, text) }, { wait: 500 }, ...more];
-  return [
-    job("empty", []),
-    job("bare", [], { query: "gallery=newtab.page.bare" }),
-    job("many", [], { query: "gallery=newtab.page.many" }),
-    job("resume", typed("resume")),
-    job("resume-slash", typed("/resume")),
-    job("everything", typed("card")),
-    job("folder-path", typed("~/projects/th")),
-    job("make-file", typed("~/projects/new-note.md")),
-    job("address", typed("example.com")),
-    job("search", typed("best pizza near me")),
-    job("kinds", typed(":")),
-    job("kind-prefix", typed(":f")),
-    ...["web", "file", "folder", "term"].flatMap((verb) => [job(`kind-${verb}`, typed(`:${verb}`)), job(`kind-${verb}-words`, typed(`:${verb} ${{ web: "linear", file: "card", folder: "resume", term: "resume" }[verb]}`))]),
-    job("agents", typed("@")),
-    job("agents-end", typed("@", [{ eval: `(() => { const list = document.querySelector("#new-tab-list"); list.scrollTop = list.scrollHeight; })(); 0` }])),
-    job("none", typed(":zz")),
-    job("keys", typed("notes", [{ eval: press(field, "ArrowDown") }, { eval: press(field, "Tab") }, { wait: 300 }])),
-    job("looking", typed(":file card"), { scenario: "find-slow" }),
-    job("indexing", typed("card"), { scenario: "find-indexing" }),
-    job("failed", typed("card"), { scenario: "errors" }),
-    job("offline", [], { query: "gallery=newtab.page.offline" }),
-    job("offline-typing", typed("card"), { query: "gallery=newtab.page.offline" }),
-    ...[["web", "example.com"], ["file", ":file card"], ["folder", "resume"], ["term", ":term resume"]].map(([kind, text]) => becomes(kind, text)),
-  ];
-}
-
 export function linkMenuJobs() {
   const area = "textarea";
   const job = (name, steps) => ({
@@ -82,7 +20,7 @@ export function linkMenuJobs() {
     width: 1440,
     height: 900,
     settleMs: 2500,
-    steps: [{ eval: sidebarRow("schedule-specialist") }, { wait: 2000 }, { eval: `document.querySelector(${JSON.stringify(area)}).focus(); 0` }, ...steps, { wait: 1800 }, { shot: `flow-linkmenu-${name}.png` }, { eval: `(() => { const m = document.querySelector("#link-menu-list")?.parentElement; if (!m) return "no menu"; const r = m.getBoundingClientRect(); const c = getComputedStyle(m); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), c.opacity, c.transform, c.visibility].join(" "); })()` }, { eval: `${read("[role=listbox][aria-label='Link to'] [role=option]")}` }],
+    steps: [{ eval: sidebarRow("schedule-specialist") }, { wait: 2000 }, { eval: `document.querySelector(${JSON.stringify(area)}).focus(); 0` }, ...steps, { wait: 1800 }, { shot: `flow-linkmenu-${name}.png` }, { eval: `(() => { const m = document.querySelector(".cmd-sheet[data-up][data-open]"); if (!m) return "no menu"; const r = m.getBoundingClientRect(); const c = getComputedStyle(m); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height), c.opacity, c.transform, c.visibility].join(" "); })()` }, { eval: `${read(".cmd-sheet[data-up][data-open] [role=option], .cmd-sheet[data-up][data-open] .cmd-none, .cmd-sheet[data-up][data-open] .cmd-foot")}` }],
   });
   const type = (text) => ({ eval: typeInto(area, text) });
   return [
@@ -92,6 +30,11 @@ export function linkMenuJobs() {
     job("selected", [type("Please look at @"), { wait: 500 }, { eval: press(area, "ArrowDown") }, { eval: press(area, "ArrowDown") }, { wait: 300 }]),
     job("inserted", [type("Please look at @card"), { wait: 500 }, { eval: press(area, "Enter") }, { wait: 300 }, { eval: `document.querySelector(${JSON.stringify(area)}).value` }]),
     job("website", [type("read @https://example.com/docs(v2)")]),
+    job("kinds", [type("see @:")]),
+    job("kind-completed", [type("see @:fi"), { wait: 400 }, { eval: press(area, "Tab") }, { wait: 300 }, { eval: `document.querySelector(${JSON.stringify(area)}).value` }]),
+    job("kind-file", [type("Follow @:file card")]),
+    job("kind-shell", [type("in @:shell ")]),
+    job("kind-web", [type("on @:web ")]),
     job("empty", [type("see @zzqx")]),
     job("escaped", [type("see @card"), { wait: 400 }, { eval: press(area, "Escape") }]),
     ...["@", "@card", "@zzqx"].map((words, index) => ({
@@ -106,7 +49,7 @@ export function linkMenuJobs() {
         { eval: typeInto("[data-dock] textarea", `ask ${words}`) },
         { wait: 1800 },
         { shot: `flow-linkmenu-dock-${index}.png` },
-        { eval: `(() => { const list = document.querySelector("#link-menu-list"); const row = list?.querySelector("[role=option]"); if (!list) return "no menu"; const r = (row ?? list.parentElement).getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return (list.parentElement.contains(hit) ? "PASS seen" : "FAIL covered or clipped") + ", rows " + list.children.length; })()` },
+        { eval: `(() => { const list = document.querySelector(".cmd-sheet[data-up][data-open]"); const row = list?.querySelector("[role=option]"); if (!list) return "no menu"; const r = (row ?? list).getBoundingClientRect(); const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return (list.parentElement.contains(hit) ? "PASS seen" : "FAIL covered or clipped") + ", rows " + list.children.length; })()` },
         { eval: press("[data-dock] textarea", "Enter") },
         { wait: 400 },
         { eval: `document.querySelector("[data-dock] textarea").value` },

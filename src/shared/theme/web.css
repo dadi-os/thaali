@@ -412,41 +412,6 @@
     opacity: 1;
   }
 
-  .web-address {
-    display: flex;
-    height: 34px;
-    min-width: 0;
-    flex: 1;
-    align-items: center;
-    gap: 6px;
-    padding: 0 12px 0 8px;
-    border: 1px solid var(--glass-border);
-    border-radius: 12px;
-    background: var(--bone);
-  }
-
-  .web-address[data-editing] {
-    border-color: var(--sage-deep);
-  }
-
-  /* In the page region the address is a quiet pill with no border, centred in the bar, until it is edited. */
-  .web-address[data-bare] {
-    max-width: 640px;
-    height: 32px;
-    margin-inline: auto;
-    border-color: transparent;
-    border-radius: 10px;
-    background: var(--hl-hover);
-  }
-
-  .web-address[data-bare]:hover:not([data-editing]) {
-    background: var(--hl-press);
-  }
-
-  .web-address[data-bare][data-editing] {
-    background: var(--paper);
-  }
-
   /* The user's open tab: a region of the main area over the page the app is on, tinted by its workspace; the page sits in a framed, rounded inset . */
   .web-region {
     position: absolute;
@@ -521,30 +486,6 @@
     box-shadow: var(--shadow);
   }
 
-  .web-address[data-invalid] {
-    border-color: var(--error-line);
-  }
-
-  .web-loadbar {
-    position: absolute;
-    right: 0;
-    bottom: -1px;
-    left: 0;
-    height: 2px;
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .web-loadbar::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 36%;
-    border-radius: 1px;
-    background: var(--sage-deep);
-    animation: web-load 1.1s var(--ease) infinite;
-  }
-
   @keyframes web-load {
     from {
       transform: translateX(-100%);
@@ -554,13 +495,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .web-loadbar::after {
-      width: 100%;
-      animation: none;
-      opacity: 0.5;
-    }
-  }
 }
 
 /* A tab's tooltip card: a header, then a few label and value lines, in the tooltip bubble's own surface. */

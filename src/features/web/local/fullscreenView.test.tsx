@@ -160,7 +160,7 @@ describe("a tab in full screen", () => {
     // The keyboard goes back to the page as the bar tucks.
     expect(calls).toContain("show t-a focus=true rect=none");
     const before = rects.length;
-    await act(async () => bar().dispatchEvent(new MouseEvent("pointerover", { bubbles: true })));
+    await act(async () => bar().dispatchEvent(new MouseEvent("pointerenter")));
     await pass(DWELL_MS - 60);
     expect(bar().hasAttribute("data-shown")).toBe(false);
     await pass(100);
@@ -169,10 +169,28 @@ describe("a tab in full screen", () => {
     expect(lastRect()?.y).toBe(0);
     // Every placement is the same size: the page is moved, never resized.
     expect(new Set(rects.map((rect) => `${rect.width}x${rect.height}`)).size).toBe(1);
-    await act(async () => bar().dispatchEvent(new MouseEvent("pointerout", { bubbles: true })));
+    // The pointer going from the header's ground onto one of its buttons has not left the header: the buttons are the page's, drawn into it.
+    const button = bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!;
+    await act(async () => {
+      bar().dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: button }));
+      button.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: bar() }));
+    });
+    await pass(LINGER_MS + 50);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await act(async () => bar().dispatchEvent(new MouseEvent("pointerleave")));
     await pass(LINGER_MS + 50);
     expect(bar().hasAttribute("data-shown")).toBe(false);
     expect(lastRect()?.y).toBe(EDGE_PX);
+  });
+
+  it("Escape on one of the header's buttons puts the bar away", async () => {
+    await toggle();
+    await pass(50);
+    expect(bar().hasAttribute("data-shown")).toBe(true);
+    await act(async () => bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await pass(20);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    expect(getFullscreen().user).toBe(true);
   });
 
   it("puts the bar away at once on a press in the page, and Escape never leaves full screen", async () => {
@@ -185,6 +203,18 @@ describe("a tab in full screen", () => {
     await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await act(async () => bar().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     expect(getFullscreen().user).toBe(true);
+  });
+
+  it("hands the keyboard back to the page when the address is left, in a window too", async () => {
+    await act(async () => void runMenuAction("tab.openLocation", undefined, -100_000));
+    await pass(50);
+    const field = bar().querySelector<HTMLInputElement>("input[aria-label=Address]")!;
+    expect(document.activeElement).toBe(field);
+    calls.length = 0;
+    await act(async () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await pass(50);
+    expect(document.activeElement).not.toBe(field);
+    expect(calls).toContain("show t-a focus=true rect=none");
   });
 
   it("keeps the bar up while an address is being typed (Open Location), and stays on through a tab switch", async () => {

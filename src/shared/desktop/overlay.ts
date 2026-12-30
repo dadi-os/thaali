@@ -2,6 +2,7 @@ import { layeredActive } from "./layered";
 import type { IconName } from "../ui/Icon";
 import type { ToastModule } from "../../contexts/toasts";
 import type { FillState } from "../../features/web/local/fill";
+import type { CommandEvent, CommandView } from "../../features/web/command/stage";
 import { isTauriRuntime } from "./runtime";
 
 /** A menu row without its `run`: the overlay draws it and names the row chosen; the window that opened the menu runs it. */
@@ -18,6 +19,8 @@ export type OverlaySurface =
   | { kind: "toasts"; toasts: OverlayToast[] }
   /** A question asked in place under the address bar. It takes the keyboard only when it has a line to edit. */
   | { kind: "prompt"; prompt: OverlayPrompt }
+  /** The command bar's sheet (its list, or its kinds), hanging from the bar over a running page. It never takes the keyboard, which stays in the bar. */
+  | { kind: "command"; view: CommandView; width: number }
   /** Nothing: a view made ahead of its first surface, so that surface opens in a running view. */
   | { kind: "idle" };
 
@@ -54,6 +57,8 @@ export type OverlayEvent =
   | { id: string; type: "answer"; share: boolean }
   | { id: string; type: "dismiss" }
   | { id: string; type: "key"; key: string }
+  /** The command bar's sheet reported the pointer on a row, a press on one, or a kind picked. */
+  | { id: string; type: "command"; event: CommandEvent }
   /** The surface is on screen: its view has drawn it and been placed. */
   | { id: string; type: "placed" }
   /** The last toast has left the stack. */
@@ -65,6 +70,8 @@ export type OverlayFrame = {
   anchor: { top: number; bottom: number; left: number } | null;
   /** Pins the surface this far from the window's right edge and its top or bottom edge, in place of an anchor. */
   pin?: { right: number; top?: number; bottom?: number };
+  /** Puts the surface's top left corner exactly here, in place of an anchor: it hangs from what opened it. */
+  at?: { left: number; top: number };
   win: { width: number; height: number };
 };
 

@@ -31,6 +31,15 @@ export type NasFindRequest = { query: string; cwd?: string; near?: string; kind?
 /** One page of Nas POST /fs/find, best first. `next` is the offset of the following page, absent on the last; `indexing` says the box is still reading its folders, so more may match in a moment. */
 export type NasFound = { entries: NasFindEntry[]; next?: number; indexing: boolean };
 
+/**
+ * Nas GET /fs/folders: every folder of the home, as paths under it. With no `since` (or one the box can no longer answer from) it is the whole list in `folders`, newest first;
+ * with one it is what was `added` and `removed` since. `epoch` names the box's index as it runs now and `rev` counts its changes; `indexing` says the home is still being read.
+ */
+export type NasFolders = { epoch: string; rev: number; indexing: boolean; folders?: string[]; added?: string[]; removed?: string[] };
+
+/** Nas event `fs_folders`: the folders of the home went from `from` to `rev`. A batch too large to carry leaves the lists out, and the list is asked for again. */
+export type NasFoldersChanged = { type: "fs_folders"; epoch: string; from: number; rev: number; added?: string[]; removed?: string[] };
+
 /** A file's git status letter: modified, added, deleted, renamed, copied, type changed, conflicted, untracked, or `.` for unchanged on that side. */
 export type NasGitCode = "M" | "A" | "D" | "R" | "C" | "T" | "U" | "?" | ".";
 

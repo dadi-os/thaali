@@ -14,11 +14,14 @@ import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
 import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import type { ActionList } from "../../../shared/interaction/actions";
+import { useDismiss } from "../../../shared/interaction/dismiss";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITIVE_SCRIPT, snapshotOf, snapshotVersion, subscribeSnapshots } from "./snapshots";
 import { TabMark } from "../sidebar";
-import { Toolbar } from "../viewer/chrome";
+import { StageUnder, useStage, useStageHost, type SheetOver } from "../command/stage";
+import { identityMark, WebHead } from "../command/WebHead";
+import { overlaysAvailable } from "../../../shared/desktop/overlay";
 import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
 import { folderIdOf, isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
 import { describeActions, useOverlay } from "./useOverlay";
@@ -58,7 +61,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const engine = browserEngine();
   const region = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<DOMRect | null>(null);
-  const [editRequest, setEditRequest] = useState(0);
   const [failure, setFailure] = useState<string | null>(null);
   const owned = isSystemOwned(tree, tab.workspace_id);
   const [sitePermissions, setSitePermissions] = useState(false);
@@ -86,7 +88,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const fullscreen = useSyncExternalStore(subscribeFullscreen, getFullscreen);
   const taken = takesWindow(fullscreen, pointer.id);
   const allowed = barAllowed(fullscreen, pointer.id);
-  const bar = useRef<HTMLDivElement>(null);
+  const stage = useStage();
+  const bar = { get current() { return stage.head(); } };
   const [hint, setHint] = useState(false);
   const [hover, setHover] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -102,12 +105,60 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setHint(false);
   };
   const shown = barShown(allowed, { hint, hover, typing, busy: finding || menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions || shownFailure !== null, covered });
+  // Escape puts the bar away when it was only being looked at; an address being typed, and a menu open over it, answer Escape themselves first.
+  useDismiss({ open: allowed && (hover || hint) && !typing, onDismiss: putBarAway });
   /** How the page view is placed now, read by the effect that reports it (which outlives a render). */
   const placing = useRef({ taken, allowed, shown });
   placing.current = { taken, allowed, shown };
   const shownNow = useRef(shown);
   shownNow.current = shown;
   const reportNow = useRef<() => void>(() => undefined);
+  // The header is the stage's: in full screen this viewer tucks it away and brings it back under the pointer.
+  useEffect(() => {
+    stage.setHold({
+      hidden: taken && !allowed,
+      shown: allowed && shown,
+      props: allowed ? { onPointerEnter: () => hoverSoon(true, shownNow.current ? 0 : DWELL_MS), onPointerLeave: () => hoverSoon(false, LINGER_MS) } : {},
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stage, taken, allowed, shown]);
+  useEffect(() => () => stage.setHold(null), [stage]);
+  // A tab that has just become this page rises into place under the bar; the page view is put there once it has arrived, never over the bar on its way.
+  useEffect(() => stage.onArrived(() => reportNow.current()), [stage]);
+  // The bar's list hangs over the page, so it is drawn in a view of its own above it.
+  const sheet = useOverlay("command", true);
+  const sheetNow = useRef(sheet);
+  sheetNow.current = sheet;
+  const [over] = useState<SheetOver | null>(() =>
+    overlaysAvailable()
+      ? {
+          show: (view, at, on) => void sheetNow.current.open({ kind: "command", view, width: at.width }, null, { command: on, dismiss: () => undefined }, undefined, { left: at.left, top: at.top }).catch((error) => logLine("warn", `command sheet: ${String(error)}`)),
+          hide: () => void sheetNow.current.close().catch(() => undefined),
+        }
+      : null,
+  );
+  useStageHost({
+    address: tab.url === "about:blank" ? "" : tab.url,
+    go: (to) => (to.kind === "web" ? engine.control(tab.id, { op: "navigate", url: to.url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) })) : undefined),
+    onEditing: setTyping,
+    mark: identityMark(tab.url),
+    over,
+  });
+  // The bar gave the keyboard up (Enter, Escape, a row chosen in the sheet's own view, which had taken it): it goes back to the page, or to the app when another field of the app is being typed in.
+  const wasTyping = useRef(false);
+  useEffect(() => {
+    const stopped = wasTyping.current && !typing;
+    wasTyping.current = typing;
+    if (!stopped) {
+      return;
+    }
+    if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]")) {
+      void focusApp().catch(() => undefined);
+    } else if (!isPageCovered() && litPage(pointer.id) !== undefined) {
+      void engine.show(pointer.id, true).catch(() => undefined);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typing]);
   // Entering shows the bar for a moment (the first frame is the ordinary bar over the page, and it shows where the way back is), then the page covers it.
   useEffect(() => {
     if (!fullscreen.user) {
@@ -425,7 +476,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     fullScreen: { on: fullscreen.user, toggle: () => sendFullscreen({ type: "toggle" }) },
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
-  useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
   useMenuAction("find.open", () => setFinding(true));
   useMenuAction("tab.reload", () => step("reload"));
   useMenuAction("tab.stop", () => step("stop"), tab.loading);
@@ -530,33 +580,24 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
-      <div
-        ref={bar}
-        className="web-bar flex-none"
-        hidden={taken && !allowed}
-        data-shown={allowed && shown ? "" : undefined}
-        onPointerEnter={allowed ? () => hoverSoon(true, shown ? 0 : DWELL_MS) : undefined}
-        onPointerLeave={allowed ? () => hoverSoon(false, LINGER_MS) : undefined}
-        onKeyDown={allowed ? (event) => (event.key === "Escape" ? putBarAway() : undefined) : undefined}
-      >
-      <Toolbar
+      <WebHead
         tab={tab}
         downloads={localDownloads()}
         blocked={null}
         zoom={zoomOf(pointer.id)}
-        editRequest={editRequest}
         onNavigate={step}
-        onGo={(url) => engine.control(tab.id, { op: "navigate", url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) }))}
         onFit={() => zoomBy(0)}
         onFill={tab.state === "live" ? fill.raise : undefined}
         onDownloads={setDownloadsAt}
         onMenu={setMenu}
         fullscreen={allowed}
-        onEditing={setTyping}
         onLeave={() => (allowed ? sendFullscreen({ type: "toggle" }) : setOpenTab(null))}
       />
-      {finding ? <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} /> : null}
-      </div>
+      {finding ? (
+        <StageUnder>
+          <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} />
+        </StageUnder>
+      ) : null}
       {/* In full screen the slot is as tall as the page view (the window, less the edge row under his own full screen) whether or not the bar is up, so the picture that stands in is never a different size from the page. */}
       <div ref={region} className="relative min-h-0 flex-1" data-local-page="" style={taken ? { flex: "none", height: allowed ? `calc(100dvh - ${TITLEBAR_PX}px - ${EDGE_PX}px)` : "100dvh" } : undefined}>
         <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />

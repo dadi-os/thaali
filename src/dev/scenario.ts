@@ -57,6 +57,8 @@ export const SCENARIOS = [
   "web-local",
   "web-busy",
   "nas-live",
+  "web-command",
+  "web-command-far",
   "find-slow",
   "find-indexing",
 ] as const;

@@ -4,6 +4,7 @@ import type { Action, ActionList } from "../../../shared/interaction/actions";
 import { tidyActions } from "../../../shared/interaction/actions";
 import { closeOverlay, onOverlayEvent, openOverlay, overlaysAvailable, type OverlayAction, type OverlayFrame, type OverlaySurface } from "../../../shared/desktop/overlay";
 import { replayPageKey } from "./pageKeys";
+import type { CommandEvent } from "../command/stage";
 
 /** What happens when the surface reports something. */
 export type OverlayHandlers = {
@@ -17,6 +18,8 @@ export type OverlayHandlers = {
   toast?: (toast: number, op: "press" | "close" | "activate" | "submit", index?: number, value?: string) => void;
   /** The last toast has left the stack. */
   idle?: () => void;
+  /** The command bar's sheet reported something. */
+  command?: (event: CommandEvent) => void;
   /** The surface asked to go: Escape, a press outside, or a finished choice. */
   dismiss: () => void;
 };
@@ -49,6 +52,14 @@ export function useOverlay(name: string, warm = false) {
   const id = `tab-${name.replace(/[^a-zA-Z0-9-]/g, "-")}`;
   const handlers = useRef<OverlayHandlers | null>(null);
   const timing = useRef<{ at: number; kind: string; made: boolean } | null>(null);
+  // The app runs each call when it gets to it, so two sent together may run in either order: a surface replaced and then closed at once could be closed first and then drawn again, left over the page.
+  // Each call is sent when the one before it has been answered, so the view ends as the last call left it.
+  const sent = useRef<Promise<unknown>>(Promise.resolve());
+  const inOrder = useRef(<T,>(call: () => Promise<T>): Promise<T> => {
+    const next = sent.current.then(call, call);
+    sent.current = next.catch(() => undefined);
+    return next;
+  }).current;
   useEffect(() => {
     if (!overlaysAvailable()) {
       return undefined;
@@ -79,6 +90,8 @@ export function useOverlay(name: string, warm = false) {
         current.idle?.();
       } else if (event.type === "key") {
         replayPageKey(event.key);
+      } else if (event.type === "command") {
+        current.command?.(event.event);
       } else if (event.type === "toast") {
         current.toast?.(event.toast, event.op, event.index, event.value);
       } else {
@@ -88,8 +101,9 @@ export function useOverlay(name: string, warm = false) {
     return () => {
       void stop.then((off) => off());
       handlers.current = null;
-      void closeOverlay(id).catch(() => undefined);
+      void inOrder(() => closeOverlay(id)).catch(() => undefined);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
   useEffect(() => {
     if (!warm || !overlaysAvailable()) {
@@ -98,26 +112,27 @@ export function useOverlay(name: string, warm = false) {
     const timer = setTimeout(() => {
       if (handlers.current === null) {
         const win = { width: window.innerWidth, height: window.innerHeight };
-        void openOverlay(id, { kind: "idle" }, { anchor: null, win }, { x: 0, y: 0, ...win }).catch(() => undefined);
+        void inOrder(() => openOverlay(id, { kind: "idle" }, { anchor: null, win }, { x: 0, y: 0, ...win })).catch(() => undefined);
       }
     }, WARM_AFTER_MS);
     return () => clearTimeout(timer);
   }, [id, warm]);
   return {
-    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { right: number; top?: number; bottom?: number }) => {
+    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { right: number; top?: number; bottom?: number }, at?: { left: number; top: number }) => {
       handlers.current = next;
       const asked = { at: performance.now(), kind: surface.kind, made: false };
       // A surface replaced while it shows (the toasts, the popover's states) is not an opening.
       timing.current = timing.current ?? asked;
-      const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, win: { width: window.innerWidth, height: window.innerHeight } };
-      return openOverlay(id, surface, frame, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }).then((made) => {
+      const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, at, win: { width: window.innerWidth, height: window.innerHeight } };
+      const room = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+      return inOrder(() => openOverlay(id, surface, frame, room)).then((made) => {
         asked.made = made === true;
       });
     },
     close: () => {
       handlers.current = null;
       timing.current = null;
-      return closeOverlay(id);
+      return inOrder(() => closeOverlay(id));
     },
   };
 }

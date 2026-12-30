@@ -43,6 +43,8 @@ export type NasWebTabChange = {
   device?: string;
   /** A pinned file or terminal tab goes back to its bookmark; it must be the only field besides `device`. */
   home?: true;
+  /** A terminal tab's shell is sent to this directory, only while it is idle at a prompt (409 `terminal_busy` otherwise, and nothing is typed); it must be the only field besides `device`. */
+  cwd?: string;
 };
 
 /** What a tab is created with besides its page; the box-owned kinds (`file`, `terminal`, `session`) carry their own fields and no `url`. */

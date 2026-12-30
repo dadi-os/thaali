@@ -229,3 +229,18 @@ export const SWAP = {
 export function stagger(index: number, step = 0.03, max = 0.3): number {
   return Math.min(index * step, max);
 }
+
+/** The command bar's machinery: slow to leave, quick through the middle, a firm stop. The CSS counterpart is `--mech`. */
+export const MECH = [0.6, 0, 0.15, 1] as const;
+
+/** How long the bar travels between the new tab page and the header, in ms (`--travel`), and how long after it the header's parts and the tab's content have arrived. */
+export const TRAVEL_MS = 500;
+export const ARRIVE_MS = 1000;
+
+/** The bar's sheet unrolling from under it by its height, for a sheet that is a view of its own above a running page (in the page it unrolls by a clip, in CSS). */
+export const UNROLL = {
+  initial: { height: 0 },
+  animate: { height: "auto" },
+  exit: { height: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
+  transition: { duration: 0.26, ease: MECH },
+} as const;

@@ -11,6 +11,9 @@ import { FillList } from "../features/web/local/FillList";
 import { ToastStack } from "../shared/overlay/ToastStack";
 import { PromptCard } from "../shared/overlay/PromptCard";
 import { detectDesktopOs } from "../shared/desktop/os";
+import { AnimatePresence } from "motion/react";
+import { KindSheet, Sheet } from "../features/web/command/Sheet";
+import type { CommandEvent } from "../features/web/command/stage";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
 import { onOverlaySurface, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayCard, type OverlayFrame, type OverlayRect, type OverlayShadow, type OverlaySurface } from "../shared/desktop/overlay";
@@ -20,6 +23,9 @@ const asActions = (rows: OverlayAction[], id: string): ActionList =>
 
 /** Where the surface goes, from its measured size: next to its anchor, or centred in the window when it has none. */
 export function placeSurface(frame: OverlayFrame, size: { width: number; height: number }): OverlayRect {
+  if (frame.at !== undefined) {
+    return { x: frame.at.left, y: frame.at.top, ...size };
+  }
   if (frame.pin !== undefined) {
     return { x: Math.max(0, Math.round(frame.win.width - frame.pin.right - size.width)), y: frame.pin.bottom !== undefined ? Math.max(0, Math.round(frame.win.height - frame.pin.bottom - size.height)) : (frame.pin.top ?? 0), ...size };
   }
@@ -121,7 +127,8 @@ export function Overlay({ id }: { id: string }) {
       return undefined;
     }
     const toasts = loaded.surface.kind === "toasts";
-    stays.current = loaded.surface.kind === "prompt" && loaded.surface.prompt.edit === null;
+    const command = loaded.surface.kind === "command";
+    stays.current = command || (loaded.surface.kind === "prompt" && loaded.surface.prompt.edit === null);
     const focus = !toasts && !stays.current;
     const shadow = window.matchMedia("(prefers-color-scheme: dark)").matches ? SHADOW_DARK : SHADOW_LIGHT;
     let live = true;
@@ -222,6 +229,22 @@ export function Overlay({ id }: { id: string }) {
           onPress={(index) => void sendOverlayEvent({ id, type: "toast", toast: prompt.id, op: "press", index })}
           onSubmit={(value) => void sendOverlayEvent({ id, type: "toast", toast: prompt.id, op: "submit", value })}
         />
+      );
+      break;
+    }
+    case "command": {
+      const { view } = surface;
+      const say = (event: CommandEvent) => void sendOverlayEvent({ id, type: "command", event });
+      body = (
+        <div style={{ width: surface.width, "--cmd-win-height": `${loaded.frame.win.height}px` } as CSSProperties}>
+          <AnimatePresence initial>
+            {view.is === "kinds" ? (
+              <KindSheet key="kinds" view mode={view.mode} open onPick={(mode) => say({ op: "mode", mode })} />
+            ) : (
+              <Sheet key="list" hang="view" place="dock" model={view.model} id={view.listId} open onHover={(index) => say({ op: "hover", index })} onChoose={(index, beside) => say({ op: "choose", index, beside })} />
+            )}
+          </AnimatePresence>
+        </div>
       );
       break;
     }

@@ -7,6 +7,7 @@ import type { ToastModule } from "../../contexts/toasts";
 import { useConnection } from "./useConnection";
 import { WEB_TREE_KEY } from "../../features/web/data/keys";
 import { reduceWebEvent } from "../../features/web/data/events";
+import { folderMirror } from "../../features/web/data/useFolders";
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
@@ -29,13 +30,15 @@ export type LiveSource = {
   openKeys?: ReadonlyArray<readonly string[]>;
   /** Takes an event it understands and applies it itself; returns true when it did, so the event does not also refetch `keys`. */
   handle?: (queryClient: QueryClient, event: unknown) => boolean;
+  /** Runs each time the stream (re)opens, for what follows the events outside the query cache. */
+  onOpen?: () => void;
 };
 
 const LIVE_SOURCES: readonly LiveSource[] = [
   { name: "yaad", baseUrl: YAAD_URL, path: "/events", keys: [["yaad"]] },
   { name: "chaavi", baseUrl: CHAAVI_URL, path: "/v1/events", keys: [["chaavi"]] },
   { name: "ghar", baseUrl: GHAR_URL, path: "/changes", keys: [["ghar"]] },
-  { name: "nas", baseUrl: NAS_URL, path: "/events?v=4", keys: [["nas", "tasks"]], openKeys: [WEB_TREE_KEY, ["nas", "web", "prompts"], ["nas", "files"], ["nas", "git"]], handle: reduceWebEvent },
+  { name: "nas", baseUrl: NAS_URL, path: "/events?v=4", keys: [["nas", "tasks"]], openKeys: [WEB_TREE_KEY, ["nas", "web", "prompts"], ["nas", "files"], ["nas", "git"]], handle: reduceWebEvent, onOpen: () => void folderMirror.sync() },
 ];
 
 /**
@@ -74,6 +77,7 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
       reconnectTimer = null;
     }
     refetch([...source.keys, ...(source.openKeys ?? [])]);
+    source.onOpen?.();
     const openedAt = Date.now();
     stopStream = transport.stream({
       baseUrl: source.baseUrl,

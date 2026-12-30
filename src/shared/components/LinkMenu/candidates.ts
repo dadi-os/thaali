@@ -15,7 +15,7 @@ export type LinkMark = { kind: "tab"; tab: NasWebTab } | { kind: "path"; path: s
 /** What choosing a candidate opens: the agent's thread, the tab, the path, or the address. */
 export type LinkOpen = { kind: "agent"; id: string } | { kind: "tab"; id: string } | { kind: "path"; path: string; folder: boolean } | { kind: "website"; url: string };
 
-/** One thing the `@` menu and the new tab page offer. */
+/** One thing the `@` menu and the bar offer. */
 export type LinkCandidate = {
   key: string;
   /** The name that becomes the link's text. */
@@ -133,9 +133,19 @@ function websiteGroup(typed: string): Group<LinkCandidate> {
 
 /**
  * What the `@` menu lists for `query`, in groups. Before anything is typed: every active agent, every tab that can be linked and your files, newest first. Then every match among them, the group with the best one
- * first, and the website when the text is a web address. Files go on for as long as the box has more.
+ * first, and the website when the text is a web address. Files go on for as long as the box has more. Set to a kind (`@:file res`) it lists only that kind: files and folders, open pages and a typed address,
+ * or open terminals.
  */
-export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources): Array<LinkCandidate & { group: string }> {
+export function linkCandidates(query: string, { agents, tabs, entries }: LinkSources, only: "web" | "file" | "shell" | null = null): Array<LinkCandidate & { group: string }> {
+  const blank = query.trim() === "";
+  if (only === "file") {
+    return layOut([fileGroup(query, entries)], Infinity);
+  }
+  if (only !== null) {
+    const kind = only === "shell" ? "terminal" : "web";
+    const open = tabGroup(query, tabs.filter((tab) => tab.kind === kind));
+    return layOut(only === "web" && !blank ? [websiteGroup(query), open] : [open], Infinity);
+  }
   const groups = [agentGroup(query, agents), tabGroup(query, tabs), fileGroup(query, entries)];
-  return query.trim() === "" ? layOut(groups, Infinity) : layOut([websiteGroup(query), ...groups], MENU_ROOM);
+  return blank ? layOut(groups, Infinity) : layOut([websiteGroup(query), ...groups], MENU_ROOM);
 }

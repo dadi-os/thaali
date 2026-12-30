@@ -596,79 +596,12 @@
     }
   }
 
-  .search-field--compact {
-    height: 32px;
-    gap: 8px;
-    padding: 0 10px;
-    border-radius: 10px;
-    width: 160px;
-    flex: 0 1 auto;
-    transition: width var(--slow) var(--ease), border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
-  }
-
-  .search-field--compact .sfi {
-    font-size: 13px;
-  }
-
-  .search-field--compact:hover {
-    border-color: var(--sage-line);
-  }
-
-  .search-field--compact:focus-within {
-    width: 224px;
-    border-color: var(--sage-line);
-  }
-
-  /* The file tab's address: the rail's search field at a toolbar's height, as wide as the heading allows. It reads as where
-     you are (the path from the root, folders muted, the shown name in ink, cut from the left with an ellipsis) and, pressed,
-     is the finder's field; its results hang from its lower edge as one piece with it. */
-  .file-head {
-    container-type: inline-size;
-  }
-
-  .search-field--compact.file-address {
-    flex: 0 1 460px;
-    width: auto;
-    min-width: 120px;
-    margin: 0 6px;
-    cursor: text;
-    font-size: 13px;
-  }
-
-  .search-field--compact.file-address:focus-within {
-    width: auto;
-  }
-
-  .file-address[data-open] {
-    border-color: var(--sage-line);
-    border-bottom-left-radius: 0;
-    border-bottom-right-radius: 0;
-  }
-
-  .file-address__path {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .file-head__status {
     flex: none;
     padding: 0 8px;
     font-size: 12.5px;
     color: var(--ink-muted);
     white-space: nowrap;
-  }
-
-  .file-finder {
-    position: absolute;
-    top: calc(100% - 9px);
-    background: var(--bone);
-    border: 1px solid var(--sage-line);
-    border-top-color: var(--rule);
-    border-radius: 0 0 10px 10px;
-    box-shadow: var(--shadow);
   }
 
   .file-head__facts {
@@ -713,14 +646,14 @@
     background: var(--due-ink);
   }
 
-  /* A narrow tab gives way from the right of the address inward: the facts, then the branch. */
-  @container (max-width: 520px) {
+  /* A narrow tab gives way from the right of the bar inward (the header is the container, see `.cmd-head`): the facts, then the branch. */
+  @container (max-width: 860px) {
     .file-head__facts {
       display: none;
     }
   }
 
-  @container (max-width: 420px) {
+  @container (max-width: 700px) {
     .file-head__branch {
       display: none;
     }

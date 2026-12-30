@@ -22,7 +22,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 import { inPlaceJobs } from "./inplace.mjs";
-import { completionJobs, dragJobs, linkMenuJobs, newTabJobs } from "./newtab.mjs";
+import { completionJobs, dragJobs, linkMenuJobs } from "./newtab.mjs";
+import { commandJobs } from "./command.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -1281,7 +1282,7 @@ function fullscreenJobs() {
         { eval: `document.querySelector(".web-bar").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` },
         { wait: 500 },
         ...frame("reveal"),
-        { eval: `document.querySelector(".web-bar button[aria-label^='Address']").click(); 0` },
+        { eval: `document.querySelector(".web-bar .cmd-disp").click(); 0` },
         { wait: 600 },
         ...frame("address"),
         { eval: `document.querySelector(".web-bar [aria-label='Exit full screen']").click(); 0` },
@@ -1855,7 +1856,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...newTabJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...commandJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

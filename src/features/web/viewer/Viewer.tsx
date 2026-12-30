@@ -15,7 +15,8 @@ import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebDownload, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { folderIdOf, isSystemOwned, siblingsOf, visualTabs } from "../tree";
-import { Toolbar } from "./chrome";
+import { useStageHost } from "../command/stage";
+import { identityMark, WebHead } from "../command/WebHead";
 import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, stepZoom, zoomTo, type Size, type View } from "./fit";
 import { useInterrupt } from "./interrupt";
 import { InputNotice, StatusLayer } from "./notices";
@@ -53,7 +54,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   }, [tab.id]);
   const [menu, setMenu] = useState<DOMRect | null>(null);
   const [list, setList] = useState<DOMRect | null>(null);
-  const [editRequest, setEditRequest] = useState(0);
   const prompt = prompts[0];
 
   const working = tab.driving !== undefined;
@@ -102,7 +102,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
 
-  useMenuAction("tab.openLocation", () => setEditRequest((n) => n + 1));
+  useStageHost({ blocked, mark: identityMark(tab.url), go: (to) => (to.kind === "web" ? navigate({ url: to.url }) : undefined) });
   useMenuAction("tab.reload", () => step("reload"), blocked === null);
   useMenuAction("tab.close", () => void closeTab(), !owned);
   useMenuAction("tab.back", () => step("back"), blocked === null && tab.can_back);
@@ -137,19 +137,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
-      <Toolbar
-        tab={tab}
-        downloads={downloads}
-        blocked={blocked}
-        zoom={view.zoom}
-        editRequest={editRequest}
-        onNavigate={step}
-        onGo={(url) => navigate({ url })}
-        onFit={fit}
-        onDownloads={setList}
-        onMenu={setMenu}
-        onLeave={() => setOpenTab(null)}
-      />
+      <WebHead tab={tab} downloads={downloads} blocked={blocked} zoom={view.zoom} onNavigate={step} onFit={fit} onDownloads={setList} onMenu={setMenu} onLeave={() => setOpenTab(null)} />
       <Viewport
         tab={tab}
         session={session}

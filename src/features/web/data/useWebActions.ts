@@ -277,6 +277,17 @@ export function useWebActions() {
         await browserEngine().control(tab.id, { op: "navigate", url: tab.pinned_url });
       }
     },
+    /** Sends an idle terminal tab's shell to `cwd`. The box types the `cd` and answers where the shell is; a shell running something is refused (`terminal_busy`) and nothing is typed. The tab shows the new directory at once and is put back when the box refuses. */
+    changeDir: async (tab: NasWebTab, cwd: string): Promise<void> => {
+      const put = (terminal: NasWebTab["terminal"]) => queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((one) => (one.id === tab.id ? { ...one, terminal } : one)) }));
+      put(tab.terminal === undefined ? undefined : { ...tab.terminal, cwd });
+      try {
+        await waited(() => nas.web.patchTab(tab.id, { cwd, device: deviceId() }));
+      } catch (error) {
+        put(tab.terminal);
+        throw error;
+      }
+    },
     /** Update pinned tab, in whichever of its cases the tab is in. */
     updatePinned: (tab: NasWebTab) =>
       tab.kind === "file" || tab.kind === "terminal"

@@ -3,7 +3,6 @@ import { motion } from "motion/react";
 import { isMeshOnline } from "../../../shared/api";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useMenuAction, runMenuAction } from "../../../shared/desktop/menu";
-import { BOX_HOME } from "../../../shared/lib/content/fileLink";
 import type { ActionList } from "../../../shared/interaction/actions";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import { FADE } from "../../../shared/motion";
@@ -15,6 +14,9 @@ import type { NasWebTab } from "../../../types/nas";
 import { webOutbox } from "../data/webOutbox";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { copyTabLink } from "../actions";
+import { tilde } from "../command/grammar";
+import { StageDisplay, StageRight, useStageHost } from "../command/stage";
+import { webErrorType } from "../../../shared/api/nas/web";
 import { places } from "../file/places";
 import { Loading, Notice } from "../file/Notice";
 import { useInterrupt } from "../viewer/interrupt";
@@ -33,14 +35,6 @@ const encoder = new TextEncoder();
 
 /** Ctrl-W is the shell's delete-word where Ctrl is the chord key, so only a Mac gives the terminal Close Tab on its own key. */
 const isMac = navigator.platform.startsWith("Mac");
-
-/** The shell's directory as a person reads it: the box home is `~`. */
-function shortCwd(cwd: string | undefined): string {
-  if (cwd === undefined) {
-    return "";
-  }
-  return cwd === BOX_HOME ? "~" : cwd.startsWith(`${BOX_HOME}/`) ? `~${cwd.slice(BOX_HOME.length)}` : cwd;
-}
 
 /** Props of {@link TerminalTab}. */
 export type TerminalTabProps = {
@@ -104,6 +98,19 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       .catch(failed("Couldn’t start a new terminal"));
   };
   const hide = () => (places.hide(tab.id), setOpenTab(null));
+  /** Sends the shell to `cwd`, from the bar. The box types the `cd` only while the shell is idle at its prompt; one that turns out to be running something is left alone and a terminal opens beside it. */
+  const changeDir = async (cwd: string) => {
+    try {
+      await web.changeDir(tab, cwd);
+    } catch (error) {
+      if (webErrorType(error) === "terminal_busy") {
+        setOpenTab((await web.createTerminal(tab.workspace_id, { after: tab.id }, cwd)).id);
+      } else {
+        throw error;
+      }
+    }
+  };
+  useStageHost({ go: (to) => (to.kind === "shell" ? changeDir(to.cwd) : undefined) });
   useMenuAction("tab.close", hide, isMac);
   useEffect(() => places.show(tab.id), [tab.id]);
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
@@ -136,29 +143,29 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" style={{ background: "var(--term-bg)" }}>
-      <header data-web-toolbar="" className="flex h-11 flex-none items-center gap-0.5 border-b border-rule pr-2 pl-4">
-        <div className="flex min-w-0 flex-1 items-baseline gap-3">
-          <span data-selectable className="truncate text-[13px] font-semibold text-ink">
-            {tabName(tab)}
-          </span>
-          <span data-selectable title={tab.terminal?.cwd} className="truncate font-numeric text-[11.5px] text-ink-faint">
-            {shortCwd(tab.terminal?.cwd) === tabName(tab) ? null : shortCwd(tab.terminal?.cwd)}
-          </span>
-        </div>
-        <span className="flex flex-none items-center gap-2.5 text-[12.5px] text-ink-muted" role="status">
-          {helper !== null && owner !== null ? (
-            <>
-              <span aria-hidden className={`dot size-2 ${helper === "working" ? "dot-pulse" : ""}`} style={{ background: helper === "working" ? "var(--sage)" : helper === "asking" ? "var(--tide)" : "var(--ink-faint)" }} />
-              <AgentName name={owner} className="text-ink-muted" />
-              <span>{HELPER_WORD[helper]}</span>
-            </>
-          ) : phase.phase === "connecting" || starting ? (
-            <span>{starting ? "Starting" : "Connecting"}</span>
-          ) : tab.terminal?.busy === true ? (
-            <span>Running</span>
-          ) : null}
-          {size === null || !live ? null : <span className="font-numeric text-[11px] text-ink-ghost">{`${size.cols}×${size.rows}`}</span>}
+      <StageDisplay>
+        <span data-selectable title={tab.terminal?.cwd} className="cmd-disp__strong cmd-disp__mono">
+          {tab.terminal?.cwd === undefined ? tabName(tab) : tilde(tab.terminal.cwd)}
         </span>
+        {tab.terminal?.busy === true && tab.terminal.command !== undefined && tab.terminal.command !== "" ? <span className="cmd-disp__cmd">{tab.terminal.command}</span> : null}
+      </StageDisplay>
+      <StageRight>
+        {helper !== null && owner !== null ? (
+          <span className="cmd-fact" role="status">
+            <span aria-hidden className={`cmd-fact__dot ${helper === "working" ? "dot-pulse" : ""}`} style={{ background: helper === "working" ? "var(--sage)" : helper === "asking" ? "var(--tide)" : "var(--ink-faint)" }} />
+            <AgentName name={owner} className="text-ink-muted" />
+            <span>{HELPER_WORD[helper]}</span>
+          </span>
+        ) : phase.phase === "connecting" || starting ? (
+          <span className="cmd-fact" role="status">
+            {starting ? "Starting" : "Connecting"}
+          </span>
+        ) : tab.terminal?.busy === true ? (
+          <span className="cmd-fact" role="status" title={size === null ? undefined : `${size.cols}×${size.rows}`}>
+            <span aria-hidden className="cmd-fact__dot dot-pulse" />
+            Running
+          </span>
+        ) : null}
         {interrupt.state === "interactive" ? null : (
           <button
             type="button"
@@ -174,10 +181,9 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
             {interrupt.state === "stopping" ? "Stopping" : "Interrupt"}
           </button>
         )}
-        <IconButton icon="search" label="Find in scrollback (⌘F)" onClick={() => void runMenuAction("find.open")} />
-        <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
+        <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" title={size === null || !live ? undefined : `Terminal menu · ${size.cols}×${size.rows}`} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
         <IconButton icon="close" label="Close tab" iconSize={16} className="ml-1" onClick={hide} />
-      </header>
+      </StageRight>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {starting ? (
           <Loading label="Starting the shell" />

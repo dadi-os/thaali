@@ -141,6 +141,16 @@ function parentOf(path: string): string {
   return path.slice(0, path.lastIndexOf("/"));
 }
 
+/** An invented home for the command bar's scenarios (`web-command`): folders end in a slash, newest first. */
+export const COMMAND_PLACES = [
+  "Projects/resume-site/", "Projects/lumen/", "Documents/Resumes/", "Projects/tidepool/", "School/Semester 5/BIO 210/", "Projects/lumen/src/", "Documents/Resume drafts 2026/", "Projects/paper-kites/",
+  "School/Semester 5/STAT 301/", "Documents/Taxes/", "Projects/", "Documents/", "School/", "School/Semester 5/", "Inbox/", "Inbox/Downloads/", "Photos/", "Photos/Coast trip/", "Videos/",
+  "Projects/resume-site/public/", "School/Semester 5/BIO 210/Lab reports/", "Projects/old-resume-builder/", "Documents/Resumes/2025 archive/", "Projects/tidepool/research notes/",
+  "Documents/Resumes/resume-2026.pdf", "Projects/lumen/src/App.tsx", "Projects/resume-site/index.html", "Projects/lumen/README.md", "School/Semester 5/BIO 210/lab-4-notes.md", "Projects/lumen/package.json",
+  "Projects/lumen/src/schedule.ts", "Documents/Taxes/receipt-march.png", "Documents/Resumes/cover-note.md", "Projects/resume-site/public/resume.css", "Documents/Resumes/2025 archive/resume-2025.pdf",
+  "Projects/tidepool/apparatus.md", "Projects/paper-kites/plan.md",
+] as const;
+
 /**
  * The box's file tree as the explorer's fixtures: a believable home (msu, career, Inbox, projects, scratch) held in
  * memory, with the writes a page makes (upload, mkdir, move, trash) applied so they stick until the page reloads.
@@ -149,8 +159,13 @@ function parentOf(path: string): string {
 export class FixtureFiles {
   private readonly nodes = new Map<string, Node>();
 
-  constructor() {
+  /** `places` in place of the usual home: paths under it, a folder's ending in a slash, newest first. */
+  constructor(places?: readonly string[]) {
     this.addFolder(HOME, 30);
+    if (places !== undefined) {
+      places.forEach((place, index) => (place.endsWith("/") ? this.addFolder(`${HOME}/${place.slice(0, -1)}`, (index + 1) / 24) : this.addFile(`${HOME}/${place}`, place.endsWith(".png") ? "image/png" : "text/plain", (index + 1) * 3_600_000, `${place}\n`)));
+      return;
+    }
     for (const folder of EMPTY_FOLDERS) {
       this.addFolder(`${HOME}/${folder}`, 3);
     }
@@ -235,6 +250,11 @@ export class FixtureFiles {
     const size = new TextEncoder().encode(content).length;
     node.entry = { ...node.entry, size, modified: new Date().toISOString(), etag: `${node.version}-${size}` };
     return { bytes: size, etag: node.entry.etag! };
+  }
+
+  /** `GET /fs/folders`: every folder under the home that is not dot-named, as paths under it, newest first. */
+  folders(): string[] {
+    return this.find({ query: "", kind: "folder", limit: 100_000 }).entries.map((entry) => entry.path.slice(HOME.length + 1));
   }
 
   /** `POST /fs/find`: the paths under `cwd` that match, best first and those in `near` ahead, a page at a time; the newest first for an empty query, and what a folder holds for a path that ends in a slash. Dot names are found only by typing the dot, as Nas has it. */

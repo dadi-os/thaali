@@ -66,6 +66,17 @@ describe("linkCandidates", () => {
   });
 });
 
+describe("linkCandidates set to a kind", () => {
+  it("lists only files and folders for a file, only open pages and a typed address for the web, only open terminals for a shell", () => {
+    expect(linkCandidates("", { ...sources, entries }, "file").map((row) => row.group)).toEqual(["Files", "Files", "Files"]);
+    expect(linkCandidates("card", { ...sources, entries: [entries[0]!] }, "file").map((row) => row.key)).toEqual([`path:${CARD}`]);
+    expect(linkCandidates("", { ...sources, entries }, "web").map((row) => row.key)).toEqual(["tab:t2", "tab:t1"]);
+    expect(linkCandidates("example.com", sources, "web").map((row) => row.key)).toEqual(["website:https://example.com"]);
+    expect(linkCandidates("", { ...sources, entries }, "shell").map((row) => row.key)).toEqual(["tab:term"]);
+    expect(linkCandidates("sch", { ...sources, entries }, "shell")).toEqual([]);
+  });
+});
+
 describe("layOut", () => {
   it("orders groups by their best row, shares the room among them, and lists what is left after, the endless group last", () => {
     const items = (name: string, count: number) => Array.from({ length: count }, (_, index) => ({ key: `${name}${index}` }));

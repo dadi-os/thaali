@@ -20,6 +20,9 @@ describe("placeSurface", () => {
   it("flips above when there is no room and stays inside the window", () => {
     expect(placeSurface({ anchor: { top: 640, bottom: 660, left: 900 }, win }, { width: 220, height: 200 })).toEqual({ x: 772, y: 434, width: 220, height: 200 });
   });
+  it("hangs exactly where it is put, as the command bar's sheet is", () => {
+    expect(placeSurface({ anchor: null, at: { left: 426, top: 83 }, win }, { width: 464, height: 372 })).toEqual({ x: 426, y: 83, width: 464, height: 372 });
+  });
   it("centres without an anchor", () => {
     expect(placeSurface({ anchor: null, win }, { width: 400, height: 200 })).toEqual({ x: 300, y: 250, width: 400, height: 200 });
   });

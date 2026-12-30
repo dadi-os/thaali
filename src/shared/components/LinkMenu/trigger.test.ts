@@ -20,6 +20,20 @@ describe("findTrigger", () => {
   });
 });
 
+describe("a kind after the @", () => {
+  it("keeps the one space after a kind as part of the word, so `@:file res` asks for files", () => {
+    expect(findTrigger("Follow @:file res", 17)).toEqual({ start: 7, query: ":file res" });
+    expect(findTrigger("@:shell ", 8)).toEqual({ start: 0, query: ":shell " });
+    expect(findTrigger("@:fi", 4)).toEqual({ start: 0, query: ":fi" });
+  });
+
+  it("ends the word at a second space, or at a space after anything but a kind", () => {
+    expect(findTrigger("@:file res now", 14)).toBeNull();
+    expect(findTrigger("@card :file res", 15)).toBeNull();
+    expect(findTrigger("a@:file res", 11)).toBeNull();
+  });
+});
+
 describe("insertLink", () => {
   it("replaces the @ word with the link and a space, leaving the caret after the space", () => {
     const text = "look at @car";

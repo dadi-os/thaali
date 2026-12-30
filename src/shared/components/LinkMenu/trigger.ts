@@ -2,7 +2,7 @@
 export type Trigger = {
   /** Index of the `@` in the draft. */
   start: number;
-  /** The text between the `@` and the caret, with no whitespace in it. */
+  /** The text between the `@` and the caret, with no whitespace in it but the one space after a kind (`:file res`). */
   query: string;
 };
 
@@ -11,10 +11,16 @@ export type Trigger = {
  * @returns null when the caret is not at the end of such a word
  */
 export function findTrigger(text: string, caret: number): Trigger | null {
+  let spaced = false;
   for (let at = caret - 1; at >= 0; at -= 1) {
     const char = text[at]!;
     if (/\s/.test(char)) {
-      return null;
+      // One space is part of the word when it follows a kind: `@:file res`.
+      if (spaced || char !== " " || !/(^|\s)@:[a-z]+$/i.test(text.slice(0, at))) {
+        return null;
+      }
+      spaced = true;
+      continue;
     }
     if (char === "@") {
       return at === 0 || /\s/.test(text[at - 1]!) ? { start: at, query: text.slice(at + 1, caret) } : null;

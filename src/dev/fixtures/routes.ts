@@ -9,7 +9,7 @@ import type { AttendedRequest, RsvpRequest, PlansRequest, TaskDoneRequest, Tasks
 import type { Scenario } from "../scenario";
 import * as chaavi from "./chaavi";
 import type { ChaaviFolder } from "../../types/chaavi";
-import { FixtureFiles } from "./files";
+import { COMMAND_PLACES, FixtureFiles } from "./files";
 import * as ghar from "./ghar";
 import * as hath from "./hath";
 import * as nas from "./nas";
@@ -58,7 +58,7 @@ export class Fixtures {
   private readonly devices: GharDevice[];
   private readonly tasks: NasTask[];
   private readonly web: FixtureWeb;
-  private readonly files = new FixtureFiles();
+  private readonly files: FixtureFiles;
   private readonly reminders = new Map<string, ReminderList>();
   /** Agents Ankur stopped since the page loaded: their loop ends and they read idle. */
   private readonly stopped = new Set<string>();
@@ -68,6 +68,7 @@ export class Fixtures {
     this.devices = ghar.devices(scenario);
     this.tasks = nasTasks(scenario);
     this.web = new FixtureWeb(webTree(scenario));
+    this.files = scenario.startsWith("web-command") ? new FixtureFiles(COMMAND_PLACES) : new FixtureFiles();
   }
 
   /** The body of the response to `request`. */
@@ -208,8 +209,9 @@ export class Fixtures {
       const write = body as { path: string; content: string; if_match?: string };
       return this.files.write(write.path, write.content, write.if_match);
     }
+    if (route === "GET /fs/folders") return { epoch: "fixture", rev: 1, indexing: false, folders: this.files.folders() };
     if (route === "POST /fs/find") {
-      if (s === "find-slow") return new Promise(() => undefined);
+      if (s === "find-slow" || (s === "web-command-far" && (body as NasFindRequest).query !== "")) return new Promise(() => undefined);
       return { ...this.files.find(body as NasFindRequest), indexing: s === "find-indexing" };
     }
     if (route === "POST /fs/grep") {

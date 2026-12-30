@@ -15,6 +15,8 @@ class FakeObserver {
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver = FakeObserver;
 
 vi.mock("../../../shared/api", () => ({ nas: { web: {} }, isMeshOnline: () => true }));
+vi.mock("../../../shared/hooks/useConnection", () => ({ useConnection: () => ({ state: {} }) }));
+vi.mock("../../../shared/components/Files", () => ({ useFoundFiles: () => ({ entries: [], status: "ready", settled: true, looking: false, indexing: false, error: null, loadMore: () => undefined }) }));
 vi.mock("../../../shared/desktop/overlay", () => ({
   overlaysAvailable: () => true,
   onOverlayEvent: async () => () => undefined,
@@ -45,6 +47,7 @@ import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/br
 
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true }));
 import { LocalViewer } from "./LocalViewer";
+import { TabStage } from "../command/stage";
 import { applyBrowserEvent, litPage, resetLocal } from "./store";
 import { openOverlay } from "../../../shared/desktop/overlay";
 
@@ -89,7 +92,7 @@ beforeEach(() => {
 afterEach(() => act(() => root.unmount()));
 
 const mount = async () => {
-  await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><LocalViewer tab={pointer} tree={tree} /></MemoryRouter></QueryClientProvider>));
+  await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><TabStage tab={pointer} tree={tree}><LocalViewer tab={pointer} tree={tree} /></TabStage></MemoryRouter></QueryClientProvider>));
   // The page view joins once the page's entrance has settled (instantly here).
   await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
 };
@@ -120,7 +123,7 @@ describe("LocalViewer", () => {
     let gone: () => void = () => undefined;
     setBrowserEngine({ ...engine, close: (tab) => (calls.push(`close ${tab}`), new Promise<void>((resolve) => (gone = resolve))) });
     calls.length = 0;
-    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><LocalViewer tab={moved} tree={there} /></MemoryRouter></QueryClientProvider>));
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><TabStage tab={moved} tree={there}><LocalViewer tab={moved} tree={there} /></TabStage></MemoryRouter></QueryClientProvider>));
     await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
     const pages = () => calls.filter((call) => call.startsWith("close") || call.startsWith("open"));
     expect(pages()).toEqual(["close t1"]);

@@ -160,6 +160,13 @@ export class FixtureWeb {
         bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved] });
         return { tab: moved, reopened: true, previous_id: tab.id };
       }
+      if ("cwd" in input) {
+        // As Nas: a shell running something is never typed into.
+        if (tab.kind !== "terminal") throw fail(400, "invalid_request", "only a terminal tab has a directory");
+        if (tab.terminal?.busy === true) throw fail(409, "terminal_busy", "the shell is running a command");
+        this.tree = { ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? { ...x, terminal: { alive: true, busy: false, ...x.terminal, cwd: String(input.cwd) } } : x)) };
+        return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
+      }
       if ("title" in input) throw fail(400, "invalid_request", "unknown field title");
       if ("favorite" in input || "favorite_after" in input) throw fail(400, "invalid_request", "unknown field favorite");
       const folder = typeof input.folder_id === "string" ? (input.folder_id === "" ? null : input.folder_id) : folderIdOf(tab);

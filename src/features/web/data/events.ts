@@ -8,6 +8,7 @@ import { WEB_TREE_KEY } from "./keys";
 import { applyPatchEvent, applyWebEvent, isWebEvent, type CommitProgress, type NasWebPatch } from "./reducer";
 import { reduceTabEvent } from "./tabEvents";
 import { reduceFileEvent } from "../file/events";
+import { folderMirror } from "./useFolders";
 
 /** What the patch events of the commit being applied still owe, per cache. */
 const progress = new WeakMap<QueryClient, CommitProgress>();
@@ -27,6 +28,9 @@ export function reduceWebEvent(queryClient: QueryClient, event: unknown): boolea
   }
   if (typeof event === "object" && event !== null && (event as { type?: unknown }).type === "git_changed") {
     void queryClient.invalidateQueries({ queryKey: GIT_KEY });
+    return true;
+  }
+  if (folderMirror.take(event)) {
     return true;
   }
   if (reduceTabEvent(queryClient, event) || reduceFileEvent(queryClient, event)) {

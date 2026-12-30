@@ -123,6 +123,25 @@ function terminals(): NasWebTree {
   };
 }
 
+/** The command bar's workspace: two pages, a file, a shell running something and one idle at its prompt, over the invented home of `COMMAND_PLACES`. */
+function command(): NasWebTree {
+  const here = "w-desk";
+  const home = "/var/home/ankur";
+  const shell = (id: string, order: number, cwd: string, command?: string): NasWebTab => ({ ...fixtureTab(id, here, order, false, "", "", { where: "box" }), kind: "terminal", terminal_id: `${id}-tmux`, expires_at: undefined, terminal: { alive: true, busy: command !== undefined, cwd, ...(command === undefined ? {} : { command }) } });
+  return {
+    rev: 3,
+    folders: [],
+    workspaces: [workspace(here, "Desk", 0)],
+    tabs: [
+      fixtureTab("k1", here, 0, false, "Install · Fernway docs", "https://docs.fernway.example/guide/install", { can_back: true }),
+      fixtureTab("k2", here, 1, false, "Inbox · Harborpost", "https://mail.harborpost.example/inbox"),
+      { ...fixtureTab("k3", here, 2, false, "App.tsx", "", { state: "frozen", where: "box" }), kind: "file", path: `file://${home}/Projects/lumen/src/App.tsx` },
+      shell("k4", 3, `${home}/Projects/lumen`, "npm run dev"),
+      shell("k5", 4, `${home}/Projects/tidepool`),
+    ],
+  };
+}
+
 /** The School workspace with a file tab of each kind of surface, a folder tab and one whose file is gone, at the workspace root. */
 function files(): NasWebTree {
   const base = folders();
@@ -261,6 +280,9 @@ export function webTree(scenario: Scenario): NasWebTree {
       return folders();
     case "web-files":
       return files();
+    case "web-command":
+    case "web-command-far":
+      return command();
     case "web-terminals":
       return terminals();
     default:

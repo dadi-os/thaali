@@ -461,12 +461,15 @@ function promptJobs(job, shot) {
   ];
 }
 
-/** The file tab's address: its header in a folder, a text file and an image, then the finder opened from it (recents, a name, a path, nothing). */
+/** The file tab's header: in a folder, a text file and an image, then the bar opened from it (recents, a name, a path, nothing). */
 function addressJobs(job, shot, project, treeRow) {
+  const field = ".cmd-bar input";
   const open = (suffix) => ({ eval: `document.querySelector(${JSON.stringify(treeRow(suffix))})?.click(); 0` });
-  const type = (text) => ({ eval: `(() => { const i = document.querySelector("input[aria-label='Find a file or folder']"); if (!i) return "no field"; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event("input", { bubbles: true })); return 0; })()` });
-  const rows = { eval: `JSON.stringify([...document.querySelectorAll("#place-finder [role=option], #place-finder [role=status]")].slice(0, 6).map((r) => r.textContent.trim()))` };
-  const head = { eval: `JSON.stringify((() => { const h = document.querySelector(".file-head header"); const bar = document.querySelector(".file-address").getBoundingClientRect(); return { bar: [Math.round(bar.left), Math.round(bar.width)], hint: (() => { const h = document.querySelector(".file-address__hint"); return h === null ? "none" : getComputedStyle(h).visibility + " " + h.scrollWidth + "/" + h.clientWidth; })(), facts: document.querySelector(".file-head__facts")?.textContent ?? null, branch: document.querySelector(".file-head__branch")?.textContent ?? null, tip: document.querySelector(".file-head__branch")?.title ?? null, height: h.getBoundingClientRect().height }; })())` };
+  const press = { eval: `(() => { const i = document.querySelector("${field}"); if (!i) return "no field"; i.focus(); return 0; })()` };
+  const type = (text) => ({ eval: `(() => { const i = document.querySelector("${field}"); if (!i) return "no field"; i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(i, ${JSON.stringify(text)}); i.dispatchEvent(new Event("input", { bubbles: true })); return 0; })()` });
+  const key = (name) => ({ eval: `document.querySelector("${field}")?.dispatchEvent(new KeyboardEvent("keydown", { key: "${name}", bubbles: true, cancelable: true })); 0` });
+  const rows = { eval: `JSON.stringify([...document.querySelectorAll(".cmd-bar .cmd-sheet[data-open] [role=option], .cmd-bar .cmd-sheet[data-open] .cmd-none")].slice(0, 6).map((r) => r.textContent.trim()))` };
+  const head = { eval: `JSON.stringify((() => { const h = document.querySelector(".cmd-head"); const bar = document.querySelector(".cmd-bar").getBoundingClientRect(); const shown = (q) => { const el = document.querySelector(q); return el === null || getComputedStyle(el).display === "none" ? null : el.textContent; }; return { bar: [Math.round(bar.left), Math.round(bar.width)], facts: shown(".file-head__facts"), branch: shown(".file-head__branch"), tip: document.querySelector(".file-head__branch")?.title ?? null, height: h.getBoundingClientRect().height }; })())` };
   const views = (suffix) => [
     { wait: 2500 },
     ...project,
@@ -485,14 +488,7 @@ function addressJobs(job, shot, project, treeRow) {
     shot(`address-image${suffix}`),
     head,
   ];
-  const go = (text) => [
-      { eval: `(document.querySelector(".file-address__hint") ?? document.querySelector(".file-address"))?.click(); 0` },
-      { wait: 400 },
-      type(text),
-      { wait: 500 },
-      { eval: `document.querySelector("input[aria-label='Find a file or folder']")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); 0` },
-      { wait: 2600 },
-    ];
+  const go = (text) => [type(text), { wait: 700 }, key("Enter"), { wait: 2600 }];
   const narrow = [...project, ...go("src/"), shot("address-folder-narrow"), head, ...go("App.tsx"), shot("address-text-narrow"), head, ...go("diagram.svg"), shot("address-image-narrow"), head];
   return [
     job("address-views", views("")),
@@ -501,7 +497,8 @@ function addressJobs(job, shot, project, treeRow) {
       ...project,
       open("/src"),
       { wait: 1200 },
-      { eval: `document.querySelector(".file-address__hint")?.click(); 0` },
+      press,
+      key("ArrowDown"),
       { wait: 900 },
       shot("address-recents"),
       rows,
@@ -509,7 +506,7 @@ function addressJobs(job, shot, project, treeRow) {
       { wait: 900 },
       shot("address-matches"),
       rows,
-      type("thaali/src/co"),
+      type("~/projects/thaali/src/co"),
       { wait: 900 },
       shot("address-path-query"),
       rows,
@@ -517,7 +514,7 @@ function addressJobs(job, shot, project, treeRow) {
       { wait: 900 },
       shot("address-no-match"),
       rows,
-      { eval: `document.querySelector("input[aria-label='Find a file or folder']")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` },
+      key("Escape"),
       { wait: 600 },
       { eval: `document.querySelector("nav[aria-label=Path]")?.textContent ?? "no address"` },
     ]),

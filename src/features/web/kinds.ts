@@ -5,29 +5,20 @@ import { targetOf } from "./file/target";
 /** What a tab can be opened as. A folder is a file tab whose path is a folder, and a kind of its own to the person. */
 export type Kind = "web" | "file" | "folder" | "terminal";
 
-/** Everything the app says and draws about one kind, and how it is reached by name. */
+/** What the app says and draws about one kind. The commands that reach a kind by name are the bar's (`command/grammar.ts`). */
 export type KindInfo = {
   kind: Kind;
   icon: IconName;
   /** What one is called. */
   name: string;
-  /** What a list of them is headed. */
-  plural: string;
-  /** Its command, `:verb words`; any start of it works, and so does an alias. */
-  verb: string;
-  aliases: readonly string[];
-  /** What may follow the command. */
-  takes: string;
-  /** The row that makes one with nothing named. */
-  make: string;
 };
 
-/** Every kind, in the order `:` lists them and an ambiguous prefix (`:f`) is read. */
+/** Every kind. */
 export const KINDS: readonly KindInfo[] = [
-  { kind: "web", icon: "browser", name: "Web page", plural: "Pages", verb: "web", aliases: ["page", "browser", "site"], takes: "words or address", make: "New page" },
-  { kind: "file", icon: "doc", name: "File", plural: "Files", verb: "file", aliases: ["e", "edit", "touch"], takes: "words or path", make: "New file" },
-  { kind: "folder", icon: "folder", name: "Folder", plural: "Folders", verb: "folder", aliases: ["mkdir", "md", "dir"], takes: "words or path", make: "New folder" },
-  { kind: "terminal", icon: "terminal", name: "Terminal", plural: "Terminals", verb: "term", aliases: ["terminal", "shell", "sh"], takes: "words or path", make: "New terminal" },
+  { kind: "web", icon: "browser", name: "Web page" },
+  { kind: "file", icon: "doc", name: "File" },
+  { kind: "folder", icon: "folder", name: "Folder" },
+  { kind: "terminal", icon: "terminal", name: "Terminal" },
 ];
 
 /** What the app says about `kind`. */

@@ -1,6 +1,7 @@
 import { fillEntries, siteIcons, type FillState } from "../../features/web/local/fill";
 import { FillList } from "../../features/web/local/FillList";
-import { Toolbar } from "../../features/web/viewer/chrome";
+import { TabStage } from "../../features/web/command/stage";
+import { WebHead } from "../../features/web/command/WebHead";
 import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
 import { items } from "../fixtures/chaavi";
 import { ago, DAY } from "../fixtures/time";
@@ -55,12 +56,14 @@ CASES["web.fill.inplace"] = () => {
   const tab = { ...fixtureTab("m", "w", 0, false, "Sign in to GitHub", "https://github.com/login"), where: "local" as const, state: "live" as const, can_back: true };
   return (
     <div className="web-page" style={{ position: "relative", display: "flex", flexDirection: "column", width: 960, height: 560, background: "var(--bone)" }}>
-      <Toolbar tab={tab} downloads={[]} blocked={null} zoom={1} editRequest={0} onNavigate={noop} onGo={async () => undefined} onFit={noop} onFill={noop} onDownloads={noop} onMenu={noop} onLeave={noop} />
+      <TabStage tab={tab} tree={{ rev: 1, workspaces: [], folders: [], tabs: [tab] }}>
+        <WebHead tab={tab} downloads={[]} blocked={null} zoom={1} onNavigate={noop} onFit={noop} onFill={noop} onDownloads={noop} onMenu={noop} onLeave={noop} />
       <div style={{ position: "relative", flex: 1, background: "var(--paper)" }}>
         <div style={{ position: "absolute", top: 6, right: 12 }}>
           <FillList state={list("https://github.com/login", ["login"])} host="github.com" now={NOW} onFill={noop} onUnlock={noop} />
         </div>
       </div>
+      </TabStage>
     </div>
   );
 };

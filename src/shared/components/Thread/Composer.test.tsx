@@ -120,7 +120,8 @@ describe("Composer @ link menu", () => {
 
   it("opens on an @ word with the active agents only, and stays closed for an ordinary draft", () => {
     typeAt("hello there");
-    expect(host.querySelector("[role=listbox]")).toBeNull();
+    expect(host.querySelector(".cmd-sheet")!.hasAttribute("data-open")).toBe(false);
+    expect(host.querySelectorAll("[role=option]")).toHaveLength(0);
     act(() => root.unmount());
     root = createRoot(host);
     typeAt("ask @");
