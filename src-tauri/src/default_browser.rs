@@ -70,7 +70,7 @@ pub fn browser_take_links(pending: State<PendingLinks>) -> Vec<String> {
 /// Makes Dadi the active app with `window` in front and key, which also moves to the Space the window is on. Showing and focusing a window does
 /// neither while another app is active.
 #[cfg(target_os = "macos")]
-pub fn bring_forward(window: &tauri::WebviewWindow) {
+pub fn bring_forward(window: &tauri::Window) {
     // Without the handle the app's own main window is found on the other side.
     let handle = window.ns_window().unwrap_or(std::ptr::null_mut());
     unsafe { thaali_bring_forward(handle) };

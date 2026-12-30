@@ -56,6 +56,17 @@ export function autofillItem(pageUrl: string, items: readonly ChaaviItem[]): Log
   return covering.length === 1 ? covering[0]! : null;
 }
 
+/**
+ * The Chaavi logins whose passkey can answer a page's request for the site `rpId`: the passkey is for exactly that site and, when the site named the
+ * credentials it accepts (`allow`), is one of them. Chaavi serves a login's first passkey, so that is the one looked at.
+ */
+export function passkeyItems(ask: { rpId: string; allow: readonly string[] }, items: readonly ChaaviItem[]): LoginItem[] {
+  return logins(items).filter((item) => {
+    const [passkey] = item.login.passkeys;
+    return passkey !== undefined && passkey.rpId === ask.rpId && (ask.allow.length === 0 || ask.allow.includes(passkey.credentialId));
+  });
+}
+
 /** A login a page submitted and moved on from; `change` when it was a password change form and the password is the new one. */
 export type SubmittedLogin = { host: string; username: string; change: boolean };
 

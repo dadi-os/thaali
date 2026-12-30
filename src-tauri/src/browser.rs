@@ -434,8 +434,11 @@ pub enum BrowserEvent {
     PageDown { tab: String },
     /// An arrow, Enter or Escape pressed in the field while the suggestion is shown.
     ChipKey { tab: String, key: String },
-    /// A page asked for a passkey, which this build cannot provide; the page was told so at once.
-    Passkey { tab: String },
+    /// A page asked for a passkey. `op` `get` is a sign-in for the site `rp_id` that is waiting on `browser_passkey` with this `request`; `allow` holds the
+    /// credential ids the site accepts (standard base64), empty when it accepts any. `op` `create` was refused already, since Chaavi cannot store a new passkey.
+    Passkey { tab: String, op: String, rp_id: String, allow: Vec<String>, request: String },
+    /// The page moved on from the passkey request it was waiting on.
+    PasskeyEnded { tab: String },
     /// A page asked to share the screen; answered with `browser_display_answer`.
     Display { id: u64, origin: String, wants_audio: bool },
     /// Sign-in sync has a problem the person should know about, by error code.
@@ -542,7 +545,7 @@ pub(crate) fn webview(app: &AppHandle, tab: &str) -> Option<Webview> {
     app.get_webview(&label)
 }
 
-fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
+pub(crate) fn page(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     webview(app, tab).ok_or_else(|| format!("tab {tab} is not lit"))
 }
 
@@ -1357,9 +1360,14 @@ pub(crate) fn emit_chip_key(app: &AppHandle, tab: &str, key: &str) {
     }
 }
 
-/// Tells React a page asked for a passkey.
-pub(crate) fn emit_passkey(app: &AppHandle, tab: &str) {
-    emit(app, BrowserEvent::Passkey { tab: tab.to_string() });
+/// Tells React a page asked for a passkey (`passkey.rs`).
+pub(crate) fn emit_passkey(app: &AppHandle, tab: &str, op: &str, rp_id: &str, allow: Vec<String>, request: &str) {
+    emit(app, BrowserEvent::Passkey { tab: tab.to_string(), op: op.to_string(), rp_id: rp_id.to_string(), allow, request: request.to_string() });
+}
+
+/// Tells React the page's passkey request is over without an answer.
+pub(crate) fn emit_passkey_ended(app: &AppHandle, tab: &str) {
+    emit(app, BrowserEvent::PasskeyEnded { tab: tab.to_string() });
 }
 
 /// Gives the app's own webview the keyboard, from a page view that has it.

@@ -8,9 +8,10 @@ import { CHAAVI_ITEMS_KEY } from "../../../shared/api/chaavi";
 import { browserEngine, fillLocal } from "../../../shared/desktop/browser";
 import { logLine } from "../../../shared/lib/log";
 import { failureWords } from "../data/useWebActions";
-import { autofillItem, saveDecision } from "./logins";
-import { type LoginAsk, loginKey, loginPrompt } from "./notices";
-import { clearOffer, lastFilledOf, neverSaveFor, neverSavedHosts, noteFilled, offerOf, onLoginForm } from "./store";
+import { confirmOwner } from "../../../shared/desktop/owner";
+import { autofillItem, passkeyItems, saveDecision } from "./logins";
+import { type LoginAsk, loginKey, loginPrompt, passkeyKey, passkeyPrompt } from "./notices";
+import { clearOffer, clearPasskeyAsk, lastFilledOf, neverSaveFor, neverSavedHosts, noteFilled, offerOf, onLoginForm, passkeyAskOf } from "./store";
 
 const locked = (error: unknown) => /locked/i.test(failureWords(error));
 
@@ -19,7 +20,9 @@ const locked = (error: unknown) => /locked/i.test(failureWords(error));
  * by itself when exactly one login covers the page (`autofillItem`), into its empty fields only and never submitted; a locked vault or several logins fill
  * nothing, and the Chaavi key stays the way to choose. A login the page submitted and moved on from is offered for saving, or for updating the item it
  * belongs to, only when Chaavi does not hold it already (`saveDecision`, and the password compared in this device's process).
- * `ours` is false for a tab an agent made: nothing is filled into it.
+ * A passkey sign-in the page asks for is offered the Chaavi passkeys the site would take (`passkeyItems`); the one chosen is used after this computer's
+ * owner check, and with none to offer, or none chosen, the page is told no so the site shows its other ways to sign in.
+ * `ours` is false for a tab an agent made: nothing is filled into it, and its passkey requests are refused.
  */
 export function useChaaviLogins({ tab, url, ours }: { tab: string; url: string; ours: boolean }): void {
   const engine = browserEngine();
@@ -118,5 +121,58 @@ export function useChaaviLogins({ tab, url, ours }: { tab: string; url: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [offer?.host, offer?.username, offer?.change, tab]);
 
-  useEffect(() => () => closePrompt(loginKey(tab)), [tab]);
+  const passkeyAsk = passkeyAskOf(tab);
+  useEffect(() => {
+    if (passkeyAsk === undefined) {
+      closePrompt(passkeyKey(tab));
+      return undefined;
+    }
+    const { rpId, request } = passkeyAsk;
+    const failed = (title: string) => (error: unknown) => pushToast({ key: "web-passkey", tone: "error", title, body: failureWords(error) });
+    const refuse = () => {
+      clearPasskeyAsk(tab);
+      void engine.answerPasskey(tab, request).catch((error) => logLine("warn", `passkey refusal: ${failureWords(error)}`));
+    };
+    if (!ours) {
+      refuse();
+      return undefined;
+    }
+    let current = true;
+    const use = (item: string) => {
+      clearPasskeyAsk(tab);
+      void confirmOwner(`sign in to ${rpId} with a passkey`)
+        .then(
+          () => engine.answerPasskey(tab, request, item),
+          (error) => engine.answerPasskey(tab, request).then(() => Promise.reject(error)),
+        )
+        .then(() => void queryClient.invalidateQueries({ queryKey: CHAAVI_ITEMS_KEY }), failed("Couldn’t use the passkey"));
+    };
+    void (async () => {
+      const choices = passkeyItems(passkeyAsk, (await chaavi.listItems()).items);
+      if (!current) {
+        return;
+      }
+      if (choices.length === 0) {
+        refuse();
+        pushToast({ key: "web-passkey", tone: "info", title: `Chaavi holds no passkey for ${rpId}`, body: "The page was told no. Use another method, such as a password or a code." });
+        return;
+      }
+      showPrompt(passkeyPrompt(rpId, choices.map((item) => ({ item: item.id, name: item.name, account: item.login.passkeys[0]?.userName ?? item.login.username ?? "" })), tab, { use, refuse }));
+    })().catch((error) => {
+      refuse();
+      failed("Couldn’t ask Chaavi for a passkey")(error);
+    });
+    return () => {
+      current = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [passkeyAsk?.request, tab, ours]);
+
+  useEffect(
+    () => () => {
+      closePrompt(loginKey(tab));
+      closePrompt(passkeyKey(tab));
+    },
+    [tab],
+  );
 }

@@ -6,6 +6,7 @@ mod snapshots;
 mod widevine;
 mod sync;
 mod chaavi_fill;
+mod passkey;
 mod default_browser;
 mod logutil;
 mod net;
@@ -202,6 +203,7 @@ pub fn run() {
             chaavi_fill::browser_save_login,
             chaavi_fill::browser_login_matches,
             chaavi_fill::browser_drop_login,
+            passkey::browser_passkey,
             sync::browser_sync_pull,
             sync::browser_sync_apply,
             sync::browser_sync_push,
@@ -292,7 +294,8 @@ pub fn run() {
 /// Shows the main window, restored from minimized or from the background, and brings Dadi in front of whatever app was in use.
 fn show_main_window(app: &AppHandle) {
     app.state::<HideCycle>().0.fetch_add(1, Ordering::SeqCst);
-    let Some(window) = app.get_webview_window("main") else {
+    // The window, not the webview window: with a page or overlay view in it the main window is no longer a "webview window" and that lookup finds nothing.
+    let Some(window) = app.get_window("main") else {
         logutil::emit("error", "main window is missing");
         return;
     };
@@ -314,13 +317,14 @@ fn schedule_recycle(app: &AppHandle) {
         if app.state::<HideCycle>().0.load(Ordering::SeqCst) != generation {
             return;
         }
-        let Some(window) = app.get_webview_window("main") else {
+        let (Some(window), Some(page)) = (app.get_window("main"), app.get_webview("main")) else {
+            logutil::emit("error", "recycle: main window or its page is missing");
             return;
         };
         if window.is_visible().unwrap_or(true) {
             return;
         }
-        match window.reload() {
+        match page.reload() {
             Ok(()) => logutil::emit("info", "main window reloaded after staying hidden"),
             Err(e) => logutil::emit("error", format!("reload hidden main window: {e}")),
         }

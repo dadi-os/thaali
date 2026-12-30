@@ -18,6 +18,10 @@ type Listener = () => void;
 export type PermissionAsk = { workspace: string; origin: string; permission: string };
 let asks = new Map<string, PermissionAsk>();
 
+/** A passkey sign-in a tab's page is waiting on: the site it is for, the credential ids the site accepts (none: any) and the request to answer. */
+export type PasskeyAsk = { rpId: string; allow: string[]; request: string };
+let passkeyAsks = new Map<string, PasskeyAsk>();
+
 let playing = new Set<string>();
 let muted = new Set<string>();
 
@@ -119,6 +123,19 @@ export function askOf(tab: string): PermissionAsk | undefined {
 export function clearAsk(tab: string): void {
   if (asks.delete(tab)) {
     asks = new Map(asks);
+    publish(new Map(lit));
+  }
+}
+
+/** The passkey sign-in a tab's page is waiting on, if any. */
+export function passkeyAskOf(tab: string): PasskeyAsk | undefined {
+  return passkeyAsks.get(tab);
+}
+
+/** Forgets a tab's passkey request once it is answered or the page moved on. */
+export function clearPasskeyAsk(tab: string): void {
+  if (passkeyAsks.delete(tab)) {
+    passkeyAsks = new Map(passkeyAsks);
     publish(new Map(lit));
   }
 }
@@ -264,7 +281,16 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     return;
   }
   if (event.kind === "passkey") {
-    pushToast({ key: "web-passkey", tone: "info", title: "Passkeys need Dadi to be signed by Apple", body: "Use another method, such as a code or a push approval." });
+    if (event.op === "create") {
+      pushToast({ key: "web-passkey", tone: "info", title: "Chaavi can’t save a new passkey yet", body: "The page was told no. Use another method here, or make the passkey with a Bitwarden app signed in to Chaavi." });
+      return;
+    }
+    passkeyAsks = new Map(passkeyAsks).set(event.tab, { rpId: event.rp_id, allow: event.allow, request: event.request });
+    publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "passkey_ended") {
+    clearPasskeyAsk(event.tab);
     return;
   }
   if (event.kind === "display") {
@@ -325,6 +351,7 @@ export function markDim(tab: string): void {
 export function resetLocal(): void {
   sleeping.clear();
   filledFrom.clear();
+  passkeyAsks = new Map();
   publish(new Map());
 }
 

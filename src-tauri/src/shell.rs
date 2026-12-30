@@ -150,12 +150,10 @@ pub async fn shell_disconnect(app: AppHandle, state: State<'_, MeshState>) -> Re
     if let Ok(mut port) = state.port.lock() {
         *port = None;
     }
-    let Some(window) = app.get_webview_window("main") else {
-        return Err("main window is missing".into());
-    };
-    window.eval("try { localStorage.setItem('thaali.powerOff', '1'); } catch (e) {}").map_err(|e| e.to_string())?;
+    let page = main_page(&app)?;
+    page.eval("try { localStorage.setItem('thaali.powerOff', '1'); } catch (e) {}").map_err(|e| e.to_string())?;
     tokio::time::sleep(Duration::from_millis(150)).await;
-    window.reload().map_err(|e| e.to_string())
+    page.reload().map_err(|e| e.to_string())
 }
 
 /// Reloads the app's own page.
@@ -165,8 +163,12 @@ pub fn shell_reload(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn reload(app: &AppHandle) -> Result<(), String> {
-    let window = app.get_webview_window("main").ok_or("main window is missing")?;
-    window.reload().map_err(|e| e.to_string())
+    main_page(app)?.reload().map_err(|e| e.to_string())
+}
+
+/// The app's own page. Looked up as a webview: the main window also holds page and overlay views, so it is not a "webview window".
+fn main_page(app: &AppHandle) -> Result<tauri::Webview, String> {
+    app.get_webview("main").ok_or_else(|| "main page is missing".to_string())
 }
 
 /// Opens the folder holding Dadi's log file.
@@ -188,9 +190,9 @@ pub fn shell_show_recovery(app: AppHandle) -> Result<(), String> {
 }
 
 pub fn show_recovery(app: &AppHandle) -> Result<(), String> {
-    let window = app.get_webview_window("main").ok_or("main window is missing")?;
+    let page = main_page(app)?;
     crate::show_main_window(app);
-    window.eval("window.__dadiRecovery && window.__dadiRecovery.show()").map_err(|e| e.to_string())
+    page.eval("window.__dadiRecovery && window.__dadiRecovery.show()").map_err(|e| e.to_string())
 }
 
 /// Quits Dadi (changed workspaces push first).

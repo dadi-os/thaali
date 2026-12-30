@@ -37,7 +37,7 @@ function login(n: number, name: string, host: string, extra: { folder?: number; 
       uris: [{ uri: host, match: "default" }],
       hasPassword: true,
       hasTotp: extra.totp ?? false,
-      passkeys: extra.passkey ? [{ rpId: host, userName: "ankur@example.test", creationDate: ago(40 * DAY) }] : [],
+      passkeys: extra.passkey ? [{ credentialId: btoa(`passkey-${n}`), rpId: host, userName: "ankur@example.test", creationDate: ago(40 * DAY) }] : [],
     },
   };
 }

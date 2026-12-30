@@ -115,7 +115,7 @@ pub(crate) fn proxy_url(app: &AppHandle, path: &str) -> Result<String, String> {
     Ok(format!("http://127.0.0.1:{port}/@{CHAAVI_HOST}{path}"))
 }
 
-async fn chaavi_post(app: &AppHandle, path: &str) -> Result<Value, String> {
+pub(crate) async fn chaavi_post(app: &AppHandle, path: &str) -> Result<Value, String> {
     // reqwest is built without a bundled TLS provider (the HTTP plugin uses ring); install it once.
     let _ = rustls::crypto::ring::default_provider().install_default();
     let response = reqwest::Client::new()
@@ -155,7 +155,7 @@ async fn secrets(app: &AppHandle, item: &str, kind: FillKind) -> Result<Value, S
     })
 }
 
-fn urlencode(s: &str) -> String {
+pub(crate) fn urlencode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b == b'.' { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
@@ -231,6 +231,7 @@ fn remember_fill(tab: &str, item: &str, password: &str) {
 /// Forgets what was kept about a tab's page, when the tab goes.
 pub(crate) fn forget(tab: &str) {
     PAGES.lock().unwrap_or_else(|e| e.into_inner()).remove(tab);
+    crate::passkey::forget(tab);
 }
 
 /// The frames of one page: which is the top one, and which frame each script context belongs to.
@@ -317,6 +318,7 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                 if let Some(tab_id) = tab.get() {
                     PAGES.lock().unwrap_or_else(|e| e.into_inner()).entry(tab_id.clone()).or_default().password_shown = false;
                     crate::browser::emit_login_form(&handle, &tab_id, "");
+                    crate::passkey::navigated(&handle, &tab_id);
                     after_navigation(&handle, &tab_id);
                 }
             }
@@ -373,8 +375,10 @@ pub async fn watch_logins(app: &AppHandle, wv: &tauri::Webview, tab: &crate::bro
                     _ => {}
                 }
                 if c["t"] == "passkey" {
-                    crate::browser::emit_passkey(&handle, &tab_id);
-                    return;
+                    return crate::passkey::asked(&handle, &tab_id, &name, &c);
+                }
+                if c["t"] == "passkey_done" {
+                    return crate::passkey::done(&handle, &tab_id);
                 }
                 if c["t"] == "audio" {
                     crate::browser::emit_audio(&handle, &tab_id, c["playing"].as_bool().unwrap_or(false));

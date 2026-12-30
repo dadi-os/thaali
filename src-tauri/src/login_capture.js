@@ -1,10 +1,36 @@
-// Passkeys: this build is ad-hoc signed and holds no Apple entitlement for the platform authenticator, so a page that asks for one would wait
-// on a prompt that never comes. Every frame answers the way a browser without one does, at once: no platform authenticator, no conditional
-// mediation, and a WebAuthn request refused with NotAllowedError so the site falls back to its other methods. The top frame is told, to say so.
+// Passkeys. The only passkeys this build can use are the ones Chaavi holds (`passkey.rs`): it is ad hoc signed, so it has no Apple entitlement for
+// iCloud Keychain, and the engine as embedded draws no prompt for a security key or a phone. A sign-in request from the top page is told to the app
+// and waits here; when the person picks a Chaavi passkey the app loads it into the engine and the request goes on to the engine's own WebAuthn, and
+// otherwise it is refused with NotAllowedError, as a dismissed prompt is, so the site falls back to its other methods. Refused at once, the way a
+// browser without an authenticator answers: making a passkey (Chaavi cannot store one yet), a request in a frame, and conditional mediation.
 (() => {
-  const refuse = () => {
-    try { (window.top === window ? window : window.top).postMessage({ __dadiPasskey: true }, "*"); } catch (e) { /* cross-origin top: the notice is lost, the refusal is not */ }
-    return Promise.reject(new DOMException("Passkeys are not available in Dadi.", "NotAllowedError"));
+  const tell = (payload) => { const f = globalThis[__BINDING__]; if (typeof f !== "function") return false; f(JSON.stringify(payload)); return true; };
+  const refused = () => new DOMException("No passkey was used.", "NotAllowedError");
+  const base64 = (source) => { const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : new Uint8Array(source.buffer, source.byteOffset, source.byteLength); let text = ""; for (const b of bytes) text += String.fromCharCode(b); return btoa(text); };
+  const waiting = new Map();
+  let made = 0;
+  if (window.top === window) {
+    window.addEventListener(__BINDING__ + ":passkey", (event) => {
+      const answer = event.detail && waiting.get(event.detail.id);
+      if (answer) { waiting.delete(event.detail.id); answer(event.detail.proceed === true); }
+    });
+  }
+  const signIn = (options, native) => {
+    const key = options.publicKey;
+    if (window.top !== window || options.mediation === "conditional") return Promise.reject(refused());
+    let asked;
+    try {
+      asked = { t: "passkey", op: "get", id: String(++made), rp: typeof key.rpId === "string" ? key.rpId : location.hostname, allow: (key.allowCredentials || []).map((c) => base64(c.id)) };
+    } catch (e) { return Promise.reject(new TypeError("The passkey request is not valid.")); }
+    if (!tell(asked)) return Promise.reject(refused());
+    return new Promise((resolve, reject) => {
+      const over = () => { waiting.delete(asked.id); tell({ t: "passkey_done" }); };
+      if (options.signal) options.signal.addEventListener("abort", () => { if (waiting.has(asked.id)) { over(); reject(options.signal.reason); } });
+      waiting.set(asked.id, (proceed) => {
+        if (!proceed) { over(); reject(refused()); return; }
+        native(options).then(resolve, reject).finally(over);
+      });
+    });
   };
   try {
     if (window.PublicKeyCredential) {
@@ -14,8 +40,12 @@
     if (navigator.credentials) {
       const get = navigator.credentials.get.bind(navigator.credentials);
       const create = navigator.credentials.create.bind(navigator.credentials);
-      navigator.credentials.get = (options) => (options && options.publicKey ? refuse() : get(options));
-      navigator.credentials.create = (options) => (options && options.publicKey ? refuse() : create(options));
+      navigator.credentials.get = (options) => (options && options.publicKey ? signIn(options, get) : get(options));
+      navigator.credentials.create = (options) => {
+        if (!options || !options.publicKey) return create(options);
+        if (window.top === window) tell({ t: "passkey", op: "create", rp: options.publicKey.rp && typeof options.publicKey.rp.id === "string" ? options.publicKey.rp.id : location.hostname });
+        return Promise.reject(refused());
+      };
     }
   } catch (e) { /* a page that froze these objects keeps its own behaviour */ }
 })();
@@ -24,7 +54,6 @@
   // The binding is added through DevTools after the first document starts, so it is looked up at the moment of use.
   const bind = (payload) => { const f = globalThis[__BINDING__]; if (typeof f === "function") f(payload); };
   let last = "";
-  window.addEventListener("message", (event) => { if (event.data && event.data.__dadiPasskey === true) bind(JSON.stringify({ t: "passkey" })); });
   // The fields are read the way the fill reads them (`login_form.js`). A sign-in sends its username and password; a sign-up its new
   // password (the repeats must agree); a change form its new password, marked `change`, for the login it belongs to.
   const loginForm = __LOGIN_FORM__;

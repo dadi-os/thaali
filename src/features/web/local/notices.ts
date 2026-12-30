@@ -10,6 +10,9 @@ export const loginKey = (tab: string) => `web-login-${tab}`;
 /** The prompt key of a tab's permission request. */
 export const permissionKey = (tab: string) => `web-permission-${tab}`;
 
+/** The prompt key of a tab's passkey sign-in. */
+export const passkeyKey = (tab: string) => `web-passkey-${tab}`;
+
 /** What a submitted login is offered as: a new item, or a new password for the item named. */
 export type LoginAsk = { host: string; username: string } & ({ mode: "save" } | { mode: "update"; item: string });
 
@@ -46,5 +49,28 @@ export function permissionPrompt(ask: PermissionAsk, tab: string, answers: { ans
       { label: "Block", run: () => answers.answer(false) },
     ],
     onDismiss: answers.dropped,
+  };
+}
+
+/** A Chaavi login whose passkey can answer a page's request: the item, and the account the passkey names. */
+export type PasskeyChoice = { item: string; name: string; account: string };
+
+/**
+ * A page's passkey sign-in, asked under the address bar. It stays until answered: the page is waiting. One button per Chaavi passkey the site would take
+ * (the account it names, or the item's name); Not now, or leaving it, refuses the request so the site offers its other ways to sign in.
+ */
+export function passkeyPrompt(site: string, choices: PasskeyChoice[], tab: string, answers: { use: (item: string) => void; refuse: () => void }): PromptInput {
+  const [only] = choices;
+  const single = choices.length === 1 && only !== undefined;
+  return {
+    key: passkeyKey(tab),
+    module: "chaavi",
+    title: `Sign in to ${site} with a passkey?`,
+    ...(single ? { body: only.account === "" ? only.name : `${only.name} · ${only.account}` } : {}),
+    actions: [
+      ...choices.map((choice, i) => ({ label: single ? "Use passkey" : choice.account === "" ? choice.name : choice.account, fill: i === 0, run: () => answers.use(choice.item) })),
+      { label: "Not now", run: answers.refuse },
+    ],
+    onDismiss: answers.refuse,
   };
 }

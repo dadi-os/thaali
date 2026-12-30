@@ -74,6 +74,7 @@ const engine: BrowserEngine = {
   setMuted: async () => undefined,
   answerDisplay: async () => undefined,
   dropLogin: async () => undefined,
+  answerPasskey: async () => undefined,
   evaluate: async () => "false",
   snapshot: async () => "data:image/jpeg;base64,AAAA",
   subscribe: async () => () => undefined,

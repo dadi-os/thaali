@@ -18,7 +18,13 @@ export type BrowserEvent =
   | { kind: "login_form"; tab: string; form: "login" | "username" | "new" | "" }
   | { kind: "key"; tab: string; key: string }
   | { kind: "audio"; tab: string; playing: boolean }
-  | { kind: "passkey"; tab: string }
+  /**
+   * A page asked for a passkey. A sign-in (`get`) for the site `rp_id` waits on `answerPasskey` with this `request`; `allow` holds the credential ids the
+   * site accepts (as Chaavi lists them), empty when it accepts any. Making one (`create`) was refused already: Chaavi cannot store a new passkey.
+   */
+  | { kind: "passkey"; tab: string; op: "get" | "create"; rp_id: string; allow: string[]; request: string }
+  /** The page moved on from the passkey request it was waiting on. */
+  | { kind: "passkey_ended"; tab: string }
   | { kind: "field"; tab: string; field: "username" | "password" | "otp"; x: number; y: number; w: number; h: number }
   | { kind: "field_blur"; tab: string }
   | { kind: "page_down"; tab: string }
@@ -109,6 +115,11 @@ export type BrowserEngine = {
   /** Answers a page's request to share the screen. Sharing asks macOS for Screen Recording permission and rejects with `screen_recording_denied` without it. */
   answerDisplay(id: number, share: boolean): Promise<void>;
   dropLogin(tab: string): Promise<void>;
+  /**
+   * Answers the passkey request a tab's page is waiting on: with the passkey of the Chaavi login `item`, read and loaded in this device's process (the key
+   * never comes here), or with no item to refuse it. Rejects, and refuses the request, when the passkey cannot be used.
+   */
+  answerPasskey(tab: string, request: string, item?: string): Promise<void>;
   evaluate(tab: string, script: string): Promise<string>;
   /** A picture (a `data:` URL) of what the tab's page shows now, to stand in for the page view while something is drawn over its area. */
   snapshot(tab: string): Promise<string>;
@@ -132,6 +143,7 @@ const tauriEngine: BrowserEngine = {
   saveLogin: (tab, item, setUsername) => invoke("browser_save_login", { tab, item: item ?? null, setUsername: setUsername ?? false }),
   loginMatches: (tab, items) => invoke("browser_login_matches", { tab, items }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),
+  answerPasskey: (tab, request, item) => invoke("browser_passkey", { tab, request, item: item ?? null }),
   evaluate: (tab, script) => invoke("browser_eval", { tab, script }),
   snapshot: (tab) => invoke("browser_snapshot", { tab }),
   subscribe: async (listener) => {

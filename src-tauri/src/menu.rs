@@ -267,8 +267,8 @@ fn run(app: &AppHandle, id: &str) {
     }
 }
 
-fn window_op(app: &AppHandle, op: impl FnOnce(&tauri::WebviewWindow) -> tauri::Result<()>) -> Result<(), String> {
-    let window = app.get_webview_window("main").ok_or("main window is missing")?;
+fn window_op(app: &AppHandle, op: impl FnOnce(&tauri::Window) -> tauri::Result<()>) -> Result<(), String> {
+    let window = app.get_window("main").ok_or("main window is missing")?;
     op(&window).map_err(|e| e.to_string())
 }
 

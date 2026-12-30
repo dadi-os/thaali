@@ -57,6 +57,8 @@ export type ChaaviUri = {
 
 /** A passkey on a login, without its key. */
 export type ChaaviPasskeyInfo = {
+  /** The passkey's public identifier, in standard base64. */
+  credentialId: string;
   rpId: string;
   userName: string | null;
   creationDate: string | null;

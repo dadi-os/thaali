@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../shared/api", () => ({ chaavi: { listItems: vi.fn() } }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn() }));
+vi.mock("../../../shared/desktop/owner", () => ({ confirmOwner: vi.fn() }));
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), fillLocal: vi.fn() }));
 
 import { getNote } from "../../../contexts/note";
@@ -13,6 +14,7 @@ import { getPrompts, pressPrompt, resetPrompts } from "../../../contexts/prompts
 import { pushToast } from "../../../contexts/toasts";
 import { chaavi } from "../../../shared/api";
 import { fillLocal, setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
+import { confirmOwner } from "../../../shared/desktop/owner";
 import type { ChaaviItem } from "../../../types/chaavi";
 import { applyBrowserEvent, lastFilledOf, localVersion, noteFilled, offerOf, resetLocal, subscribeLocal } from "./store";
 import { useChaaviLogins } from "./useChaaviLogins";
@@ -33,7 +35,14 @@ const login = (id: string, username: string, uri = "https://example.test"): Chaa
   login: { username, uris: [{ uri, match: "default" }], hasPassword: true, hasTotp: false, passkeys: [] },
 });
 
-const engine = { loginMatches: vi.fn(), saveLogin: vi.fn(), dropLogin: vi.fn() };
+const engine = { loginMatches: vi.fn(), saveLogin: vi.fn(), dropLogin: vi.fn(), answerPasskey: vi.fn() };
+
+/** A fixture login holding a passkey for a made-up site. */
+const withPasskey = (id: string, rpId: string, credentialId: string): ChaaviItem => {
+  const item = login(id, "ada");
+  return item.type === "login" ? { ...item, login: { ...item.login, passkeys: [{ credentialId, rpId, userName: `${id}@example.test`, creationDate: null }] } } : item;
+};
+const asksForPasskey = (allow: string[] = []) => act(async () => applyBrowserEvent({ kind: "passkey", tab: "t1", op: "get", rp_id: "example.test", allow, request: "7" }));
 let root: Root;
 const URL_ = "https://login.example.test/signin";
 
@@ -57,6 +66,8 @@ beforeEach(() => {
   resetLocal();
   resetPrompts();
   engine.dropLogin.mockResolvedValue(undefined);
+  engine.answerPasskey.mockResolvedValue(undefined);
+  vi.mocked(confirmOwner).mockResolvedValue(undefined);
   engine.saveLogin.mockResolvedValue(undefined);
   engine.loginMatches.mockResolvedValue(null);
   vi.mocked(fillLocal).mockResolvedValue({ filled: ["username", "password"], skipped: [] });
@@ -165,5 +176,95 @@ describe("offering a submitted login", () => {
     await settle();
     expect(getPrompts()).toEqual([]);
     expect(engine.dropLogin).toHaveBeenCalled();
+  });
+});
+
+describe("a page asking for a passkey", () => {
+  it("offers the site's Chaavi passkey and uses it after the owner check", async () => {
+    items(withPasskey("a", "example.test", "QQ=="), withPasskey("b", "other.test", "Qg=="));
+    await mount();
+    await asksForPasskey();
+    await settle();
+    const [prompt] = getPrompts();
+    expect(prompt).toMatchObject({ title: "Sign in to example.test with a passkey?", body: "Item a · a@example.test" });
+    expect(prompt!.actions!.map((x) => x.label)).toEqual(["Use passkey", "Not now"]);
+    expect(prompt!.visibleMs).toBeUndefined();
+    await act(async () => pressPrompt(prompt!.id, 0));
+    await settle();
+    expect(confirmOwner).toHaveBeenCalledWith("sign in to example.test with a passkey");
+    expect(engine.answerPasskey).toHaveBeenCalledTimes(1);
+    expect(engine.answerPasskey).toHaveBeenCalledWith("t1", "7", "a");
+    expect(getPrompts()).toEqual([]);
+  });
+
+  it("offers only a passkey the site accepts, one button each when there are several", async () => {
+    items(withPasskey("a", "example.test", "QQ=="), withPasskey("b", "example.test", "Qg=="), withPasskey("c", "example.test", "Qw=="));
+    await mount();
+    await asksForPasskey(["Qg==", "Qw=="]);
+    await settle();
+    const [prompt] = getPrompts();
+    expect(prompt!.body).toBeUndefined();
+    expect(prompt!.actions!.map((x) => x.label)).toEqual(["b@example.test", "c@example.test", "Not now"]);
+    await act(async () => pressPrompt(prompt!.id, 1));
+    await settle();
+    expect(engine.answerPasskey).toHaveBeenCalledWith("t1", "7", "c");
+  });
+
+  it("refuses the request when Chaavi holds no passkey for the site, and says so", async () => {
+    items(withPasskey("b", "other.test", "Qg=="), login("a", "ada"));
+    await mount();
+    await asksForPasskey();
+    await settle();
+    expect(getPrompts()).toEqual([]);
+    expect(engine.answerPasskey).toHaveBeenCalledWith("t1", "7");
+    expect(vi.mocked(pushToast).mock.calls[0]![0]).toMatchObject({ tone: "info", title: "Chaavi holds no passkey for example.test" });
+  });
+
+  it("refuses the request on Not now, and when the owner check is cancelled", async () => {
+    items(withPasskey("a", "example.test", "QQ=="));
+    await mount();
+    await asksForPasskey();
+    await settle();
+    await act(async () => pressPrompt(getPrompts()[0]!.id, 1));
+    expect(engine.answerPasskey).toHaveBeenLastCalledWith("t1", "7");
+    expect(confirmOwner).not.toHaveBeenCalled();
+
+    vi.mocked(confirmOwner).mockRejectedValue(new Error("canceled"));
+    await asksForPasskey();
+    await settle();
+    await act(async () => pressPrompt(getPrompts()[0]!.id, 0));
+    await settle();
+    expect(engine.answerPasskey).toHaveBeenLastCalledWith("t1", "7");
+    expect(engine.answerPasskey).not.toHaveBeenCalledWith("t1", "7", "a");
+    expect(vi.mocked(pushToast).mock.lastCall![0]).toMatchObject({ tone: "error", title: "Couldn’t use the passkey", body: "canceled" });
+  });
+
+  it("takes the question away when the page moves on, without answering", async () => {
+    items(withPasskey("a", "example.test", "QQ=="));
+    await mount();
+    await asksForPasskey();
+    await settle();
+    expect(getPrompts()).toHaveLength(1);
+    await act(async () => applyBrowserEvent({ kind: "passkey_ended", tab: "t1" }));
+    expect(getPrompts()).toEqual([]);
+    expect(engine.answerPasskey).not.toHaveBeenCalled();
+  });
+
+  it("refuses every passkey request of a tab an agent made", async () => {
+    items(withPasskey("a", "example.test", "QQ=="));
+    await mount(false);
+    await asksForPasskey();
+    await settle();
+    expect(getPrompts()).toEqual([]);
+    expect(engine.answerPasskey).toHaveBeenCalledWith("t1", "7");
+    expect(chaavi.listItems).not.toHaveBeenCalled();
+  });
+
+  it("says Chaavi cannot save one when the page asks to make a passkey", async () => {
+    await mount();
+    await act(async () => applyBrowserEvent({ kind: "passkey", tab: "t1", op: "create", rp_id: "example.test", allow: [], request: "" }));
+    expect(getPrompts()).toEqual([]);
+    expect(engine.answerPasskey).not.toHaveBeenCalled();
+    expect(vi.mocked(pushToast).mock.calls[0]![0]).toMatchObject({ tone: "info", title: "Chaavi can’t save a new passkey yet" });
   });
 });
