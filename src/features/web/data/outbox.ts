@@ -150,7 +150,7 @@ export class Outbox {
 
   /** The tabs whose deletion is queued: the tree on screen leaves them out even when it is read again meanwhile. */
   deleting(): ReadonlySet<string> {
-    return new Set(this.entries.filter((entry) => entry.op.kind === "delete").map((entry) => entry.op.id));
+    return new Set(this.entries.filter((entry) => entry.op.kind === "delete" || entry.op.kind === "close").map((entry) => entry.op.id));
   }
 
   /** Tries the changes that gave up again. */

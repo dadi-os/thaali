@@ -295,7 +295,8 @@ export function useWebActions() {
         }
         rememberClosed(local.workspace_id, page.url);
         dropReport(id);
-        await browserEngine().close(id).catch(() => undefined);
+        // The row dims at once; the engine reads the page's sign-ins and shuts it behind that.
+        const closing = browserEngine().close(id).catch(() => undefined);
         markDim(id);
         // Undoing puts the pointer back on the page it showed and opens it again.
         recordUndo({
@@ -311,8 +312,12 @@ export function useWebActions() {
         } else {
           void settle();
         }
+        await closing;
         return true;
       }
+      // A page on the box: the row dims at once. A page that asks to stay open (or a refusal) comes back with the next read.
+      await queryClient.cancelQueries({ queryKey: WEB_TREE_KEY });
+      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id && tab.kind === "web" ? { ...tab, state: "frozen" as const } : tab)) }));
       return (await waited(() => nas.web.closeTab(id))) === null;
     }),
     /** Deletes a tab for good, after unloading its page. Cmd+Z makes a local tab again where it was. */
@@ -341,14 +346,18 @@ export function useWebActions() {
         await queued("delete the tab", gone, { kind: "close", id: tab.id });
         return;
       }
-      if (litPage(tab.id) !== undefined) {
+      const lit = litPage(tab.id) !== undefined;
+      if (lit) {
         dropReport(tab.id);
-        await browserEngine().close(tab.id).catch(() => undefined);
         markDim(tab.id);
       }
       const siblings = held() === undefined ? [] : siblingsOf(held()!, tab)[tab.pinned ? "pinned" : "temporary"];
       const before = siblings[siblings.findIndex((other) => other.id === tab.id) - 1];
       await queued("delete the tab", gone, { kind: "delete", id: tab.id });
+      // The row is already gone; the engine shuts the page behind it.
+      if (lit) {
+        void browserEngine().close(tab.id).catch(() => undefined);
+      }
       recordUndo({
         label: `delete ${tabName(tab)}`,
         undo: () => {

@@ -1078,10 +1078,12 @@ pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> R
 /// Closes the tab's page. The pointer is React's to keep or drop.
 #[tauri::command]
 pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: String) -> Result<(), String> {
-    // The last page of a workspace takes its sign-ins with it to Nas before it goes.
+    // The last page of a workspace has its sign-ins read before it goes; the upload to Nas follows, so a far-off box never holds the close up.
     let workspace = state.lit.lock().unwrap().get(&tab).map(|l| l.workspace.clone());
     if let Some(ws) = workspace.filter(|ws| lit_tabs_of(&app, ws).len() == 1) {
-        crate::sync::flush_workspace(&app, &ws, std::time::Duration::from_secs(5)).await;
+        if let Some(taken) = crate::sync::take_before_close(&app, &ws).await {
+            crate::sync::upload_behind(&app, ws, taken);
+        }
     }
     state.lit.lock().unwrap().remove(&tab);
     let view = webview(&app, &tab);

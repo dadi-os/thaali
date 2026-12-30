@@ -329,9 +329,25 @@ pub async fn retry_unsynced(app: &AppHandle) {
 
 /// Seals this device's sign-ins, merged over what Nas holds, and stores them.
 pub async fn push(app: &AppHandle, workspace: &str) -> Result<SyncReport, String> {
+    let taken = take(app, workspace).await?;
+    upload(app, workspace, taken).await
+}
+
+/// A workspace's sign-ins as read from its running pages, waiting to be stored on Nas.
+pub(crate) struct Taken {
+    seen: Option<u64>,
+    local: Payload,
+}
+
+/// Reads the sign-ins of `workspace` from its running pages. It asks only this computer, so it is quick wherever Nas is.
+async fn take(app: &AppHandle, workspace: &str) -> Result<Taken, String> {
+    let seen = app.state::<SyncState>().dirty.lock().unwrap().get(workspace).copied();
+    Ok(Taken { seen, local: collect(app, workspace).await? })
+}
+
+/// Stores sign-ins already read, merged over what Nas holds. It needs no running page.
+async fn upload(app: &AppHandle, workspace: &str, Taken { seen, local }: Taken) -> Result<SyncReport, String> {
     let state = app.state::<SyncState>();
-    let seen = state.dirty.lock().unwrap().get(workspace).copied();
-    let local = collect(app, workspace).await?;
     let k = key(app).await?;
     let nas = base(app, "nas.dadi", "THAALI_NAS_BASE")?;
     for attempt in 0..2 {
@@ -507,7 +523,43 @@ pub async fn flush_dirty(app: &AppHandle) {
     }
 }
 
-/// Pushes `workspace` if it changed since its last push, giving up after `limit`. Used when its last page closes, when the person leaves it, and at quit.
+/// How long an upload behind a closed page may take.
+const UPLOAD_LIMIT: Duration = Duration::from_secs(60);
+
+/// Before the last page of `workspace` closes: reads its sign-ins, if they changed, while the page can still be asked. Hand the answer to [`upload_behind`].
+pub(crate) async fn take_before_close(app: &AppHandle, workspace: &str) -> Option<Taken> {
+    if !app.state::<SyncState>().is_dirty(workspace) {
+        return None;
+    }
+    match tokio::time::timeout(Duration::from_secs(2), take(app, workspace)).await {
+        Ok(Ok(taken)) => Some(taken),
+        Ok(Err(e)) => {
+            logutil::emit_with("warn", &format!("sync read for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
+            None
+        }
+        Err(_) => {
+            logutil::emit_with("warn", &format!("sync read for workspace {workspace} timed out"), Some("sync_timeout"));
+            None
+        }
+    }
+}
+
+/// Stores what [`take_before_close`] read without holding anything up: the page it came from may already be gone.
+pub(crate) fn upload_behind(app: &AppHandle, workspace: String, taken: Taken) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        match tokio::time::timeout(UPLOAD_LIMIT, upload(&app, &workspace, taken)).await {
+            Ok(Ok(_)) => {}
+            Ok(Err(e)) => {
+                logutil::emit_with("warn", &format!("sync push for workspace {workspace}: {e}"), Some(e.split(':').next().unwrap_or("sync_failed")));
+                problem(&app, &workspace, &e);
+            }
+            Err(_) => logutil::emit_with("warn", &format!("sync push for workspace {workspace} timed out"), Some("sync_timeout")),
+        }
+    });
+}
+
+/// Pushes `workspace` if it changed since its last push, giving up after `limit`. Used when the person leaves it and at quit.
 pub async fn flush_workspace(app: &AppHandle, workspace: &str, limit: Duration) {
     if !app.state::<SyncState>().is_dirty(workspace) {
         return;

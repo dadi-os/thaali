@@ -231,4 +231,11 @@ describe("the web outbox", () => {
     expect(fail).toHaveBeenCalledOnce();
     expect(deps.failed).not.toHaveBeenCalled();
   });
+
+  it("keeps a tab off the tree while its delete waits, whichever way the box is asked to remove it", () => {
+    const { box } = make(() => new Promise(() => undefined));
+    box.enqueue({ kind: "delete", id: "t-local" }, "delete the tab");
+    box.enqueue({ kind: "close", id: "t-box" }, "delete the tab");
+    expect([...box.deleting()]).toEqual(["t-local", "t-box"]);
+  });
 });

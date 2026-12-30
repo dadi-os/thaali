@@ -236,15 +236,14 @@ export function WebSidebar() {
         ? handlers.deleteTab(tab)
         : tab.kind !== "web"
         ? (places.hide(tab.id), leave(tab))
-        : void web
+        : (leave(tab), void web
         .closeTab(tab.id)
-        .then((closed) => (closed ? leave(tab) : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
-        .catch(failed("Couldn’t close the tab")),
+        .then((closed) => (closed ? undefined : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
+        .catch(failed("Couldn’t close the tab"))),
     deleteTab: (tab) =>
-      void web
+      (leave(tab), void web
         .deleteTab(tab)
-        .then(() => leave(tab))
-        .catch(failed(tab.kind === "terminal" ? "Couldn’t end the shell" : "Couldn’t delete the tab")),
+        .catch(failed(tab.kind === "terminal" ? "Couldn’t end the shell" : "Couldn’t delete the tab"))),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
     placeTab: (id, tier, index, folder) => void web.placeTab(id, tier, index, folder),
     renameFolder: (folder) => setRenaming({ kind: "folder", id: folder.id }),
