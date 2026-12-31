@@ -664,11 +664,11 @@ describe("finding tabs by typing", () => {
   });
 });
 
-describe("Go to File", () => {
+describe("an empty file bar", () => {
   const newest = [{ path: at("Documents/Resumes/resume-2026.pdf"), is_dir: false }, { path: at("Projects/lumen/src/schedule.ts"), is_dir: false }, { path: at("Inbox/2026-12/scan.pdf"), is_dir: false }];
   const groups = () => [...host.querySelectorAll(".cmd-bar .cmd-group")].map((group) => group.textContent);
 
-  it("opens a file tab's bar as an empty file bar: the files open in other tabs, the ones seen lately, then the box's newest", async () => {
+  it("lists on a file tab, before anything is typed, the files open in other tabs, the ones seen lately, then the box's newest", async () => {
     const other: NasWebTab = fixtureTab("other", "w", 4, false, "notes.md", "", { kind: "file", path: `file://${at("Documents/notes.md")}` });
     box.answer = found({ entries: newest });
     act(() =>
@@ -678,9 +678,9 @@ describe("Go to File", () => {
         </TabStage>,
       ),
     );
-    act(() => void runMenuAction("file.quickOpen", undefined, 20_000_000));
+    await focus();
+    type(":file ");
     await settle();
-    expect(document.activeElement).toBe(field());
     expect(field().value).toBe("");
     expect(bar().dataset.mode).toBe("file");
     expect(box.asked).toEqual({ query: "", kind: "file" });
@@ -691,19 +691,6 @@ describe("Go to File", () => {
     expect(go).toHaveBeenCalledWith({ kind: "file", target: { path: at("Projects/lumen/src/schedule.ts"), folder: false } });
   });
 
-  it("sets the blank page's bar to files and lists the same", async () => {
-    box.answer = found({ entries: newest });
-    drawBlank();
-    act(() => void runMenuAction("file.quickOpen", undefined, 30_000_000));
-    await settle();
-    expect(bar().dataset.mode).toBe("file");
-    expect(rows()).toEqual(["App.tsx", "schedule.ts", "resume-2026.pdf", "scan.pdf"]);
-  });
-
-  it("is not offered on a page, whose bar it would turn into a file", () => {
-    draw(page, "https://docs.fernway.example/guide");
-    expect(runMenuAction("file.quickOpen", undefined, 40_000_000)).toBe(false);
-  });
 });
 
 describe("Enter on the address as it stands", () => {

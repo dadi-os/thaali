@@ -42,7 +42,7 @@ export function branchWords(git: GitIndex): { short: string; tip: string } {
 
 /**
  * The file tab's part of the tab header (`command/stage.tsx`), the same in a folder and in a file so nothing moves between them: back and forward along the places shown at the left; in the bar, at
- * rest, where you are (each folder in it goes there; pressed anywhere else, or on ⌘O, the bar is typed in and finds files and folders, those near this one first); at the right what the file is
+ * rest, where you are (each folder in it goes there; pressed anywhere else, or on ⌘⇧P, the bar is typed in and finds files and folders, those near this one first); at the right what the file is
  * doing or the quiet facts of what is shown, the branch, the ellipsis menu and, last, the X that closes the tab. In a narrow tab the facts give way first, then the branch.
  */
 export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) {
@@ -114,7 +114,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
             <InlineName value={renaming.name} label={renaming.kind === "folder" ? "Folder name" : "File name"} select={renaming.kind === "folder" ? "all" : "stem"} validate={(typed) => (typed.includes("/") ? "A name can’t contain a slash." : null)} onSubmit={naming.submit} onCancel={naming.cancel} className="font-semibold" />
           </span>
         ) : (
-          <nav ref={setTrail} aria-label="Path" title="Go to a file or folder (⌘O)" className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-nowrap">
+          <nav ref={setTrail} aria-label="Path" title="Go to a file or folder (⌘⇧P)" className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-nowrap">
             {skip > 0 ? (
               <span aria-hidden title={parts.slice(0, skip).map((part) => part.name).join("/")} className="cmd-disp__crumb">
                 …<span className="cmd-disp__slash">/</span>

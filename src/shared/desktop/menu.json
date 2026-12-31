@@ -32,7 +32,6 @@
         { "id": "workspace.new", "text": "New Workspace…", "accel": "CmdOrCtrl+Shift+N" },
         { "id": "tab.openLocation", "text": "Open Location…", "accel": "CmdOrCtrl+L" },
         { "id": "tab.focusAddress", "text": "Focus Address Bar", "accel": "CmdOrCtrl+Shift+P" },
-        { "id": "file.quickOpen", "text": "Go to File…", "accel": "CmdOrCtrl+O" },
         { "separator": true },
         { "id": "file.save", "text": "Save", "accel": "CmdOrCtrl+S" },
         { "id": "tab.close", "text": "Close Tab", "accel": "CmdOrCtrl+W" },

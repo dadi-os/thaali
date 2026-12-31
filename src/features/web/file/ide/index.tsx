@@ -43,7 +43,7 @@ const PLACE_SYNC_MS = 400;
 /**
  * The file tab as an integrated coding IDE (the one thing a file or folder link opens): a condensed tree of the opened folder (or the opened file's folder) in a rail that is always there and resizes by its edge,
  * and the stage beside it showing a file (a code editor, or the viewer for its format) or the selected folder, with the path as a breadcrumb. Several files are open in the one tab: each keeps its unsaved text,
- * undo history and place while the tab lives, ⌘O goes to a file of the root, Alt-⌘F searches the root, ⌘[ and ⌘] walk the files shown before.
+ * undo history and place while the tab lives, the address bar goes to a file of the root, Alt-⌘F searches the root, ⌘[ and ⌘] walk the files shown before.
  * The tree is where the tab is: moving in it moves the stage, the tab's name and what a pinned tab has drifted from. The stage can look around below without moving any of them.
  * The tab's own file keeps its scroll, cursor and mode in the box's view state; what the tab was navigated to is held in this window.
  */

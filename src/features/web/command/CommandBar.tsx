@@ -340,22 +340,14 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     // A press on the sheet's own view had already taken the keyboard from the field, so no blur comes now: the bar is left here.
     leave();
   };
-  /** Brings the keyboard to the field. Given a kind (Go to File), the bar opens set to it with nothing typed, in place of the tab's address. */
-  const take = (kind?: BarKind) => {
+  /** Brings the keyboard to the field. */
+  const take = () => {
     void focusApp()
       .catch(() => undefined)
       .then(() =>
         requestAnimationFrame(() => {
           input.current?.focus();
           input.current?.select();
-          if (kind !== undefined) {
-            setText("");
-            setMode(kind);
-            setTouched(true);
-            setActive(0);
-            setMenu(false);
-            setArmed(null);
-          }
         }),
       );
   };
@@ -387,8 +379,6 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   useMenuAction("tab.openLocation", () => take(), blocked === null);
   useMenuAction("tab.focusAddress", () => take(), blocked === null);
   useMenuAction("tab.new", () => take(), hero);
-  // Go to File opens the bar as a file bar with nothing typed: the files open in tabs, the ones seen lately, then the box's newest.
-  useMenuAction("file.quickOpen", () => take("file"), blocked === null && (here.kind === "file" || here.kind === "blank"));
   // A press on the native page never reaches this document: it puts the bar back all the same.
   useEffect(() => (focus && !hero ? onPageDown(() => rest(false)) : undefined));
 
