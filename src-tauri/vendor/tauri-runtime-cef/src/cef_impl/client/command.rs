@@ -144,6 +144,21 @@ const ZOOM_COMMANDS: &[&CStr] = &[
   cef::resources::IDC_ZOOM_NORMAL,
 ];
 
+/// Commands that close the browser they are pressed in, or quit Chrome. Thaali vendor change 10.
+///
+/// Ctrl+W and Ctrl+F4 (`IDC_CLOSE_TAB`), Ctrl+Shift+W and Alt+F4 (`IDC_CLOSE_WINDOW`) and Ctrl+Shift+Q (`IDC_EXIT`)
+/// are in the accelerator table of every Chrome style browser off macOS, and Chromium runs them before the page
+/// sees the key (they are reserved: `BrowserCommandController::IsReservedCommandOrKey`). In a webview the
+/// application embeds there is no tab strip and no Chrome window: the command closes the webview's own browser,
+/// which leaves the window standing with its UI, an overlay or a page gone. The application decides when its
+/// webviews close (`WebviewDispatch::close`, which does not come through here), so these are never an allowlisted
+/// group. A CEF-owned popup is a real Chrome window and keeps them.
+const CLOSE_COMMANDS: &[&CStr] = &[
+  cef::resources::IDC_CLOSE_TAB,
+  cef::resources::IDC_CLOSE_WINDOW,
+  cef::resources::IDC_EXIT,
+];
+
 /// The IDC names of one [`ChromeCommandGroup`].
 fn group_commands(group: ChromeCommandGroup) -> &'static [&'static CStr] {
   match group {
@@ -165,6 +180,7 @@ struct BlockedCommands {
   groups: Vec<(ChromeCommandGroup, Vec<c_int>)>,
   devtools: Vec<c_int>,
   zoom: Vec<c_int>,
+  close: Vec<c_int>,
 }
 
 fn blocked_commands() -> &'static BlockedCommands {
@@ -176,6 +192,7 @@ fn blocked_commands() -> &'static BlockedCommands {
       .collect(),
     devtools: command_ids(&[DEVTOOLS_COMMANDS]),
     zoom: command_ids(&[ZOOM_COMMANDS]),
+    close: command_ids(&[CLOSE_COMMANDS]),
   })
 }
 
@@ -244,6 +261,11 @@ wrap_with_args! {
           webview_id: self.webview_id,
         });
         self.context.wake_event_loop();
+        return 1;
+      }
+
+      // Thaali vendor change 10: an embedded webview is never closed by Chrome's own Close Tab, Close Window or Exit.
+      if !popup && blocked_commands().close.contains(&command_id) {
         return 1;
       }
 

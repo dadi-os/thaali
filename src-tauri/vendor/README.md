@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with nine changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all nine.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with ten changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all ten.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -65,6 +65,15 @@
    Chrome's menu, which cannot be themed. Used by `src-tauri/src/page_menu.rs`. Removing this change means deleting that file (and its
    `.manage`, `install`, command and permission entry), `BrowserEvent::PageMenu` and the React path: `features/web/local/pageMenu.ts`
    and the `pageMenu` state in `features/web/local/store.ts` and `LocalViewer.tsx`. Propose upstream.
+
+10. Chrome's own closers never act on an embedded webview (`cef_impl/client/command.rs`, marked `Thaali vendor change 10`).
+   `on_chrome_command` refuses `IDC_CLOSE_TAB` (Ctrl+W, Ctrl+F4), `IDC_CLOSE_WINDOW` (Ctrl+Shift+W, Alt+F4) and `IDC_EXIT`
+   (Ctrl+Shift+Q) for the webview's own browser, whatever `allow_chrome_commands` names; a CEF-owned popup and a DevTools window
+   keep them. Off macOS these are in every Chrome style browser's accelerator table and run before the page sees the key, and in a
+   child view they closed that view's browser: Ctrl+W with the keyboard in Thaali's UI left the window up with the UI gone
+   (the release smoke of a91cb962 on Linux). macOS was never affected (its accelerators are the application's menu). Upstream
+   blocks the commands that open tabs and windows and not the ones that close them. `scripts/smoke/launch.mjs` presses each of
+   them in the UI, an overlay and a page. Report upstream.
 
 ## The CEF binary
 

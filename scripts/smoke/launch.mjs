@@ -115,30 +115,44 @@ const title = await evaluate("document.title");
 if (title !== "Dadi") fail(`the UI document title is ${JSON.stringify(title)}, expected "Dadi"`);
 console.log(`ok: UI rendered, title ${title}`);
 
-// Hide Tab, Close Tab and Delete Tab are Cmd/Ctrl+W, with Shift and with Alt. With no tab on show none has anything to act on, and none may reach the engine's own
-// Close Tab or Close Window: the app keeps running and its window stays up. Skipped where the window is not drawn to begin with (a locked or sleeping screen).
-{
-  const mod = process.platform === "darwin" ? 4 : 2;
+// Hide Tab, Close Tab and Delete Tab are Cmd/Ctrl+W, with Shift and with Alt, and off a Mac the engine has closers of its own on the same keys and others: Close Tab
+// (Ctrl+W, Ctrl+F4), Close Window (Ctrl+Shift+W, Alt+F4) and Exit (Ctrl+Shift+Q), which it runs before the page sees the key. None may act on a view of the app:
+// pressed with the keyboard in `target` (the UI, which a terminal is part of; an overlay; a page), the app keeps running, its window stays up, and the UI and that
+// view are still there. With no tab on show the app's own three have nothing to act on. Skipped where the window is not drawn to begin with (a locked or sleeping screen).
+const mac = process.platform === "darwin";
+const MOD = mac ? 4 : 2;
+const CLOSERS = [
+  ...(mac ? [] : [[2, "F4", "F4", 115, "Ctrl+F4"], [2 | 8, "Q", "KeyQ", 81, "Ctrl+Shift+Q"], [1, "F4", "F4", 115, "Alt+F4"]]),
+  [MOD, "w", "KeyW", 87, `${mac ? "Cmd" : "Ctrl"}+W`],
+  [MOD | 8, "W", "KeyW", 87, `${mac ? "Cmd" : "Ctrl"}+Shift+W`],
+  [MOD | 1, "w", "KeyW", 87, `${mac ? "Cmd" : "Ctrl"}+Alt+W`],
+];
+async function pressClosers(target, where, still) {
   const shown = () => evaluate("document.visibilityState");
-  if ((await shown()) === "visible") {
-    const ws = new WebSocket(ui.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => ((ws.onopen = resolve), (ws.onerror = reject)));
-    let sent = 0;
-    for (const [extra, name] of [[0, "W"], [8, "Shift+W"], [1, "Alt+W"]]) {
-      for (const type of ["rawKeyDown", "keyUp"]) {
-        ws.send(JSON.stringify({ id: ++sent, method: "Input.dispatchKeyEvent", params: { type, key: extra === 8 ? "W" : "w", code: "KeyW", windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87, modifiers: mod | extra } }));
-      }
-      await sleep(1500);
-      if (exited) fail(`the app exited (${JSON.stringify(exited)}) on ${process.platform === "darwin" ? "Cmd" : "Ctrl"}+${name}`);
-      if (!(await uiTarget())) fail(`the UI page is gone after ${process.platform === "darwin" ? "Cmd" : "Ctrl"}+${name}`);
-      if ((await shown()) !== "visible") fail(`the window was closed or hidden by ${process.platform === "darwin" ? "Cmd" : "Ctrl"}+${name}`);
-    }
-    ws.close();
-    console.log("ok: Cmd/Ctrl+W, with Shift and with Alt, leave the window up");
-  } else {
-    console.log("note: the window is not drawn here, so the tab chords were not pressed");
+  if ((await shown()) !== "visible") {
+    console.log(`note: the window is not drawn here, so the closing chords were not pressed in ${where}`);
+    return;
   }
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve, reject) => ((ws.onopen = resolve), (ws.onerror = reject)));
+  let sent = 0;
+  for (const [modifiers, key, code, vk, name] of CLOSERS) {
+    for (const type of ["rawKeyDown", "keyUp"]) {
+      ws.send(JSON.stringify({ id: ++sent, method: "Input.dispatchKeyEvent", params: { type, key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers } }));
+    }
+    await sleep(1500);
+    if (exited) fail(`the app exited (${JSON.stringify(exited)}) on ${name} in ${where}`);
+    if (!(await uiTarget())) fail(`the UI page is gone after ${name} in ${where}`);
+    if (!(await still())) fail(`${where} is gone after ${name} in it`);
+    if ((await shown()) !== "visible") fail(`the window was closed or hidden by ${name} in ${where}`);
+  }
+  ws.close();
+  console.log(`ok: ${CLOSERS.map((c) => c[4]).join(", ")} in ${where} leave it, the UI and the window up`);
 }
+// Whether the UI's own key listener hears the app's three chords, which is how they run with the keyboard in the UI where no menu bar takes them. Printed, not failed on.
+await evaluate("window.__smokeKeys = [], window.addEventListener('keydown', (e) => window.__smokeKeys.push((e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.code), true), 1");
+await pressClosers(ui, "the UI", uiTarget);
+console.log(`note: keys the UI's own listener heard: ${await evaluate("JSON.stringify(window.__smokeKeys)")}`);
 
 const call = (cmd, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then((v) => JSON.stringify(v ?? null))`);
 // The engine warms with the app: a named workspace gets its spare page and sign-in state without any tab asking.
@@ -210,6 +224,7 @@ const firstPage = Date.now() - opened;
 console.log(`ok: first page in ${firstPage} ms (budget ${FIRST_PAGE_MS} ms)`);
 if (firstPage > FIRST_PAGE_MS) fail(`the first tab took ${firstPage} ms to show its page, over the ${FIRST_PAGE_MS} ms budget`);
 site.close();
+await pressClosers(pageTarget, "a page", async () => (await targets()).some((t) => t.id === pageTarget.id));
 
 // An overlay (the Chaavi popover is one) opened, replaced and closed in rapid sequence: creating a webview while one was closing crashed the app (a layout against a freed view).
 const surface = JSON.stringify({ kind: "menu", actions: [{ id: "a", label: "A" }], width: 200, frame: { anchor: null, win: { width: 400, height: 300 } } });
@@ -224,6 +239,12 @@ await call("overlay_close", { id: "tab-smoke" });
 await sleep(1000);
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) after the overlay rounds`);
 console.log("ok: 50 rounds of overlay open x3 / close survived");
+{
+  await call("overlay_open", { id: "tab-smoke", surface, rect });
+  const overlayTarget = await until("the overlay's target", 30, async () => (await targets()).find((t) => t.type === "page" && t.url.includes("overlay=")));
+  await pressClosers(overlayTarget, "an overlay", async () => (await targets()).some((t) => t.id === overlayTarget.id));
+  await call("overlay_close", { id: "tab-smoke" });
+}
 
 // How long a surface takes to be on screen: the first one of an id has its view made (cold), every later one is drawn in the kept view (warm). From the app's
 // own log: the open (`overlay_create`, `overlay_reuse`) to the placement its page asks for once it has drawn. Printed, not failed on.
