@@ -461,8 +461,9 @@ describe("the bar on a page and on a file", () => {
     draw(tab, address);
     act(() => void runMenuAction("tab.focusAddress", undefined, (clock += 100_000)));
     await settle();
+    // The field takes the keyboard on one frame and selects its address on the next.
+    await vi.waitFor(() => expect([field().selectionStart, field().selectionEnd]).toEqual([0, field().value.length]));
     expect(document.activeElement).toBe(field());
-    expect([field().selectionStart, field().selectionEnd]).toEqual([0, field().value.length]);
   });
 
   it("takes the keyboard on the blank page from Focus Address Bar too", async () => {
