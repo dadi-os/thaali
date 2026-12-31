@@ -1,4 +1,4 @@
-import { usable } from "../actions";
+import { CLOSE_TAB_CHORD, usable } from "../actions";
 import type { Action, ActionList } from "../../../shared/interaction/actions";
 import type { NasWebTab } from "../../../types/nas";
 
@@ -61,7 +61,7 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
       : [
           "separator" as const,
           ...(deps.updatePinned === undefined ? [] : [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, run: deps.updatePinned }]),
-          { id: "close", label: "Close tab", icon: "close" as const, quick: true, shortcut: "mod+w", run: deps.close },
+          { id: "close", label: "Close tab", icon: "close" as const, quick: true, shortcut: CLOSE_TAB_CHORD, run: deps.close },
         ]),
   ]);
 }

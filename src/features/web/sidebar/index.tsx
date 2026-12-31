@@ -4,6 +4,7 @@ import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/pa
 import { places, usePlaces } from "../file/places";
 import { getBlankPage, getOpenTab, openBlankPage, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { mintTabId } from "../data/newTab";
+import { leaveTab } from "../paging";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
@@ -11,6 +12,7 @@ import { useSize } from "../../../shared/hooks/useSize";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { formatAge } from "../../../shared/lib/ux/time";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
+import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import { dragKey, useDragReorder, type Carried, type Landing } from "../../../shared/interaction/useDragReorder";
 import { listSwitchVariants, SECTION, SPRING, type ListSwitch } from "../../../shared/motion";
 import { Button, IconButton } from "../../../shared/ui/Button";
@@ -21,9 +23,10 @@ import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { isPendingWorkspace, mintPendingWorkspaceId } from "../data/newWorkspace";
 import { tabFirst, webOutbox } from "../data/webOutbox";
-import { endsWork, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
+import { cancelsWork, endsWork, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
+import { cancelCommand } from "../terminal/link";
 import { tabCard, workspaceTip } from "./tips";
 import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
@@ -286,10 +289,10 @@ export function WebSidebar() {
         setRenaming({ kind: "folder", id: folder.id });
       })
       .catch(failed("Couldn’t make the folder"));
-  /** A tab that was open and is closed or deleted from the sidebar leaves the page region empty: closing never opens, let alone loads, another tab. */
-  const leave = (tab: NasWebTab) => {
+  /** A tab that was on show and is closed or deleted from the sidebar is left as from the keyboard: for the tab on show before it, else the blank page. Neither loads a tab. */
+  const leave = (tab: NasWebTab, after = true) => {
     if (getOpenTab() === tab.id) {
-      setOpenTab(null);
+      leaveTab(tab, tree, after);
     }
   };
   const reopenable = places.lastClosed(new Set(tree.tabs.filter((candidate) => candidate.workspace_id === workspaceId && candidate.kind !== "web").map((candidate) => candidate.id)));
@@ -299,13 +302,13 @@ export function WebSidebar() {
     remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
     closeTab: (tab) =>
       tab.kind !== "web"
-        ? (places.hide(tab.id), leave(tab))
+        ? (cancelsWork(tab) === undefined ? undefined : void cancelCommand(tab.id).catch(failed("Couldn’t cancel what is running")), places.hide(tab.id), leave(tab))
         : (leave(tab), void web
         .closeTab(tab.id)
         .then((closed) => (closed ? undefined : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
         .catch(failed("Couldn’t close the tab"))),
     deleteTab: (tab) =>
-      (leave(tab), void web
+      (leave(tab, false), void web
         .deleteTab(tab)
         .catch(failed(tab.kind === "terminal" ? "Couldn’t end the shell" : "Couldn’t delete the tab"))),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
@@ -377,8 +380,8 @@ export function WebSidebar() {
   }
 
   const tabRow = (tab: NasWebTab) => {
-    const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) });
-    return <TabRow key={tabFirst(tab.id)} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
+    const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) }, tab.id === openId);
+    return <TabRow key={tabFirst(tab.id)} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} closeAsks={cancelsWork(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
   };
   const keepRoom = carrying ? 32 : undefined;
   const folderContext = useContextActions((target) => {
@@ -484,12 +487,12 @@ export function WebSidebar() {
                       {zone("pinned", root.pinned)}
                       <motion.div {...BETWEEN} data-drop="zone:pinned" className="flex-none py-1.5"><div role="separator" aria-hidden className="mx-2 h-px bg-rule" /></motion.div>
                       {making === null ? null : (
-                        <motion.button {...BETWEEN} type="button" data-nav="" data-blank-tab="" data-drop="zone:first" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => blankTab(making)} title="Blank tab (⌘T)" className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
+                        <motion.button {...BETWEEN} type="button" data-nav="" data-blank-tab="" data-drop="zone:first" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => blankTab(making)} title={`Blank tab (${shortcutLabel("mod+t")})`} className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
                           <span className="flex size-4 flex-none items-center justify-center">
                             <Icon name="plus" size={15} />
                           </span>
                           <span className="web-title text-[13.5px]">Blank tab</span>
-                          <span className="flex-none text-[12px] text-ink-faint">⌘T</span>
+                          <span className="flex-none text-[12px] text-ink-faint">{shortcutLabel("mod+t")}</span>
                         </motion.button>
                       )}
                       {zone("temporary", root.temporary)}

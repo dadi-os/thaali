@@ -9,12 +9,16 @@ type Listener = () => void;
 
 /**
  * The blank page: the bar alone over the leaves, where a tab is made by opening or searching something. It is a place to start from, not a tab: the box never hears of it, and it is neither
- * opened nor closed, only left by going to a tab. `id` is the id the tab made from it will carry and `workspace` where that tab goes (after `after`, when it names a tab).
+ * opened nor closed, only left by going to a tab (Hide Tab goes back to the one that was on show). `id` is the id the tab made from it will carry and `workspace` where that tab goes (after `after`, when it names a tab).
  */
 export type BlankPage = { id: string; workspace: string; after?: string };
 
 let open: string | null = null;
 let blank: BlankPage | null = null;
+/** The tabs that were on show, oldest first and each once; the one on show is last. Hiding a tab goes back along it. */
+let shown: string[] = [];
+/** How many tabs back the order remembers. */
+const SHOWN_MAX = 64;
 const listeners = new Set<Listener>();
 
 /** The id of the tab that is open, or null while none is. */
@@ -39,12 +43,35 @@ export function setOpenTab(tab: string | null): void {
   const switched = open !== tab && blank?.id !== tab;
   open = tab;
   blank = null;
+  if (tab !== null) {
+    shown = [...shown.filter((id) => id !== tab), tab].slice(-SHOWN_MAX);
+  }
   if (tab !== null && switched) {
     startSwitch(tab);
   }
   for (const listener of listeners) {
     listener();
   }
+}
+
+/**
+ * Hides `tab`, the one on show, or with null leaves the blank page: the tab that was on show before it comes back, the most recent one `known` still holds. Nothing is closed or unloaded.
+ * Returns whether there was one to go back to; with none, nothing changes, and what the caller shows instead is its own choice.
+ */
+export function showPrevious(tab: string | null, known: (id: string) => boolean): boolean {
+  shown = shown.filter((id) => id !== tab && known(id));
+  const back = shown[shown.length - 1];
+  if (back === undefined) {
+    return false;
+  }
+  setOpenTab(back);
+  return true;
+}
+
+/** Closes whatever is open and forgets which tabs were on show (tests). */
+export function resetOpenTab(): void {
+  setOpenTab(null);
+  shown = [];
 }
 
 /** The blank page while it is up, else null. Heard through {@link subscribeOpenTab}. */

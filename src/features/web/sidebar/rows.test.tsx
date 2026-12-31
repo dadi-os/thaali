@@ -57,6 +57,23 @@ describe("tab row close and delete", () => {
     expect(onDelete).toHaveBeenCalledOnce();
   });
 
+  it("asks in the row before a close that cancels what a shell is running, and closes on the second press", () => {
+    const onClose = vi.fn();
+    const tab = fixtureTab("t-shell", "w", 0, false, "npm", "", { kind: "terminal", terminal: { alive: true, busy: true, cwd: "/var/home/ankur", command: "npm run dev" } });
+    const host = document.createElement("div");
+    document.body.append(host);
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} onClose={onClose} onDelete={() => undefined} closeAsks="Press again to cancel it" onHome={() => undefined} onNudge={() => undefined} />));
+    const button = host.querySelector<HTMLButtonElement>(".web-close")!;
+    const row = host.querySelector<HTMLElement>("[role=listitem]")!;
+    act(() => button.click());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(row.hasAttribute("data-armed")).toBe(true);
+    expect(row.textContent).toContain("Press again to cancel it");
+    act(() => button.click());
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(row.hasAttribute("data-armed")).toBe(false);
+  });
+
   it("deletes an unloaded tab with an X", () => {
     const onClose = vi.fn();
     const onDelete = vi.fn();

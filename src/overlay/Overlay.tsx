@@ -1,6 +1,6 @@
 import { useMountFlash } from "../shared/diagnostics/flash";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { PAGE_CHORDS } from "../features/web/local/pageKeys";
+import { KEY_UP, PAGE_CHORDS } from "../features/web/local/pageKeys";
 import { useDismiss } from "../shared/interaction/dismiss";
 import { useChords } from "../shared/interaction/shortcuts";
 import { MenuSurface } from "../shared/overlay/Menu";
@@ -117,7 +117,13 @@ export function Overlay({ id }: { id: string }) {
 
   useDismiss({ open: true, onDismiss: dismiss, surface: box, outside: false });
   // Browser chords pressed while this view has focus run in the window that opened it.
-  useChords(PAGE_CHORDS, (key) => void sendOverlayEvent({ id, type: "key", key }));
+  // A held key is one press, as in a page (`page_keys.js`): its repeats are swallowed here and not sent.
+  useChords(PAGE_CHORDS, (key, event) => (event.repeat ? undefined : void sendOverlayEvent({ id, type: "key", key })));
+  useEffect(() => {
+    const up = () => void sendOverlayEvent({ id, type: "key", key: KEY_UP });
+    window.addEventListener("keyup", up, true);
+    return () => window.removeEventListener("keyup", up, true);
+  }, [id]);
 
   useEffect(() => {
     document.body.style.background = "var(--bone)";

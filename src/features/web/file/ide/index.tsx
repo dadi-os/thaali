@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { setOpenTab } from "../../../../contexts/webTab";
 import { note } from "../../../../contexts/note";
 import { copyText } from "../../../../shared/desktop/clipboard";
 import { useMenuAction } from "../../../../shared/desktop/menu";
@@ -14,6 +13,7 @@ import type { NasWebTab } from "../../../../types/nas";
 import { copyTabLink } from "../../actions";
 import { useWebActions } from "../../data/useWebActions";
 import { WEB_TREE_KEY } from "../../data/keys";
+import { leaveTab } from "../../paging";
 import { homeOf } from "../../pin";
 import { targetOf } from "../target";
 import { useEntry } from "../useEntry";
@@ -159,7 +159,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     void (session.flusher?.() ?? Promise.resolve()).then(() => {
       if (session.unsaved().length === 0) {
         places.hide(tab.id);
-        setOpenTab(null);
+        leaveTab(tab, queryClient.getQueryData<NasWebTree>(WEB_TREE_KEY), true);
       }
     });
   };

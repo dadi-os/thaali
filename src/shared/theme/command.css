@@ -745,6 +745,11 @@
     padding: 6px 0;
   }
 
+  /* On the blank page a list can open where the bar rests (a kind picked from the selector): it keeps to the room under the bar (`--cmd-under`, from the stage), less its foot and a margin. */
+  .cmd-bar[data-place="hero"] .cmd-list {
+    max-height: min(404px, 56vh, calc(var(--cmd-under) - 48px));
+  }
+
   .cmd-group {
     height: 30px;
     margin: 0;

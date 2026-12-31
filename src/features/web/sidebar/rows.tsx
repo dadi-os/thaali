@@ -19,7 +19,8 @@ import { InlineName } from "../../../shared/ui/InlineName";
 import { onPageDown } from "../local/store";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { homeOf, isAway, type Here } from "../pin";
-import type { NudgeWay } from "../actions";
+import { CLOSE_TAB_CHORD, DELETE_TAB_CHORD, type NudgeWay } from "../actions";
+import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import { places } from "../file/places";
 import { tabName, tabTitle } from "../tree";
 import type { TipLines } from "./tips";
@@ -126,9 +127,9 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and its name, which is what it shows ({@link tabName}). A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. It is carried to reorder, pin, file into a folder or move to another workspace, and onto a composer or an agent as a link.
  */
-export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; onClose: () => void; onDelete: () => void; /** Deleting cannot be taken back (a shell with work running): the row's delete asks this in the row on its first press. */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeAsks, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; onClose: () => void; onDelete: () => void; /** Closing cannot be taken back (a shell whose running command it cancels): the row's close asks this in the row on its first press. */ closeAsks?: string; /** The same for deleting (a shell with work running). */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
-  const { armed, arm, disarm } = useArm<"delete">();
+  const { armed, arm, disarm } = useArm<"close" | "delete">();
   const context = useContextActions(actions);
   const name = tabName(tab, here);
   const open = useOpenTabId() === tab.id;
@@ -138,6 +139,8 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, delete
   const page = tab.kind === "web";
   const parked = page ? unloaded : places.isHidden(tab.id);
   const closes = !parked;
+  /** What the row's control asks before it acts, when what it does cannot be taken back. */
+  const asks = closes ? closeAsks : deleteAsks;
   const away = isAway(tab, here);
   return (
     <Tooltip content={tip} className="block w-full">
@@ -178,7 +181,7 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, delete
         {armed !== null ? (
           <span className="relative grid min-w-0 flex-1">
             <motion.span key="ask" {...SWAP} id={`${tab.id}-ask`} className="truncate text-[13px] font-semibold text-[var(--error)]" style={{ gridArea: "1 / 1" }}>
-              {deleteAsks}
+              {asks}
             </motion.span>
           </span>
         ) : (
@@ -204,18 +207,16 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, delete
           type="button"
           className="web-close ui-trans ui-hover-fill"
           data-danger={parked ? "" : undefined}
-          aria-label={armed !== null ? `${deleteAsks}: ${name}` : parked ? `Delete ${name}` : `Close ${name}`}
-          title={armed !== null ? undefined : parked ? "Delete tab" : "Close tab"}
+          aria-label={armed !== null ? `${asks}: ${name}` : parked ? `Delete ${name}` : `Close ${name}`}
+          title={armed !== null ? undefined : `${parked ? "Delete tab" : "Close tab"}${open ? ` (${shortcutLabel(parked ? DELETE_TAB_CHORD : CLOSE_TAB_CHORD)})` : ""}`}
           data-armed={armed === null ? undefined : ""}
           onClick={(event) => {
             event.stopPropagation();
-            if (closes) {
-              onClose();
-            } else if (deleteAsks !== undefined && armed === null) {
-              arm("delete");
+            if (asks !== undefined && armed === null) {
+              arm(closes ? "close" : "delete");
             } else {
               disarm();
-              onDelete();
+              (closes ? onClose : onDelete)();
             }
           }}
           onDoubleClick={(event) => event.stopPropagation()}

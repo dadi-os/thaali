@@ -12,7 +12,7 @@ import { toggleDiagnostics } from "../diagnostics/flash";
 import { toggleLayered } from "./layered";
 import { note } from "../../contexts/note";
 import { logLine } from "../lib/log";
-import { CHORDS, UNDO_CHORD, appOwnsChord, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
+import { CHORDS, UNDO_CHORD, appOwnsChord, listenMenu, noteKeyReleased, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
 import { setTrayUnread } from "./trayMark";
 import { useUpdateLight } from "./useDesktopUpdate";
 import type { AgentPresence } from "../../types/hath";
@@ -42,7 +42,17 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
 
   useUpdateLight();
   // A repeated or already-taken Cmd+Z stays with what has the keyboard, so held keys and editors with their own binding undo once.
-  useChords(ALL_CHORDS, runChord, (combo, event) => !(combo === UNDO_CHORD && (event.defaultPrevented || event.repeat)) && appOwnsChord(combo, event.target instanceof Element && event.target.closest(".xterm") !== null, navigator.platform.startsWith("Mac")));
+  useChords(ALL_CHORDS, (combo, event) => void runChord(combo, event.repeat), (combo, event) => !(combo === UNDO_CHORD && (event.defaultPrevented || event.repeat)) && appOwnsChord(combo, event.target instanceof Element && event.target.closest(".xterm") !== null, navigator.platform.startsWith("Mac")));
+
+  // A key coming up is what ends a press (see `noteKeyReleased`); a window that loses the keyboard never hears it come up.
+  useEffect(() => {
+    window.addEventListener("keyup", noteKeyReleased, true);
+    window.addEventListener("blur", noteKeyReleased);
+    return () => {
+      window.removeEventListener("keyup", noteKeyReleased, true);
+      window.removeEventListener("blur", noteKeyReleased);
+    };
+  }, []);
 
   useEffect(() => {
     setMenuReady(true);

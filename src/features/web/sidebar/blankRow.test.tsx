@@ -38,6 +38,7 @@ vi.mock("motion/react", async (original) => {
 vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey: vi.fn() }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
+import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import { getBlankPage, getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { runMenuAction } from "../../../shared/desktop/menu";
 import { WebSidebar } from "./index";
@@ -76,7 +77,8 @@ const heading = () => host.querySelector("aside .web-section span")!.textContent
 describe("the sidebar's Blank tab row", () => {
   it("is named for the blank page and is not current while it is down", () => {
     expect(row().querySelector(".web-title")!.textContent).toBe("Blank tab");
-    expect(row().title).toBe("Blank tab (⌘T)");
+    // The chord is spelled as the platform spells it (⌘T on a Mac, Ctrl+T elsewhere).
+    expect(row().title).toBe(`Blank tab (${shortcutLabel("mod+t")})`);
     expect(row().getAttribute("aria-current")).toBeNull();
   });
 

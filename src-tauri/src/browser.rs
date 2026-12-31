@@ -1369,11 +1369,13 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
 
 /// The app's undo, which a page's script sends only when the page had no use for the key; kept out of [`PAGE_CHORDS`], which are swallowed outright.
 pub(crate) const UNDO_CHORD: &str = "mod+z";
+/// What a page sends when the key of a chord it sent comes up (`KEY_UP` in `pageKeys.ts`).
+pub(crate) const KEY_UP: &str = "up";
 
-/// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
+/// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, hide, close, delete, reload, find,
 /// back, forward, pin, tab full screen, the Chaavi fill, the address bar from anywhere, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
-pub(crate) const PAGE_CHORDS: [&str; 29] = [
-    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
+pub(crate) const PAGE_CHORDS: [&str; 31] = [
+    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+w", "mod+alt+w", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
     "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
 

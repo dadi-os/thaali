@@ -23,11 +23,11 @@ import { StageUnder, useStage, useStageHost, type SheetOver } from "../command/s
 import { WebHead } from "../command/WebHead";
 import { overlaysAvailable } from "../../../shared/desktop/overlay";
 import { menuActions, pageRows, type ViewerActionDeps } from "../viewer/viewerActions";
-import { folderIdOf, isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
+import { folderIdOf, isSystemOwned, tabName, siblingsOf } from "../tree";
 import { describeActions, useOverlay } from "./useOverlay";
 import { useFill } from "./useFill";
 import { countScript, FindBar } from "./bars";
-import { neighbourAfterClose, placeAfterOpener } from "../paging";
+import { leaveTab, placeAfterOpener } from "../paging";
 import { getSearchEngine, SEARCH_ENGINES } from "../address";
 import { copyText } from "../../../shared/desktop/clipboard";
 import { note } from "../../../contexts/note";
@@ -464,16 +464,14 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const control = (action: BrowserControl) =>
     engine.control(pointer.id, action).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
   const step = (action: "back" | "forward" | "reload" | "stop") => void control({ op: action });
-  const siblings = owned ? [] : visualTabs(tree, tab.workspace_id);
   const closeTab = async () => {
     // Close unloads the page and keeps the tab; a tab that is only a pointer has nothing to close, and deleting it is an explicit act.
     if (litPage(pointer.id) === undefined) {
       return;
     }
-    const next = neighbourAfterClose(siblings, tab.id);
     try {
       await actions.closeTab(tab.id);
-      setOpenTab(next);
+      leaveTab(tab, tree, true);
     } catch (error) {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
     }

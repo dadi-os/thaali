@@ -317,6 +317,60 @@ describe("the bar on the blank page", () => {
     for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
   });
 
+  it("stands still through the kind selector: opening it, picking each kind with its list coming out, and Escape", async () => {
+    drawBlank();
+    await focus();
+    const rest = bar().style.top;
+    const kinds = () => [...host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")];
+    expect(kinds().map((kind) => kind.textContent)).toEqual(["Anything", "Web:web", "File:file", "Shell:shell"]);
+    for (const [index, mode] of [undefined, "web", "file", "shell"].entries()) {
+      act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+      expect(bar().hasAttribute("data-menu")).toBe(true);
+      expect(bar().style.top).toBe(rest);
+      act(() => kinds()[index]!.click());
+      expect(bar().dataset.mode).toBe(mode);
+      expect(bar().style.top).toBe(rest);
+    }
+    expect(bar().hasAttribute("data-sheet")).toBe(true);
+    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    await press("Escape");
+    expect(bar().hasAttribute("data-menu")).toBe(false);
+    expect(bar().style.top).toBe(rest);
+    await press("Escape");
+    expect(bar().dataset.mode).toBeUndefined();
+    expect(bar().style.top).toBe(rest);
+  });
+
+  it("rises once something is typed, stays up through the kind selector and an emptied field, and comes back on Escape", async () => {
+    drawBlank();
+    await focus();
+    const rest = bar().style.top;
+    type("fern");
+    const up = bar().style.top;
+    expect(up).not.toBe(rest);
+    type("");
+    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    act(() => host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")[2]!.click());
+    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    act(() => host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")[0]!.click());
+    expect(bar().dataset.mode).toBeUndefined();
+    expect(bar().style.top).toBe(up);
+    await press("Escape");
+    expect(bar().style.top).toBe(rest);
+  });
+
+  it("rises for what is at hand on ArrowDown, and Escape puts all of it away", async () => {
+    drawBlank();
+    await focus();
+    const rest = bar().style.top;
+    await press("ArrowDown");
+    expect(rows().length).toBeGreaterThan(1);
+    expect(bar().style.top).not.toBe(rest);
+    await press("Escape");
+    expect(bar().hasAttribute("data-sheet")).toBe(false);
+    expect(bar().style.top).toBe(rest);
+  });
+
   it("lists the kinds for a colon and sets the one chosen", async () => {
     drawBlank();
     type(":");

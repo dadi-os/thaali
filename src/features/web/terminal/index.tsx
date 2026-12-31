@@ -4,19 +4,22 @@ import { isMeshOnline } from "../../../shared/api";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { useMenuAction, runMenuAction } from "../../../shared/desktop/menu";
 import type { ActionList } from "../../../shared/interaction/actions";
+import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import { FADE } from "../../../shared/motion";
 import { AgentName } from "../../../shared/ui/AgentName";
 import { Button, IconButton } from "../../../shared/ui/Button";
+import { NOTE_MS, note } from "../../../contexts/note";
 import { pushToast } from "../../../contexts/toasts";
 import { setOpenTab } from "../../../contexts/webTab";
 import type { NasWebTab } from "../../../types/nas";
 import { webOutbox } from "../data/webOutbox";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { copyTabLink } from "../actions";
+import { cancelsWork, CLOSE_TAB_CHORD, copyTabLink, DELETE_TAB_CHORD } from "../actions";
 import { StageDisplay, StageRight, useStageHost } from "../command/stage";
 import { webErrorType } from "../../../shared/api/nas/web";
 import { places } from "../file/places";
+import { leaveTab } from "../paging";
 import { Loading, Notice } from "../file/Notice";
 import { useInterrupt } from "../viewer/interrupt";
 import { tilde } from "../../../shared/lib/content/fileLink";
@@ -24,7 +27,7 @@ import { tabName, folderIdOf, isSystemOwned } from "../tree";
 import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
 import { HELPER_WORD, helperOf, helperTask } from "./helper";
-import { openPty } from "./link";
+import { cancelCommand, offerInput, openPty } from "./link";
 import type { ScreenControls } from "./Screen";
 import { useLinkOpener } from "./useLinkOpener";
 import type { NasWebTree } from "../../../types/nas";
@@ -33,8 +36,6 @@ const Screen = lazy(() => import("./Screen").then((module) => ({ default: module
 
 const encoder = new TextEncoder();
 
-/** Ctrl-W is the shell's delete-word where Ctrl is the chord key, so only a Mac gives the terminal Close Tab on its own key. */
-const isMac = navigator.platform.startsWith("Mac");
 
 /** Props of {@link TerminalTab}. */
 export type TerminalTabProps = {
@@ -86,7 +87,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const close = () =>
     void web
       .deleteTab(tab)
-      .then(() => setOpenTab(null))
+      .then(() => leaveTab(tab, tree))
       .catch(failed("Couldn’t end the shell"));
   const startAnother = () => {
     void web
@@ -97,7 +98,26 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       })
       .catch(failed("Couldn’t start a new terminal"));
   };
-  const hide = () => (places.hide(tab.id), setOpenTab(null));
+  useEffect(() => offerInput(tab.id, (bytes) => attachment.input(bytes)), [attachment, tab.id]);
+  const asked = useRef(0);
+  /**
+   * Closes the tab: what the shell is running is cancelled, the tab is parked here and the shell stays. A running command is cancelled only by a second press while the note that asks for it stands.
+   * A helper's shell is never closed from here: Close Tab only hides it (see `useTabKeys`).
+   */
+  const park = () => {
+    if (mine && cancelsWork(tab) !== undefined) {
+      const now = Date.now();
+      if (now - asked.current >= NOTE_MS) {
+        asked.current = now;
+        note(`${shortcutLabel(CLOSE_TAB_CHORD)} again to cancel ${tab.terminal?.command ?? "what is running"}`);
+        return;
+      }
+      void cancelCommand(tab.id).catch(failed("Couldn’t cancel what is running"));
+    }
+    asked.current = 0;
+    places.hide(tab.id);
+    leaveTab(tab, tree, true);
+  };
   /** Sends the shell to `cwd`, from the bar. The box types the `cd` only while the shell is idle at its prompt; one that turns out to be running something is left alone and a terminal opens beside it. */
   const changeDir = async (cwd: string) => {
     try {
@@ -111,7 +131,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
     }
   };
   useStageHost({ go: (to) => (to.kind === "shell" ? changeDir(to.cwd) : undefined) });
-  useMenuAction("tab.close", hide, isMac);
+  useMenuAction("tab.close", park, mine);
   useEffect(() => places.show(tab.id), [tab.id]);
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
   useMenuAction("terminal.clear", () => controls.current?.clear());
@@ -122,7 +142,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       { id: "clear", label: "Clear screen", icon: "eraser", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, quick: true, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
       "separator" as const,
-      { id: "end", label: "End shell", icon: "power", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, run: close },
+      { id: "end", label: "End shell", icon: "power", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, ...(mine ? { shortcut: DELETE_TAB_CHORD } : {}), run: close },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [helper, task, tab.id, phase.phase],
@@ -182,7 +202,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
           </button>
         )}
         <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" title={size === null || !live ? undefined : `Terminal menu · ${size.cols}×${size.rows}`} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Close tab" shortcut="mod+w" iconSize={16} className="ml-1" onClick={hide} />
+        <IconButton icon="close" label="Close tab" shortcut={CLOSE_TAB_CHORD} iconSize={16} className="ml-1" onClick={park} />
       </StageRight>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {starting ? (

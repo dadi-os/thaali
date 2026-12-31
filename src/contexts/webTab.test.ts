@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getBlankPage, getOpenTab, openBlankPage, setOpenTab, subscribeOpenTab } from "./webTab";
+import { getBlankPage, getOpenTab, openBlankPage, resetOpenTab, setOpenTab, showPrevious, subscribeOpenTab } from "./webTab";
 
-afterEach(() => setOpenTab(null));
+afterEach(() => resetOpenTab());
 
 describe("the blank page", () => {
   it("takes the place of the open tab, which it is not one of", () => {
@@ -41,5 +41,34 @@ describe("the blank page", () => {
     expect(getBlankPage()).toBeNull();
     expect(getOpenTab()).toBe(to);
     expect(heard).toHaveBeenCalledOnce();
+  });
+});
+
+describe("going back from a tab that is hidden", () => {
+  const all = () => true;
+
+  it("shows the tabs that were on show before it, newest first, each once", () => {
+    for (const tab of ["p-a", "p-b", "p-c", "p-b"]) setOpenTab(tab);
+    expect(showPrevious("p-b", all)).toBe(true);
+    expect(getOpenTab()).toBe("p-c");
+    expect(showPrevious("p-c", all)).toBe(true);
+    expect(getOpenTab()).toBe("p-a");
+    expect(showPrevious("p-a", all)).toBe(false);
+    expect(getOpenTab()).toBe("p-a");
+  });
+
+  it("passes over a tab that is gone, and never comes back to the one hidden", () => {
+    for (const tab of ["q-a", "q-b", "q-c"]) setOpenTab(tab);
+    expect(showPrevious("q-c", (id) => id !== "q-b")).toBe(true);
+    expect(getOpenTab()).toBe("q-a");
+    expect(showPrevious("q-a", (id) => id.startsWith("q-"))).toBe(false);
+  });
+
+  it("leaves the blank page for the tab it came up over", () => {
+    setOpenTab("r-a");
+    openBlankPage("t-1", "w");
+    expect(showPrevious(null, (id) => id === "r-a")).toBe(true);
+    expect(getOpenTab()).toBe("r-a");
+    expect(getBlankPage()).toBeNull();
   });
 });

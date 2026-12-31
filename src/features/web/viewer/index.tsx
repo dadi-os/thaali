@@ -21,7 +21,6 @@ import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
 import { TabStage } from "../command/stage";
-import { useMenuAction } from "../../../shared/desktop/menu";
 import { useBlankKeys, useTabKeys } from "./useTabKeys";
 import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { TerminalTab } from "../terminal";
@@ -124,11 +123,10 @@ function TabKeys({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 }
 
 /**
- * The blank page has no surface of its own: the stage's bar over the leaves is the page. It is no tab, so there is nothing for Close Tab to close: the item is answered here and does nothing,
- * and never reaches anything behind it. Select, Next, Previous and Reopen work in the workspace it would make one in (see {@link useBlankKeys}).
+ * The blank page has no surface of its own: the stage's bar over the leaves is the page. It is no tab, so Close Tab and Delete Tab have nothing to act on and are dark; Hide Tab goes back to the
+ * tab that was on show before it, and Select, Next, Previous and Reopen work in the workspace it would make one in (see {@link useBlankKeys}).
  */
 function BlankSurface({ page, tree }: { page: Page; tree: NasWebTree }) {
-  useMenuAction("tab.close", () => undefined);
   useBlankKeys(page, tree);
   useTabSelect(visualTabs(tree, page.workspace));
   return <h1 className="sr-only">Blank tab</h1>;

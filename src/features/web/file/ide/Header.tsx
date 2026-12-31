@@ -5,6 +5,8 @@ import { crumbs } from "./model";
 import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
 import { runMenuAction } from "../../../../shared/desktop/menu";
 import type { ActionList } from "../../../../shared/interaction/actions";
+import { CLOSE_TAB_CHORD } from "../../actions";
+import { shortcutLabel } from "../../../../shared/interaction/shortcuts";
 import { IconButton } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import type { GitIndex } from "../git/status";
@@ -114,7 +116,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
             <InlineName value={renaming.name} label={renaming.kind === "folder" ? "Folder name" : "File name"} select={renaming.kind === "folder" ? "all" : "stem"} validate={(typed) => (typed.includes("/") ? "A name can’t contain a slash." : null)} onSubmit={naming.submit} onCancel={naming.cancel} className="font-semibold" />
           </span>
         ) : (
-          <nav ref={setTrail} aria-label="Path" title="Go to a file or folder (⌘⇧P)" className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-nowrap">
+          <nav ref={setTrail} aria-label="Path" title={`Go to a file or folder (${shortcutLabel("mod+shift+p")})`} className="flex min-w-0 flex-1 items-baseline overflow-hidden whitespace-nowrap">
             {skip > 0 ? (
               <span aria-hidden title={parts.slice(0, skip).map((part) => part.name).join("/")} className="cmd-disp__crumb">
                 …<span className="cmd-disp__slash">/</span>
@@ -146,7 +148,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
           </span>
         )}
         <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Close tab" shortcut="mod+w" iconSize={16} className="ml-1" onClick={closeTab} />
+        <IconButton icon="close" label="Close tab" shortcut={CLOSE_TAB_CHORD} iconSize={16} className="ml-1" onClick={closeTab} />
       </StageRight>
       <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
     </>

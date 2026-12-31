@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import leavesDark from "../../../assets/wallpaper/leaves-dark.png";
 import leavesLight from "../../../assets/wallpaper/leaves-light.png";
@@ -304,7 +304,7 @@ export function TabStage(props: TabStageProps) {
 
   return (
     <StageContext.Provider value={stage}>
-      <div ref={root} className="cmd-stage" data-kind={tab === null ? "blank" : tab.kind} data-arrive={arrive ? "" : undefined} data-blank-page={fresh ? "" : undefined}>
+      <div ref={root} className="cmd-stage" data-kind={tab === null ? "blank" : tab.kind} data-arrive={arrive ? "" : undefined} data-blank-page={fresh ? "" : undefined} style={fresh ? ({ "--cmd-under": `${Math.max(0, size.height - frame.top - frame.height)}px` } as CSSProperties) : undefined}>
         <div className="cmd-wall" aria-hidden>
           {size.width === 0 ? null : (
             <>

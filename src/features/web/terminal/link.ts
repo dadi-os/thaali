@@ -51,3 +51,28 @@ export const openPty: PtyOpener = async (tab, cols, rows, onEvent) => {
     throw refusalOf(error);
   }
 };
+
+/** Control-C, as the keyboard types it. */
+const CTRL_C = new Uint8Array([3]);
+
+/** The terminals on show, by tab: each types into its own attachment. */
+const typing = new Map<string, (bytes: Uint8Array) => boolean>();
+
+/** A terminal on show offers its attachment's input, so {@link cancelCommand} types there and opens no second attachment. Returns the function that withdraws it. */
+export function offerInput(tab: string, input: (bytes: Uint8Array) => boolean): () => void {
+  typing.set(tab, input);
+  return () => void (typing.get(tab) === input ? typing.delete(tab) : undefined);
+}
+
+/**
+ * Cancels what the shell of `tab` is running, as Control-C at its keyboard does: the shell and the tab stay. A terminal on show takes it through its own attachment;
+ * for one that is not, an attachment is opened for the one key and closed again. Rejects with a {@link PtyRefusal} when the shell cannot be reached.
+ */
+export async function cancelCommand(tab: string): Promise<void> {
+  if (typing.get(tab)?.(CTRL_C) === true) {
+    return;
+  }
+  const link = await openPty(tab, 80, 24, () => undefined);
+  link.input(CTRL_C);
+  link.close();
+}

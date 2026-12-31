@@ -19,7 +19,7 @@ function page(focused: { tagName: string; isContentEditable?: boolean } | null) 
     sent,
     execCommand,
     type: (trusted = true) => fire("input", { isTrusted: trusted, composedPath: () => [focused] }),
-    press: (handled = false) => fire("keydown", { isTrusted: true, key: "z", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, repeat: false, defaultPrevented: handled, preventDefault: () => undefined }),
+    press: (handled = false) => fire("keydown", { isTrusted: true, key: "z", metaKey: true, ctrlKey: false, shiftKey: false, altKey: false, getModifierState: () => false, repeat: false, defaultPrevented: handled, preventDefault: () => undefined }),
     menu: (name = "dadi-undo-s") => fire(name, {}),
   };
 }

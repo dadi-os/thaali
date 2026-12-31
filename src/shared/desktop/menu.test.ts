@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHORDS, MENU_ITEMS, UI_ACTION_IDS, UNDO_CHORD, chordOf } from "./menu";
+import { CHORDS, MENU_ITEMS, UI_ACTION_IDS, UNDO_CHORD, appOwnsChord, chordOf } from "./menu";
 import { PAGE_CHORDS } from "../../features/web/local/pageKeys";
 import { updateLight } from "./shell";
 
@@ -59,6 +59,24 @@ describe("the menu table", () => {
     expect(CHORDS.get("tab.copyLink")).toBe("mod+shift+c");
     expect(PAGE_CHORDS).toContain("mod+shift+c");
     expect([...CHORDS].filter(([, chord]) => chord === "mod+shift+c")).toHaveLength(1);
+  });
+
+  it("gives W to the tab alone: Hide, Close with Shift and Delete with Alt, and Close Window no chord, so no press of it can close the window", () => {
+    expect(CHORDS.get("tab.hide")).toBe("mod+w");
+    expect(CHORDS.get("tab.close")).toBe("mod+shift+w");
+    expect(CHORDS.get("tab.delete")).toBe("mod+alt+w");
+    for (const chord of ["mod+w", "mod+shift+w", "mod+alt+w"]) {
+      expect(PAGE_CHORDS).toContain(chord);
+      expect([...CHORDS].filter(([, held]) => held === chord)).toHaveLength(1);
+    }
+    expect(MENU_ITEMS.find((def) => def.id === "window.close")).toMatchObject({ native: true });
+    expect(MENU_ITEMS.find((def) => def.id === "window.close")?.accel).toBeUndefined();
+    expect(MENU_ITEMS.filter((def) => def.predefined?.includes("close"))).toEqual([]);
+    // Off a Mac `mod` is Ctrl: a terminal keeps Ctrl+W for its shell (delete a word) and hands over the chords with Shift and Alt.
+    expect(appOwnsChord("mod+w", true, false)).toBe(false);
+    expect(appOwnsChord("mod+shift+w", true, false)).toBe(true);
+    expect(appOwnsChord("mod+alt+w", true, false)).toBe(true);
+    expect(["mod+w", "mod+shift+w", "mod+alt+w"].map((chord) => appOwnsChord(chord, true, true))).toEqual([true, true, true]);
   });
 
   it("lists every browser chord of the menu among the chords a focused page hands back to the app", () => {

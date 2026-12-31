@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react";
+import { pressedKey } from "./shortcuts";
 
 /** Modifier bits of CDP's input events, which a captured key carries. */
 export const MODIFIER = { alt: 1, ctrl: 2, meta: 4, shift: 8 } as const;
@@ -49,7 +50,8 @@ export function routeKey(event: KeyFields, { mac, driving }: { mac: boolean; dri
     return { kind: "app", reason: "composing" };
   }
   const mod = modOf(event, mac);
-  const key = event.key.toLowerCase();
+  // Read as the shortcut matcher reads it, so a reserved chord held with Option (Delete Tab) is the app's too.
+  const key = pressedKey(event);
   if (mod && mac && OS_CHORDS.includes(key)) {
     return { kind: "app", reason: "os" };
   }

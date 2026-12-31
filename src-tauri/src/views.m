@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+#include <stdatomic.h>
 #include <stddef.h>
 
 /** Fades a page view in, from see-through to solid, with the interface's own easing. The view ends solid whatever interrupts the fade. */
@@ -125,4 +126,26 @@ bool thaali_undo_outside(void *mainWindow) {
   }
   [NSApp sendAction:@selector(undo:) to:nil from:nil];
   return true;
+}
+
+static _Atomic uint64_t presses = 0;
+
+/**
+ * Counts presses for `thaali_presses`: a key going down that is not a held key repeating, and a menu being opened. A menu item's key equivalent fires again for every repeat of a held key
+ * and the action it sends says nothing of that; the count read with the action does, since it only moves when something was pressed afresh.
+ */
+void thaali_watch_presses(void) {
+  [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+    if (!event.isARepeat) {
+      presses++;
+    }
+    return event;
+  }];
+  [NSNotificationCenter.defaultCenter addObserverForName:NSMenuDidBeginTrackingNotification object:nil queue:nil usingBlock:^(__unused NSNotification *note) {
+    presses++;
+  }];
+}
+
+uint64_t thaali_presses(void) {
+  return presses;
 }

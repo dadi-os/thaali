@@ -222,6 +222,7 @@ pub fn install(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         let refs: Vec<&dyn IsMenuItem<DynRuntime>> = tops.iter().map(|s| s as &dyn IsMenuItem<DynRuntime>).collect();
         app.set_menu(Menu::with_items(app, &refs)?)?;
     }
+    crate::views::watch_presses();
     app.on_menu_event(|app, event| run(app, event.id().as_ref()));
     Ok(())
 }
@@ -262,7 +263,7 @@ fn run(app: &AppHandle, id: &str) {
         "edit.undo" if crate::views::undo_outside_main(app) => Ok(()),
         _ => {
             let (action, arg) = id.split_once('|').map_or((id, None), |(a, b)| (a, Some(b)));
-            app.emit("menu-action", serde_json::json!({ "id": action, "arg": arg })).map_err(|e| e.to_string())
+            app.emit("menu-action", serde_json::json!({ "id": action, "arg": arg, "press": crate::views::presses() })).map_err(|e| e.to_string())
         }
     };
     if let Err(e) = result {

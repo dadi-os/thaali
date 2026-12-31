@@ -88,7 +88,12 @@ describe("action lists", () => {
     it("offers a terminal its own actions, and the page-only actions to pages only", () => {
       const terminal = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers);
       expect(ids(terminal)).toEqual(["update-pinned", "close", "delete"]);
-      expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell keeps running" });
+      expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell stays", quick: true });
+      // One that is running something says what closing costs, and asks first: closing cancels it.
+      const running = tabActions(withKinds, { ...withKinds.tabs.find((t) => t.id === "k1")!, terminal: { alive: true, busy: true, cwd: "/var/home/ankur", command: "npm run dev" } }, handlers, {}, true);
+      expect(find(running, "close")).toMatchObject({ detail: "Cancels what it is running and hides it here; the shell stays", confirm: "Press again to cancel it", quick: false, shortcut: "mod+shift+w" });
+      expect(find(running, "delete")).toMatchObject({ confirm: "Press again to end it", shortcut: "mod+alt+w" });
+      expect(find(terminal, "delete")?.shortcut).toBeUndefined();
       expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", detail: "Ends its shell", destructive: true });
       expect(ids(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers))).toEqual(["copy-url", "close", "delete"]);
     });

@@ -78,20 +78,29 @@ export function endsWork(tab: NasWebTab): string | undefined {
   return tab.kind === "terminal" && tab.terminal?.busy === true ? "Press again to end it" : undefined;
 }
 
+/** What closing a terminal tab asks first, when its shell is running something: closing cancels it, which cannot be taken back. Undefined when nothing is lost. */
+export function cancelsWork(tab: NasWebTab): string | undefined {
+  return tab.kind === "terminal" && tab.terminal?.busy === true ? "Press again to cancel it" : undefined;
+}
+
 /** What deleting a workspace erases for good, said under its armed row. */
 export function erases(tree: NasWebTree, workspace: NasWebWorkspace): string {
   const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspace.id).length;
   return tabs === 0 ? "Erases its sign-ins" : `Erases ${tabs === 1 ? "1 tab" : `${tabs} tabs`} and sign-ins`;
 }
 
+/** The chords of File ▸ Close Tab and Delete Tab, which act on the tab on show: its menus and buttons say them, and so does the ask before a running command is cancelled or a running shell ended. */
+export const CLOSE_TAB_CHORD = "mod+shift+w";
+export const DELETE_TAB_CHORD = "mod+alt+w";
+
 /** What closing a tab of each kind does, for its menu row. */
-const CLOSE_DETAIL: Record<string, string> = { file: "Hides it here; it stays where it was left", terminal: "Hides it here; the shell keeps running", session: "The helper carries on" };
+const CLOSE_DETAIL: Record<string, string> = { file: "Hides it here; it stays where it was left", terminal: "Hides it here; the shell stays", session: "The helper carries on" };
 
 /**
  * What can be done to a tab that no gesture does: a drag pins, unpins, reorders and files it (and moves it to another workspace), a click opens it and a
- * double-click takes a pinned tab home, so none of those is a menu row; Return to is, being the double-click's. `here` is where a file tab is now.
+ * double-click takes a pinned tab home, so none of those is a menu row; Return to is, being the double-click's. `here` is where a file tab is now, and `shown` whether the tab is the one on show, which the Close Tab and Delete Tab chords act on.
  */
-export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHandlers, here: Here = {}): ActionList {
+export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebActionHandlers, here: Here = {}, shown = false): ActionList {
   if (isSystemOwned(tree, tab.workspace_id)) {
     return agentTabActions(tab, handlers);
   }
@@ -102,9 +111,9 @@ export function tabActions(tree: NasWebTree, tab: NasWebTab, handlers: WebAction
     ...(tier === "pinned" && (web || tab.kind === "file" || tab.kind === "terminal") ? [{ id: "update-pinned", label: "Update pinned tab", detail: web ? "The page it is on becomes its bookmark" : "Where it is now becomes its home", icon: "thumbtack" as const, disabledReason: web && pinUpdateCase(tab) === "current" ? "Already at its pinned address" : undefined, run: () => handlers.updatePinned(tab) }] : []),
     "separator",
     ...(web ? [{ id: "copy-url", label: "Copy address", icon: "copy" as const, disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: () => copyAddress(tab.url) }, "separator" as const] : []),
-    ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: "Unloads the page; the tab stays where it was left", icon: "close" as const, quick: true, run: () => handlers.closeTab(tab) }] : []),
-    ...(!web && (tab.kind === "file" || tab.kind === "terminal") ? [{ id: "close", label: "Close tab", detail: CLOSE_DETAIL[tab.kind], icon: "close" as const, quick: true, run: () => handlers.closeTab(tab) }] : []),
-    { id: "delete", label: "Delete tab", detail: tab.kind === "terminal" ? "Ends its shell" : undefined, icon: "trash", destructive: true, confirm: endsWork(tab), run: () => handlers.deleteTab(tab) },
+    ...(web && tab.state !== "frozen" ? [{ id: "close", label: "Close tab", detail: "Unloads the page; the tab stays where it was left", icon: "close" as const, quick: true, ...(shown ? { shortcut: CLOSE_TAB_CHORD } : {}), run: () => handlers.closeTab(tab) }] : []),
+    ...(!web && (tab.kind === "file" || tab.kind === "terminal") ? [{ id: "close", label: "Close tab", detail: cancelsWork(tab) === undefined ? CLOSE_DETAIL[tab.kind] : "Cancels what it is running and hides it here; the shell stays", icon: "close" as const, quick: cancelsWork(tab) === undefined, confirm: cancelsWork(tab), ...(shown ? { shortcut: CLOSE_TAB_CHORD } : {}), run: () => handlers.closeTab(tab) }] : []),
+    { id: "delete", label: "Delete tab", detail: tab.kind === "terminal" ? "Ends its shell" : undefined, icon: "trash", destructive: true, confirm: endsWork(tab), ...(shown ? { shortcut: DELETE_TAB_CHORD } : {}), run: () => handlers.deleteTab(tab) },
   ]);
 }
 

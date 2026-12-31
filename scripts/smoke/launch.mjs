@@ -115,6 +115,31 @@ const title = await evaluate("document.title");
 if (title !== "Dadi") fail(`the UI document title is ${JSON.stringify(title)}, expected "Dadi"`);
 console.log(`ok: UI rendered, title ${title}`);
 
+// Hide Tab, Close Tab and Delete Tab are Cmd/Ctrl+W, with Shift and with Alt. With no tab on show none has anything to act on, and none may reach the engine's own
+// Close Tab or Close Window: the app keeps running and its window stays up. Skipped where the window is not drawn to begin with (a locked or sleeping screen).
+{
+  const mod = process.platform === "darwin" ? 4 : 2;
+  const shown = () => evaluate("document.visibilityState");
+  if ((await shown()) === "visible") {
+    const ws = new WebSocket(ui.webSocketDebuggerUrl);
+    await new Promise((resolve, reject) => ((ws.onopen = resolve), (ws.onerror = reject)));
+    let sent = 0;
+    for (const [extra, name] of [[0, "W"], [8, "Shift+W"], [1, "Alt+W"]]) {
+      for (const type of ["rawKeyDown", "keyUp"]) {
+        ws.send(JSON.stringify({ id: ++sent, method: "Input.dispatchKeyEvent", params: { type, key: extra === 8 ? "W" : "w", code: "KeyW", windowsVirtualKeyCode: 87, nativeVirtualKeyCode: 87, modifiers: mod | extra } }));
+      }
+      await sleep(1500);
+      if (exited) fail(`the app exited (${JSON.stringify(exited)}) on ${process.platform === "darwin" ? "Cmd" : "Ctrl"}+${name}`);
+      if (!(await uiTarget())) fail(`the UI page is gone after ${process.platform === "darwin" ? "Cmd" : "Ctrl"}+${name}`);
+      if ((await shown()) !== "visible") fail(`the window was closed or hidden by ${process.platform === "darwin" ? "Cmd" : "Ctrl"}+${name}`);
+    }
+    ws.close();
+    console.log("ok: Cmd/Ctrl+W, with Shift and with Alt, leave the window up");
+  } else {
+    console.log("note: the window is not drawn here, so the tab chords were not pressed");
+  }
+}
+
 const call = (cmd, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then((v) => JSON.stringify(v ?? null))`);
 // The engine warms with the app: a named workspace gets its spare page and sign-in state without any tab asking.
 const warmStarted = Date.now();

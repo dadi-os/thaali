@@ -1,11 +1,14 @@
 import { undoLast } from "../../../contexts/undo";
-import { UNDO_CHORD } from "../../../shared/desktop/menu";
+import { noteKeyReleased, UNDO_CHORD } from "../../../shared/desktop/menu";
 
 /** The combinations that are the browser's and not the page's, pressed while a page has focus. The same list is `PAGE_CHORDS` in `browser.rs`. */
 export const PAGE_CHORDS = [
-  "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
+  "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+w", "mod+alt+w", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
   "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
+
+/** What a page or an overlay sends when the key of a chord it sent comes up: the press is over (`noteKeyReleased`). */
+export const KEY_UP = "up";
 
 /**
  * Runs a browser chord pressed while a page had focus as a press in the app's own window, so the shortcuts bound with `useShortcut` stay the only table.
@@ -17,10 +20,14 @@ export function replayPageKey(combo: string): void {
     void undoLast();
     return;
   }
+  if (combo === KEY_UP) {
+    noteKeyReleased();
+    return;
+  }
   const mac = navigator.platform.startsWith("Mac");
   const parts = combo.split("+");
   const mod = parts.includes("mod");
   const ctrl = parts.includes("ctrl");
   const key = parts[parts.length - 1] === "tab" ? "Tab" : parts[parts.length - 1]!;
-  window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: mac && mod, ctrlKey: mac ? ctrl : mod || ctrl, shiftKey: parts.includes("shift"), cancelable: true }));
+  window.dispatchEvent(new KeyboardEvent("keydown", { key, metaKey: mac && mod, ctrlKey: mac ? ctrl : mod || ctrl, shiftKey: parts.includes("shift"), altKey: parts.includes("alt"), cancelable: true }));
 }

@@ -238,7 +238,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   }, [focus, hero, touched, listed, text, here, tab?.terminal?.command, siblings, away, workspace, spaces, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek, room]);
 
   // The same text answered again (the box landed, the mirror moved): rows down to the cursor stay where they are.
-  const listKey = `${listed ?? ""}|${text}`;
+  // What is at hand, shown for ArrowDown on the empty bar, is another list than the empty bar's none: putting it away keeps no row of it.
+  const listKey = `${listed ?? ""}|${peek ? "at hand" : ""}|${text}`;
   const held = useRef<{ key: string; rows: BarRow[]; fresh: Set<string> }>({ key: "", rows: [], fresh: new Set() });
   const activeNow = useRef(active);
   activeNow.current = active;
@@ -296,7 +297,14 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const arriving = loading && (loaded ?? 0) < 1;
   const progress = useProgress(asking || indexing || arriving, indexing && !asking ? files.read : arriving && !asking ? loaded : null);
   const open = focus && !menu && (rows.length > 0 || none !== null);
-  const lifted = hero && (open || menu || typed || mode !== null);
+  // The bar rises to make room for its list when the keyboard asks for one (something typed, ArrowDown on the empty bar), and stays up until it is cleared with Escape or left empty.
+  // The kind selector never moves it: the pointer is on the bar then, so the menu, and the list of a kind picked from it, come out where the bar stands.
+  const [risen, setRisen] = useState(false);
+  const rising = hero && (typed || peek);
+  if (rising ? !risen : risen && !focus && mode === null) {
+    setRisen(rising);
+  }
+  const lifted = rising || risen;
   useEffect(() => onLift(lifted), [lifted, onLift]);
   const idle = hero && !typed && mode === null && !menu && !open;
   // The grammar's line comes out from under the bar once the bar is up, on the blank page's first frame too: it is never simply there.
@@ -594,10 +602,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         setMenu(false);
       } else if (armed !== null) {
         setArmed(null);
-      } else if (hero && (typed || mode !== null || peek)) {
+      } else if (hero && (typed || mode !== null || peek || risen)) {
         setText("");
         setMode(null);
         setPeek(false);
+        setRisen(false);
         setActive(0);
       } else if (!hero) {
         rest(false);

@@ -44,7 +44,7 @@ vi.mock("motion/react", async (original) => {
 vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey: vi.fn() }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
-import { getBlankPage, getOpenTab, openBlankPage, setOpenTab } from "../../../contexts/webTab";
+import { getBlankPage, getOpenTab, openBlankPage, resetOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { runMenuAction, useMenuAction } from "../../../shared/desktop/menu";
 import { rememberClosed } from "../local/store";
 import { PageRegion } from "./index";
@@ -53,10 +53,10 @@ const file = fixtureTab("t-file", "w", 0, false, "notes.md", "", { kind: "file",
 const pinned = fixtureTab("t-pinned", "w", 0, true, "Pinned", "https://pinned.fernway.example/", { where: "local", state: "frozen" });
 const loose = fixtureTab("t-loose", "w", 1, false, "Loose", "https://loose.fernway.example/", { where: "local", state: "frozen" });
 
-/** What would answer Close Tab if the blank page let it through. */
+/** What would answer Hide Tab if the blank page let it through. */
 const behind = vi.fn();
 function Behind() {
-  useMenuAction("tab.close", behind);
+  useMenuAction("tab.hide", behind);
   return null;
 }
 
@@ -71,16 +71,12 @@ const run = async (id: string) => {
   return answered;
 };
 
-beforeEach(async () => {
-  asked.length = 0;
-  behind.mockClear();
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [pinned, file, loose] };
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-  await act(async () =>
+let client: QueryClient;
+/** Draws the region, again after the tree the box holds has changed. */
+const draw = () =>
+  act(async () =>
     root.render(
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={client}>
         <MemoryRouter>
           <Behind />
           <PageRegion />
@@ -88,9 +84,19 @@ beforeEach(async () => {
       </QueryClientProvider>,
     ),
   );
+
+beforeEach(async () => {
+  asked.length = 0;
+  behind.mockClear();
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [pinned, file, loose] };
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  client = new QueryClient();
+  await draw();
 });
 afterEach(async () => {
-  await act(async () => setOpenTab(null));
+  await act(async () => resetOpenTab());
   act(() => root.unmount());
   host.remove();
 });
@@ -110,13 +116,44 @@ describe("the blank page in the page region", () => {
     expect(asked).toEqual([]);
   });
 
-  it("answers Close Tab by doing nothing: the page stays, so do the tabs, and nothing behind it hears", async () => {
+  it("goes back on Hide Tab to the tab that was on show before it, and closes nothing", async () => {
+    await act(async () => setOpenTab("t-file"));
+    expect(await run("tab.new")).toBe(true);
+    asked.length = 0;
+    expect(await run("tab.hide")).toBe(true);
+    expect(behind).not.toHaveBeenCalled();
+    expect(getBlankPage()).toBeNull();
+    expect(getOpenTab()).toBe("t-file");
+    expect(held.tree.tabs.map((tab) => tab.id)).toEqual(["t-pinned", "t-file", "t-loose"]);
+    expect(asked.filter((name) => /create|delete|close/i.test(name))).toEqual([]);
+  });
+
+  it("with no tab to go back to answers Hide Tab by doing nothing: the page stays, so do the tabs, and nothing behind it hears", async () => {
     await blank();
-    expect(await run("tab.close")).toBe(true);
+    expect(await run("tab.hide")).toBe(true);
     expect(behind).not.toHaveBeenCalled();
     expect(getBlankPage()).toMatchObject({ id: "t-blank", workspace: "w" });
     expect(host.querySelector("[data-blank-page]")).not.toBeNull();
     expect(held.tree.tabs.map((tab) => tab.id)).toEqual(["t-pinned", "t-file", "t-loose"]);
+    expect(asked).toEqual([]);
+  });
+
+  it("stays when the tab that was on show before it is gone since", async () => {
+    await act(async () => setOpenTab("t-loose"));
+    expect(await run("tab.new")).toBe(true);
+    held.tree = { ...held.tree, tabs: [pinned, file] };
+    await draw();
+    expect(await run("tab.hide")).toBe(true);
+    expect(behind).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBeNull();
+    expect(host.querySelector("[data-blank-page]")).not.toBeNull();
+  });
+
+  it("has nothing for Close Tab or Delete Tab to act on", async () => {
+    await blank();
+    expect(await run("tab.close")).toBe(false);
+    expect(await run("tab.delete")).toBe(false);
+    expect(host.querySelector("[data-blank-page]")).not.toBeNull();
     expect(asked).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
-import { neighbourAfterClose } from "../paging";
+import { leaveTab } from "../paging";
 import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
 import { setOpenTab } from "../../../contexts/webTab";
@@ -14,7 +14,7 @@ import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import type { NasWebDownload, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { folderIdOf, isSystemOwned, siblingsOf, visualTabs } from "../tree";
+import { folderIdOf, isSystemOwned, siblingsOf } from "../tree";
 import { useStageHost } from "../command/stage";
 import { WebHead } from "../command/WebHead";
 import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, stepZoom, zoomTo, type Size, type View } from "./fit";
@@ -58,7 +58,6 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 
   const working = tab.driving !== undefined;
   const blocked = working ? "A helper is working in this tab" : prompt !== undefined ? "Answer the page’s question first" : tab.state === "waking" ? "The tab is waking" : tab.state !== "live" ? "Wake the tab first" : null;
-  const siblings = owned ? [] : visualTabs(tree, tab.workspace_id);
   const [openedAt] = useState(() => Date.now());
   const poster = !isMeshOnline(connection) ? null : tab.state === "live" ? nas.web.liveSnapshotUrl(tab.id, openedAt) : tab.snapshot_version > 0 ? nas.web.snapshotUrl(tab.id, tab.snapshot_version) : null;
 
@@ -78,13 +77,12 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   };
   const step = (action: "back" | "forward" | "reload" | "stop") => void navigate({ action });
   const closeTab = async () => {
-    const next = neighbourAfterClose(siblings, tab.id);
     const closed = await actions.closeTab(tab.id).catch((error) => {
       pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
       return false;
     });
     if (closed) {
-      setOpenTab(next);
+      leaveTab(tab, tree, true);
     }
   };
 

@@ -9,7 +9,16 @@ export function matchesShortcut(event: KeyboardEvent, combo: string): boolean {
   const mac = navigator.platform.startsWith("Mac");
   // `ctrl` is the Control key itself (Ctrl+Tab); `mod` is Command on a Mac and Control elsewhere.
   const modOk = mac ? event.metaKey === wantsMod && event.ctrlKey === wantsCtrl : event.ctrlKey === (wantsMod || wantsCtrl);
-  return modOk && event.shiftKey === parts.includes("shift") && event.altKey === parts.includes("alt") && event.key.toLowerCase() === key;
+  // AltGr reads as Control with Alt on Windows: that is typing, never a combination.
+  if (event.altKey && event.getModifierState?.("AltGraph") === true) {
+    return false;
+  }
+  return modOk && event.shiftKey === parts.includes("shift") && event.altKey === parts.includes("alt") && pressedKey(event) === key;
+}
+
+/** The key of a press as a combination names it. With Alt (Option) held a letter key types another character (Option+W is ∑ on a Mac), so the letter is read from the key's place on the keyboard. */
+export function pressedKey(event: Pick<KeyboardEvent, "key" | "code" | "altKey">): string {
+  return event.altKey && /^Key[A-Z]$/.test(event.code ?? "") ? event.code.slice(3).toLowerCase() : event.key.toLowerCase();
 }
 
 /** Whether a key press is going into a text field, where a plain letter is text and not a shortcut. */
@@ -41,8 +50,8 @@ export function useShortcut(combo: string, handler: () => void, options: { unles
   }, [combo, unlessTyping]);
 }
 
-/** Like {@link useShortcut} for a set of combinations: `handler` hears which one was pressed. The default action is prevented. A `claim` that answers false leaves the press alone, for a surface that wants the key itself. */
-export function useChords(combos: readonly string[], handler: (combo: string) => void, claim?: (combo: string, event: KeyboardEvent) => boolean): void {
+/** Like {@link useShortcut} for a set of combinations: `handler` hears which one was pressed, and the event, whose `repeat` says the key is being held. The default action is prevented. A `claim` that answers false leaves the press alone, for a surface that wants the key itself. */
+export function useChords(combos: readonly string[], handler: (combo: string, event: KeyboardEvent) => void, claim?: (combo: string, event: KeyboardEvent) => boolean): void {
   const latest = useRef(handler);
   latest.current = handler;
   const claimed = useRef(claim);
@@ -52,7 +61,7 @@ export function useChords(combos: readonly string[], handler: (combo: string) =>
       const combo = combos.find((c) => matchesShortcut(event, c));
       if (combo !== undefined && claimed.current?.(combo, event) !== false) {
         event.preventDefault();
-        latest.current(combo);
+        latest.current(combo, event);
       }
     };
     window.addEventListener("keydown", onKeyDown);

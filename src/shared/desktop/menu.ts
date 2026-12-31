@@ -67,6 +67,32 @@ let ready = false;
 let scheduled = false;
 const lastRun = new Map<string, { at: number; from: MenuSource }>();
 
+/**
+ * The items a held key never repeats: Hide Tab, Close Tab and Delete Tab act on the tab on show, and each press of them is one tab's, so a key held down is one press however long it is held.
+ * It is also why a second press that confirms something (cancelling what a shell runs, ending a shell) is always a press made after a release, whatever the key-repeat delay.
+ */
+const ONCE_A_PRESS: ReadonlySet<string> = new Set(["tab.hide", "tab.close", "tab.delete"]);
+
+/** How a press came about, for the {@link ONCE_A_PRESS} items. */
+export interface MenuPress {
+  /** A key event's `repeat`: the key is being held down. */
+  held?: boolean;
+  /** From the Mac's menu (`menu.rs`): a number that changes with every key pressed afresh and every menu opened, and stays while a key is held. */
+  press?: number;
+}
+
+/**
+ * A key that ran one of the {@link ONCE_A_PRESS} items is still down, as far as the app has seen. Off a Mac the native menu repeats an accelerator while its key is held and says nothing of it,
+ * so what it sends while this is set is that key and is dropped; a click in the menu comes with no key down.
+ */
+let keyDown = false;
+let lastPress: number | undefined;
+
+/** A key came up, in the app's window or in a page that sent a chord: the press is over. */
+export function noteKeyReleased(): void {
+  keyDown = false;
+}
+
 /** The same action pressed twice within this long is one press: a chord reaches both the native menu and the page's key listener. */
 const REPEAT_MS = 200;
 
@@ -138,11 +164,24 @@ export function useMenuActions(ids: readonly string[], run: (id: string) => void
 /**
  * Runs the newest enabled handler of `id`. Returns whether there is one. A repeat within {@link REPEAT_MS} is dropped, except that
  * Undo drops only the other source's copy of a press: every further Cmd+Z from the same source takes back one more step.
+ * `how` tells a held key from a press: the {@link ONCE_A_PRESS} items never run for a key that is held, whichever way it arrives.
  */
-export function runMenuAction(id: string, arg?: string, now = Date.now(), from: MenuSource = "page"): boolean {
+export function runMenuAction(id: string, arg?: string, now = Date.now(), from: MenuSource = "page", how: MenuPress = {}): boolean {
   const handler = [...(handlers.get(id) ?? [])].reverse().find((h) => h.enabled);
   if (handler === undefined) {
     return false;
+  }
+  if (ONCE_A_PRESS.has(id)) {
+    if (from === "menu") {
+      if (how.press === undefined ? keyDown : how.press === lastPress) {
+        return true;
+      }
+      lastPress = how.press;
+    } else if (how.held === true) {
+      return true;
+    } else {
+      keyDown = true;
+    }
   }
   const key = `${id}\u0000${arg ?? ""}`;
   const last = lastRun.get(key);
@@ -154,10 +193,10 @@ export function runMenuAction(id: string, arg?: string, now = Date.now(), from: 
   return true;
 }
 
-/** Runs the handler for a pressed chord. Returns whether a handler ran. */
-export function runChord(combo: string): boolean {
+/** Runs the handler for a pressed chord. Returns whether a handler ran. `held` is the key event's `repeat`: the key is being held down. */
+export function runChord(combo: string, held = false): boolean {
   const ids = [...CHORDS].filter(([, chord]) => chord === combo).map(([id]) => id);
-  return ids.some((id) => runMenuAction(id));
+  return ids.some((id) => runMenuAction(id, undefined, Date.now(), "page", { held }));
 }
 
 /** Sets the rows of a list submenu (`agents`). */
@@ -195,8 +234,8 @@ export async function listenMenu(): Promise<() => void> {
     return () => undefined;
   }
   const { listen } = await import("@tauri-apps/api/event");
-  return listen<{ id: string; arg: string | null }>("menu-action", (event) => {
-    if (!runMenuAction(event.payload.id, event.payload.arg ?? undefined, Date.now(), "menu")) {
+  return listen<{ id: string; arg: string | null; press: number | null }>("menu-action", (event) => {
+    if (!runMenuAction(event.payload.id, event.payload.arg ?? undefined, Date.now(), "menu", { press: event.payload.press ?? undefined })) {
       logLine("warn", `menu item ${event.payload.id} had no handler`, "menu_action_unhandled");
     }
   });

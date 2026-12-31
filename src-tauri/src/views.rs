@@ -12,11 +12,34 @@ use std::ffi::c_void;
 unsafe extern "C" {
     fn thaali_view_fade_in(view: *mut c_void, seconds: f64);
     fn thaali_undo_outside(main_window: *mut c_void) -> bool;
+    fn thaali_watch_presses();
+    fn thaali_presses() -> u64;
     fn thaali_overlay_shape(view: *mut c_void, shapes: *const f64, count: usize, shadow_opacity: f64, shadow_blur: f64, shadow_y: f64);
 }
 
 /// One card of an overlay in its view's own coordinates (origin top left): x, y, width, height, corner radius, opacity.
 pub(crate) type Card = [f64; 6];
+
+/// Starts counting presses for [`presses`]. Called once, on the main thread, when the menu is installed.
+pub(crate) fn watch_presses() {
+    #[cfg(target_os = "macos")]
+    unsafe {
+        thaali_watch_presses()
+    }
+}
+
+/// A number that changes with every key pressed afresh and every menu opened, and stays the same while a key is held and repeats. It goes with each menu action, so the page can tell
+/// an accelerator repeating under a held key from a second press, which the menu itself does not say. `None` where the platform's menu is not watched (Linux, Windows).
+pub(crate) fn presses() -> Option<u64> {
+    #[cfg(target_os = "macos")]
+    {
+        Some(unsafe { thaali_presses() })
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        None
+    }
+}
 
 /// When a window other than the main one is key (a sign-in popup, DevTools), sends it the standard `undo:` action and answers true. Main thread only.
 pub(crate) fn undo_outside_main(app: &AppHandle) -> bool {

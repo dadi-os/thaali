@@ -16,3 +16,14 @@ if (typeof window !== "undefined" && typeof globalThis.localStorage?.getItem !==
   };
   Object.defineProperty(globalThis, "localStorage", { value: memory, configurable: true });
 }
+
+/**
+ * happy-dom answers `getModifierState("AltGraph")` with `altKey`, so every Alt chord would read as AltGr, which the shortcut matcher takes for typing.
+ * A browser reports AltGraph only for that key: here it is true only for an event made with `modifierAltGraph`.
+ */
+if (typeof KeyboardEvent !== "undefined") {
+  const real = KeyboardEvent.prototype.getModifierState;
+  KeyboardEvent.prototype.getModifierState = function (this: KeyboardEvent & { modifierAltGraph?: boolean }, key: string): boolean {
+    return key === "AltGraph" ? this.modifierAltGraph === true : real.call(this, key);
+  };
+}

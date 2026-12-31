@@ -34,8 +34,10 @@
         { "id": "tab.focusAddress", "text": "Focus Address Bar", "accel": "CmdOrCtrl+Shift+P" },
         { "separator": true },
         { "id": "file.save", "text": "Save", "accel": "CmdOrCtrl+S" },
-        { "id": "tab.close", "text": "Close Tab", "accel": "CmdOrCtrl+W" },
-        { "id": "window.close", "text": "Close Window", "accel": "CmdOrCtrl+Shift+W", "native": true },
+        { "id": "tab.hide", "text": "Hide Tab", "accel": "CmdOrCtrl+W" },
+        { "id": "tab.close", "text": "Close Tab", "accel": "CmdOrCtrl+Shift+W" },
+        { "id": "tab.delete", "text": "Delete Tab", "accel": "CmdOrCtrl+Alt+W" },
+        { "id": "window.close", "text": "Close Window", "native": true },
         { "id": "tab.reopen", "text": "Reopen Closed Tab", "accel": "CmdOrCtrl+Shift+T" },
         { "separator": true },
         { "id": "tab.print", "text": "Print…", "accel": "CmdOrCtrl+P" }

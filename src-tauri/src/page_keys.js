@@ -9,13 +9,15 @@
   // An element shown full screen (a video) is told to the app, which gives this page the whole window for as long; the nonce is why a page cannot claim it by calling the binding.
   document.addEventListener("fullscreenchange", () => bind(JSON.stringify({ t: "fullscreen", on: document.fullscreenElement !== null, n: nonce })));
   window.addEventListener("keydown", (event) => {
-    if (!event.isTrusted || event.isComposing || event.altKey) return;
-    const key = event.key.toLowerCase();
+    // AltGr reads as Control with Alt on Windows: that is typing, never a chord.
+    if (!event.isTrusted || event.isComposing || event.getModifierState("AltGraph")) return;
+    // With Alt (Option) held a letter key types another character, so the letter is read from the key's place.
+    const key = event.altKey && /^Key[A-Z]$/.test(event.code) ? event.code.slice(3).toLowerCase() : event.key.toLowerCase();
     // Ctrl+Tab is Control on every platform; every other chord is Command on a Mac and Control elsewhere, alone.
     const tabbing = key === "tab" && event.ctrlKey && !event.metaKey;
     const modded = mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
     if (!tabbing && !modded) return;
-    const combo = (tabbing ? "ctrl+" : "mod+") + (event.shiftKey ? "shift+" : "") + key;
+    const combo = (tabbing ? "ctrl+" : "mod+") + (event.altKey ? "alt+" : "") + (event.shiftKey ? "shift+" : "") + key;
     if (!chords.includes(combo)) return;
     // Copy Tab Address is the app's only while no text is selected in a field of the page: with a selection, the page's own copy is wanted.
     if (combo === "mod+shift+c") {
@@ -26,7 +28,17 @@
     }
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (!event.repeat) bind(JSON.stringify({ t: "key", key: combo, n: nonce }));
+    if (!event.repeat) {
+      pressed = true;
+      bind(JSON.stringify({ t: "key", key: combo, n: nonce }));
+    }
+  }, true);
+  // A held key is one press: its repeats are swallowed above and never sent. The app is told when the key of a chord comes up, which is what ends the press.
+  let pressed = false;
+  window.addEventListener("keyup", (event) => {
+    if (!event.isTrusted || !pressed) return;
+    pressed = false;
+    bind(JSON.stringify({ t: "key", key: "up", n: nonce }));
   }, true);
   // Cmd/Ctrl+Z is the page's: text undo, an editor, a canvas app. It goes to the app, which takes back its own last action, only when nothing in the page
   // could use it: no field that has been typed in or frame has focus (a custom element may hold one in a closed shadow root), and no handler of the page took the key.
