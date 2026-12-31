@@ -4,7 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { nas } from "../../../shared/api";
-import type { DragGhost } from "../../../shared/interaction/useDragReorder";
+import { dragProps } from "../../../shared/interaction/drag";
+import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
 import { useColorScheme } from "../../../shared/hooks/useThemeTokens";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
 import type { ActionList } from "../../../shared/interaction/actions";
@@ -20,21 +21,13 @@ import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { homeOf, isAway, type Here } from "../pin";
 import type { NudgeWay } from "../actions";
 import { places } from "../file/places";
-import { tabName } from "../tree";
+import { tabName, tabTitle } from "../tree";
 import type { TipLines } from "./tips";
-import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
+import type { LinkPayload } from "../../../shared/interaction/drag";
+import { dropKey, type DragKind } from "./drag";
 import { useDarkGlyph } from "./iconTone";
 import { plainOf } from "../kinds";
 import { markPlan } from "./tabMark";
-
-/** What a row needs of the drag in progress. */
-export type RowDrag = {
-  ghost: DragGhost<DropTarget> | null;
-  onPointerDown: (event: React.PointerEvent<HTMLElement>, id: string, label: string) => void;
-  /** The mark this row gets from the drag, or none. */
-  markOf: (kind: DropKind, id: string) => RowMark;
-  wasDragged: () => boolean;
-};
 
 /** Moves the focused row from the keyboard (see {@link NudgeWay}). */
 export type Nudge = (way: NudgeWay) => void;
@@ -50,12 +43,10 @@ export const nudgeOnKey = (nudge: Nudge) => (event: React.KeyboardEvent<HTMLElem
   }
 };
 
-export const dragAttrs = (drag: RowDrag, kind: DropKind, id: string, label: string) => ({
+/** What makes a row of the sidebar both a thing to carry and a target: its key as each, and the press that starts its drag (see `shared/interaction/drag`). A tab is also a link, for a composer or an agent. */
+export const dragAttrs = (kind: DragKind, id: string, label: string, link?: LinkPayload) => ({
   "data-drop": dropKey(kind, id),
-  "data-edge": drag.markOf(kind, id).edge,
-  "data-hot": drag.markOf(kind, id).hot === true ? "" : undefined,
-  "data-lifted": drag.ghost?.id === dropKey(kind, id) ? "" : undefined,
-  onPointerDown: (event: React.PointerEvent<HTMLElement>) => drag.onPointerDown(event, dropKey(kind, id), label),
+  ...dragProps({ kind, id, label, ...(link === undefined ? {} : { link }) }),
 });
 
 /** A row's name being typed over in place: what keeps it and what leaves it (see {@link InlineName}). */
@@ -133,9 +124,9 @@ export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; si
 const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 
 /**
- * One tab of the chosen workspace: an icon and its name, which is what it shows ({@link tabName}). A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. Draggable to reorder, pin, or onto a workspace.
+ * One tab of the chosen workspace: an icon and its name, which is what it shows ({@link tabName}). A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. It is carried to reorder, pin, file into a folder or move to another workspace, and onto a composer or an agent as a link.
  */
-export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; drag: RowDrag; onClose: () => void; onDelete: () => void; /** Deleting cannot be taken back (a shell with work running): the row's delete asks this in the row on its first press. */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; onClose: () => void; onDelete: () => void; /** Deleting cannot be taken back (a shell with work running): the row's delete asks this in the row on its first press. */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
   const { armed, arm, disarm } = useArm<"delete">();
   const context = useContextActions(actions);
@@ -164,7 +155,7 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
         data-armed={armed === null ? undefined : ""}
         onPointerLeave={disarm}
         onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && disarm()}
-        onClick={() => !drag.wasDragged() && toggle()}
+        onClick={toggle}
         onDoubleClick={() => tab.pinned && homeOf(tab) !== "" && onHome()}
         onKeyDown={(event) => {
           if (event.key === "Escape" && armed !== null) {
@@ -177,10 +168,10 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
             toggle();
           }
         }}
-        {...dragAttrs(drag, "tab", tab.id, name)}
+        {...dragAttrs("tab", tab.id, name, { label: tabTitle(tab), markdown: tabMarkdown(tab.id, tabTitle(tab)) })}
         {...context}
       >
-        <span className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
+        <span data-drag-mark="" className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
           <TabMark tab={tab} parked={parked} />
         </span>
         <AnimatePresence>{armed === null ? null : <motion.span key="arm" aria-hidden {...ARM} className="pointer-events-none absolute inset-0 origin-right rounded-[inherit] bg-[var(--error-fill)]" />}</AnimatePresence>
@@ -191,7 +182,7 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
             </motion.span>
           </span>
         ) : (
-          <span dir="auto" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
+          <span dir="auto" data-drag-label="" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
         )}
 
         {tab.audio === undefined ? null : (
@@ -243,14 +234,14 @@ export function TabRow({ tab, here = {}, tip, actions, drag, onClose, onDelete, 
 /** A workspace's mark: the sparkles for an agent's workspace, else the first letter of its name, on a soft square. */
 export function WorkspaceMark({ workspace, size = 24 }: { workspace: NasWebWorkspace; size?: number }) {
   return (
-    <span className="web-ws-mark" style={{ width: size, height: size, fontSize: Math.round(size * 0.52) }} aria-hidden>
+    <span className="web-ws-mark" data-drag-mark="" style={{ width: size, height: size, fontSize: Math.round(size * 0.52) }} aria-hidden>
       {workspace.owner === undefined ? ([...workspace.name.trim()][0]?.toUpperCase() ?? "?") : <Icon name="sparkles" size={Math.round(size * 0.68)} />}
     </span>
   );
 }
 
 /** One workspace: an icon and a name. Choosing it shows its tabs. Draggable to another place; it takes a dropped tab (which reopens there). Its name is typed over in place (F2, or Rename in its menu). */
-export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag, renaming = null, onRename, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; live?: number; selected: boolean; actions: () => ActionList; drag: RowDrag; renaming?: RowRename | null; onRename?: () => void; onChoose: () => void; onNudge: Nudge }) {
+export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, renaming = null, onRename, onChoose, onNudge }: { workspace: NasWebWorkspace; tip: TipLines; live?: number; selected: boolean; actions: () => ActionList; renaming?: RowRename | null; onRename?: () => void; onChoose: () => void; onNudge: Nudge }) {
   const context = useContextActions(actions);
   if (renaming !== null) {
     return (
@@ -270,17 +261,17 @@ export function WorkspaceRow({ workspace, tip, selected, live = 0, actions, drag
           data-nav=""
           aria-current={selected ? "true" : undefined}
           aria-label={workspace.name}
-          onClick={() => !drag.wasDragged() && onChoose()}
+          onClick={onChoose}
           onKeyDown={(event) => {
             nudgeOnKey(onNudge)(event);
             renameOnKey(onRename)(event);
           }}
           className={`web-row web-ws ui-trans ui-hover-fill outline-none ${selected ? "hl-on" : ""}`}
-          {...dragAttrs(drag, "workspace", workspace.id, workspace.name)}
+          {...dragAttrs("workspace", workspace.id, workspace.name)}
           {...context}
         >
           <WorkspaceMark workspace={workspace} />
-          <span className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
+          <span data-drag-label="" className={`web-title text-[13.5px] text-ink ${selected ? "font-medium" : ""}`}>{workspace.name}</span>
           {live > 0 ? <span className="web-count" aria-label={`${live} loaded`}>{live}</span> : null}
         </button>
       </Tooltip>

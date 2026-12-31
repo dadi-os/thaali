@@ -38,6 +38,9 @@ import {
   type ChatMessage,
 } from "../../contexts/chat";
 import { DADI_DRAFT_KEY, loadDraft, saveDraft } from "../../contexts/drafts";
+import { recordUndo } from "../../contexts/undo";
+import { insertAtCaret } from "../../shared/components/LinkMenu/trigger";
+import { useDragReorder } from "../../shared/interaction/useDragReorder";
 import { getDockRequests, subscribeDock } from "../../contexts/dock";
 import { getReplyRequest, getReplyRequests, subscribeReply } from "../../contexts/reply";
 import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote";
@@ -219,6 +222,33 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
 
   /** The message each thread's draft answers, kept while the person moves between threads. */
   const [quotes, setQuotes] = useState<Record<string, ChatMessage>>({});
+  // A tab, a file or a result carried onto an agent in the rail: resting there opens the thread, and the link lands at the end of that agent's draft.
+  useDragReorder<string>({
+    parseTarget: (key) => (key.startsWith("agent:") ? key.slice("agent:".length) : null),
+    plan: (held, agentId) => (held.link === undefined ? null : { type: "into", ...(agentId === openAgentId ? {} : { spring: () => openAgent(agentId) }) }),
+    onDrop: (held, agentId) => {
+      const key = agentId;
+      const before = loadDraft(key);
+      const done = insertAtCaret(before, before.length, held.link!.markdown);
+      const write = (text: string) => (draftKeyRef.current === key ? setDraft(text) : saveDraft(key, text));
+      write(done.text);
+      // Cmd-Z takes out the link and nothing else: whatever that draft has had typed into it since stays.
+      recordUndo({
+        label: `link to ${held.link!.label}`,
+        undo: () => {
+          const without = done.takeOut(loadDraft(key));
+          if (without !== null) {
+            write(without);
+          }
+        },
+      });
+      if (agentId !== openAgentId) {
+        openAgent(agentId);
+        return undefined;
+      }
+      return { at: "[data-region=rail] textarea, textarea" };
+    },
+  });
   const quoted = openAgentId === null ? null : (quotes[openAgentId] ?? null);
   const dropQuote = (agentId: string) =>
     setQuotes((prev) => {

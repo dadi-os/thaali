@@ -5,21 +5,25 @@ import { recordUndo } from "../../../../contexts/undo";
 import { nas } from "../../../../shared/api";
 import { openWithDefaultApp } from "../../../../shared/desktop/download";
 import type { ActionList } from "../../../../shared/interaction/actions";
-import { childPath, parentPath } from "../../../../shared/lib/content/fileLink";
+import { useDragReorder, type Carried } from "../../../../shared/interaction/useDragReorder";
+import { baseName, childPath, parentPath } from "../../../../shared/lib/content/fileLink";
 import { failureFacts } from "../../../../shared/states/failure";
 import type { NasFileEntry } from "../../../../types/nas";
 import { MovePicker } from "../explorer";
 import type { PopoverAnchor } from "../../../../shared/overlay/Popover";
 import { listKey, useRefreshFiles } from "../explorer/useFolder";
 import { createAtOnce, fileActions, moveAtOnce, putBack, refusalWords, refuseTaken, renameAtOnce, trashAtOnce, type Moved } from "../fileActions";
+import { fileOf, folderDropKey, parseFolderDrop } from "../fileDrag";
 import { useOpenFile } from "../useOpenFile";
-import type { Naming, Session } from "./session";
+import type { Naming, Session, Upload } from "./session";
 
 /**
  * The actions on the entries of an IDE tab: new file and folder (made at once under a default name, typed over in place, Cmd-Z takes them back), rename in place, move, trash with Cmd-Z, copy link or path, download, open with the default app, open in a tab of its own.
  * Each write is listed at once and sent after; a refused one is taken back and said in a toast, or under the name where the field is still open.
  * What the tab shows follows its files once Nas answers: a renamed or moved file keeps its edits and its place, and a trashed one that was on show gives way to its folder.
- * @returns `actionsFor`, the menu for an entry (null is the root's own space), `naming`, which keeps or leaves the name typed in place, and `dialogs`, to be drawn once.
+ * A file or folder row dragged onto a folder moves into it (a taken name, itself or a folder inside itself refuse it), and files dragged in from the Mac upload into the folder they are dropped on, each listed
+ * there while it is on its way; Cmd-Z takes either back.
+ * @returns `actionsFor`, the menu for an entry (null is the root's own space), `naming`, which keeps or leaves the name typed in place, `uploads`, which sends a failed upload again or lets it go, and `dialogs`, to be drawn once.
  */
 /** Where the move picker opens: beside the moved entry's row in the tree, else beside its heading, else where focus is. */
 function anchorOf(path: string): PopoverAnchor {
@@ -28,7 +32,7 @@ function anchorOf(path: string): PopoverAnchor {
   return box === undefined ? { x: 0, y: 0, radius: 0 } : { x: box.right, y: box.top + box.height / 2, radius: 0 };
 }
 
-export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header", clicks?: boolean) => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; dialogs: ReactNode } {
+export function useEntryActions(session: Session): { actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header", clicks?: boolean) => ActionList; naming: { submit: (name: string) => Promise<void>; cancel: () => void }; uploads: { retry: (id: string) => void; dismiss: (id: string) => void }; dialogs: ReactNode } {
   const openBox = useOpenFile();
   const queryClient = useQueryClient();
   const refresh = useRefreshFiles();
@@ -148,6 +152,98 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
     ];
   };
 
+  /** Sends one file from the Mac into its folder: listed there while it is on its way, and kept with the reason if it does not arrive. */
+  const send = async (upload: Upload): Promise<string | null> => {
+    session.setUpload(upload.id, { ...upload, failed: null });
+    try {
+      const landed = await nas.uploadFile(upload.folder, upload.file);
+      session.setUpload(upload.id, null);
+      refresh();
+      session.land(landed.path);
+      return landed.path;
+    } catch (failure) {
+      session.setUpload(upload.id, { ...upload, failed: failureFacts(failure).message });
+      return null;
+    }
+  };
+  /** Uploads files into `folder`, one after another, and records one undo for those that arrived (it moves them to the trash). */
+  const upload = async (files: readonly File[], folder: string) => {
+    const stamp = Date.now();
+    const queued = files.map((file, index): Upload => ({ id: `${stamp}:${index}:${file.name}`, folder, file, failed: null }));
+    queued.forEach((one) => session.setUpload(one.id, one));
+    const landed: string[] = [];
+    for (const one of queued) {
+      const path = await send(one);
+      if (path !== null) landed.push(path);
+    }
+    if (landed.length > 0) {
+      recordUndo({ label: landed.length === 1 ? `upload ${baseName(landed[0]!)}` : `upload ${landed.length} files`, undo: () => Promise.all(landed.map((path) => nas.trashFile(path))).finally(refresh) });
+    }
+  };
+  const uploads = {
+    retry: (id: string) => {
+      const failed = session.uploads.find((one) => one.id === id);
+      if (failed !== undefined) {
+        void send(failed).then((path) => path !== null && recordUndo({ label: `upload ${baseName(path)}`, undo: () => nas.trashFile(path).finally(refresh) }));
+      }
+    },
+    dismiss: (id: string) => session.setUpload(id, null),
+  };
+
+  /** Why `folder` will not take the carried file: it is the file's own folder (`"stay"`), the file itself or inside it, or a name there is taken. */
+  const moveInto = (held: Carried, folder: string): "ok" | "stay" | "refuse" => {
+    const file = fileOf(held)!;
+    if (parentPath(file.path) === folder) {
+      return "stay";
+    }
+    if (folder === file.path || folder.startsWith(`${file.path}/`)) {
+      return "refuse";
+    }
+    try {
+      refuseTaken(queryClient, folder, [baseName(file.path)]);
+    } catch {
+      return "refuse";
+    }
+    return "ok";
+  };
+  useDragReorder<{ folder: string; self: boolean }>({
+    parseTarget: (key) => {
+      const target = parseFolderDrop(key);
+      // Another file tab's folders are that tab's: only what this tab shows is answered for.
+      return target !== null && (target.folder === session.root || target.folder.startsWith(`${session.root}/`) || target.folder === parentPath(session.current)) ? target : null;
+    },
+    plan: (held, target, at) => {
+      const moving = fileOf(held) !== null;
+      if (!moving && held.kind !== "files") {
+        return null;
+      }
+      const answer = moving ? moveInto(held, target.folder) : "ok";
+      if (answer === "stay") {
+        return "stay";
+      }
+      if (answer === "refuse") {
+        return { type: "refuse" };
+      }
+      // A closed folder in the tree opens under a thing that rests on it, so a folder inside it can be reached.
+      const closed = target.self && at.element.getAttribute("aria-expanded") === "false";
+      return { type: "into", ...(closed ? { spring: () => session.toggle(target.folder, true) } : {}), ...(target.self ? {} : { on: folderDropKey(target.folder) }) };
+    },
+    onDrop: (held, target) => {
+      const file = fileOf(held);
+      if (file === null) {
+        // A closed folder opens for what was dropped on it, so each file is seen on its way and one that fails is not lost inside it.
+        if (target.folder.startsWith(`${session.root}/`)) {
+          session.toggle(target.folder, true);
+        }
+        void upload(held.files ?? [], target.folder);
+        return undefined;
+      }
+      const name = baseName(file.path);
+      void move([file.entry ?? { name, path: file.path, kind: file.folder ? "folder" : "file", size: 0, modified: new Date().toISOString(), media_type: "" }], target.folder);
+      return { at: `[data-path="${CSS.escape(childPath(target.folder, name))}"]`, whole: true };
+    },
+  });
+
   const first = moving?.entries[0];
   const dialogs = (
     <>
@@ -171,5 +267,5 @@ export function useEntryActions(session: Session): { actionsFor: (entry: NasFile
       />
     </>
   );
-  return { actionsFor, naming, dialogs };
+  return { actionsFor, naming, uploads, dialogs };
 }

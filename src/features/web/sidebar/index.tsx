@@ -11,42 +11,41 @@ import { useSize } from "../../../shared/hooks/useSize";
 import { failureProps } from "../../../shared/lib/ux/moduleState";
 import { formatAge } from "../../../shared/lib/ux/time";
 import { useContextActions } from "../../../shared/interaction/contextMenu";
-import { useDragReorder } from "../../../shared/interaction/useDragReorder";
-import { tabMarkdown } from "../../../shared/lib/content/linkMarkdown";
-import { listSwitchVariants, SECTION, type ListSwitch } from "../../../shared/motion";
+import { dragKey, useDragReorder, type Carried, type Landing } from "../../../shared/interaction/useDragReorder";
+import { listSwitchVariants, SECTION, SPRING, type ListSwitch } from "../../../shared/motion";
 import { Button, IconButton } from "../../../shared/ui/Button";
 import { Icon } from "../../../shared/ui/Icon";
 import { StaleBanner, StateView } from "../../../shared/states/ModuleState";
-import { DragGhost } from "../../../shared/ui/DragGhost";
 import { Skeleton } from "../../../shared/ui/Skeleton";
 import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { isPendingWorkspace, mintPendingWorkspaceId } from "../data/newWorkspace";
-import { webOutbox } from "../data/webOutbox";
+import { tabFirst, webOutbox } from "../data/webOutbox";
 import { endsWork, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "./tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, tabTitle, uniqueName, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
-import { isDroppable, markOf, parseDrop, planDrop, type DropPlan, type DropTarget } from "./drag";
+import { dropKey, parseDrop, planDrop, type DropPlan, type DropTarget, type Held, type Shown } from "./drag";
 import { SIDEBAR_WIDTH_KEY, sidebarBounds, workspacesMaxHeight } from "./layout";
 import { NewWorkspaceCard } from "./newWorkspace";
 import { DEFAULT_NAME, IDLE, stepNewRow, type NewRow, type NewRowEvent } from "./newWorkspaceRow";
-import { AgentTabRow, AgentWorkspaceRow, dragAttrs, TabRow, WorkspaceRow, type RowDrag, TabMark } from "./rows";
+import { AgentTabRow, AgentWorkspaceRow, dragAttrs, TabRow, WorkspaceRow } from "./rows";
 import { selectedWorkspace, useOpenFolders, useSidebarChoices } from "./state";
 import { InlineName } from "../../../shared/ui/InlineName";
 import { onPageDown } from "../local/store";
 
 const NO_TREE: NasWebTree = { rev: 0, workspaces: [], folders: [], tabs: [] };
-/** How long a dragged tab rests over a closed folder before it opens, in ms. */
-const SPRING_OPEN_MS = 600;
 /** How often the expiry words are re-read, in ms. */
 const TICK_MS = 30_000;
 
 /** Arrow keys, Home and End move focus among the rows (`data-nav`) of a list. */
+/** What stands between the pinned and the temporary rows (the divider, the Blank tab row) moves as those rows do when a tier grows or shrinks. */
+const BETWEEN = { layout: "position", transition: { layout: SPRING } } as const;
+
 function navigate(event: KeyboardEvent<HTMLElement>): void {
   if (event.altKey || event.metaKey || event.ctrlKey || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) {
     return;
@@ -83,7 +82,7 @@ export { markPlan, type MarkPlan } from "./tabMark";
 
 /**
  * The system sidebar, on the right of the app: the chosen workspace's tabs (pinned tabs and folders above a line, then the temporary tabs) over the flat list of
- * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace) and every drag has a key path (Alt with the arrows, see `nudgeTab`), never a menu row; deleting
+ * the user's workspaces. A tab is marked by its type. Every row can be dragged (to reorder, pin, move a tab into or out of a folder or to another workspace: resting on a closed folder or another workspace opens it, so the tab is placed precisely; a file or folder of the box dropped here opens as a tab) and every drag has a key path (Alt with the arrows, see `nudgeTab`), never a menu row; deleting
  * asks once in its own row when it cannot be taken back (a workspace, a running shell), and a page tab moves to another workspace only by dragging it onto that workspace's row, where it lands at once, pinned if it was pinned and temporary if it was not; when it is the open tab the list goes there with it. The last row of the workspaces list is the Agents folder (the shared Expandable), an animated dropdown of grayed, system-owned agent workspaces; choosing one shows its live tabs in the tab list like any workspace's, and nothing can be done to them. The sidebar shows a state of its own while loading,
  * offline, unsupported or failed.
  */
@@ -182,48 +181,98 @@ export function WebSidebar() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [openFolder]);
 
-  const planFor = (id: string, target: DropTarget, edge: "before" | "after") => planDrop(tree, id, target, edge);
-  const perform = (plan: DropPlan | null) => {
-    if (plan === null || plan.kind === "blocked") return;
+  /** What of a carried thing the sidebar takes: its own rows, and a file or folder of the box (it opens as a tab). */
+  const heldOf = (carried: Carried): Held | null => {
+    if (carried.kind === "tab" || carried.kind === "folder" || carried.kind === "workspace") {
+      return { kind: carried.kind, id: carried.id };
+    }
+    const file = carried.kind === "file" ? (carried.data as { path: string; folder: boolean }) : null;
+    return file === null ? null : { kind: "file", path: file.path, folder: file.folder };
+  };
+  const rowOf = (kind: string, id: string) => `[data-drag="${CSS.escape(dragKey({ kind, id }))}"]`;
+  /** What a drag opened on its way (the workspace it began in, the folders it sprang), put back when it ends with no drop. */
+  const sprung = useRef<{ workspace: string | null; folders: string[]; dropped: boolean } | null>(null);
+  const sprang = () => (sprung.current ??= { workspace: null, folders: [], dropped: false });
+  const perform = (plan: DropPlan): Landing | void => {
+    if (sprung.current !== null) sprung.current.dropped = true;
+    if (plan.kind === "blocked") {
+      return undefined;
+    }
     if (plan.kind === "tab-place") {
       void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
       if (plan.folder !== null) openFolders.set(plan.folder, true);
-    } else if (plan.kind === "tab-move") handlers.moveTab(plan.tab, plan.workspace);
-    else if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.index);
+      return { at: rowOf("tab", plan.tab), whole: true };
+    }
+    if (plan.kind === "tab-move") {
+      handlers.moveTab(plan.tab, plan.workspace, plan.place ?? undefined);
+      if (plan.place !== null && plan.place.folder !== null) openFolders.set(plan.place.folder, true);
+      return plan.place === null ? undefined : { at: rowOf("tab", plan.tab), whole: true };
+    }
+    if (plan.kind === "file-open") {
+      const id = mintTabId();
+      void web.openFileAt(plan.workspace, { path: plan.path, folder: plan.folder }, { id, place: plan.place }).catch(failed("Couldn’t open that"));
+      if (plan.place !== null && plan.place.folder !== null) openFolders.set(plan.place.folder, true);
+      return plan.place === null ? undefined : { at: rowOf("tab", id), whole: true };
+    }
+    if (plan.kind === "folder-place") void web.placeFolder(plan.folder, plan.index);
     else void web.placeWorkspace(plan.workspace, plan.index);
+    return undefined;
   };
-  const dragging = useDragReorder<DropTarget>({
+  const shown: Shown = { workspace: agentMode ? null : workspaceId, isOpen: openFolders.isOpen };
+  const drag = useDragReorder<DropTarget>({
     parseTarget: parseDrop,
-    canDrop: (id, target, edge) => isDroppable(planFor(id, target, edge)),
-    onDrop: (id, target, edge) => perform(planFor(id, target, edge)),
-    link: (id) => {
-      const held = parseDrop(id);
-      const tab = held?.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === held.id) : undefined;
-      return tab === undefined ? null : { label: tabTitle(tab), markdown: tabMarkdown(tab.id, tabTitle(tab)) };
+    plan: (carried, target, at) => {
+      const held = heldOf(carried);
+      const planned = held === null ? null : planDrop(tree, held, target, at, shown);
+      if (planned === null) {
+        return null;
+      }
+      const { mark } = planned;
+      if (mark.type !== "into") {
+        return mark;
+      }
+      // Resting on a closed folder opens it, and on another workspace goes there, so the thing can be placed precisely inside.
+      const spring =
+        mark.spring === "folder"
+          ? () => (sprang().folders.push(target.id), openFolders.set(target.id, true))
+          : mark.spring === "workspace"
+            ? () => {
+                sprang().workspace ??= shownRef.current;
+                choicesRef.current.choose(target.id);
+              }
+            : undefined;
+      return { type: "into", spring };
+    },
+    onDrop: (carried, target, _verdict, at) => {
+      const held = heldOf(carried);
+      const planned = held === null ? null : planDrop(tree, held, target, at, shown);
+      if (planned === null) {
+        return undefined;
+      }
+      if (planned.plan.kind === "blocked" && target.kind === "workspace" && held !== null && held.kind === "tab") {
+        // Carried back onto the workspace it lives in: nothing moves, and the list shows it there again.
+        sprang().dropped = true;
+        choicesRef.current.choose(target.id);
+        return { at: rowOf("tab", held.id), whole: true };
+      }
+      return perform(planned.plan);
     },
   });
-  const ghost = dragging.ghost;
-  const plan = ghost === null || ghost.target === null ? null : planFor(ghost.id, ghost.target, ghost.edge ?? "after");
-  // A page tab in hand can go to another workspace: the row under the pointer washes and the Agents folder goes inert.
-  const carried = ghost === null ? null : parseDrop(ghost.id);
-  const carrying = carried?.kind === "tab" && tree.tabs.find((tab) => tab.id === carried.id)?.kind === "web";
-  const drag: RowDrag = {
-    ghost,
-    onPointerDown: dragging.onPointerDown,
-    wasDragged: dragging.wasDragged,
-    markOf: (kind, id) => markOf(ghost?.over ?? null, ghost?.edge ?? null, plan, kind, id),
-  };
-
-  const carriedTab = carried?.kind === "tab" ? tree.tabs.find((tab) => tab.id === carried.id) : undefined;
-  const hovered = ghost?.over?.kind === "folder" && parseDrop(ghost.id)?.kind === "tab" ? ghost.over.id : null;
+  const dragging = drag !== null;
   useEffect(() => {
-    if (hovered === null || openFolders.isOpen(hovered)) {
-      return undefined;
+    const opened = sprung.current;
+    if (dragging || opened === null) {
+      return;
     }
-    const timer = setTimeout(() => openFolders.set(hovered, true), SPRING_OPEN_MS);
-    return () => clearTimeout(timer);
+    sprung.current = null;
+    if (!opened.dropped) {
+      opened.folders.forEach((folder) => openFolders.set(folder, false));
+      if (opened.workspace !== null) choicesRef.current.choose(opened.workspace);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hovered]);
+  }, [dragging]);
+  // A tab or a file in hand keeps room under each tier to be dropped in, and the Agents folder goes inert: nothing of the user's lands there.
+  const carrying = drag !== null && (drag.carried.kind === "tab" || drag.carried.kind === "file");
 
   const failed = (title: string) => (error: unknown) => pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
   /** Goes to the blank page, where whatever is opened or searched becomes a tab of `target`. */
@@ -264,7 +313,7 @@ export function WebSidebar() {
     renameFolder: (folder) => setRenaming({ kind: "folder", id: folder.id }),
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
     placeFolder: (id, index) => void web.placeFolder(id, index),
-    moveTab: (id, to) => void web.moveTab(id, to, follow).catch(failed("Couldn’t move the tab")),
+    moveTab: (id, to, place) => void web.moveTab(id, to, follow, place).catch(failed("Couldn’t move the tab")),
     returnHome: (tab) => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page")),
     updatePinned: (tab) => void web.updatePinned(tab),
   };
@@ -329,11 +378,9 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) });
-    return <TabRow key={tab.id} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} drag={drag} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
+    return <TabRow key={tabFirst(tab.id)} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
   };
-  const zoneMark = (tier: Tier) => (drag.markOf("zone", tier).hot === true ? "" : undefined);
-  const dragsTab = ghost !== null && parseDrop(ghost.id)?.kind === "tab";
-  const keepRoom = dragsTab ? 32 : undefined;
+  const keepRoom = carrying ? 32 : undefined;
   const folderContext = useContextActions((target) => {
     const id = target.closest("[data-folder]")?.getAttribute("data-folder");
     const member = id === null || id === undefined ? undefined : tree.folders.find((candidate) => candidate.id === id);
@@ -344,7 +391,7 @@ export function WebSidebar() {
     const members = folderTabs(tree, member.workspace_id, member.id);
     const open = openFolders.isOpen(member.id);
     const naming = renamingOf("folder", member.id, (name) => web.renameFolder(member.id, name));
-    const { onPointerDown, ...attrs } = dragAttrs(drag, "folder", member.id, member.name);
+    const { onPointerDown, ...attrs } = dragAttrs("folder", member.id, member.name);
     return [
       {
         id: `folder:${member.id}`,
@@ -374,10 +421,10 @@ export function WebSidebar() {
           "data-folder": member.id,
         },
       },
-      ...(open ? (members.length === 0 ? [{ id: `empty:${member.id}`, depth: 1, kind: "empty" as const }] : members.map((tab) => ({ id: `tab:${tab.id}`, depth: 1, kind: "row" as const, body: tabRow(tab) }))) : []),
+      ...(open ? (members.length === 0 ? [{ id: `empty:${member.id}`, depth: 1, kind: "empty" as const, props: { "data-drop": dropKey("within", member.id), "data-drop-fill": "" } }] : members.map((tab) => ({ id: `tab:${tabFirst(tab.id)}`, depth: 1, kind: "row" as const, body: tabRow(tab) }))) : []),
     ];
   };
-  const entryRows = (entries: RootEntry[]): TreeRowData[] => entries.flatMap((entry) => (entry.kind === "tab" ? [{ id: `tab:${entry.tab.id}`, depth: 0, kind: "row" as const, body: tabRow(entry.tab) }] : folderRows(entry.folder)));
+  const entryRows = (entries: RootEntry[]): TreeRowData[] => entries.flatMap((entry) => (entry.kind === "tab" ? [{ id: `tab:${tabFirst(entry.tab.id)}`, depth: 0, kind: "row" as const, body: tabRow(entry.tab) }] : folderRows(entry.folder)));
   /** A tier of the list: its tabs and folders as one ordered Tree, the zone a dragged row can be dropped on. */
   const zone = (tier: Tier, entries: RootEntry[]) => (
     <Tree
@@ -389,8 +436,8 @@ export function WebSidebar() {
       rowHeight="var(--web-row-h)"
       glyph={16}
       text="text-[13.5px]"
-      containerProps={{ ...folderContext, className: "web-zone flex-none", "data-drop": `zone:${tier}`, "data-hot": zoneMark(tier), style: { minHeight: keepRoom } }}
-      onActivate={(id) => id.startsWith("folder:") && !drag.wasDragged() && openFolders.toggle(id.slice("folder:".length))}
+      containerProps={{ ...folderContext, className: "web-zone flex-none", "data-drop": `zone:${tier}`, style: { minHeight: keepRoom } }}
+      onActivate={(id) => id.startsWith("folder:") && openFolders.toggle(id.slice("folder:".length))}
       onToggle={(id) => openFolders.toggle(id.slice("folder:".length))}
     />
   );
@@ -403,7 +450,7 @@ export function WebSidebar() {
       return <NewWorkspaceCard key={member.id} workspace={member} naming={asking} failed={failedCreate} selected={member.id === workspaceId} onChoose={() => choices.choose(member.id)} onRetry={() => webOutbox.retry()} onDiscard={() => webOutbox.discard(member.id)} />;
     }
     const memberList = () => workspaceActions(tree, member, handlers);
-    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} drag={drag} renaming={renamingOf("workspace", member.id, (name) => web.renameWorkspace(member.id, name))} onRename={() => handlers.rename(member)} onChoose={() => choices.choose(member.id)} onNudge={(way) => nudgeWorkspace(tree, member, handlers, way)} />;
+    return <WorkspaceRow key={member.id} workspace={member} live={tree.tabs.filter((candidate) => candidate.workspace_id === member.id && candidate.state === "live").length} tip={workspaceTip(tree, member)} selected={member.id === workspaceId} actions={memberList} renaming={renamingOf("workspace", member.id, (name) => web.renameWorkspace(member.id, name))} onRename={() => handlers.rename(member)} onChoose={() => choices.choose(member.id)} onNudge={(way) => nudgeWorkspace(tree, member, handlers, way)} />;
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={cardOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
@@ -435,15 +482,15 @@ export function WebSidebar() {
                   ) : (
                     <>
                       {zone("pinned", root.pinned)}
-                      <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
+                      <motion.div {...BETWEEN} data-drop="zone:pinned" className="flex-none py-1.5"><div role="separator" aria-hidden className="mx-2 h-px bg-rule" /></motion.div>
                       {making === null ? null : (
-                        <button type="button" data-nav="" data-blank-tab="" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => blankTab(making)} title="Blank tab (⌘T)" className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
+                        <motion.button {...BETWEEN} type="button" data-nav="" data-blank-tab="" data-drop="zone:first" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => blankTab(making)} title="Blank tab (⌘T)" className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
                           <span className="flex size-4 flex-none items-center justify-center">
                             <Icon name="plus" size={15} />
                           </span>
                           <span className="web-title text-[13.5px]">Blank tab</span>
                           <span className="flex-none text-[12px] text-ink-faint">⌘T</span>
-                        </button>
+                        </motion.button>
                       )}
                       {zone("temporary", root.temporary)}
                       {emptyTabs ? <span className="px-3 py-3 text-[12.5px] text-ink-faint">No tabs open in this workspace</span> : null}
@@ -461,7 +508,7 @@ export function WebSidebar() {
                 <AnimatePresence initial={false}>{mine.map(workspaceRow)}</AnimatePresence>
                 <AnimatePresence initial={false}>
                   {groups.length === 0 ? null : (
-                    <motion.div key="agents" {...SECTION} data-agent-folder="" data-inert={carrying ? "" : undefined} aria-disabled={carrying || undefined} className="flex flex-none flex-col overflow-hidden">
+                    <motion.div key="agents" {...SECTION} data-agent-folder="" data-drop="zone:agents" data-inert={carrying ? "" : undefined} aria-disabled={carrying || undefined} className="flex flex-none flex-col overflow-hidden">
                       <Tree
                         animated
                         chevrons={false}
@@ -484,7 +531,6 @@ export function WebSidebar() {
           </>
         )}
       </div>
-      {ghost === null ? null : <DragGhost label={ghost.label} icon={carriedTab === undefined ? undefined : <TabMark tab={carriedTab} />} under x={ghost.x} y={ghost.y} blocked={ghost.target !== null && ghost.over === null} />}
       {dialogs}
     </aside>
   );

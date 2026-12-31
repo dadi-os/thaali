@@ -1,0 +1,319 @@
+/*
+ * The one drag (shared/interaction/drag.ts, dragLook.ts): only the name comes away, beside the pointer, with a leaf; a leaf and stem sit in the gap where it
+ * would land; a target that takes it whole gets the menu's leaf, which unfurls while the target is about to open; refused, the leaf wilts and the name goes
+ * faint. It moves on the command bar's tokens (`--cmd-move` on `--mech` for what travels, `--cmd-fade` on `--ease` for what appears or goes).
+ */
+
+@layer components {
+  :root {
+    --drag-gap: 10px;
+    --drag-spring: 650ms;
+  }
+
+  body[data-dragging] {
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .drag-shield {
+    position: fixed;
+    inset: 0;
+    z-index: calc(var(--z-tooltip) + 1);
+    cursor: grabbing;
+  }
+
+  .drag-layer,
+  .drag-carry {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: calc(var(--z-tooltip) + 2);
+    pointer-events: none;
+  }
+
+  .drag-leaf {
+    display: flex;
+    color: var(--sage-deep);
+  }
+
+  .drag-leaf > svg {
+    display: block;
+  }
+
+  /* The carried name. Nothing is boxed: a soft patch of the ground behind the words keeps them apart from the rows they pass over. */
+  .drag-carry {
+    will-change: transform;
+    transition: transform 70ms linear;
+  }
+
+  .drag-carry__body {
+    position: relative;
+    display: flex;
+    max-width: 320px;
+    height: 30px;
+    align-items: center;
+    gap: 7px;
+    padding: 0 10px 0 2px;
+    color: var(--ink);
+    font-weight: 500;
+    white-space: nowrap;
+    transform-origin: 12% 50%;
+    animation: drag-lift 200ms var(--ease) both;
+    transition:
+      color var(--cmd-fade) var(--ease),
+      opacity var(--cmd-fade) var(--ease);
+  }
+
+  .drag-carry__body::before {
+    content: "";
+    position: absolute;
+    inset: 3px -4px;
+    z-index: -1;
+    border-radius: 14px;
+    background: var(--bone);
+    box-shadow: 0 0 12px 7px var(--bone);
+    opacity: 0.94;
+    filter: blur(3px);
+    transition: opacity 200ms var(--ease);
+  }
+
+  .drag-carry__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .drag-carry__mark {
+    flex: none;
+    transition:
+      filter var(--cmd-fade) var(--ease),
+      opacity var(--cmd-fade) var(--ease);
+  }
+
+  .drag-carry .drag-leaf {
+    flex: none;
+    margin-right: -2px;
+  }
+
+  .drag-carry .drag-leaf > svg {
+    transform-origin: 20% 80%;
+    transition:
+      transform 300ms var(--ease),
+      color 200ms var(--ease);
+  }
+
+  /* Refused: the leaf wilts and the name goes faint. */
+  .drag-carry[data-state="refuse"] .drag-carry__body {
+    color: var(--ink-faint);
+  }
+
+  .drag-carry[data-state="refuse"] .drag-leaf > svg {
+    color: var(--ink-ghost);
+    transform: rotate(80deg) translate(1px, 3px);
+  }
+
+  .drag-carry[data-state="refuse"] .drag-carry__mark {
+    opacity: 0.6;
+    filter: grayscale(1);
+  }
+
+  .drag-carry[data-state="land"] .drag-carry__body::before,
+  .drag-carry[data-state="back"] .drag-carry__body::before,
+  .drag-carry[data-state="gone"] .drag-carry__body::before {
+    opacity: 0;
+  }
+
+  .drag-carry[data-state="gone"] .drag-carry__body {
+    opacity: 0;
+  }
+
+  @keyframes drag-lift {
+    from {
+      opacity: 0.5;
+      transform: translateY(3px);
+    }
+  }
+
+  /* Where it would land in a list: a leaf at the head of a stem, in the gap the rows opened. */
+  .drag-marker {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 0;
+    color: var(--sage-deep);
+  }
+
+  .drag-marker > .drag-leaf {
+    position: absolute;
+    top: -6px;
+    left: -3px;
+    scale: 1.5;
+    animation: drag-leaf-in 220ms var(--ease) both;
+  }
+
+  .drag-marker > i {
+    position: absolute;
+    top: -1px;
+    right: 6px;
+    left: 16px;
+    height: 2px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, var(--sage-deep) 60%, transparent);
+    transform-origin: left;
+    animation: drag-stem-in var(--cmd-move) var(--ease) both;
+  }
+
+  @keyframes drag-leaf-in {
+    from {
+      opacity: 0;
+      transform: scale(0.4) rotate(-40deg);
+    }
+  }
+
+  @keyframes drag-stem-in {
+    from {
+      transform: scaleX(0);
+    }
+  }
+
+  /* The leaf on a target that takes the thing whole, and the one left beside what landed. */
+  .drag-target,
+  .drag-stay {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+
+  .drag-target > svg {
+    animation: drag-leaf-show var(--cmd-fade) var(--mech) both;
+  }
+
+  .drag-target[data-spring] > svg {
+    animation: drag-unfurl var(--drag-spring) var(--ease) both;
+  }
+
+  .drag-stay > svg {
+    animation: drag-leaf-stay 1500ms var(--ease) both;
+  }
+
+  @keyframes drag-leaf-show {
+    from {
+      opacity: 0;
+      transform: translateX(-3px);
+    }
+  }
+
+  @keyframes drag-unfurl {
+    from {
+      transform: scale(0.5) rotate(-55deg);
+    }
+
+    to {
+      transform: scale(1.35);
+    }
+  }
+
+  @keyframes drag-leaf-stay {
+    0%,
+    60% {
+      opacity: 1;
+      transform: none;
+    }
+
+    100% {
+      opacity: 0;
+      transform: translateX(-3px);
+    }
+  }
+
+  /* The row a thing was lifted from stays, faint; it comes back when the drag is cancelled, and is unseen while the name glides onto it. */
+  :is(#root, body) [data-lifted] {
+    opacity: 0.4;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  /* Its controls and marks of state went with it. */
+  [data-lifted] button,
+  [data-lifted] .web-live {
+    visibility: hidden;
+  }
+
+  [data-returning] {
+    animation: drag-return var(--cmd-fade) var(--ease) both;
+  }
+
+  @keyframes drag-return {
+    from {
+      opacity: 0.4;
+    }
+  }
+
+  [data-arriving] {
+    opacity: 0 !important;
+    transition: none !important;
+  }
+
+  [data-arrived] {
+    transition: none !important;
+  }
+
+  /* The rows part for the gap; `none` is the gap closing again. A release closes it at once (`data-drop-settle`), on the frame the thing is drawn there. */
+  [data-drop-gap] {
+    transition:
+      margin var(--cmd-move) var(--mech),
+      padding var(--cmd-move) var(--mech) !important;
+  }
+
+  [data-drop-gap="before"] {
+    margin-top: var(--drag-gap);
+  }
+
+  [data-drop-gap="after"] {
+    margin-bottom: var(--drag-gap);
+  }
+
+  [data-drop-gap="start"] {
+    padding-top: var(--drag-gap);
+  }
+
+  [data-drop-gap="end"] {
+    padding-bottom: var(--drag-gap);
+  }
+
+  /* A placeholder row (an empty folder's "Empty") the landing takes the place of: its words step aside for the leaf and stem. */
+  [data-drop-here] {
+    color: transparent !important;
+  }
+
+  [data-drop-settle] {
+    transition: none !important;
+  }
+
+  [data-drop-hot] {
+    color: var(--ink);
+  }
+
+  [data-drop-refuse] {
+    opacity: 0.45;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .drag-carry,
+    .drag-carry *,
+    .drag-carry *::before,
+    .drag-layer *,
+    [data-returning] {
+      animation-duration: 1ms !important;
+      transition-duration: 0ms !important;
+    }
+
+    .drag-stay > svg {
+      animation-duration: 1400ms !important;
+    }
+
+    [data-drop-gap] {
+      transition: none !important;
+    }
+  }
+}

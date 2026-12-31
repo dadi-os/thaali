@@ -25,6 +25,8 @@ const engine = browserEngine();
 const control = vi.fn(() => Promise.resolve());
 const undo = vi.fn();
 const execCommand = vi.fn(() => true);
+/** Whether the focused field has text of its own to take back. */
+let typed = true;
 let root: Root;
 let at = 0;
 
@@ -34,12 +36,16 @@ const focused = (html: string, selector: string) => {
   const target = document.querySelector<HTMLElement>(selector)!;
   target.focus();
   expect(document.activeElement).toBe(target);
+  // It was typed in after the action the suite records: the typing is the last thing done.
+  target.dispatchEvent(new Event("input", { bubbles: true }));
 };
 
 beforeEach(async () => {
   (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
   vi.clearAllMocks();
+  typed = true;
   document.execCommand = execCommand;
+  document.queryCommandEnabled = () => typed;
   vi.spyOn(document, "hasFocus").mockReturnValue(true);
   setBrowserEngine({ ...engine, control } as BrowserEngine);
   resetUndo();
@@ -93,6 +99,27 @@ describe("Edit > Undo", () => {
     expect(undo).not.toHaveBeenCalled();
   });
 
+  it("takes back the action, not the typing, when the action came last (a result dragged out of the bar while its field has focus)", async () => {
+    focused("<textarea></textarea>", "textarea");
+    const dropped = vi.fn();
+    recordUndo({ label: "open the file", undo: dropped });
+    await press();
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(dropped).toHaveBeenCalledTimes(1);
+    // The action before it is older than the typing: the next press is the field's own.
+    await press();
+    expect(execCommand).toHaveBeenCalledWith("undo");
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it("leaves the key to the app when the field has nothing typed to take back (a link just dropped into a draft)", async () => {
+    typed = false;
+    focused("<textarea></textarea>", "textarea");
+    await press();
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(undo).toHaveBeenCalledTimes(1);
+  });
+
   it("undoes in the code editor's own history", async () => {
     // happy-dom tells of a selection change from inside the call that made it, which CodeMirror never meets in an engine.
     const swallow = (event: Event) => event.stopImmediatePropagation();
@@ -100,6 +127,7 @@ describe("Edit > Undo", () => {
     const view = new EditorView({ parent: document.body, state: EditorState.create({ doc: "a", extensions: [history()] }) });
     view.dispatch({ changes: { from: 1, insert: "b" }, userEvent: "input.type" });
     view.contentDOM.focus();
+    view.contentDOM.dispatchEvent(new KeyboardEvent("keydown", { key: "b", bubbles: true }));
     await press();
     await vi.waitFor(() => expect(view.state.doc.toString()).toBe("a"));
     expect(execCommand).not.toHaveBeenCalled();

@@ -6,10 +6,10 @@ const item = (folderId: string | null, favorite: boolean) => ({ folderId, favori
 
 describe("drop targets", () => {
   it("reads a row's drop key", () => {
-    expect(parseDrop("favorites")).toEqual({ kind: "favorites" });
-    expect(parseDrop("none")).toEqual({ kind: "none" });
-    expect(parseDrop("folder:abc")).toEqual({ kind: "folder", id: "abc" });
-    expect(parseDrop("other")).toBeNull();
+    expect(parseDrop("vault:favorites")).toEqual({ kind: "favorites" });
+    expect(parseDrop("vault:none")).toEqual({ kind: "none" });
+    expect(parseDrop("vault:folder:abc")).toEqual({ kind: "folder", id: "abc" });
+    expect(parseDrop("folder:abc")).toBeNull();
   });
 
   it("stars an item dropped on Favorites unless it is starred", () => {

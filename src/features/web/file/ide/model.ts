@@ -36,23 +36,27 @@ export type TreeRow =
   /** Something new being named at the top of the folder `path`. */
   | { kind: "draft"; path: string; depth: number }
   /** Where an entry of the folder `path` was just removed: its Undo. */
-  | { kind: "gone"; path: string; depth: number };
+  | { kind: "gone"; path: string; depth: number }
+  /** A file from the Mac on its way into the folder, or one that did not get there; `path` is the upload's id. */
+  | { kind: "upload"; path: string; depth: number };
 
 /** Where a removed entry stood: its folder, and the entry it came after (null: first). */
 export type GonePlace = { folder: string; after: string | null };
 
-/** The rows under `root` in reading order: each expanded folder is followed by its entries, as many levels down as are open. `draft` is a folder something new is being named in: its row leads that folder's entries (in place of Empty). `gone` is where an entry was just removed: its Undo row stands there, after the entry it followed (and that entry's open rows). */
-export function flatten(root: string, expanded: ReadonlySet<string>, listings: ReadonlyMap<string, Listing>, draft: string | null = null, gone: GonePlace | null = null): TreeRow[] {
+/** The rows under `root` in reading order: each expanded folder is followed by its entries, as many levels down as are open. `draft` is a folder something new is being named in: its row leads that folder's entries (in place of Empty). `uploads` are files on their way into a folder, which lead its entries. `gone` is where an entry was just removed: its Undo row stands there, after the entry it followed (and that entry's open rows). */
+export function flatten(root: string, expanded: ReadonlySet<string>, listings: ReadonlyMap<string, Listing>, draft: string | null = null, gone: GonePlace | null = null, uploads: ReadonlyArray<{ id: string; folder: string }> = []): TreeRow[] {
   const rows: TreeRow[] = [];
   const walk = (folder: string, depth: number) => {
     const listing = listings.get(folder);
     if (folder === draft) {
       rows.push({ kind: "draft", path: folder, depth });
     }
+    const arriving = uploads.filter((one) => one.folder === folder);
+    arriving.forEach((one) => rows.push({ kind: "upload", path: one.id, depth }));
     if (gone?.folder === folder && gone.after === null) {
       rows.push({ kind: "gone", path: folder, depth });
     }
-    if ((folder === draft || gone?.folder === folder) && listing?.state === "ready" && listing.entries.length === 0) {
+    if ((folder === draft || gone?.folder === folder || arriving.length > 0) && listing?.state === "ready" && listing.entries.length === 0) {
       return;
     }
     if (listing === undefined || listing.state === "loading") {

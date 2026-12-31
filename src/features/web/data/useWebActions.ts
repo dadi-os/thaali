@@ -358,6 +358,20 @@ export function useWebActions() {
     createTab: (workspace: string, url: string, after?: string, id?: string): Promise<NasWebTab> => makePage(workspace, url, { after, id }),
     /** Makes a file tab pointing at a box path, in `folder` (left out or null is the workspace root). */
     createFileTab: (workspace: string, target: FileTarget, place: TabPlace = {}): Promise<NasWebTab> => make(workspace, fileTab(target), place),
+    /**
+     * Opens a file or folder of the box as a new tab at `place` of a workspace (null is last among its temporary tabs), where a file row was dropped: pinned when the place is among the pinned or in a folder.
+     * The tab is made under `id` and shown at once. Cmd-Z deletes it again.
+     */
+    openFileAt: async (workspace: string, target: FileTarget, { id, place }: { id: string; place: { tier: Tier; folder: string | null; index: number } | null }): Promise<NasWebTab> => {
+      const tree = held();
+      const temporary = place !== null && place.tier === "temporary" && place.folder === null && tree !== undefined;
+      const tab = await make(workspace, fileTab(target), { id, folder: place?.folder ?? null, ...(temporary ? { after: afterOf(sectionOf(tree, workspace, null, "temporary"), id, place.index) ?? "" } : {}) });
+      if (place !== null && !temporary) {
+        await putTab(id, "pinned", place.index, place.folder);
+      }
+      recordUndo({ label: `open ${tabName(tab)}`, undo: () => queued("delete the tab", { kind: "delete", id: nowOf(id) }) });
+      return tab;
+    },
     /** Makes a terminal in a user workspace, its shell starting in `cwd` (left out, the box home). The box chooses the terminal's own id. */
     createTerminal: (workspace: string, place: TabPlace = {}, cwd?: string): Promise<NasWebTab> => make(workspace, terminalTab(cwd), place),
     /**
@@ -524,11 +538,11 @@ export function useWebActions() {
     }),
     /**
      * Moves a page tab to another workspace at once, where it is what it was: a pinned tab lands last among the pinned at the root, out of its folder (which the other workspace does not have) and with its bookmark, and a
-     * temporary tab lands last among the temporary. A tab on this device keeps its id and its page opens in the
+     * temporary tab lands last among the temporary; with `place` it lands there instead, pinned or not as that tier is (a drag that went to the other workspace first). A tab on this device keeps its id and its page opens in the
      * other profile, signed out; a box tab is reopened by Nas under a new id, which replaces the old one here when Nas answers. `follow` is told when the open tab changes workspace (see {@link shift}), so the sidebar can show
      * where it went. Cmd+Z puts it back in its workspace, folder, tier and place, with its bookmark.
      */
-    moveTab: async (id: string, workspace: string, follow?: (from: string, to: string) => void): Promise<void> => {
+    moveTab: async (id: string, workspace: string, follow?: (from: string, to: string) => void, place?: { tier: Tier; folder: string | null; index: number }): Promise<void> => {
       const tree = held();
       const was = tree?.tabs.find((tab) => tab.id === id);
       if (tree === undefined || was === undefined || was.workspace_id === workspace) {
@@ -537,7 +551,9 @@ export function useWebActions() {
       const folder = folderIdOf(was);
       const section = sectionOf(tree, was.workspace_id, folder, tierOf(was));
       const before = section[section.indexOf(id) - 1] ?? "";
-      await shift(id, was.workspace_id, { workspace_id: workspace, pinned: was.pinned }, follow);
+      // Carried to a place among the other workspace's tabs: the one move names its tier, its folder and the tab it follows there.
+      const there = place === undefined ? null : afterOf(sectionOf(tree, workspace, place.folder, place.tier), id, place.index) ?? "";
+      await shift(id, was.workspace_id, place === undefined || there === null ? { workspace_id: workspace, pinned: was.pinned } : { workspace_id: workspace, pinned: place.tier === "pinned", after: there, ...(place.folder === null ? {} : { folder_id: place.folder }) }, follow);
       recordUndo({
         label: "move the tab",
         undo: () => {

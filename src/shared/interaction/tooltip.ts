@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { getDragState, subscribeDrag } from "./drag";
 
 /** How long the pointer rests on a target before its tooltip shows. */
 export const TOOLTIP_DELAY_MS = 520;
@@ -239,9 +240,35 @@ export function installTooltips(): () => void {
   });
   observer.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
 
+  // A drag says nothing, and neither does the row the thing landed on (it is under the pointer the moment it arrives): tooltips come back once the
+  // pointer has moved on to another target. `rested` is the target the pointer was on at its first move after the drag (undefined until then).
+  let quiet = false;
+  let rested: Element | null | undefined;
+  const stopDrag = subscribeDrag(() => {
+    if (getDragState() !== null) {
+      controller.dismiss();
+      quiet = true;
+      rested = undefined;
+    }
+  });
+  const onMove = (event: PointerEvent): void => {
+    if (!quiet || getDragState() !== null || event.buttons !== 0) {
+      return;
+    }
+    const target = targetOf(event.target);
+    if (rested === undefined) {
+      rested = target;
+    }
+    if (target !== rested) {
+      quiet = false;
+      if (target !== null && !redundant(target)) {
+        controller.enter(target);
+      }
+    }
+  };
   const onOver = (event: PointerEvent): void => {
     // A button held down is a press or a drag in progress (a row being carried over its neighbours): nothing opens until it is let go.
-    if (event.pointerType === "touch" || event.buttons !== 0) {
+    if (event.pointerType === "touch" || event.buttons !== 0 || quiet) {
       return;
     }
     const target = targetOf(event.target);
@@ -285,6 +312,7 @@ export function installTooltips(): () => void {
   const dismiss = (): void => controller.dismiss();
 
   document.addEventListener("pointerover", onOver);
+  document.addEventListener("pointermove", onMove);
   document.addEventListener("pointerout", onOut);
   document.addEventListener("pointerdown", onDown, true);
   document.addEventListener("focusin", onFocusIn);
@@ -297,7 +325,9 @@ export function installTooltips(): () => void {
   return () => {
     observer.disconnect();
     controller.dismiss();
+    stopDrag();
     document.removeEventListener("pointerover", onOver);
+    document.removeEventListener("pointermove", onMove);
     document.removeEventListener("pointerout", onOut);
     document.removeEventListener("pointerdown", onDown, true);
     document.removeEventListener("focusin", onFocusIn);

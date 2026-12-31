@@ -6,9 +6,10 @@ import { Card } from "../../shared/ui/Card";
 import { Icon } from "../../shared/ui/Icon";
 import { StateView } from "../../shared/states/ModuleState";
 import { Truncate } from "../../shared/ui/Truncate";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import { dragProps } from "../../shared/interaction/drag";
 import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
 import { glyphFit } from "../../shared/lib/glyphFit";
+import { ITEM_DRAG } from "./drag";
 import { itemSubtitle, TYPE_META } from "./draft";
 import { isStale, usedExact, usedShort } from "./usage";
 
@@ -32,47 +33,17 @@ export function ItemTile({ type, size }: ItemTileProps) {
   );
 }
 
-export type DragGhostProps = {
-  /** The name of the dragged item. */
-  name: string;
-  type: ChaaviItemType;
-  /** Where the pointer is in the page, in px. */
-  x: number;
-  y: number;
-};
-
-/** The lifted copy of a dragged item, at the pointer. */
-export function DragGhost({ name, type, x, y }: DragGhostProps) {
-  return (
-    <div style={{ position: "absolute", left: x, top: y, display: "flex", alignItems: "center", gap: 10, padding: "6px 14px 6px 6px", borderRadius: 12, background: "var(--bone)", border: "1px solid var(--glass-border)", boxShadow: "var(--shadow-deep)", pointerEvents: "none", zIndex: 40, transform: "translate(-18px, -18px)" }}>
-      <ItemTile type={type} size={30} />
-      <Truncate text={name} style={{ fontSize: 14, fontWeight: 600, maxWidth: 180 }} />
-    </div>
-  );
-}
-
-/** The pointer handlers that make a row draggable. */
-export type RowDragHandlers = {
-  onPointerDown: (event: ReactPointerEvent<HTMLElement>, item: ChaaviItem) => void;
-  onPointerMove: (event: ReactPointerEvent<HTMLElement>) => void;
-  onPointerUp: (event: ReactPointerEvent<HTMLElement>) => void;
-  onPointerCancel: () => void;
-};
-
 type ItemRowProps = {
   item: ChaaviItem;
   selected: boolean;
-  /** The row is being dragged, so it shows lifted out. */
-  dragging: boolean;
-  drag: RowDragHandlers;
   actions: (item: ChaaviItem) => ActionList;
   onSelect: (id: string) => void;
   /** The current time in ms, for ages. */
   now: number;
 };
 
-/** One item of the list: its mark, name and public line, a star, passkey and one-time code glyph where it has them; draggable onto a folder, with the item's menu on right click. */
-function ItemRow({ item, selected, dragging, drag, actions, onSelect, now }: ItemRowProps) {
+/** One item of the list: its mark, name and public line, a star, passkey and one-time code glyph where it has them; carried onto Favorites, a folder or No folder, with the item's menu on right click. */
+function ItemRow({ item, selected, actions, onSelect, now }: ItemRowProps) {
   const context = useContextActions(() => actions(item));
   return (
     <motion.div layout="position" {...RISE} {...context}>
@@ -80,19 +51,14 @@ function ItemRow({ item, selected, dragging, drag, actions, onSelect, now }: Ite
         type="button"
         className="ui-trans ui-hover-fill"
         aria-current={selected ? "true" : "false"}
-        onPointerDown={(event) => drag.onPointerDown(event, item)}
-        onPointerMove={drag.onPointerMove}
-        onPointerUp={drag.onPointerUp}
-        onPointerCancel={drag.onPointerCancel}
-        onClick={(event) => {
-          if (event.detail === 0) {
-            onSelect(item.id);
-          }
-        }}
-        style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", height: 56, padding: "0 10px", borderRadius: 12, background: selected ? "var(--sage-active)" : "transparent", cursor: "grab", touchAction: "none", ...(dragging ? { opacity: 0.35, scale: 0.97 } : {}) }}
+        {...dragProps({ kind: ITEM_DRAG, id: item.id, label: item.name })}
+        onClick={() => onSelect(item.id)}
+        style={{ display: "flex", alignItems: "center", gap: 12, width: "100%", height: 56, padding: "0 10px", borderRadius: 12, background: selected ? "var(--sage-active)" : "transparent", touchAction: "none" }}
       >
-        <ItemTile type={item.type} size={36} />
-        <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 2 }}>
+        <span data-drag-mark="" style={{ display: "flex", flex: "none" }}>
+          <ItemTile type={item.type} size={36} />
+        </span>
+        <div data-drag-label="" style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, gap: 2, fontSize: 15 }}>
           <Truncate text={item.name} style={{ fontSize: 15, fontWeight: 600 }} />
           <Truncate text={itemSubtitle(item)} style={{ fontSize: 13, color: "var(--ink-muted)" }} />
         </div>
@@ -121,9 +87,6 @@ export type ItemListProps = {
   /** What the search box holds is why an empty list is empty. */
   onQuery: (query: string) => void;
   onSelect: (id: string) => void;
-  /** The row being dragged, which shows lifted out. */
-  draggingId: string | null;
-  drag: RowDragHandlers;
   /** What a right click on a row offers. */
   actions: (item: ChaaviItem) => ActionList;
   /** The current time in ms, for ages. */
@@ -131,7 +94,7 @@ export type ItemListProps = {
 };
 
 /** The search box over the scrolling list of items: a mark, the name and one public line each, the time since its last use, and a star, passkey and one-time code glyph where the item has them. */
-export function ItemList({ items, selectedId, query, onQuery, onSelect, draggingId, drag, actions, now }: ItemListProps) {
+export function ItemList({ items, selectedId, query, onQuery, onSelect, actions, now }: ItemListProps) {
   return (
     <Card style={{ flex: 1, minWidth: 0, minHeight: 0 }}>
       <div style={{ padding: "12px 12px 8px", flex: "none" }}>
@@ -160,7 +123,7 @@ export function ItemList({ items, selectedId, query, onQuery, onSelect, dragging
         ) : (
           <AnimatePresence initial={false}>
             {items.map((item) => (
-              <ItemRow key={item.id} item={item} selected={item.id === selectedId} dragging={item.id === draggingId} drag={drag} actions={actions} onSelect={onSelect} now={now} />
+              <ItemRow key={item.id} item={item} selected={item.id === selectedId} actions={actions} onSelect={onSelect} now={now} />
             ))}
           </AnimatePresence>
         )}

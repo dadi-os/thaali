@@ -1,11 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../lib/content/attachments";
 import { attachActions } from "./actions";
 import { LinkMenu, useLinkMenu } from "../LinkMenu";
 import { ErrorBoundary } from "../../states/ErrorBoundary";
-import { LINK_DRAG_TYPE, LINK_DROP_ATTR, useLinkDrag } from "../../interaction/linkDrag";
-import { DragGhost } from "../../ui/DragGhost";
+import { useDragReorder } from "../../interaction/useDragReorder";
+import { recordUndo } from "../../../contexts/undo";
 import { AnchoredMenu } from "../../overlay/AnchoredMenu";
 import { FADE, RISE } from "../../motion";
 import { IconButton } from "../../ui/Button";
@@ -98,8 +98,31 @@ export function Composer({
   }, [autoFocus, textareaRef]);
 
   const link = useLinkMenu(draft, setDraft, textareaRef);
-  const dragging = useLinkDrag();
-  const [carried, setCarried] = useState(false);
+  // The composer takes anything that is a link (a tab, a file, a result, a selection) at the caret, and files from the Mac as attachments.
+  const dropKey = `composer:${useId()}`;
+  useDragReorder<true>({
+    parseTarget: (key) => (key === dropKey ? true : null),
+    plan: (held) => (held.link === undefined && held.kind !== "files" ? null : connected ? { type: "into" } : { type: "refuse" }),
+    onDrop: (held) => {
+      if (held.link !== undefined) {
+        const takeOut = link.insert(held.link.markdown);
+        // Cmd-Z takes out the link and nothing else: what was typed before or since stays, and a draft it is no longer in (sent, or edited away) is left alone.
+        recordUndo({
+          label: `link to ${held.link.label}`,
+          undo: () => {
+            const now = textareaRef.current?.value;
+            const without = now === undefined ? null : takeOut(now);
+            if (without !== null) {
+              setDraft(without);
+            }
+          },
+        });
+      } else if (held.files !== undefined && held.files.length > 0) {
+        onPickFiles([...held.files]);
+      }
+      return { at: () => textareaRef.current };
+    },
+  });
   const plusActions = attachActions({ onCamera: () => attachAnchor !== null && onCamera(attachAnchor), onUpload: () => fileInputRef.current?.click() });
 
   return (
@@ -120,35 +143,9 @@ export function Composer({
         </ErrorBoundary>
           <form
             onSubmit={onSubmit}
-            onDragOver={(e) => {
-              if (connected && (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(LINK_DRAG_TYPE))) {
-                e.preventDefault();
-                setCarried(e.dataTransfer.types.includes(LINK_DRAG_TYPE));
-              }
-            }}
-            onDragLeave={() => setCarried(false)}
-            onDrop={(e) => {
-              setCarried(false);
-              const dropped = e.dataTransfer.getData(LINK_DRAG_TYPE);
-              if (connected && dropped !== "") {
-                e.preventDefault();
-                link.insert(dropped);
-                return;
-              }
-              if (connected && e.dataTransfer.files.length > 0) {
-                e.preventDefault();
-                onPickFiles(e.dataTransfer.files);
-              }
-            }}
-            {...{ [LINK_DROP_ATTR]: "" }}
+            data-drop={dropKey}
             className={`composer-glass pointer-events-auto relative flex flex-col gap-2 px-2 py-2 transition-[opacity,box-shadow] duration-slow ease-dadi ${working ? "composer-glass--live" : ""} ${connected ? "" : "opacity-70"}`}
           >
-            <AnimatePresence initial={false}>
-              {(dragging === null && !carried) || !connected ? null : (
-                <motion.div key="drop" {...FADE} style={{ backgroundColor: "var(--bone)", backgroundImage: dragging?.over !== false ? "linear-gradient(var(--sage-fill), var(--sage-fill))" : "none" }} className={`pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[inherit] text-[13px] transition-colors duration-slow ease-dadi ${dragging?.over !== false ? "text-ink" : "text-ink-faint"}`} />
-              )}
-            </AnimatePresence>
-            {dragging?.ghost ? <DragGhost label={dragging.label} x={dragging.x} y={dragging.y} blocked={!dragging.over} /> : null}
             <AnimatePresence initial={false}>
               {attachments.length > 0 ? (
                 <motion.div key="staged" {...RISE} className="flex gap-2 overflow-x-auto px-3 pt-3">

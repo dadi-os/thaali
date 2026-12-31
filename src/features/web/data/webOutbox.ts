@@ -24,6 +24,14 @@ export function tabNow(id: string): string {
   return now;
 }
 
+/** The id each reopened tab was first listed under, by the id it has now. */
+const first = new Map<string, string>();
+
+/** The id the tab now known as `id` was first listed under: what its row in a list is keyed by, so a tab a move reopened under a new id stays the one row and is not drawn out and in again. */
+export function tabFirst(id: string): string {
+  return first.get(id) ?? id;
+}
+
 const send = (op: OutboxOp): Promise<unknown> => {
   switch (op.kind) {
     case "delete":
@@ -57,6 +65,7 @@ const send = (op: OutboxOp): Promise<unknown> => {
           // The id just given is the tab's latest, whatever it may have named before.
           renamed.delete(moved.tab.id);
           renamed.set(op.id, moved.tab.id);
+          first.set(moved.tab.id, tabFirst(op.id));
           webOutbox.retarget(op.id, moved.tab.id);
         }
       });

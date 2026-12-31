@@ -158,6 +158,7 @@ export const COMMAND_PLACES = [
  */
 export class FixtureFiles {
   private readonly nodes = new Map<string, Node>();
+  private readonly refusedOnce = new Set<string>();
 
   /** `places` in place of the usual home: paths under it, a folder's ending in a slash, newest first. */
   constructor(places?: readonly string[]) {
@@ -300,12 +301,16 @@ export class FixtureFiles {
     return { matches, truncated: false };
   }
 
-  /** `POST /fs/upload`: adds the file, numbering a taken name " (2)". */
+  /** `POST /fs/upload`: adds the file, numbering a taken name " (2)". A file named `fails-once…` is refused the first time it is sent (a 507), so the failed row and its Retry can be seen. */
   upload(form: FormData): NasUploaded {
     const folder = String(form.get("path"));
     const file = form.get("file");
     if (!(file instanceof File)) {
       throw new Error("fixtures: upload without a file part");
+    }
+    if (file.name.startsWith("fails-once") && !this.refusedOnce.has(file.name)) {
+      this.refusedOnce.add(file.name);
+      throw new ApiError('HTTP 507: {"error":{"type":"no_space","message":"The box is out of space"}}', "http://nas.dadi", "0c7f3e1a-52b8-4d09-9a6e-b1d4c8e2f305", 507);
     }
     this.node(folder);
     const free = this.freeName(folder, file.name);

@@ -8,6 +8,9 @@ import { opensFor, rootOf, type GonePlace } from "./model";
 /** Entries just moved to the trash: where the first stood, what to say, and the undo that puts them back. */
 export type Gone = GonePlace & { text: string; entry: Undoable };
 
+/** A file from the Mac dropped on `folder`: on its way there, or `failed` with Nas's reason until it is tried again or dismissed. */
+export type Upload = { id: string; folder: string; file: File; failed: string | null };
+
 /** A name being typed in place: an entry renamed where it was asked (its tree row, or the stage's heading), or something new standing at the top of its folder under a default name until it is named. */
 export type Naming = { kind: "rename"; entry: NasFileEntry; at: "tree" | "header" } | { kind: "create"; folder: string; type: "file" | "folder" };
 
@@ -50,6 +53,8 @@ export class Session {
   landed: string | null = null;
   /** What was just moved to the trash, while its Undo row stands in the tree. */
   gone: Gone | null = null;
+  /** Files from the Mac on their way into a folder of the tab, and those that did not get there. */
+  uploads: readonly Upload[] = [];
   /** Saves what the file on show holds unsaved, now; set by the document on show and awaited before the tab is hidden. */
   flusher: (() => Promise<void>) | null = null;
   /** Each thing shown, with where the tab was then, so Back brings the tree back too. */
@@ -221,6 +226,13 @@ export class Session {
   /** Puts the Undo row of a removal in the tree, or takes it away (null). */
   setGone(gone: Gone | null): void {
     this.gone = gone;
+    this.changed();
+  }
+
+  /** Lists an upload, changes it (by id), or with `null` takes it off the list. */
+  setUpload(id: string, upload: Upload | null): void {
+    const rest = this.uploads.filter((one) => one.id !== id);
+    this.uploads = upload === null ? rest : this.uploads.some((one) => one.id === id) ? this.uploads.map((one) => (one.id === id ? upload : one)) : [...this.uploads, upload];
     this.changed();
   }
 

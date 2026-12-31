@@ -10,7 +10,6 @@ import { useConnection } from "../../hooks/useConnection";
 import { agentsQueryOptions } from "../../hooks/useEvents";
 import { useDismiss } from "../../interaction/dismiss";
 import { tilde } from "../../lib/content/fileLink";
-import { onLinkDrop } from "../../interaction/linkDrag";
 import type { NasFindEntry } from "../../../types/nas";
 import { useFoundFiles } from "../Files/useFoundFiles";
 import { linkCandidates } from "./candidates";
@@ -40,8 +39,8 @@ export type LinkMenuState = {
     "aria-controls": string;
     "aria-activedescendant": string | undefined;
   };
-  /** Puts `markdown` (a dropped link) in the draft at the caret and leaves the caret after it. */
-  insert: (markdown: string) => void;
+  /** Puts `markdown` (a dropped link) in the draft at the caret and leaves the caret after it. Answers what takes it out again (see `insertAtCaret`). */
+  insert: (markdown: string) => (now: string) => string | null;
   /** Takes the arrows, Enter and Tab while the menu is open; true when it did, so the composer does not also act on the key. Escape is the dismiss stack's. */
   onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
 };
@@ -138,11 +137,8 @@ export function useLinkMenu(draft: string, setDraft: (text: string) => void, tex
       field?.focus();
       field?.setSelectionRange(done.caret, done.caret);
     });
+    return done.takeOut;
   };
-  const latestInsert = useRef(insert);
-  latestInsert.current = insert;
-  useEffect(() => onLinkDrop((markdown) => latestInsert.current(markdown)), []);
-
   // The same word answered again (the box landed, the mirror moved): rows down to the cursor stay where they are.
   const held = useRef<{ key: string; rows: LinkRow[]; fresh: Set<string> }>({ key: "", rows: [], fresh: new Set() });
   const [cursor, setCursor] = useState(0);

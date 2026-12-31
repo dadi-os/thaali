@@ -138,12 +138,29 @@ describe("Cmd+Z after dragging a tab onto another workspace", () => {
   it.each([["a text field", "input[aria-label=field]", 1], ["an editor", "[data-editor]", 1], ["a terminal", ".xterm-helper-textarea", 0]])("leaves it to %s that has the keyboard, and the move stands", async (_what, selector, textUndos) => {
     const execCommand = vi.fn(() => true);
     document.execCommand = execCommand;
+    document.queryCommandEnabled = () => true;
     await drag("a.example", "v");
     await settled();
     const target = host.querySelector<HTMLElement>(selector)!;
     target.focus();
+    // Typed in after the move: the typing is the last thing done, and the key is its own.
+    await act(async () => void target.dispatchEvent(new Event("input", { bubbles: true })));
     await pressUndo();
     expect(execCommand).toHaveBeenCalledTimes(textUndos);
     expect(rows()).toEqual(["b.example"]);
+  });
+
+  it("takes the move back from a text field whose typing came before it", async () => {
+    const execCommand = vi.fn(() => true);
+    document.execCommand = execCommand;
+    document.queryCommandEnabled = () => true;
+    const field = host.querySelector<HTMLElement>("input[aria-label=field]")!;
+    await act(async () => void field.dispatchEvent(new Event("input", { bubbles: true })));
+    await drag("a.example", "v");
+    await settled();
+    field.focus();
+    await pressUndo();
+    expect(execCommand).not.toHaveBeenCalled();
+    expect(rows()).toEqual(["a.example", "b.example"]);
   });
 });

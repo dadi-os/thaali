@@ -5,12 +5,13 @@ import { useSearchParams } from "react-router-dom";
 import { PageHeader } from "../shared/layout/shell/PageHeader";
 import { itemActions } from "../features/chaavi/actions";
 import { draftFromItem, emptyDraft, createBody, inScope, searchItems, updateBody, type ItemDraft, type VaultScope } from "../features/chaavi/draft";
-import { dropChange, useItemDrag, type DropTarget } from "../features/chaavi/drag";
+import { dropChange, ITEM_DRAG, parseDrop, type DropTarget } from "../features/chaavi/drag";
+import { useDragReorder } from "../shared/interaction/useDragReorder";
 import { Columns } from "../features/chaavi/Columns";
 import { FolderPane } from "../features/chaavi/FolderPane";
 import { isWithin, subtreeRenames } from "../features/chaavi/folders";
 import { ItemDetail } from "../features/chaavi/ItemDetail";
-import { DragGhost, ItemList } from "../features/chaavi/ItemList";
+import { ItemList } from "../features/chaavi/ItemList";
 import { orderItems } from "../features/chaavi/usage";
 import { ItemForm } from "../features/chaavi/ItemForm";
 import { chaavi, isMeshOnline } from "../shared/api";
@@ -189,12 +190,17 @@ export function ChaaviPage() {
     patch.mutate({ id: item.id, body }, { onError: forget });
   };
 
-  const drag = useItemDrag({
-    container: page,
-    onSelect: setPickedId,
-    onDrop: (item: ChaaviItem, target: DropTarget) => {
-      const moved = dropChange(item, target);
-      if (moved !== null) {
+  // An item is carried onto Favorites, a folder or No folder; a row that already holds it says nothing.
+  useDragReorder<DropTarget>({
+    parseTarget: parseDrop,
+    plan: (carried, target) => {
+      const item = carried.kind === ITEM_DRAG ? items.find((candidate) => candidate.id === carried.id) : undefined;
+      return item === undefined || dropChange(item, target) === null ? null : { type: "into" };
+    },
+    onDrop: (carried, target) => {
+      const item = items.find((candidate) => candidate.id === carried.id);
+      const moved = item === undefined ? null : dropChange(item, target);
+      if (item !== undefined && moved !== null) {
         change(item, moved);
       }
     },
@@ -268,7 +274,7 @@ export function ChaaviPage() {
         </Card>
       );
     } else {
-      const list = <ItemList items={listed} selectedId={overlay?.kind === "create" ? null : (selected?.id ?? null)} query={query} onQuery={setQuery} onSelect={setPickedId} draggingId={drag.draggingId} drag={drag.handlers} actions={itemMenu} now={now} />;
+      const list = <ItemList items={listed} selectedId={overlay?.kind === "create" ? null : (selected?.id ?? null)} query={query} onQuery={setQuery} onSelect={setPickedId} actions={itemMenu} now={now} />;
       const detail =
         form ?? (selected === null ? (
           <Card style={{ flex: 1, minWidth: 0 }}>
@@ -298,7 +304,6 @@ export function ChaaviPage() {
             folders={folders}
             scope={activeScope}
             busy={folderOp.isPending}
-            hot={drag.hot}
             onScope={setScope}
             onCreate={async (path) => {
               const made = (await folderOp.mutateAsync({ op: "create", path })) as ChaaviFolder;
@@ -338,7 +343,6 @@ export function ChaaviPage() {
           />
           {ready && state.stale !== null && connection === "connected" ? <StaleBanner text={`Showing what Chaavi reported ${formatRelative(new Date(state.stale.since).toISOString())}`} onRetry={retry} /> : null}
           {renderBody(room.width)}
-          {drag.ghost === null ? null : <DragGhost name={drag.ghost.item.name} type={drag.ghost.item.type} x={drag.ghost.x} y={drag.ghost.y} />}
         </>
       )}
     </Page>

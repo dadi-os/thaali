@@ -24,23 +24,21 @@ export type SomedayCardProps = {
   onOpen: (element: Element) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
   onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void;
-  /** Swallows the click that ends a drag. */
-  wasDragged?: () => boolean;
-  /** A context menu's `data-context`. */
-  rest?: { "data-context"?: string };
+  /** A context menu's `data-context`, and the `data-drag` key of a card that can be carried. */
+  rest?: { "data-context"?: string; "data-drag"?: string };
 };
 
 /**
  * One floating glass card of the Someday board: a lead (ring or mark), the title in up to three lines, its quiet line. It lifts on
  * hover, sinks on press, takes the app's chosen wash while armed, springs out when ticked, and is a single tab stop the arrow keys travel between.
  */
-export function SomedayCard({ title, meta, lead, trail, asked = null, done = false, lifted = false, armed = false, onOpen, onKeyDown, onPointerDown, wasDragged, rest }: SomedayCardProps) {
+export function SomedayCard({ title, meta, lead, trail, asked = null, done = false, lifted = false, armed = false, onOpen, onKeyDown, onPointerDown, rest }: SomedayCardProps) {
   const reduce = useReducedMotion() ?? false;
   return (
     <motion.div
       layout="position"
       initial={{ opacity: 0, scale: 0.96 }}
-      animate={{ opacity: lifted ? 0.4 : done ? 0.55 : asked !== null ? (reduce ? 0.8 : [0.65, 0.9, 0.65]) : 1, scale: lifted ? 0.97 : 1 }}
+      animate={{ opacity: lifted ? 0.4 : done ? 0.55 : asked !== null ? (reduce ? 0.8 : [0.65, 0.9, 0.65]) : 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.92, transition: { type: "spring", stiffness: 520, damping: 42 } }}
       transition={asked !== null && !reduce ? { ...SPRING, opacity: { duration: BREATH_S, repeat: Infinity, ease: "easeInOut" } } : SPRING}
       role="group"
@@ -50,7 +48,7 @@ export function SomedayCard({ title, meta, lead, trail, asked = null, done = fal
       onKeyDown={onKeyDown}
       onPointerDown={onPointerDown}
       onClick={(event) => {
-        if (wasDragged?.() === true || (event.target as Element).closest("button") !== null) return;
+        if ((event.target as Element).closest("button") !== null) return;
         onOpen(event.currentTarget);
       }}
       className={`ui-trans group/card flex min-h-[124px] cursor-pointer touch-none flex-col gap-1 rounded-[18px] border p-4 outline-none select-none hover:-translate-y-0.5 hover:border-sage-line focus-visible:outline-2 focus-visible:outline-sage-line active:scale-[0.985] ${armed ? "hl-on" : ""}`}

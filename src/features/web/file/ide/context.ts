@@ -16,6 +16,8 @@ export type Ide = {
   actionsFor: (entry: NasFileEntry | null, at?: "tree" | "header", clicks?: boolean) => ActionList;
   /** Keeps the name typed for {@link Session.naming} (it rejects with the reason the box gave), or leaves it. */
   naming: { submit: (name: string) => Promise<void>; cancel: () => void };
+  /** Sends a failed upload again, or lets it go (see {@link Session.uploads}). */
+  uploads: { retry: (id: string) => void; dismiss: (id: string) => void };
   /** Remembers where the tab's own file was left, once the view has been quiet for a moment. */
   saveView: (change: Partial<NasWebViewState>) => void;
   /** The tab's own view state, read when it opened. */

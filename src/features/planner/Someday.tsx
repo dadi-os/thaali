@@ -26,8 +26,7 @@ import { SomedayCard } from "./SomedayCard";
 import { matchesQuery, neighbor, parseDayDrop, somedayDays, type Box, type Direction } from "./somedayBoard";
 import { createAskGuard, dayLabel, scheduleMessage, sendScheduleAsk } from "./somedayAsk";
 import { SomedayDock } from "./SomedayDock";
-import { DragGhost } from "../../shared/ui/DragGhost";
-import { useDragReorder } from "../../shared/interaction/useDragReorder";
+import { dragProps, useDragReorder } from "../../shared/interaction/useDragReorder";
 import { MessageAgent, useTaskActions } from "./taskActions";
 import { dayTasksKey, groupByTitle, isSomeday, SOMEDAY_KEY } from "./tasks";
 import { useTaskTick } from "./useTaskTick";
@@ -94,13 +93,13 @@ type ItemProps = {
   onTick: (task: Task, done: boolean) => void;
   onOpen: (task: Task, element: Element) => void;
   onKeyDown: (event: KeyboardEvent<HTMLElement>, task: Task) => void;
-  drag: ReturnType<typeof useDragReorder<string>>;
   task: Task;
 };
 
 /** A Someday task as a card: ring, title, keeper; draggable onto the day strip, with the task's menu on right click. */
-function TaskItem({ task, now, armed, lifted, asked, actions, onTick, onOpen, onKeyDown, drag }: ItemProps) {
+function TaskItem({ task, now, armed, lifted, asked, actions, onTick, onOpen, onKeyDown }: ItemProps) {
   const context = useContextActions(() => actions(task));
+  const { onPointerDown, ...carried } = dragProps({ kind: "task", id: task.id, label: task.title });
   return (
     <SomedayCard
       title={task.title}
@@ -113,9 +112,8 @@ function TaskItem({ task, now, armed, lifted, asked, actions, onTick, onOpen, on
       trail={<MessageAgent task={task} iconOnly />}
       onOpen={(element) => onOpen(task, element)}
       onKeyDown={(event) => onKeyDown(event, task)}
-      onPointerDown={(event) => drag.onPointerDown(event, task.id, task.title)}
-      wasDragged={drag.wasDragged}
-      rest={context}
+      onPointerDown={onPointerDown}
+      rest={{ ...context, ...carried }}
     />
   );
 }
@@ -280,7 +278,13 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
     void ask(task, agent, day);
   };
 
-  const drag = useDragReorder<string>({ parseTarget: parseDayDrop, canDrop, onDrop: (id, day) => schedule(id, parseDateKey(day)) });
+  // A task with no agent to ask is refused by the days: the leaf wilts over them.
+  const drag = useDragReorder<string>({
+    parseTarget: parseDayDrop,
+    plan: (carried) => (carried.kind !== "task" ? null : canDrop(carried.id) ? { type: "into" } : { type: "refuse" }),
+    onDrop: (carried, day) => schedule(carried.id, parseDateKey(day)),
+  });
+  const liftedId = drag !== null && drag.carried.kind === "task" ? drag.carried.id : null;
 
   const cards = () => [...(board.current?.querySelectorAll<HTMLElement>("[data-card]") ?? [])];
   const move = (from: HTMLElement, direction: Direction): HTMLElement | null => {
@@ -313,15 +317,7 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
   };
 
   const armed = armedId === null ? null : byId(armedId);
-  const ghostBlocked = drag.ghost !== null && !canDrop(drag.ghost.id);
-  const hint =
-    drag.ghost !== null
-      ? ghostBlocked
-        ? "No agent keeps this task, so it can’t be given a day"
-        : null
-      : armed !== null
-        ? `A day for “${armed.title}”`
-        : null;
+  const hint = liftedId === null && armed !== null ? `A day for “${armed.title}”` : null;
 
   const body = (): ReactNode => {
     if (loading) {
@@ -352,7 +348,7 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
             expanded={expanded}
             onToggle={toggle}
             render={(task) => (
-              <TaskItem key={task.id} task={task} now={now} armed={armedId === task.id} lifted={drag.ghost?.id === task.id} asked={askedText(task.id)} actions={taskActions} onTick={tickCard} onOpen={onOpenTask} onKeyDown={onKeyDown} drag={drag} />
+              <TaskItem key={task.id} task={task} now={now} armed={armedId === task.id} lifted={liftedId === task.id} asked={askedText(task.id)} actions={taskActions} onTick={tickCard} onOpen={onOpenTask} onKeyDown={onKeyDown} />
             )}
           />
         )}
@@ -379,10 +375,9 @@ export function SomedayBoard({ now, onOpenPlan, onOpenTask }: SomedayBoardProps)
           {body()}
         </div>
         {loading || (failure !== null && failure !== undefined) || count === 0 ? null : (
-          <SomedayDock days={days} now={now} hot={drag.ghost?.over ?? null} hint={hint} picking={armed !== null} onPick={(day) => (armed === null ? undefined : schedule(armed.id, day))} minDate={days[0]!} />
+          <SomedayDock days={days} now={now} hint={hint} picking={armed !== null} onPick={(day) => (armed === null ? undefined : schedule(armed.id, day))} minDate={days[0]!} />
         )}
       </div>
-      {drag.ghost === null ? null : <DragGhost label={drag.ghost.label} x={drag.ghost.x} y={drag.ghost.y} blocked={ghostBlocked} />}
     </Card>
   );
 }

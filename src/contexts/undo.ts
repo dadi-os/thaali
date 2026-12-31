@@ -26,8 +26,25 @@ function set(next: Undoable[]): void {
   listeners.forEach((listener) => listener());
 }
 
+/** The order things happen in: each recorded action and each stroke of typing takes the next number. */
+let moment = 0;
+let typedAt = 0;
+const recordedAt = new WeakMap<Undoable, number>();
+
+/** Text was typed, pasted or cut somewhere in the app. */
+export function markTyped(): void {
+  typedAt = ++moment;
+}
+
+/** Whether the newest action still on the stack was done after the last typing: Cmd-Z in a text field then takes the action back, never the text typed before it. */
+export function actedSinceTyping(): boolean {
+  const entry = stack[stack.length - 1];
+  return entry !== undefined && (recordedAt.get(entry) ?? 0) > typedAt;
+}
+
 /** Remembers an action. Returns the function that forgets it again, for a write that failed. */
 export function recordUndo(entry: Undoable): () => void {
+  recordedAt.set(entry, ++moment);
   set([...stack, entry].slice(-MAX_UNDOS));
   return () => set(stack.filter((held) => held !== entry));
 }

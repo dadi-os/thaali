@@ -41,7 +41,7 @@ export type ConversationRowProps = {
  * message in one text size, told apart by weight and colour. An agent that works or waits shows what it is doing, or what it waits on, in place of the
  * message; its unread replies are the pinned group's (a pinned agent is a pinned row, never one of these). It is a plain
  * element, never a layout-tracked one, so a long list scrolls and paints without waiting on the animation engine; right-click
- * offers the conversation's actions.
+ * offers the conversation's actions. It is a drop target (`agent:<id>`): a link carried onto it lands in that agent's draft.
  */
 export function ConversationRow({ conversation, presence, tools, halting = false, unread = 0, selected, wide, now, onOpen, onShowDetails, actions }: ConversationRowProps) {
   const preview = halting ? "Stopping…" : (statusLine(presence) ?? (conversation.from_user ? "You: " : "") + plainPreview(conversation.last_message));
@@ -56,6 +56,7 @@ export function ConversationRow({ conversation, presence, tools, halting = false
       <button
         type="button"
         className="rail-row ui-trans ui-hover-fill"
+        data-drop={`agent:${conversation.agent_id}`}
         data-unread={isUnread ? "" : undefined}
         title={isUnread ? `${time}` : undefined}
         aria-label={isUnread ? `${nowWords(conversation.agent_name, presence, unread)}, ${preview}` : undefined}

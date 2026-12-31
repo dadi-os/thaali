@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent } from "motion/react";
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode } from "react";
 import { useSize } from "../../hooks/useSize";
 import { ROW } from "../../motion";
@@ -48,7 +48,7 @@ export type TreeProps = {
   onToggle?: (id: string, open: boolean) => void;
   /** A row was pressed, or Enter or Space was typed on it. */
   onActivate?: (id: string, event: MouseEvent | KeyboardEvent) => void;
-  /** Attributes for a row's element: drag and drop hooks, `data-` marks, a context menu's handlers. */
+  /** Attributes for a row's element: drag and drop hooks, `data-` marks, a context menu's handlers. A row's glyph and name are marked `data-drag-mark` and `data-drag-label`, which a drag carries; a `row` body's frame is `data-drop-frame`, which parts for a landing. */
   rowProps?: (row: TreeRowData) => RowAttributes | undefined;
   /** Attributes for the tree element (a context menu over the whole tree). */
   containerProps?: RowAttributes;
@@ -56,6 +56,11 @@ export type TreeProps = {
   empty?: ReactNode;
   className?: string;
 };
+
+/** A row that only says a folder holds nothing yet (Empty, Listing…) gives up its place on the frame the first real row is drawn, so that row arrives where the words were and nothing below it moves twice. */
+function WhilePresent({ children }: { children: ReactNode }) {
+  return useIsPresent() ? children : null;
+}
 
 /**
  * The one tree of the app: rows with a chevron where they open, a glyph, a name and a trailing slot, nested levels drawn as calm
@@ -168,7 +173,7 @@ export function Tree({ rows, label, rowHeight = 28, glyph = GLYPH, text: textCla
     return <div className={className}>{empty}</div>;
   }
 
-  const wrap = (key: string, node: ReactNode) => (animated ? <motion.div key={key} {...ROW}>{node}</motion.div> : <Fragment key={key}>{node}</Fragment>);
+  const wrap = (key: string, node: ReactNode, placeholder = false) => (animated ? <motion.div key={key} {...ROW}>{placeholder ? <WhilePresent>{node}</WhilePresent> : node}</motion.div> : <Fragment key={key}>{node}</Fragment>);
   const listed = semantics === "rows";
 
   const draw = (row: TreeRowData, index: number) => {
@@ -178,7 +183,7 @@ export function Tree({ rows, label, rowHeight = 28, glyph = GLYPH, text: textCla
     if (kind === "row") {
       return wrap(
         `row:${row.id}`,
-        <div role="none" style={{ ...frame, paddingLeft: row.depth * INDENT }} className="relative flex min-w-0 flex-none items-center">
+        <div role="none" data-drop-frame="" style={{ ...frame, paddingLeft: row.depth * INDENT }} className="relative flex min-w-0 flex-none items-center">
           {lines(row, index)}
           <div className="relative min-w-0 flex-1">{row.body}</div>
         </div>,
@@ -188,7 +193,7 @@ export function Tree({ rows, label, rowHeight = 28, glyph = GLYPH, text: textCla
       const pad = { ...frame, paddingLeft: level(row) + (chevrons ? CHEVRON + 4 : 0) };
       return wrap(
         `${kind}:${row.id}`,
-        <div role="none" style={pad} className={`${common} ${kind === "error" ? "text-error" : "text-ink-ghost"} ${kind === "custom" ? "" : "text-[12px]"}`}>
+        <div role="none" {...row.props} style={pad} className={`${common} ${kind === "error" ? "text-error" : "text-ink-ghost"} ${kind === "custom" ? "" : "text-[12px]"}`}>
           {lines(row, index)}
           {kind === "loading" ? <span className="relative">Listing…</span> : null}
           {kind === "empty" ? <span className="relative">Empty</span> : null}
@@ -199,6 +204,7 @@ export function Tree({ rows, label, rowHeight = 28, glyph = GLYPH, text: textCla
           ) : null}
           {kind === "custom" ? <div className="relative min-w-0 flex-1">{row.body}</div> : null}
         </div>,
+        kind === "loading" || kind === "empty",
       );
     }
     const extra = row.props === undefined ? rowProps?.(row) : { ...rowProps?.(row), ...row.props };
@@ -253,8 +259,8 @@ export function Tree({ rows, label, rowHeight = 28, glyph = GLYPH, text: textCla
             </span>
           </span>
         ) : null}
-        {row.icon === undefined ? null : <span className={`relative flex flex-none items-center justify-center ${row.selected === true ? "text-sage-text" : "text-ink-muted"}`} style={{ width: glyph, height: glyph }}>{row.icon}</span>}
-        <span className={`relative min-w-0 flex-1 truncate ${row.muted === true ? "text-ink-muted" : "text-ink"} ${row.selected === true ? "font-semibold" : ""}`} title={typeof row.label === "string" ? row.label : undefined}>
+        {row.icon === undefined ? null : <span data-drag-mark="" className={`relative flex flex-none items-center justify-center ${row.selected === true ? "text-sage-text" : "text-ink-muted"}`} style={{ width: glyph, height: glyph }}>{row.icon}</span>}
+        <span data-drag-label="" className={`relative min-w-0 flex-1 truncate ${row.muted === true ? "text-ink-muted" : "text-ink"} ${row.selected === true ? "font-semibold" : ""}`} title={typeof row.label === "string" ? row.label : undefined}>
           {row.label}
         </span>
         {row.trailing === undefined ? null : <span className="relative flex flex-none items-center gap-2 text-[13px] text-ink-muted tabular-nums">{row.trailing}</span>}

@@ -52,8 +52,8 @@ describe("insertLink", () => {
 
 describe("insertAtCaret", () => {
   it("puts a dropped link at the caret with a space either side where one is needed", () => {
-    expect(insertAtCaret("look at", 7, "[a](agent://a)")).toEqual({ text: "look at [a](agent://a) ", caret: 23 });
-    expect(insertAtCaret("look at ", 8, "[a](agent://a)")).toEqual({ text: "look at [a](agent://a) ", caret: 23 });
+    expect(insertAtCaret("look at", 7, "[a](agent://a)")).toMatchObject({ text: "look at [a](agent://a) ", caret: 23 });
+    expect(insertAtCaret("look at ", 8, "[a](agent://a)")).toMatchObject({ text: "look at [a](agent://a) ", caret: 23 });
     expect(insertAtCaret("", 0, "[a](agent://a)").text).toBe("[a](agent://a) ");
   });
 
@@ -61,5 +61,17 @@ describe("insertAtCaret", () => {
     const done = insertAtCaret("see  now", 4, "[a](agent://a)");
     expect(done.text).toBe("see [a](agent://a) now");
     expect(done.text.slice(done.caret)).toBe("now");
+  });
+
+  it("takes out only the link and the spaces that came with it, whatever was typed since", () => {
+    for (const [text, caret] of [["look at", 7], ["look at ", 8], ["", 0], ["see  now", 4], ["a b", 1]] as const) {
+      const done = insertAtCaret(text, caret, "[a](agent://a)");
+      expect(done.takeOut(done.text)).toBe(text);
+      expect(done.takeOut(`first ${done.text}and more`)).toBe(`first ${text}and more`);
+    }
+  });
+
+  it("leaves a draft the link is no longer in alone", () => {
+    expect(insertAtCaret("look at", 7, "[a](agent://a)").takeOut("something else")).toBeNull();
   });
 });

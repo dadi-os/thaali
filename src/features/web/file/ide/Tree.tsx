@@ -6,8 +6,10 @@ import { Tree as FileTree, type TreeRowData } from "../../../../shared/component
 import { Icon } from "../../../../shared/ui/Icon";
 import type { ActionList } from "../../../../shared/interaction/actions";
 import { useContextActions } from "../../../../shared/interaction/contextMenu";
-import { pressLink } from "../../../../shared/interaction/linkDrag";
-import { fileMarkdownLink, parentPath } from "../../../../shared/lib/content/fileLink";
+import { dragProps } from "../../../../shared/interaction/drag";
+import { parentPath } from "../../../../shared/lib/content/fileLink";
+import { besideDropKey, carriedFile, folderDropKey } from "../fileDrag";
+import { UploadRow } from "./UploadRow";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
@@ -44,7 +46,7 @@ export type TreeProps = {
  * selects a row (and folds or unfolds a folder), a double press or Enter moves the tab there: into the folder, which becomes the root, or to the file; Cmd-click opens it in a tab of its own; the right button offers the file actions.
  */
 export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
-  const { git, naming: name } = useIde();
+  const { git, naming: name, uploads } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const { state: connection } = useConnection();
   const folders = [session.root, ...[...session.expanded].filter((path) => path.startsWith(`${session.root}/`))];
@@ -60,7 +62,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
   const naming = session.naming;
   const draftIn = naming?.kind === "create" ? naming.folder : null;
   const gone = session.gone;
-  const rows = useMemo(() => flatten(session.root, session.expanded, listings, draftIn, gone), [session.root, session.snapshot(), listings, draftIn, gone]);
+  const rows = useMemo(() => flatten(session.root, session.expanded, listings, draftIn, gone, session.uploads), [session.root, session.snapshot(), listings, draftIn, gone]);
   const namesIn = (folder: string) => {
     const listing = listings.get(folder);
     return new Set(listing?.state === "ready" ? listing.entries.map((one) => one.name) : []);
@@ -107,10 +109,14 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
             label: <InlineName create value={freeName(folder ? "New folder" : "untitled", namesIn(row.path))} label={folder ? "New folder’s name" : "New file’s name"} validate={refusal(row.path, null)} onSubmit={name.submit} onCancel={name.cancel} />,
           };
         }
+        const arriving = row.kind === "upload" ? session.uploads.find((one) => one.id === row.path) : undefined;
+        if (arriving !== undefined) {
+          return { id: `upload:${row.path}`, depth: row.depth, kind: "custom", body: <UploadRow upload={arriving} onRetry={() => uploads.retry(arriving.id)} onDismiss={() => uploads.dismiss(arriving.id)} /> };
+        }
         if (row.kind === "gone" && gone !== null) {
           return { id: `gone:${row.path}`, depth: row.depth, kind: "custom", body: <UndoRow key={gone.text} entry={gone.entry} text={gone.text} onGone={() => session.gone === gone && session.setGone(null)} /> };
         }
-        return { id: `${row.kind}:${row.path}`, depth: row.depth, kind: row.kind === "draft" || row.kind === "gone" ? "empty" : row.kind, onRetry: row.kind === "error" ? () => void refetchOf(row.path) : undefined };
+        return { id: `${row.kind}:${row.path}`, depth: row.depth, kind: row.kind === "draft" || row.kind === "gone" || row.kind === "upload" ? "empty" : row.kind, onRetry: row.kind === "error" ? () => void refetchOf(row.path) : undefined };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [rows, git, session.snapshot(), listings],
@@ -171,7 +177,7 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
       text="text-[13.5px]"
       rows={treeData}
       activeId={draftIn !== null ? DRAFT : naming?.kind === "rename" && naming.at === "tree" ? naming.entry.path : session.selected}
-      containerProps={context}
+      containerProps={{ ...context, "data-drop": folderDropKey(session.root) }}
       onActivate={press}
       onToggle={(id, open) => session.toggle(id, open)}
       rowProps={(row) => {
@@ -180,7 +186,8 @@ export function Tree({ session, hidden, actionsFor, onOpenInTab }: TreeProps) {
           ? {
               "data-path": entry.path,
               className: session.landed === entry.path ? "landed" : undefined,
-              onPointerDown: (event) => pressLink(event, { label: entry.entry.name, markdown: fileMarkdownLink(entry.path, entry.entry.kind === "folder") }),
+              ...dragProps(carriedFile(entry.path, entry.entry.kind === "folder", entry.entry)),
+              "data-drop": entry.entry.kind === "folder" ? folderDropKey(entry.path) : besideDropKey(parentPath(entry.path)),
               onAuxClick: (event) => event.button === 1 && onOpenInTab(entry.entry),
             }
           : undefined;

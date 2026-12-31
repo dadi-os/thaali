@@ -1,14 +1,14 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { CandidateMark } from "../../../shared/components/LinkMenu/CandidateMark";
-import { pressLink } from "../../../shared/interaction/linkDrag";
+import { pressDrag } from "../../../shared/interaction/drag";
 import { UNROLL } from "../../../shared/motion";
 import { Icon } from "../../../shared/ui/Icon";
 import { ANY_PLACEHOLDER, BAR_KINDS, type BarMode } from "./grammar";
 import type { BarRow } from "./rows";
 
 /** What the sheet draws of a row: the bar's rows and the `@` menu's candidates both read as this. */
-export type SheetRow = Pick<BarRow, "key" | "group" | "mark" | "label" | "at" | "labelMono" | "detail" | "detailPath" | "trail" | "link">;
+export type SheetRow = Pick<BarRow, "key" | "group" | "mark" | "label" | "at" | "labelMono" | "detail" | "detailPath" | "trail" | "carry">;
 
 /** Everything the sheet draws, as plain data: the same value is drawn under the bar and sent to the view above a running page. */
 export type SheetModel = {
@@ -122,7 +122,7 @@ export function Sheet({ model: given, open, id, label = "Results", hang = "under
               data-new={fresh.has(entry.key) ? "" : undefined}
               className="cmd-row"
               onPointerMove={() => (index === model.active ? undefined : onHover(index))}
-              onPointerDown={entry.link === undefined ? undefined : (event) => pressLink(event, entry.link!)}
+              onPointerDown={entry.carry === undefined ? undefined : (event) => pressDrag(event, entry.carry!)}
               onMouseDown={(event) => {
                 // The field keeps the keyboard. In a view of its own the press is the choice: the view may be put away before a click is made of it.
                 event.preventDefault();

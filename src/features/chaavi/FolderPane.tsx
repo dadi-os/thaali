@@ -20,8 +20,6 @@ function freeName(taken: readonly string[]): string {
   return name;
 }
 
-/** The washed background and halo of a row an item is dragged over, or has just landed on. */
-const HOT_STYLE = { background: "var(--sage-active)", boxShadow: "0 0 0 3px var(--sage-faint)" } as const;
 
 /** What the pane is asking the person for in place of a row. */
 type FolderEdit = { mode: "create"; parent: string | null } | { mode: "rename"; path: string };
@@ -33,13 +31,11 @@ type ScopeRowProps = {
   selected: boolean;
   /** The key a dragged item lands on, when the row takes drops. */
   drop?: string;
-  /** An item is over the row or has just landed on it. */
-  hot?: boolean;
   onClick: () => void;
 };
 
 /** One row of the pane: a glyph, a name and how many items it holds; the chosen scope's row is washed in sage. */
-function ScopeRow({ icon, name, count, selected, drop, hot = false, onClick }: ScopeRowProps) {
+function ScopeRow({ icon, name, count, selected, drop, onClick }: ScopeRowProps) {
   return (
     <button
       type="button"
@@ -47,7 +43,6 @@ function ScopeRow({ icon, name, count, selected, drop, hot = false, onClick }: S
       aria-current={selected ? "true" : "false"}
       onClick={onClick}
       className={`ui-trans ui-hover-fill flex h-10 w-full flex-none items-center gap-2 rounded-[8px] px-2 ${selected ? "hl-on font-semibold" : "bg-transparent font-medium"}`}
-      style={hot ? HOT_STYLE : undefined}
     >
       <span className={`flex ${selected ? "text-sage-text" : "text-ink-muted"}`}>
         <Icon name={icon} size={16} />
@@ -74,8 +69,6 @@ export type FolderPaneProps = {
   scope: VaultScope;
   /** A folder change is in flight. */
   busy: boolean;
-  /** The key of the drop target a dragged item is over. */
-  hot: string | null;
   onScope: (scope: VaultScope) => void;
   /** Create the folder at this full path; a rejection is said under its name. */
   onCreate: (path: string) => Promise<unknown>;
@@ -90,7 +83,7 @@ export type FolderPaneProps = {
  * delete from its right-click menu) and No folder, every row with its count. A new folder stands in the tree as "New folder" with its name
  * chosen (Escape keeps it) and a rename types over the row, both through the shared InlineName. Favorites, each folder and No folder take a dragged item.
  */
-export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate, onRename, onDelete }: FolderPaneProps) {
+export function FolderPane({ items, folders, scope, busy, onScope, onCreate, onRename, onDelete }: FolderPaneProps) {
   const [editing, setEditing] = useState<FolderEdit | null>(null);
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [landed, setLanded] = useState<string | null>(null);
@@ -148,7 +141,6 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           expandable,
           open,
           selected: here,
-          hot: node.id !== null && hot === `folder:${node.id}`,
         },
         ...(open ? [...(adding ? [createRow(node.path, depth + 1)] : []), ...rowsOf(node.children, depth + 1)] : []),
       ];
@@ -189,7 +181,7 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
     <Card className="min-h-0 min-w-0 flex-1 p-2">
       <div className="scroll flex min-h-0 flex-1 flex-col gap-0.5">
         <ScopeRow icon="grid" name="All items" count={items.length} selected={scope.kind === "all"} onClick={() => onScope({ kind: "all" })} />
-        <ScopeRow icon="star" name="Favorites" count={items.filter((item) => item.favorite).length} selected={scope.kind === "favorites"} drop="favorites" hot={hot === "favorites"} onClick={() => onScope({ kind: "favorites" })} />
+        <ScopeRow icon="star" name="Favorites" count={items.filter((item) => item.favorite).length} selected={scope.kind === "favorites"} drop="vault:favorites" onClick={() => onScope({ kind: "favorites" })} />
         <GroupLabel>Types</GroupLabel>
         {ITEM_TYPES.filter((type) => kinds.has(type)).map((type) => (
           <ScopeRow key={type} icon={TYPE_META[type].icon} name={TYPE_META[type].many} count={kinds.get(type)!} selected={scope.kind === "type" && scope.type === type} onClick={() => onScope({ kind: "type", type })} />
@@ -205,7 +197,7 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           chevrons={false}
           glyph={16}
           containerProps={context}
-          rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `folder:${byPath.get(row.id)!.id}`, className: row.id === landed ? "landed" : undefined })}
+          rowProps={(row) => ({ "data-drop": byPath.get(row.id)?.id == null ? undefined : `vault:folder:${byPath.get(row.id)!.id}`, className: row.id === landed ? "landed" : undefined })}
           onActivate={(id) => {
             const node = byPath.get(id);
             if (node === undefined) {
@@ -218,7 +210,7 @@ export function FolderPane({ items, folders, scope, busy, hot, onScope, onCreate
           }}
           onToggle={(id, open) => setCollapsed((current) => (open ? current.filter((path) => path !== id) : [...current, id]))}
         />
-        <ScopeRow icon="folder" name="No folder" count={items.filter((item) => item.folderId === null).length} selected={scope.kind === "none"} drop="none" hot={hot === "none"} onClick={() => onScope({ kind: "none" })} />
+        <ScopeRow icon="folder" name="No folder" count={items.filter((item) => item.folderId === null).length} selected={scope.kind === "none"} drop="vault:none" onClick={() => onScope({ kind: "none" })} />
       </div>
     </Card>
   );

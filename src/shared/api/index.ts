@@ -67,7 +67,8 @@ export async function initApi(): Promise<void> {
       (await import("../../dev/mockSession")).installMockSessions();
       (await import("../../dev/mockPty")).installMockPty();
     }
-    if (fixtures === "web-local") {
+    // In the desktop app the real engine draws these pages (scripts/smoke/bench.mjs serves them); only a plain browser needs the stand-in.
+    if (fixtures === "web-local" && !isTauriRuntime()) {
       (await import("../../dev/mockEngine")).installMockEngine((await import("../desktop/browser")).setBrowserEngine);
     }
     usingMesh = false;

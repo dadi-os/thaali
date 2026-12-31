@@ -53,10 +53,13 @@ const rectOf = (el: Element): LayerRect => {
   return { x: box.left, y: box.top, width: box.width, height: box.height };
 };
 
-/** Whether an element is drawn and takes the pointer: a transparent or click-through wrapper (a tooltip host, an empty portal) covers nothing. */
+/**
+ * Whether an element is drawn and takes the pointer: a transparent or click-through wrapper (a tooltip host, an empty portal) covers nothing. One marked
+ * `data-page-cover` is drawn though the pointer passes through it (the carried words of a drag gliding home across the page).
+ */
 function isDrawn(el: Element): boolean {
   const style = getComputedStyle(el);
-  return style.display !== "none" && style.visibility !== "hidden" && style.pointerEvents !== "none" && (style.opacity === "" || Number(style.opacity) > 0);
+  return style.display !== "none" && style.visibility !== "hidden" && (style.pointerEvents !== "none" || el.hasAttribute("data-page-cover")) && (style.opacity === "" || Number(style.opacity) > 0);
 }
 
 /**

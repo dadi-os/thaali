@@ -41,9 +41,20 @@ export function insertLink(text: string, trigger: Trigger, caret: number, link: 
 
 /**
  * The draft with `link` put in at `caret` (a dropped link, no `@` word to replace): a space before it unless the caret is at the start or after whitespace, and a space after unless one follows already.
+ * `takeOut` undoes just that in whatever the draft has become since: the draft without the link and the spaces that came with it, or null when the link is no longer in it.
  */
-export function insertAtCaret(text: string, caret: number, link: string): { text: string; caret: number } {
+export function insertAtCaret(text: string, caret: number, link: string): { text: string; caret: number; takeOut: (now: string) => string | null } {
   const lead = caret === 0 || /\s/.test(text[caret - 1]!) ? "" : " ";
+  const trailed = !/^\s/.test(text.slice(caret));
   const done = insertLink(text, { start: caret, query: "" }, caret, `${lead}${link}`);
-  return done;
+  const takeOut = (now: string) => {
+    const at = now.lastIndexOf(link);
+    if (at < 0) {
+      return null;
+    }
+    const before = now.slice(0, at);
+    const after = now.slice(at + link.length);
+    return `${lead === "" ? before : before.replace(/ $/, "")}${trailed ? after.replace(/^ /, "") : after}`;
+  };
+  return { ...done, takeOut };
 }

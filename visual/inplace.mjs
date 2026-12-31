@@ -350,7 +350,7 @@ function sidebarJobs(job, shot) {
         shot("side-drag-carrying-early"),
         { wait: 1500 },
         shot("side-drag-carrying"),
-        { eval: `JSON.stringify({ hot: [...document.querySelectorAll(".web-side [data-hot]")].map((el) => el.textContent.trim().slice(0, 14)), agentsInert: document.querySelector("[data-agent-folder]")?.hasAttribute("data-inert") ?? null })` },
+        { eval: `JSON.stringify({ hot: [...document.querySelectorAll(".web-side [data-drop-hot]")].map((el) => el.textContent.trim().slice(0, 14)), agentsInert: document.querySelector("[data-agent-folder]")?.hasAttribute("data-inert") ?? null })` },
         { eval: `window.__drop(); 0` },
         { wait: 900 },
         shot("side-drag-dropped"),

@@ -162,11 +162,11 @@ describe("nothing matching", () => {
 describe("a row dragged onto a composer", () => {
   it("is a link to its file, folder or tab; a command, a search and an agent are not dragged", () => {
     const rows = barRows(null, "resume", sources({ tabs: [tab("t9", { url: "https://resume.fernway.example/", title: "Resume tips" })] }));
-    const links = Object.fromEntries(rows.map((row) => [row.label, row.link?.markdown]));
+    const links = Object.fromEntries(rows.map((row) => [row.label, row.carry?.link?.markdown]));
     expect(links["resume-site/"]).toBe(`[resume-site](file://${at("Projects/resume-site")}/)`);
     expect(links["resume-2026.pdf"]).toBe(`[resume-2026.pdf](file://${at("Documents/Resumes/resume-2026.pdf")})`);
     expect(links["Resume tips"]).toContain("[Resume tips](");
-    expect(rows.find((row) => row.group === "Web")?.link).toBeUndefined();
-    expect(barRows(null, ":sh", sources())[0]!.link).toBeUndefined();
+    expect(rows.find((row) => row.group === "Web")?.carry).toBeUndefined();
+    expect(barRows(null, ":sh", sources())[0]!.carry).toBeUndefined();
   });
 });

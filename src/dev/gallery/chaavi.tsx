@@ -1,10 +1,8 @@
 import { draftFromItem, emptyDraft, retype } from "../../features/chaavi/draft";
-import { FolderPane } from "../../features/chaavi/FolderPane";
-import { DragGhost, ItemList } from "../../features/chaavi/ItemList";
 import { ItemForm } from "../../features/chaavi/ItemForm";
 import { ConfirmDialog } from "../../shared/overlay/ConfirmDialog";
 import type { ChaaviItem, ChaaviItemType } from "../../types/chaavi";
-import { folders, items } from "../fixtures/chaavi";
+import { folders } from "../fixtures/chaavi";
 import { CASES } from "./cases";
 
 /** The vault's overlays over a window of the design's size: the new-item sheet as it opens and the delete question for GitHub. */
@@ -78,25 +76,3 @@ CASES["chaavi.sheet.edit.login"] = () => (
   </Pane>
 );
 
-/** The pane and the list while an item is dragged over `hot`, its ghost at the pointer. */
-function dragCase(id: string, hot: string) {
-  CASES[id] = () => {
-    const all = items("normal");
-    const dragged = all.find((item) => item.name === "GitHub")!;
-    const drag = { onPointerDown: noop, onPointerMove: noop, onPointerUp: noop, onPointerCancel: noop };
-    return (
-      <div style={{ position: "relative", display: "flex", alignItems: "stretch", gap: 14, width: 1440, height: 900, padding: 20, background: "var(--bone)" }}>
-        <div style={{ display: "flex", width: 232, flex: "none" }}>
-          <FolderPane items={all} folders={folders("normal")} scope={{ kind: "all" }} busy={false} hot={hot} onScope={noop} onCreate={async () => undefined} onRename={async () => undefined} onDelete={noop} />
-        </div>
-        <div style={{ display: "flex", width: 340, flex: "none" }}>
-          <ItemList items={[...all].sort((a, b) => a.name.localeCompare(b.name))} selectedId={dragged.id} query="" onQuery={noop} onSelect={noop} draggingId={dragged.id} drag={drag} actions={() => []} now={Date.now()} />
-        </div>
-        <DragGhost name={dragged.name} type={dragged.type} x={300} y={420} />
-      </div>
-    );
-  };
-}
-dragCase("chaavi.drag.folder", `folder:${folders("normal")[2]!.id}`);
-dragCase("chaavi.drag.favorites", "favorites");
-dragCase("chaavi.drag.none", "none");

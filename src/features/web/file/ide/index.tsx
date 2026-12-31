@@ -6,6 +6,7 @@ import { copyText } from "../../../../shared/desktop/clipboard";
 import { useMenuAction } from "../../../../shared/desktop/menu";
 import { useSize } from "../../../../shared/hooks/useSize";
 import { fileHref, parseFileHref } from "../../../../shared/lib/content/fileLink";
+import { folderDropKey } from "../fileDrag";
 import { Tooltip } from "../../../../shared/overlay/Tooltip";
 import { IconButton } from "../../../../shared/ui/Button";
 import { Splitter, useSplit, type SplitBounds } from "../../../../shared/ui/Splitter";
@@ -65,7 +66,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
   const sync = useRef<Sync>(idle);
   const wrote = useRef<ReturnType<typeof setTimeout> | null>(null);
   const treeFocus = useRef<HTMLDivElement>(null);
-  const { actionsFor, naming, dialogs } = useEntryActions(session);
+  const { actionsFor, naming, uploads, dialogs } = useEntryActions(session);
   const git = useGit(session.root);
   const onShow = useEntry(session.current);
 
@@ -175,6 +176,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     saveView,
     initialView,
     git,
+    uploads,
   };
   const treeActions = (entry: Parameters<typeof actionsFor>[0]) =>
     entry !== null
@@ -189,7 +191,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     <div ref={treeFocus} className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-11 flex-none items-center gap-0.5 border-b border-rule pr-2 pl-3">
         <Tooltip content={session.root}>
-          <button type="button" onClick={() => session.enter(session.root)} className="ui-trans min-w-0 truncate text-left text-[13px] font-semibold text-ink">
+          <button type="button" data-drop={folderDropKey(session.root)} onClick={() => session.enter(session.root)} className="ui-trans min-w-0 truncate text-left text-[13px] font-semibold text-ink">
             {session.root.slice(session.root.lastIndexOf("/") + 1)}
           </button>
         </Tooltip>

@@ -1,6 +1,6 @@
 import { AnchoredMenu } from "../../shared/overlay/AnchoredMenu";
 import { attachActions } from "../../shared/components/Thread/actions";
-import { useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { useId, useLayoutEffect, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useDismiss } from "../../shared/interaction/dismiss";
 import { RISE } from "../../shared/motion";
@@ -8,7 +8,8 @@ import { IconButton } from "../../shared/ui/Button";
 import { Icon } from "../../shared/ui/Icon";
 import { LinkMenu, useLinkMenu } from "../../shared/components/LinkMenu";
 import { ErrorBoundary } from "../../shared/states/ErrorBoundary";
-import { LINK_DRAG_TYPE } from "../../shared/interaction/linkDrag";
+import { useDragReorder } from "../../shared/interaction/useDragReorder";
+import { recordUndo } from "../../contexts/undo";
 import { draftStatusLine, pasteAsFile, type DraftAttachment } from "../../shared/lib/content/attachments";
 
 /** The open dock's textarea bounds, line height and padding around the field, from the composer it grows into. */
@@ -93,6 +94,30 @@ export function Dock({
   const classes = ["dock", open ? "open" : "", routing ? "routing" : "", offline ? "disabled" : ""].filter(Boolean).join(" ");
 
   const link = useLinkMenu(draft, onDraft, textareaRef);
+  const dropKey = `composer:${useId()}`;
+  useDragReorder<true>({
+    parseTarget: (key) => (key === dropKey ? true : null),
+    plan: (held) => (held.link === undefined && held.kind !== "files" ? null : offline ? { type: "refuse" } : { type: "into" }),
+    onDrop: (held) => {
+      if (held.link !== undefined) {
+        const takeOut = link.insert(held.link.markdown);
+        // Cmd-Z takes out the link and nothing else (see the thread's composer).
+        recordUndo({
+          label: `link to ${held.link.label}`,
+          undo: () => {
+            const now = textareaRef.current?.value;
+            const without = now === undefined ? null : takeOut(now);
+            if (without !== null) {
+              onDraft(without);
+            }
+          },
+        });
+      } else if (held.files !== undefined && held.files.length > 0) {
+        onPickFiles([...held.files]);
+      }
+      return { at: () => textareaRef.current };
+    },
+  });
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (link.onKeyDown(e)) {
       return;
@@ -154,23 +179,7 @@ export function Dock({
         <div
           data-bare-field
           className="relative flex items-end gap-1 p-2"
-          onDragOver={(e) => {
-            if (!offline && (e.dataTransfer.types.includes("Files") || e.dataTransfer.types.includes(LINK_DRAG_TYPE))) {
-              e.preventDefault();
-            }
-          }}
-          onDrop={(e) => {
-            const dropped = e.dataTransfer.getData(LINK_DRAG_TYPE);
-            if (!offline && dropped !== "") {
-              e.preventDefault();
-              link.insert(dropped);
-              return;
-            }
-            if (!offline && e.dataTransfer.files.length > 0) {
-              e.preventDefault();
-              onPickFiles(e.dataTransfer.files);
-            }
-          }}
+          data-drop={dropKey}
         >
           <IconButton
             icon="plus"

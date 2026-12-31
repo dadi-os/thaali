@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { isMeshOnline, nas } from "../../../../shared/api";
 import { useConnection } from "../../../../shared/hooks/useConnection";
 import { useModuleState } from "../../../../shared/hooks/useModuleState";
 import { useSize } from "../../../../shared/hooks/useSize";
 import { useContextActions } from "../../../../shared/interaction/contextMenu";
-import { pressLink } from "../../../../shared/interaction/linkDrag";
+import { dragProps } from "../../../../shared/interaction/drag";
 import { failureProps } from "../../../../shared/lib/ux/moduleState";
-import { fileMarkdownLink, parentPath } from "../../../../shared/lib/content/fileLink";
+import { parentPath } from "../../../../shared/lib/content/fileLink";
+import { carriedFile, folderDropKey } from "../fileDrag";
+import { UploadRow } from "./UploadRow";
 import { Button } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import { listKey } from "../explorer/useFolder";
@@ -29,7 +31,8 @@ const WIDE = "@max-[420px]:hidden";
  * Enter or a double press opens a row (a folder shows in place, a file takes the stage) and Backspace goes up a level, which only look around: the tab and its tree stay where they are; the right button offers the file actions.
  */
 export function Folder({ path, entry }: { path: string; entry: NasFileEntry | null }) {
-  const { session, actionsFor, hidden, git } = useIde();
+  const { session, actionsFor, hidden, git, uploads } = useIde();
+  useSyncExternalStore(session.subscribe, session.snapshot);
   const { state: connection } = useConnection();
   const query = useQuery({ queryKey: [...listKey(path), hidden], queryFn: ({ signal }) => nas.listFiles(path, hidden, signal), enabled: isMeshOnline(connection) });
   const state = useModuleState(query, (list) => list.entries.length === 0);
@@ -109,7 +112,12 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
                 </button>
               ))}
             </div>
-            <div ref={scroller} onScroll={(event) => setTop(event.currentTarget.scrollTop)} className="scroll min-h-0 flex-1 overflow-auto">
+            {session.uploads.filter((one) => one.folder === path || parentPath(one.folder) === path).map((one) => (
+              <div key={one.id} className={`flex-none border-b border-rule px-5`} style={{ height: ROW }}>
+                <UploadRow upload={one} within={one.folder === path ? undefined : one.folder.slice(path.length + 1)} onRetry={() => uploads.retry(one.id)} onDismiss={() => uploads.dismiss(one.id)} />
+              </div>
+            ))}
+            <div ref={scroller} data-drop={folderDropKey(path)} onScroll={(event) => setTop(event.currentTarget.scrollTop)} className="scroll min-h-0 flex-1 overflow-auto">
               {rows.length === 0 ? (
                 <p role="status" className="px-5 py-8 text-center text-[13px] text-ink-muted">
                   This folder is empty
@@ -126,12 +134,13 @@ export function Folder({ path, entry }: { path: string; entry: NasFileEntry | nu
                         aria-selected={index === place}
                         data-path={row.path}
                         style={{ position: "absolute", top: index * ROW, height: ROW, left: 0, right: 0 }}
-                        onPointerDown={(event) => pressLink(event, { label: row.name, markdown: fileMarkdownLink(row.path, folder) })}
+                        {...dragProps(carriedFile(row.path, folder, row))}
+                        data-drop={folder ? folderDropKey(row.path) : undefined}
                         onClick={() => setPlace(index)}
                         onDoubleClick={() => open(row)}
                         className={`${COLUMNS} ui-trans cursor-default text-[13.5px] ${index === place ? "bg-[var(--hl-on)]" : "hover:bg-[var(--hl-hover)]"}`}
                       >
-                        <span className={`min-w-0 truncate ${folder ? "font-medium text-ink" : "text-ink"}`}>
+                        <span data-drag-label="" className={`min-w-0 truncate ${folder ? "font-medium text-ink" : "text-ink"}`}>
                           {row.name}
                           {folder ? <span className="text-ink-ghost">/</span> : null}
                           {git?.files.get(row.path) === "deleted" ? <span className="ml-2 text-[12px] text-ink-ghost">deleted</span> : null}

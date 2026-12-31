@@ -52,6 +52,16 @@ describe("what covers the page", () => {
     expect(coversPage(document, document.body, page)).toBe(true);
   });
 
+  it("ignores what the pointer passes through, unless it is marked as drawn over the page", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const carry = fake({ left: 300, top: 120, width: 220, height: 30 });
+    carry.style.pointerEvents = "none";
+    document.body.append(carry);
+    expect(coversPage(document, document.body, page)).toBe(false);
+    carry.setAttribute("data-page-cover", "");
+    expect(coversPage(document, document.body, page)).toBe(true);
+  });
+
   it("is never covered while no page is shown", () => {
     document.body.innerHTML = "";
     document.body.append(fake({ left: 300, top: 120, width: 220, height: 80 }));

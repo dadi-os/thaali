@@ -5,7 +5,6 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { fixtureTab } from "../../../dev/fixtures/web";
-import type { RowDrag } from "./rows";
 
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } } }));
 
@@ -19,10 +18,9 @@ const rule = (selector: string) => new RegExp(`${selector.replace(/[.[\]]/g, "\\
 describe("tab row close and delete", () => {
   const render = (state: "live" | "frozen", onClose = vi.fn(), onDelete = vi.fn(), deleteAsks?: string) => {
     const tab = { ...fixtureTab("t", "w", 0, false, "Page", "https://a.example/"), state, favicon_url: "icons/a.png" };
-    const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
-    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={onClose} onDelete={onDelete} deleteAsks={deleteAsks} onHome={() => undefined} onNudge={() => undefined} />));
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} onClose={onClose} onDelete={onDelete} deleteAsks={deleteAsks} onHome={() => undefined} onNudge={() => undefined} />));
     return { button: host.querySelector<HTMLButtonElement>(".web-close")!, morph: host.querySelector(".web-morph")!, mark: host.querySelector(".web-mark")!, host };
   };
 
@@ -97,10 +95,9 @@ describe("tab row truncation", () => {
 
   it("draws the title and the close control as separate cells in a long, pinned, right-to-left case", () => {
     const tab = { ...fixtureTab("t", "w", 0, true, "عنوان طويل جدا ".repeat(8), "https://a.example/deep"), pinned_url: "https://a.example/", loading: true };
-    const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
     const host = document.createElement("div");
     document.body.append(host);
-    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} drag={drag} onClose={() => undefined} onDelete={() => undefined} onHome={() => undefined} onNudge={() => undefined} />));
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} onClose={() => undefined} onDelete={() => undefined} onHome={() => undefined} onNudge={() => undefined} />));
     const row = host.querySelector(".web-row")!;
     expect(row.querySelector(".web-title")?.getAttribute("dir")).toBe("auto");
     expect(row.querySelector(".web-close")?.parentElement).toBe(row);
@@ -109,12 +106,11 @@ describe("tab row truncation", () => {
 });
 
 describe("tab row states", () => {
-  const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
   const render = (extra: Record<string, unknown>, onHome = vi.fn()) => {
     const tab = { ...fixtureTab("t", "w", 0, true, "Page", "https://a.example/deep"), pinned_url: "https://a.example/", state: "live", ...extra } as ReturnType<typeof fixtureTab>;
     const host = document.createElement("div");
     document.body.append(host);
-    act(() => createRoot(host).render(<TabRow tab={tab} tip={null} actions={() => []} drag={drag} onClose={() => undefined} onDelete={() => undefined} onHome={onHome} onNudge={() => undefined} />));
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={null} actions={() => []} onClose={() => undefined} onDelete={() => undefined} onHome={onHome} onNudge={() => undefined} />));
     return { row: host.querySelector<HTMLElement>(".web-row")!, host, onHome };
   };
 

@@ -50,7 +50,7 @@ import { openBlankPage, setOpenTab } from "../../../contexts/webTab";
 import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
 import { flashCounts, resetFlashCounts } from "../../../shared/diagnostics/flash";
 import { PageRegion } from "../viewer";
-import { TabRow, type RowDrag } from "../sidebar/rows";
+import { TabRow } from "../sidebar/rows";
 import { forgetSnapshots, rememberSnapshot } from "./snapshots";
 import { applyBrowserEvent, markLit, resetLocal } from "./store";
 
@@ -87,7 +87,6 @@ const a = local("t-a", 0, "https://a.example/");
 const b = local("t-b", 1, "https://b.example/");
 const c = local("t-c", 2, "https://c.example/");
 const notes = fixtureTab("t-file", "w", 3, false, "notes.md", "", { kind: "file", path: "file:///var/home/ankur/notes.md" });
-const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
 
 let root: Root;
 let host: HTMLElement;
@@ -107,7 +106,7 @@ beforeEach(async () => {
       <QueryClientProvider client={new QueryClient()}>
         <MemoryRouter>
           {[a, b, c].map((tab) => (
-            <TabRow key={tab.id} tab={tab} tip={[]} actions={() => []} drag={drag} onClose={() => undefined} onDelete={() => undefined} onHome={() => undefined} onNudge={() => undefined} />
+            <TabRow key={tab.id} tab={tab} tip={[]} actions={() => []} onClose={() => undefined} onDelete={() => undefined} onHome={() => undefined} onNudge={() => undefined} />
           ))}
           <PageRegion />
         </MemoryRouter>

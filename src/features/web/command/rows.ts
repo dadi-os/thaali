@@ -1,6 +1,7 @@
 import { agentGroup, tabGroup, type Group, type LinkCandidate, type LinkMark, type LinkSources } from "../../../shared/components/LinkMenu/candidates";
-import type { LinkPayload } from "../../../shared/interaction/linkDrag";
-import { BOX_HOME, baseName, fileMarkdownLink, parentPath, tilde } from "../../../shared/lib/content/fileLink";
+import type { Carried } from "../../../shared/interaction/drag";
+import { carriedFile } from "../file/fileDrag";
+import { BOX_HOME, baseName, parentPath, tilde } from "../../../shared/lib/content/fileLink";
 import { matchName } from "../../../shared/lib/ux/fuzzy";
 import type { NasFindEntry, NasFindRequest, NasWebTab } from "../../../types/nas";
 import { classifyAddress, SEARCH_ENGINES, type SearchEngine } from "../address";
@@ -36,8 +37,8 @@ export type BarRow = {
   trail?: string;
   /** What Tab puts in the field: the row's own text, so the next key narrows from it. */
   complete?: string;
-  /** What the row is when dragged onto a composer: a file, a folder or a tab is a link there. */
-  link?: LinkPayload;
+  /** What the row is when dragged: a file, a folder or a tab is a link on a composer or an agent, and a file or folder also opens as a tab in the sidebar and moves into a folder. */
+  carry?: Carried;
   /** What Enter will do, in words: the foot of the list says it for the row the cursor is on. */
   enter: string;
   action: BarAction;
@@ -148,7 +149,7 @@ function placeRow(hit: PlaceHit, as: "shell" | "file", sources: BarSources): Bar
     at: hit.at,
     detail: tilde(parentPath(hit.path)),
     detailPath: true,
-    link: { label: baseName(hit.path), markdown: fileMarkdownLink(hit.path, hit.folder) },
+    carry: carriedFile(hit.path, hit.folder),
     complete: `${place}${hit.folder ? "/" : ""}`,
     enter: enterWords(as, place, sources),
     action: shell ? { kind: "shell", cwd: hit.path } : { kind: "file", path: hit.path, folder: hit.folder },
@@ -173,7 +174,7 @@ function tabRows(text: string, sources: BarSources, only?: BarKind): Group<BarRo
       detail: candidate.detail,
       detailPath: candidate.detailIsPath,
       trail: elsewhere ?? "Switch",
-      link: { label: candidate.label, markdown: candidate.markdown },
+      carry: { kind: "link", id: candidate.markdown, label: candidate.label, link: { label: candidate.label, markdown: candidate.markdown } },
       enter: `Switch to ${candidate.label}${elsewhere === undefined ? "" : ` in ${elsewhere}`}`,
       action: { kind: "tab", id: tab?.id ?? "" },
     };
