@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with ten changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all ten.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with eleven changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all eleven.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -74,6 +74,14 @@
    (the release smoke of a91cb962 on Linux). macOS was never affected (its accelerators are the application's menu). Upstream
    blocks the commands that open tabs and windows and not the ones that close them. `scripts/smoke/launch.mjs` presses each of
    them in the UI, an overlay and a page. Report upstream.
+
+11. The page hears Chrome's reserved accelerators first (`cef_impl/client/keyboard.rs`, marked `Thaali vendor change 11`). Off macOS,
+   `on_pre_key_event` answers Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Q (each with or without Shift) and Ctrl+F4 as a keyboard shortcut that
+   is not handled, so CEF sends the key to the renderer before the accelerator table. Chromium otherwise runs these before the page
+   sees them, and with change 10 refusing the command the key simply vanished: Thaali's Hide Tab (Ctrl+W), Close Tab (Ctrl+Shift+W),
+   new tab and reopen tab did nothing on Windows and Linux (the smoke of 04ea146c: the UI heard neither). A key the page leaves
+   alone still reaches the accelerator table, where the command handler decides as before. macOS is untouched (its accelerators are
+   the application's menu). `scripts/smoke/launch.mjs` fails off macOS when the UI or an overlay does not hear them. Report upstream.
 
 ## The CEF binary
 

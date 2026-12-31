@@ -127,7 +127,22 @@ const CLOSERS = [
   [MOD | 8, "W", "KeyW", 87, `${mac ? "Cmd" : "Ctrl"}+Shift+W`],
   [MOD | 1, "w", "KeyW", 87, `${mac ? "Cmd" : "Ctrl"}+Alt+W`],
 ];
-async function pressClosers(target, where, still) {
+// The app's own chords that the engine has a command of its own on: Hide, Close and Delete Tab, new tab, reopen tab, the address bar, Go to File and Undo.
+// Off a Mac the engine reserves four of them (W, Shift+W, T, Shift+T) and would run them before any page heard the key; the app's views must hear every one.
+const APP_CHORDS = ["W", "Shift+W", "Alt+W", "T", "Shift+T", "L", "Shift+P", "Z"];
+const MORE_CHORDS = [[MOD, "t", "KeyT", 84, "T"], [MOD | 8, "T", "KeyT", 84, "Shift+T"], [MOD, "l", "KeyL", 76, "L"], [MOD | 8, "P", "KeyP", 80, "Shift+P"], [MOD, "z", "KeyZ", 90, "Z"], [0, "Escape", "Escape", 27, "Escape"], [0, "Escape", "Escape", 27, "Escape"]];
+/** Starts recording, in the view `run` evaluates in, the keys its own listener hears (again after {@link heardKeys} emptied it). */
+const hearKeys = (run) => run("window.__smokeKeys ??= (window.addEventListener('keydown', (e) => window.__smokeKeys.push((e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.key.toUpperCase()), true), []), 1");
+const heardKeys = async (run) => JSON.parse(await run("JSON.stringify(window.__smokeKeys.splice(0))"));
+/** Fails off a Mac when `heard` lacks one of `chords`: there a key listener is the only way the app's chords run, and this check is the only proof. Printed on a Mac, where the menu bar has them too. */
+function mustHear(where, heard, chords) {
+  const missing = chords.filter((chord) => !heard.includes(chord));
+  if (missing.length === 0) console.log(`ok: ${where} heard ${chords.map((c) => `${mac ? "Cmd" : "Ctrl"}+${c}`).join(", ")}`);
+  else if (mac) console.log(`note: ${where} did not hear ${missing.join(", ")} (heard ${JSON.stringify(heard)})`);
+  else fail(`${where} did not hear ${missing.map((c) => `Ctrl+${c}`).join(", ")}: the engine took them first (heard ${JSON.stringify(heard)})`);
+}
+const windowShown = async () => (await evaluate("document.visibilityState")) === "visible";
+async function pressClosers(target, where, still, chords = CLOSERS) {
   const shown = () => evaluate("document.visibilityState");
   if ((await shown()) !== "visible") {
     console.log(`note: the window is not drawn here, so the closing chords were not pressed in ${where}`);
@@ -136,7 +151,7 @@ async function pressClosers(target, where, still) {
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => ((ws.onopen = resolve), (ws.onerror = reject)));
   let sent = 0;
-  for (const [modifiers, key, code, vk, name] of CLOSERS) {
+  for (const [modifiers, key, code, vk, name] of chords) {
     for (const type of ["rawKeyDown", "keyUp"]) {
       ws.send(JSON.stringify({ id: ++sent, method: "Input.dispatchKeyEvent", params: { type, key, code, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers } }));
     }
@@ -147,12 +162,16 @@ async function pressClosers(target, where, still) {
     if ((await shown()) !== "visible") fail(`the window was closed or hidden by ${name} in ${where}`);
   }
   ws.close();
-  console.log(`ok: ${CLOSERS.map((c) => c[4]).join(", ")} in ${where} leave it, the UI and the window up`);
+  console.log(`ok: ${chords.map((c) => c[4]).join(", ")} in ${where} leave it, the UI and the window up`);
 }
-// Whether the UI's own key listener hears the app's three chords, which is how they run with the keyboard in the UI where no menu bar takes them. Printed, not failed on.
-await evaluate("window.__smokeKeys = [], window.addEventListener('keydown', (e) => window.__smokeKeys.push((e.shiftKey ? 'Shift+' : '') + (e.altKey ? 'Alt+' : '') + e.code), true), 1");
-await pressClosers(ui, "the UI", uiTarget);
-console.log(`note: keys the UI's own listener heard: ${await evaluate("JSON.stringify(window.__smokeKeys)")}`);
+if (await windowShown()) {
+  await hearKeys(evaluate);
+  await pressClosers(ui, "the UI", uiTarget);
+  await pressClosers(ui, "the UI", uiTarget, MORE_CHORDS);
+  mustHear("the UI", await heardKeys(evaluate), APP_CHORDS);
+} else {
+  console.log("note: the window is not drawn here, so no chord was pressed");
+}
 
 const call = (cmd, args) => evaluate(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)}).then((v) => JSON.stringify(v ?? null))`);
 // The engine warms with the app: a named workspace gets its spare page and sign-in state without any tab asking.
@@ -224,7 +243,13 @@ const firstPage = Date.now() - opened;
 console.log(`ok: first page in ${firstPage} ms (budget ${FIRST_PAGE_MS} ms)`);
 if (firstPage > FIRST_PAGE_MS) fail(`the first tab took ${firstPage} ms to show its page, over the ${FIRST_PAGE_MS} ms budget`);
 site.close();
-await pressClosers(pageTarget, "a page", async () => (await targets()).some((t) => t.id === pageTarget.id));
+// A page hands the app's chords back to the UI, which replays them as presses of its own (`page_keys.js`, `replayPageKey`): heard there, they were heard in the page first.
+if (await windowShown()) {
+  await heardKeys(evaluate);
+  await pressClosers(pageTarget, "a page", async () => (await targets()).some((t) => t.id === pageTarget.id));
+  await pressClosers(pageTarget, "a page", async () => (await targets()).some((t) => t.id === pageTarget.id), MORE_CHORDS.slice(0, 2));
+  mustHear("the UI, from a page", await heardKeys(evaluate), ["W", "Shift+W", "Alt+W", "T", "Shift+T"]);
+}
 
 // An overlay (the Chaavi popover is one) opened, replaced and closed in rapid sequence: creating a webview while one was closing crashed the app (a layout against a freed view).
 const surface = JSON.stringify({ kind: "menu", actions: [{ id: "a", label: "A" }], width: 200, frame: { anchor: null, win: { width: 400, height: 300 } } });
@@ -242,7 +267,13 @@ console.log("ok: 50 rounds of overlay open x3 / close survived");
 {
   await call("overlay_open", { id: "tab-smoke", surface, rect });
   const overlayTarget = await until("the overlay's target", 30, async () => (await targets()).find((t) => t.type === "page" && t.url.includes("overlay=")));
-  await pressClosers(overlayTarget, "an overlay", async () => (await targets()).some((t) => t.id === overlayTarget.id));
+  if (await windowShown()) {
+    const inOverlay = await connect(overlayTarget);
+    await hearKeys(inOverlay);
+    await pressClosers(overlayTarget, "an overlay", async () => (await targets()).some((t) => t.id === overlayTarget.id));
+    await pressClosers(overlayTarget, "an overlay", async () => (await targets()).some((t) => t.id === overlayTarget.id), MORE_CHORDS.slice(0, 2));
+    mustHear("an overlay", await heardKeys(inOverlay), ["W", "Shift+W", "Alt+W", "T", "Shift+T"]);
+  }
   await call("overlay_close", { id: "tab-smoke" });
 }
 
