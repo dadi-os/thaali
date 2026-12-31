@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { InlineName } from "../../../../shared/ui/InlineName";
-import { BOX_HOME, baseName, parentPath } from "../../../../shared/lib/content/fileLink";
+import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
+import { crumbs } from "./model";
 import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
 import { runMenuAction } from "../../../../shared/desktop/menu";
 import type { ActionList } from "../../../../shared/interaction/actions";
@@ -24,19 +25,6 @@ export type HeaderProps = {
   /** The shown document's own entries of the ellipsis menu, above the common ones. */
   extra?: ActionList;
 };
-
-/** The folders from the root down to `path`, each with its path: the address's links. */
-export function crumbs(root: string, path: string): Array<{ name: string; path: string }> {
-  const out = [{ name: baseName(root), path: root }];
-  if (path !== root && path.startsWith(`${root}/`)) {
-    let at = root;
-    for (const part of path.slice(root.length + 1).split("/")) {
-      at = `${at}/${part}`;
-      out.push({ name: part, path: at });
-    }
-  }
-  return out;
-}
 
 /** The branch as the header says it, and the whole of it for its tooltip. */
 export function branchWords(git: GitIndex): { short: string; tip: string } {
@@ -102,7 +90,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
     ...(extra.length > 0 ? ["separator" as const] : []),
     { id: "ide.reveal", label: "Reveal in file tree", icon: "folder", shortcut: "mod+shift+e", run: () => void runMenuAction("file.reveal") },
     { id: "ide.copy-path", label: "Copy path", icon: "copy", shortcut: "mod+shift+c", run: () => void runMenuAction("tab.copyLink") },
-    { id: "ide.copy-link", label: "Copy file link", icon: "link", shortcut: "mod+alt+c", run: () => void runMenuAction("file.copyLink") },
+    { id: "ide.copy-link", label: "Copy file link", icon: "link", quick: true, shortcut: "mod+alt+c", run: () => void runMenuAction("file.copyLink") },
     { id: "ide.search", label: "Search in files", icon: "search", shortcut: "mod+alt+f", run: () => void runMenuAction("file.searchInFiles") },
     "separator",
     ...rest,
@@ -112,8 +100,8 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
   return (
     <>
       <StageLeft>
-        <IconButton icon="back" label="Back" disabled={!session.canBack} onClick={() => void session.go(-1)} />
-        <IconButton icon="chevron" label="Forward" disabled={!session.canForward} onClick={() => void session.go(1)} />
+        <IconButton icon="back" label="Back" shortcut="mod+[" disabled={!session.canBack} onClick={() => void session.go(-1)} />
+        <IconButton icon="chevron" label="Forward" shortcut="mod+]" disabled={!session.canForward} onClick={() => void session.go(1)} />
       </StageLeft>
       <StageDisplay>
         {renaming !== null ? (
@@ -159,7 +147,7 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
           </span>
         )}
         <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Close tab" iconSize={16} className="ml-1" onClick={closeTab} />
+        <IconButton icon="close" label="Close tab" shortcut="mod+w" iconSize={16} className="ml-1" onClick={closeTab} />
       </StageRight>
       <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
     </>

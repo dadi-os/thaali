@@ -8,6 +8,7 @@ export type PageRect = { x: number; y: number; width: number; height: number };
 
 /** What the engine tells React; `tab` is the id React gave `open`. */
 export type BrowserEvent =
+  | { kind: "progress"; tab: string; value: number }
   | { kind: "state"; tab: string; url: string | null; title: string | null; loading: boolean | null; can_back: boolean | null; can_forward: boolean | null; favicon: string | null }
   /** A page asked for a new window; `background` when no press asked for it, so the tab opens without being shown. */
   | { kind: "popup"; opener: string; url: string; background: boolean }
@@ -26,6 +27,13 @@ export type BrowserEvent =
   /** The page moved on from the passkey request it was waiting on. */
   | { kind: "passkey_ended"; tab: string }
   | { kind: "page_down"; tab: string }
+  /** The page was scrolled with the wheel; told at most a few times a second. */
+  | { kind: "page_scroll"; tab: string }
+  /**
+   * The page was right-clicked and did not take the click itself: what is under the pointer, at `x`, `y` in the page view's own px. `edit` is what an editable
+   * field can do now, as the engine's edit flags. The engine holds the click until `answerPageMenu`.
+   */
+  | { kind: "page_menu"; id: number; tab: string; x: number; y: number; link: string; media: string; source: string; has_image: boolean; selection: string; editable: boolean; edit: number; misspelled: string; suggestions: string[]; page_url: string; frame_url: string; inspect: boolean }
   | { kind: "sync_problem"; workspace: string; code: string }
   | { kind: "sync_recovered"; workspace: string }
   | { kind: "display"; id: number; origin: string; wants_audio: boolean }
@@ -50,6 +58,16 @@ export type SavedPermission = { workspace: string; origin: string; permission: s
 /** Where a new passkey is kept, or why none is made. */
 export type PasskeyKeep = { to: "item"; item: string } | { to: "new"; name: string } | { to: "held" } | { to: "refuse" };
 
+/**
+ * What was chosen in a page's menu, for the engine: nothing it has to do (the menu closed, or the app ran the row), one of its own commands on what was
+ * clicked, a replacement for the misspelled word, or an address to download.
+ */
+export type PageMenuAnswer =
+  | { op: "cancel" }
+  | { op: "command"; command: "undo" | "redo" | "cut" | "copy" | "paste" | "paste_plain" | "select_all" | "copy_image" | "inspect" }
+  | { op: "replace"; word: string }
+  | { op: "save"; url: string };
+
 /** What a lit tab can be told to do. */
 export type BrowserControl =
   | { op: "navigate"; url: string }
@@ -60,6 +78,8 @@ export type BrowserControl =
   | { op: "zoom"; scale: number }
   | { op: "find"; query: string; backwards: boolean }
   | { op: "clear_find" }
+  /** Edit ▸ Undo for a page that holds the keyboard: it undoes its own text, or hands the chord back as a `key` event. */
+  | { op: "undo" }
   | { op: "print" }
   | { op: "devtools"; open: boolean };
 
@@ -114,6 +134,8 @@ export type BrowserEngine = {
   setMuted(tab: string, muted: boolean): Promise<void>;
   /** Answers a page's request to share the screen. Sharing asks macOS for Screen Recording permission and rejects with `screen_recording_denied` without it. */
   answerDisplay(id: number, share: boolean): Promise<void>;
+  /** Answers the `page_menu` event `id`; the engine lets go of the click. A cancel for a click it no longer holds is not an error. */
+  answerPageMenu(id: number, answer: PageMenuAnswer): Promise<void>;
   dropLogin(tab: string): Promise<void>;
   /**
    * Answers the passkey request a tab's page is waiting on: with the passkey of the Chaavi login `item`, read and loaded in this device's process (the key
@@ -146,6 +168,7 @@ const tauriEngine: BrowserEngine = {
   permissions: () => invoke("browser_permissions", {}),
   setMuted: (tab, muted) => invoke("browser_set_muted", { tab, muted }),
   answerDisplay: (id, share) => invoke("browser_display_answer", { id, share }),
+  answerPageMenu: (id, answer) => invoke("browser_page_menu_answer", { id, answer }),
   saveLogin: (tab, item, setUsername) => invoke("browser_save_login", { tab, item: item ?? null, setUsername: setUsername ?? false }),
   loginMatches: (tab, items) => invoke("browser_login_matches", { tab, items }),
   dropLogin: (tab) => invoke("browser_drop_login", { tab }),

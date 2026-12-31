@@ -118,9 +118,9 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
 
   const actions = useMemo<ActionList>(
     () => [
-      { id: "find", label: "Find in scrollback", icon: "search" as const, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
+      { id: "find", label: "Find in scrollback", icon: "search" as const, quick: true, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
       { id: "clear", label: "Clear screen", icon: "eraser", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
-      { id: "copy-link", label: "Copy tab link", icon: "link" as const, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
+      { id: "copy-link", label: "Copy tab link", icon: "link" as const, quick: true, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
       "separator" as const,
       { id: "end", label: "End shell", icon: "power", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, run: close },
     ],
@@ -158,7 +158,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
           </span>
         ) : phase.phase === "connecting" || starting ? (
           <span className="cmd-fact" role="status">
-            {starting ? "Starting" : "Connecting"}
+            <span className="late-in">{starting ? "Starting" : "Connecting"}</span>
           </span>
         ) : tab.terminal?.busy === true ? (
           <span className="cmd-fact" role="status" title={size === null ? undefined : `${size.cols}×${size.rows}`}>
@@ -182,7 +182,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
           </button>
         )}
         <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" title={size === null || !live ? undefined : `Terminal menu · ${size.cols}×${size.rows}`} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Close tab" iconSize={16} className="ml-1" onClick={hide} />
+        <IconButton icon="close" label="Close tab" shortcut="mod+w" iconSize={16} className="ml-1" onClick={hide} />
       </StageRight>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {starting ? (

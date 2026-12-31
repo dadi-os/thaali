@@ -82,7 +82,7 @@ function standard(): NasWebTree {
       tab("t7", "w-personal", 0, true, "Inbox", "https://mail.example.com/u/0"),
       tab("t11", "w-personal", 1, true, "Calendar", "https://calendar.example.com/week"),
       tab("t8", "w-appmgr", 0, false, "Careers at Northwind", "https://careers.northwind.example/jobs/4821", agentTab(1, "application-manager", { task: "task/browser/4b7c10", instruction: "Fill in the work history and education sections from the resume, then stop before the final submit and tell me which fields the form asked for." })),
-      fixtureTab("t10", "w-scratch", 0, false, "", "", { kind: "new", state: "frozen" }),
+      fixtureTab("t10", "w-scratch", 0, false, "Reading list", "https://reading.example/list", { state: "frozen" }),
       tab("t9", "w-finance", 0, false, "Statements", "https://chase.example.com/accounts/statements", agentTab(0, "finance-specialist", { task: "task/browser/3f2a91", instruction: "Read only. Chase checking and Sapphire card: October statement, then the two pending charges and their merchants." })),
       tab("t13", "w-finance", 1, false, "Account activity", "https://chase.example.com/accounts/activity", { ...agentTab(23, "finance-specialist"), opened_by: "t9" }),
     ],

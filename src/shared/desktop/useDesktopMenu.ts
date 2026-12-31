@@ -12,7 +12,7 @@ import { toggleDiagnostics } from "../diagnostics/flash";
 import { toggleLayered } from "./layered";
 import { note } from "../../contexts/note";
 import { logLine } from "../lib/log";
-import { CHORDS, appOwnsChord, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
+import { CHORDS, UNDO_CHORD, appOwnsChord, listenMenu, runChord, setMenuLabel, setMenuReady, setMenuRows, useMenuAction } from "./menu";
 import { setTrayUnread } from "./trayMark";
 import { useUpdateLight } from "./useDesktopUpdate";
 import type { AgentPresence } from "../../types/hath";
@@ -41,7 +41,8 @@ export function useDesktopMenu(opts: { onProvision: () => void; onForget: () => 
   const agentsQuery = useQuery({ ...agentsQueryOptions, enabled: online });
 
   useUpdateLight();
-  useChords(ALL_CHORDS, runChord, (combo, event) => appOwnsChord(combo, event.target instanceof Element && event.target.closest(".xterm") !== null, navigator.platform.startsWith("Mac")));
+  // A repeated or already-taken Cmd+Z stays with what has the keyboard, so held keys and editors with their own binding undo once.
+  useChords(ALL_CHORDS, runChord, (combo, event) => !(combo === UNDO_CHORD && (event.defaultPrevented || event.repeat)) && appOwnsChord(combo, event.target instanceof Element && event.target.closest(".xterm") !== null, navigator.platform.startsWith("Mac")));
 
   useEffect(() => {
     setMenuReady(true);

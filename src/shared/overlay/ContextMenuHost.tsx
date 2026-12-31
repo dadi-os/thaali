@@ -2,20 +2,23 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { AnimatePresence } from "motion/react";
-import { tidyActions } from "../interaction/actions";
+import { splitStrip, tidyActions, type ActionList } from "../interaction/actions";
 import { installContextMenu, type ContextRequest } from "../interaction/contextMenu";
 import { useDismiss } from "../interaction/dismiss";
-import { MenuSurface } from "./Menu";
+import { MenuSurface, menuHeight } from "./Menu";
 
-/** The panel's width: 220 px, wider (to 320) for a long label such as "Return to canvas.example.edu", so the row that names something is read whole. */
-const MIN_WIDTH = 220;
+/** The panel's width: 200 px, wider (to 320) for a long label such as "Return to canvas.example.edu", so the row that names something is read whole. */
+const MIN_WIDTH = 200;
 const MAX_WIDTH = 320;
-/** About what one character of a row's 14 px label takes, and what the icon, shortcut room and padding around it take. */
-const CHAR = 7.4;
-const CHROME = 80;
-/** One row's height and the panel's padding, to place the panel before it has been measured. */
-const ROW = 36;
-const PAD = 10;
+/** About what one character of a row's 13.5 px label takes, and what the leaf's room, a count or check and the padding around it take. */
+const CHAR = 7.1;
+const CHROME = 64;
+/** How wide the panel is for these actions. */
+export function contextMenuWidth(listed: ActionList): number {
+  const longest = Math.max(0, ...splitStrip(listed).rows.map((entry) => (entry === "separator" ? 0 : entry.label.length)));
+  return Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, longest * CHAR + CHROME)));
+}
+
 const EDGE = 8;
 
 /**
@@ -49,10 +52,8 @@ export function ContextMenuHost() {
   }, [request]);
 
   const listed = request === null ? [] : tidyActions(request.actions);
-  const rows = listed.length;
-  const longest = Math.max(0, ...listed.map((entry) => (entry === "separator" ? 0 : entry.label.length + (entry.shortcut === undefined ? 0 : 4))));
-  const WIDTH = Math.round(Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, longest * CHAR + CHROME)));
-  const height = rows * ROW + PAD;
+  const WIDTH = contextMenuWidth(listed);
+  const height = menuHeight(listed);
   const flipX = request !== null && request.x + WIDTH + EDGE > window.innerWidth;
   const flipY = request !== null && request.y + height + EDGE > window.innerHeight;
   const left = request === null ? 0 : Math.max(EDGE, flipX ? request.x - WIDTH : request.x);

@@ -2,10 +2,11 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
+import { getBlankPage, getOpenTab, openBlankPage, setOpenTab } from "../../../contexts/webTab";
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import type { FoundFiles } from "../../../shared/components/Files";
 import { BOX_HOME } from "../../../shared/lib/content/fileLink";
+import { PROGRESS } from "../../../shared/motion";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -32,24 +33,31 @@ const at = (path: string) => `${BOX_HOME}/${path}`;
 const held = vi.hoisted(() => ({ folders: [] as string[], files: [] as string[] }));
 vi.mock("../data/useFolders", () => ({ folderMirror: { wanted: () => undefined, noteFiles: () => undefined }, useFolders: () => ({ known: true, folders: held.folders, files: held.files }) }));
 
-import { runMenuAction } from "../../../shared/desktop/menu";
+import { MENU_ITEMS, runMenuAction } from "../../../shared/desktop/menu";
+import { ApiError } from "../../../shared/api/errors";
 import { StageDisplay, TabStage, useStageHost, type CommandEvent, type CommandView, type SheetOver, type StageHost } from "./stage";
 
-const fresh = fixtureTab("fresh", "w", 5, false, "", "", { kind: "new", state: "frozen" });
+/** The id the blank page holds for the tab that is made from it. */
+const BLANK = "t-blank";
 const page: NasWebTab = fixtureTab("page", "w", 0, false, "Fernway docs", "https://docs.fernway.example/guide");
 const idle: NasWebTab = fixtureTab("idle", "w", 1, false, "tidepool", "", { kind: "terminal", terminal: { alive: true, busy: false, cwd: at("Projects/tidepool") } });
 const busy: NasWebTab = fixtureTab("busy", "w", 2, false, "npm run dev", "", { kind: "terminal", terminal: { alive: true, busy: true, cwd: at("Projects/lumen"), command: "npm run dev" } });
 const file: NasWebTab = fixtureTab("file", "w", 3, false, "App.tsx", "", { kind: "file", path: `file://${at("Projects/lumen/src/App.tsx")}` });
-const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "Desk", 0)], folders: [], tabs: [page, idle, busy, file, fresh] };
-const found = (over: Partial<FoundFiles> = {}): FoundFiles => ({ entries: [], status: "ready", settled: true, looking: false, indexing: false, error: null, loadMore: vi.fn(), ...over });
+const theirs: NasWebTab = fixtureTab("theirs", "agents", 0, false, "Helper page", "https://agent.fernway.example/");
+const theirShell: NasWebTab = fixtureTab("their-shell", "agents", 1, false, "helper shell", "", { kind: "terminal", terminal: { alive: true, busy: false, cwd: at("Projects/lumen") } });
+const pinnedAway: NasWebTab = fixtureTab("away-pinned", "x", 0, true, "Otterbank statements", "https://otterbank.example/");
+const looseAway: NasWebTab = fixtureTab("away-loose", "x", 1, false, "Otterbank scratch", "https://otterbank.example/scratch");
+const agents = { ...fixtureWorkspace("agents", "helper", 2), owner: { kind: "agent" as const, agent_id: "helper" }, live: true };
+const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "Desk", 0), fixtureWorkspace("x", "Side", 1), agents], folders: [], tabs: [page, idle, busy, file, theirs, theirShell, pinnedAway, looseAway] };
+const found = (over: Partial<FoundFiles> = {}): FoundFiles => ({ entries: [], status: "ready", settled: true, looking: false, indexing: false, read: null, error: null, loadMore: vi.fn(), ...over });
 
 const go = vi.fn();
 /** A tab's surface, as far as the bar knows it: where it is and how it changes in place. */
 /** The view the sheet is drawn in above a running page, when the surface has one: what it was last asked to show, and how it reports a press. */
 const above = { shown: null as CommandView | null, say: (() => undefined) as (event: CommandEvent) => void, on: false };
 const over: SheetOver = { show: (view, _at, on) => ((above.shown = view), void (above.say = on)), hide: () => void (above.shown = null) };
-function Surface({ address }: { address?: string }) {
-  useStageHost({ address, go, over: above.on ? over : null } satisfies StageHost);
+function Surface({ address, loading, loaded }: { address?: string; loading?: boolean; loaded?: number }) {
+  useStageHost({ address, go, loading, loaded, over: above.on ? over : null } satisfies StageHost);
   return address === undefined ? null : (
     <StageDisplay>
       <span data-resting>{address}</span>
@@ -62,11 +70,20 @@ function Surface({ address }: { address?: string }) {
 
 let host: HTMLElement;
 let root: Root;
-const draw = (tab: NasWebTab, address?: string) =>
+const draw = (tab: NasWebTab, address?: string, loading?: boolean, loaded?: number) =>
   act(() =>
     root.render(
       <TabStage tab={tab} tree={tree}>
-        <Surface address={address} />
+        <Surface address={address} loading={loading} loaded={loaded} />
+      </TabStage>,
+    ),
+  );
+/** The stage as it is on the blank page: no tab, only the id and workspace one made from it gets. */
+const drawBlank = () =>
+  act(() =>
+    root.render(
+      <TabStage tab={null} id={BLANK} workspace="w" tree={tree}>
+        {null}
       </TabStage>,
     ),
   );
@@ -76,8 +93,12 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => setTimeout(run, 0));
-  setOpenTab(fresh.id);
+  openBlankPage(BLANK, "w");
   Object.values(web).forEach((mock) => mock.mockReset().mockResolvedValue({ id: "made" }));
+  // As the real actions do, a create given an id makes the tab under it.
+  web.createTab.mockImplementation(async (_workspace, _url, _after, id?: string) => ({ id: id ?? "made" }));
+  web.createTerminal.mockImplementation(async (_workspace, place?: { id?: string }) => ({ id: place?.id ?? "made" }));
+  web.createFileTab.mockImplementation(async (_workspace, _target, place?: { id?: string }) => ({ id: place?.id ?? "made" }));
   nas.statFile.mockReset();
   openAgent.mockReset();
   go.mockReset();
@@ -88,6 +109,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  setOpenTab(null);
   vi.unstubAllGlobals();
 });
 
@@ -174,9 +196,9 @@ describe("the sheet above a running page", () => {
   });
 });
 
-describe("the bar on a new tab", () => {
+describe("the bar on the blank page", () => {
   it("is the page: centred, empty, set to nothing, with no list until something is typed", async () => {
-    draw(fresh);
+    drawBlank();
     expect(bar().dataset.place).toBe("hero");
     expect(field().value).toBe("");
     expect(bar().dataset.mode).toBeUndefined();
@@ -185,7 +207,7 @@ describe("the bar on a new tab", () => {
   });
 
   it("sets the kind as `:shell ` is typed, lists only folders, and Enter opens a terminal in the first", async () => {
-    draw(fresh);
+    drawBlank();
     type(":shell resume");
     expect(bar().dataset.mode).toBe("shell");
     expect(field().value).toBe("resume");
@@ -193,54 +215,59 @@ describe("the bar on a new tab", () => {
     expect(box.asked).toEqual({ query: "resume", kind: "folder" });
     expect(foot()).toContain("Open a terminal in ~/Projects/resume-site");
     await press("Enter");
-    expect(web.become).toHaveBeenCalledWith(fresh, { kind: "terminal", cwd: at("Projects/resume-site") });
-    expect(web.createTerminal).not.toHaveBeenCalled();
+    expect(web.createTerminal).toHaveBeenCalledWith("w", { after: undefined, id: BLANK }, at("Projects/resume-site"));
+    expect(web.become).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBe(BLANK);
+    expect(getBlankPage()).toBeNull();
   });
 
   it("lists from this device before the box has answered, and keeps the row under the cursor when it does", async () => {
     box.answer = found({ settled: false, looking: true });
-    draw(fresh);
+    drawBlank();
     type(":shell resume");
     expect(rows()).toEqual(["resume-site", "Resumes"]);
     box.answer = found({ entries: [{ path: at("Projects/old-resume-builder"), is_dir: true }, { path: at("Projects/resume-site"), is_dir: true }] });
-    draw(fresh);
+    drawBlank();
     expect(rows()).toEqual(["resume-site", "Resumes", "old-resume-builder"]);
   });
 
   it("says a failed answer is a failure, not that the box is unreachable; and offers to create nothing while the box is still reading the files", async () => {
     box.answer = found({ status: "failed" });
-    draw(fresh);
+    drawBlank();
     type(":shell resume");
     expect(foot()).toContain("Your files didn’t load");
     box.answer = found({ indexing: true });
-    draw(fresh);
+    drawBlank();
     type(":file ~/Projects/resume-site/notes.md");
     expect(foot()).toContain("dadi is still reading your files");
     expect(foot()).not.toContain("Create");
     box.answer = found();
-    draw(fresh);
+    drawBlank();
     expect(foot()).toContain("Create ~/Projects/resume-site/notes.md");
   });
 
   it("searches the web for `:web can pigs fly`", async () => {
-    draw(fresh);
+    drawBlank();
     type(":web can pigs fly");
     expect(bar().dataset.mode).toBe("web");
     expect(box.asked).toBeNull();
     await press("Enter");
-    expect(web.become).toHaveBeenCalledWith(fresh, { kind: "web", url: expect.stringContaining("can%20pigs%20fly") });
+    expect(web.createTab).toHaveBeenCalledWith("w", expect.stringContaining("can%20pigs%20fly"), undefined, BLANK);
+    expect(web.become).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBe(BLANK);
   });
 
   it("opens a named agent's thread and sends nothing, whatever follows the name", async () => {
-    draw(fresh);
+    drawBlank();
     type("@study can you look at this");
     await press("Enter");
     expect(openAgent).toHaveBeenCalledWith("study-specialist");
-    expect(web.become).not.toHaveBeenCalled();
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+    expect(getBlankPage()).not.toBeNull();
   });
 
   it("moves with the arrows and Ctrl+N, completes with Tab, drops the kind with Backspace at the start, and empties with Escape", async () => {
-    draw(fresh);
+    drawBlank();
     type(":shell resume");
     await press("ArrowDown");
     expect(host.querySelector(".cmd-bar [aria-selected=true] .cmd-row__label")!.textContent).toBe("Resumes");
@@ -258,17 +285,40 @@ describe("the bar on a new tab", () => {
     expect(bar().dataset.mode).toBeUndefined();
   });
 
-  it("opens beside with Cmd+Enter and leaves the new tab as it is", async () => {
-    draw(fresh);
-    type(":shell tide");
-    await press("Enter", { metaKey: true });
-    expect(web.createTerminal).toHaveBeenCalledWith("w", { after: fresh.id }, at("Projects/tidepool"));
+  it("makes a file tab under the blank page's id and workspace, and opens it", async () => {
+    drawBlank();
+    type("sched");
+    await press("Enter");
+    expect(web.createFileTab).toHaveBeenCalledWith("w", { path: at("Projects/lumen/src/schedule.ts"), folder: false }, { after: undefined, id: BLANK });
     expect(web.become).not.toHaveBeenCalled();
-    expect(getOpenTab()).toBe("made");
+    expect(getOpenTab()).toBe(BLANK);
+  });
+
+  it("makes no tab before something is chosen", async () => {
+    drawBlank();
+    await focus();
+    type(":shell resume");
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBeNull();
+    expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
+  });
+
+  it("only clears what was typed on Escape, and with nothing typed leaves the blank page up", async () => {
+    drawBlank();
+    await focus();
+    type(":web fern");
+    await press("Escape");
+    expect(field().value).toBe("");
+    expect(bar().dataset.mode).toBeUndefined();
+    expect(getBlankPage()).not.toBeNull();
+    await press("Escape");
+    expect(document.activeElement).toBe(field());
+    expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
   });
 
   it("lists the kinds for a colon and sets the one chosen", async () => {
-    draw(fresh);
+    drawBlank();
     type(":");
     expect(rows()).toEqual([":web", ":file", ":shell"]);
     await press("ArrowDown");
@@ -305,17 +355,36 @@ describe("the bar on a terminal", () => {
     expect(foot()).toContain("New terminal in ~/Projects/tidepool; npm run dev keeps running here");
     await press("Enter");
     expect(go).not.toHaveBeenCalled();
-    expect(web.createTerminal).toHaveBeenCalledWith("w", { after: busy.id }, at("Projects/tidepool"));
+    expect(web.createTerminal).toHaveBeenCalledWith("w", { after: busy.id, id: undefined }, at("Projects/tidepool"));
+    expect(web.become).not.toHaveBeenCalled();
   });
 
-  it("opens a page beside it once `:web` is typed, and leaves the terminal alone", async () => {
+  it("turns into a page where it stands once `:web` is typed, and creates nothing", async () => {
     draw(idle, "~/Projects/tidepool");
     type(":web fernway.example");
     expect(bar().dataset.mode).toBe("web");
     await press("Enter");
-    expect(web.createTab).toHaveBeenCalledWith("w", "https://fernway.example", idle.id);
+    expect(web.become).toHaveBeenCalledWith(idle, { kind: "web", url: "https://fernway.example" }, false);
+    expect(web.createTab).not.toHaveBeenCalled();
     expect(go).not.toHaveBeenCalled();
-    expect(web.become).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page's glyph on the key from Enter until the tab is a page: the terminal's never comes back", async () => {
+    const key = () => host.querySelector<HTMLElement>(".cmd-key")!;
+    const glyph = () => key().querySelector(".cmd-roll > span:last-child path")!.getAttribute("d");
+    draw(idle, "~/Projects/tidepool");
+    const terminal = glyph();
+    type(":web fernway.example");
+    const page = glyph();
+    expect(page).not.toBe(terminal);
+    web.become.mockResolvedValueOnce(undefined);
+    await press("Enter");
+    await settle();
+    // The box has answered and the bar is at rest, but the tab in the tree is still the terminal.
+    expect(bar().dataset.focus).toBeUndefined();
+    expect(glyph()).toBe(page);
+    expect(key().getAttribute("aria-label")).toBe("Kind of tab: Web");
+    expect(key().querySelector('.cmd-roll [data-flap="out"]')).toBeNull();
   });
 
   it("puts everything back on Escape", async () => {
@@ -340,12 +409,31 @@ describe("the bar on a page and on a file", () => {
     expect(web.createTab).not.toHaveBeenCalled();
   });
 
-  it("opens a terminal beside a page", async () => {
+  it("turns a page into a terminal where it stands", async () => {
     draw(page, "https://docs.fernway.example/guide");
     type(":shell lumen");
+    expect(foot()).toContain("Open a terminal in ~/Projects/lumen");
+    expect(foot()).not.toContain("beside this tab");
     await press("Enter");
-    expect(web.createTerminal).toHaveBeenCalledWith("w", { after: page.id }, at("Projects/lumen"));
+    expect(web.become).toHaveBeenCalledWith(page, { kind: "terminal", cwd: at("Projects/lumen") });
+    expect(web.createTerminal).not.toHaveBeenCalled();
     expect(go).not.toHaveBeenCalled();
+  });
+
+  it("turns a file tab into a terminal", async () => {
+    draw(file, "~/Projects/lumen/src/App.tsx");
+    type(":shell tide");
+    await press("Enter");
+    expect(web.become).toHaveBeenCalledWith(file, { kind: "terminal", cwd: at("Projects/tidepool") });
+    expect(web.createTerminal).not.toHaveBeenCalled();
+  });
+
+  it("turns a page into the file at a `~/path` once `:file` sets the kind", async () => {
+    draw(page, "https://docs.fernway.example/guide");
+    type(":file ~/Projects/lumen/src/schedule.ts");
+    await press("Enter");
+    expect(web.become).toHaveBeenCalledWith(page, { kind: "file", target: { path: at("Projects/lumen/src/schedule.ts"), folder: false } }, false);
+    expect(web.createFileTab).not.toHaveBeenCalled();
   });
 
   it("opens another file in the same file tab", async () => {
@@ -361,5 +449,232 @@ describe("the bar on a page and on a file", () => {
     act(() => void runMenuAction("tab.openLocation"));
     await settle();
     expect(document.activeElement).toBe(field());
+  });
+
+  let clock = 1_000_000;
+  it.each([
+    ["a page", page, "https://docs.fernway.example/guide"],
+    ["a terminal", idle, "~/Projects/tidepool"],
+    ["a file", file, "src/App.tsx"],
+  ] as const)("takes the keyboard on %s from Focus Address Bar (⌘⇧P), which the menu lists, with the address selected", async (_what, tab, address) => {
+    expect(MENU_ITEMS.find((item) => item.id === "tab.focusAddress")?.accel).toBe("CmdOrCtrl+Shift+P");
+    draw(tab, address);
+    act(() => void runMenuAction("tab.focusAddress", undefined, (clock += 100_000)));
+    await settle();
+    expect(document.activeElement).toBe(field());
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, field().value.length]);
+  });
+
+  it("takes the keyboard on the blank page from Focus Address Bar too", async () => {
+    drawBlank();
+    act(() => field().blur());
+    act(() => void runMenuAction("tab.focusAddress", undefined, 9_000_000));
+    await settle();
+    expect(document.activeElement).toBe(field());
+  });
+});
+
+describe("turning a shell that is running something into another kind", () => {
+  const ASK = "Enter again to end npm run dev";
+  const arm = async () => {
+    draw(busy, "~/Projects/lumen");
+    type(":web fernway.example");
+    await press("Enter");
+  };
+
+  it("asks in the foot on the first Enter and does it on the second", async () => {
+    await arm();
+    expect(foot()).toContain(ASK);
+    expect(web.become).not.toHaveBeenCalled();
+    expect(web.createTab).not.toHaveBeenCalled();
+    expect(field().value).toBe("fernway.example");
+    await press("Enter");
+    expect(web.become).toHaveBeenCalledWith(busy, { kind: "web", url: "https://fernway.example" }, true);
+    expect(web.createTab).not.toHaveBeenCalled();
+  });
+
+  it("asks the same way when the box finds a job in a shell that showed nothing running, and a held Enter never answers for him", async () => {
+    web.become.mockRejectedValueOnce(new ApiError('HTTP 409: {"error":{"type":"terminal_busy","message":"terminal holds a job"}}', "http://nas.dadi", "r", 409));
+    draw(idle, "~/Projects/tidepool");
+    type(":web fernway.example");
+    await press("Enter");
+    await settle();
+    expect(web.become).toHaveBeenCalledWith(idle, { kind: "web", url: "https://fernway.example" }, false);
+    expect(foot()).toContain("Enter again to end what this shell is running");
+    expect(field().value).toBe("fernway.example");
+    await act(async () => void field().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", repeat: true, bubbles: true, cancelable: true })));
+    expect(web.become).toHaveBeenCalledOnce();
+    await press("Enter");
+    expect(web.become).toHaveBeenLastCalledWith(idle, { kind: "web", url: "https://fernway.example" }, true);
+  });
+
+  it("is disarmed by moving the cursor", async () => {
+    await arm();
+    await press("ArrowDown");
+    expect(foot()).not.toContain(ASK);
+    await press("ArrowUp");
+    expect(foot()).not.toContain(ASK);
+    await press("Enter");
+    expect(foot()).toContain(ASK);
+    expect(web.become).not.toHaveBeenCalled();
+  });
+
+  it("is disarmed by typing", async () => {
+    await arm();
+    type("fernway.example/start");
+    expect(foot()).not.toContain(ASK);
+    await press("Enter");
+    expect(web.become).not.toHaveBeenCalled();
+    expect(foot()).toContain(ASK);
+  });
+
+  it("is disarmed by Escape, which keeps what was typed", async () => {
+    await arm();
+    await press("Escape");
+    expect(foot()).not.toContain(ASK);
+    expect(field().value).toBe("fernway.example");
+    await press("Enter");
+    expect(web.become).not.toHaveBeenCalled();
+  });
+
+  it("is disarmed by picking a kind", async () => {
+    await arm();
+    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    const web_ = [...host.querySelectorAll<HTMLElement>(".cmd-bar [data-kinds] [role=menuitemradio]")].find((option) => option.textContent?.includes("web"))!;
+    await act(async () => web_.click());
+    expect(foot()).not.toContain(ASK);
+    await press("Enter");
+    expect(web.become).not.toHaveBeenCalled();
+    expect(foot()).toContain(ASK);
+  });
+
+  it("asks for a file as well, and says so when the command is not known", async () => {
+    const unnamed: NasWebTab = { ...busy, terminal: { alive: true, busy: true, cwd: at("Projects/lumen") } };
+    draw(unnamed, "~/Projects/lumen");
+    type(":file ~/Projects/lumen/src/schedule.ts");
+    await press("Enter");
+    expect(foot()).toContain("Enter again to end what this shell is running");
+    expect(web.become).not.toHaveBeenCalled();
+    await press("Enter");
+    expect(web.become).toHaveBeenCalledWith(unnamed, { kind: "file", target: { path: at("Projects/lumen/src/schedule.ts"), folder: false } }, true);
+  });
+
+  it("opens a terminal beside at once when only given a folder", async () => {
+    draw(busy, "~/Projects/lumen");
+    type("tide");
+    await press("Enter");
+    expect(web.createTerminal).toHaveBeenCalledWith("w", { after: busy.id, id: undefined }, at("Projects/tidepool"));
+    expect(web.become).not.toHaveBeenCalled();
+  });
+
+  it("never asks with Cmd+Enter, which opens beside and leaves the shell running", async () => {
+    draw(busy, "~/Projects/lumen");
+    type(":web fernway.example");
+    await press("Enter", { metaKey: true });
+    expect(web.createTab).toHaveBeenCalledWith("w", "https://fernway.example", busy.id, undefined);
+    expect(web.become).not.toHaveBeenCalled();
+  });
+});
+
+describe("Cmd+Enter on a tab", () => {
+  it.each([
+    ["web", ":web fernway.example", "createTab"],
+    ["shell", ":shell tide", "createTerminal"],
+    ["file", ":file sched", "createFileTab"],
+  ] as const)("opens another tab beside for a %s row, and leaves this one alone", async (_kind, typed, made) => {
+    web[made].mockResolvedValue({ id: "made" });
+    draw(page, "https://docs.fernway.example/guide");
+    type(typed);
+    await press("Enter", { ctrlKey: true });
+    expect(web[made]).toHaveBeenCalledOnce();
+    expect(JSON.stringify(web[made].mock.calls[0])).toContain(page.id);
+    expect(web.become).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBe("made");
+  });
+});
+
+describe("the bar on an agent's tab", () => {
+  it.each([
+    ["a shell", ":shell lumen", "createTerminal"],
+    ["a file", ":file sched", "createFileTab"],
+  ] as const)("only ever opens %s beside, in his own workspace", async (_what, typed, made) => {
+    draw(theirs, "https://agent.fernway.example/");
+    type(typed);
+    await press("Enter");
+    expect(web[made]).toHaveBeenCalledOnce();
+    expect(web[made].mock.calls[0]![0]).toBe("w");
+    expect(web.become).not.toHaveBeenCalled();
+  });
+
+  it("never turns an agent's shell into a page", async () => {
+    draw(theirShell, "~/Projects/lumen");
+    type(":web fernway.example");
+    await press("Enter");
+    expect(web.createTab).toHaveBeenCalledWith("w", "https://fernway.example", undefined, undefined);
+    expect(web.become).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+  });
+});
+
+describe("finding tabs by typing", () => {
+  it("lists a pinned tab of another workspace, not an unpinned one, and Enter goes to it", async () => {
+    drawBlank();
+    type("Otterbank");
+    expect(rows()).toContain("Otterbank statements");
+    expect(rows()).not.toContain("Otterbank scratch");
+    for (let step = 0; step < rows().length && host.querySelector(".cmd-bar [aria-selected=true] .cmd-row__label")?.textContent !== "Otterbank statements"; step += 1) {
+      await press("ArrowDown");
+    }
+    await press("Enter");
+    expect(getOpenTab()).toBe(pinnedAway.id);
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+  });
+});
+
+describe("the bar's progress line", () => {
+  const line = () => host.querySelector<HTMLElement>(".cmd-progress[role=progressbar]");
+  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+
+  it("shows once the page has been loading a while, fills when it is up, and goes", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      draw(page, "https://docs.fernway.example/guide", true);
+      draw(page, "https://docs.fernway.example/guide", true);
+      await pass(PROGRESS.waitMs - 1);
+      expect(line()).toBeNull();
+      await pass(2);
+      expect(line()?.getAttribute("aria-label")).toBe("Loading");
+      expect(line()?.hasAttribute("data-done")).toBe(false);
+      draw(page, "https://docs.fernway.example/guide", false);
+      expect(line()?.hasAttribute("data-done")).toBe(true);
+      expect(line()?.getAttribute("aria-valuenow")).toBe("100");
+      await pass(PROGRESS.doneMs + 1);
+      expect(line()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stands where the engine counts the page to be, and fills as soon as the engine counts all of it, though the page still fetches", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval"] });
+    try {
+      draw(page, "https://docs.fernway.example/guide", true, 0.1);
+      draw(page, "https://docs.fernway.example/guide", true, 0.1);
+      await pass(PROGRESS.waitMs + 1);
+      expect(line()?.getAttribute("aria-valuenow")).toBe("10");
+      draw(page, "https://docs.fernway.example/guide", true, 0.62);
+      expect(line()?.getAttribute("aria-valuenow")).toBe("62");
+      await pass(PROGRESS.stepMs * 3);
+      expect(line()?.getAttribute("aria-valuenow")).toBe("62");
+      draw(page, "https://docs.fernway.example/guide", true, 1);
+      expect(line()?.hasAttribute("data-done")).toBe(true);
+      await pass(PROGRESS.doneMs + 1);
+      expect(line()).toBeNull();
+      await pass(PROGRESS.waitMs * 3);
+      expect(line()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

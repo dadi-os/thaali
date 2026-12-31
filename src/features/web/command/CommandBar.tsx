@@ -5,6 +5,7 @@ import { pushToast } from "../../../contexts/toasts";
 import { setOpenTab } from "../../../contexts/webTab";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { ApiError } from "../../../shared/api/errors";
+import { webErrorType } from "../../../shared/api/nas/web";
 import { useFoundFiles } from "../../../shared/components/Files";
 import { focusApp } from "../../../shared/desktop/browser";
 import { useMenuAction } from "../../../shared/desktop/menu";
@@ -21,9 +22,10 @@ import type { FileTarget } from "../file/target";
 import { onPageDown } from "../local/store";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { fetchSuggestions } from "../suggest";
-import { isSystemOwned, visualTabs } from "../tree";
-import { ANY_PLACEHOLDER, addressOf, barKind, hereOf, planFor, takeVerb, tilde, type BarMode } from "./grammar";
+import { isSystemOwned, visualTabs, workspacesOf } from "../tree";
+import { ANY_PLACEHOLDER, addressOf, barKind, blankHere, endWords, hereOf, planFor, takeVerb, tilde, type BarKind, type BarMode } from "./grammar";
 import { askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
+import { ProgressLine, useProgress } from "./progress";
 import { KindSheet, Sheet, type SheetModel } from "./Sheet";
 import type { CommandEvent, StageHost, StageMark } from "./stage";
 
@@ -32,9 +34,15 @@ export type BarHandle = { focus: () => void };
 
 /** Props of {@link CommandBar}. */
 export type CommandBarProps = {
-  tab: NasWebTab;
+  /** The tab the bar is the address of, or null on the blank page. */
+  tab: NasWebTab | null;
+  /** The tab's id; on the blank page, the id the tab made from it will carry. */
+  id: string;
+  /** The workspace the tab is in, or the one a tab made from the blank page goes to, after `after` when that names a tab. */
+  workspace: string;
+  after?: string;
   tree: NasWebTree;
-  /** Centred on the new tab page, or docked in the header as the tab's address. */
+  /** Centred on the blank page, or docked in the header as the tab's address. */
   place: "hero" | "dock";
   /** Where the bar is, in the stage. */
   frame: { left: number; top: number; width: number; height: number };
@@ -44,13 +52,15 @@ export type CommandBarProps = {
   blocked: string | null;
   /** What the key shows while the bar rests in the header, in place of the kind's glyph: a page's lock or warning. */
   mark: StageMark | null;
+  /** The tab is loading what it shows: the bar's line runs. */
+  loading: boolean;
+  /** How far that load has come, 0 to 1, or null when nothing counts it. */
+  loaded: number | null;
   host: RefObject<StageHost>;
   /** Takes the element the surface draws the resting address into. */
   display: (element: HTMLElement | null) => void;
   /** Hears whether the bar has risen to make room for its list. */
   onLift: (lifted: boolean) => void;
-  /** Hears whether the bar is empty and set to nothing, which is when the grammar is said under it. */
-  onIdle: (idle: boolean) => void;
 };
 
 /** How long dadi may take before the list says it is far, in ms. */
@@ -81,8 +91,14 @@ async function createAt(path: string, folder: boolean): Promise<FileTarget> {
 /** The key's glyph, which turns over like a split-flap when the kind changes. */
 function Roll({ icon }: { icon: IconName }) {
   const [shown, setShown] = useState({ now: icon, before: null as IconName | null });
+  // Until the bar has been seen there is nothing to turn over from: a tab's mark, told as the tab mounts, is simply what the key shows.
+  const seen = useRef(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => (seen.current = true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   if (shown.now !== icon) {
-    setShown({ now: icon, before: shown.now });
+    setShown({ now: icon, before: seen.current ? shown.now : null });
   }
   return (
     <span className="cmd-roll" aria-hidden>
@@ -99,20 +115,21 @@ function Roll({ icon }: { icon: IconName }) {
 }
 
 /**
- * The one bar: the new tab page's field and every tab's address. A kind selector sits at its left and typing `:web`, `:file` or `:shell` sets it; what is typed filters at once from what this device
+ * The one bar: the blank page's field and every tab's address. A kind selector sits at its left and typing `:web`, `:file` or `:shell` sets it; what is typed filters at once from what this device
  * holds (open tabs, agents, its copy of the box's folders, files seen before), and the box's own answer settles in under the cursor when it lands, never moving the row Enter is on. The first row is
- * what Enter does and the foot says it in words. On a tab, pressing the bar shows its address selected: typing replaces it and keeps the tab's kind. Enter follows one rule ({@link planFor}): a new
- * tab becomes what is chosen, the same kind changes in place, another kind opens beside; Cmd+Enter always opens beside. Tab completes, arrows (or Ctrl+N/P, Ctrl+J/K) move, Backspace at the start
+ * what Enter does and the foot says it in words. On a tab, pressing the bar shows its address selected: typing replaces it and keeps the tab's kind. Enter follows one rule ({@link planFor}): the bar
+ * acts on the tab it is in. The blank page makes a tab, the same kind changes in place and another kind turns the tab into it where it stands; a shell that is running something is ended only by a
+ * second Enter, which the foot asks for. Cmd+Enter opens another tab beside. Under the idle blank page's bar the grammar is said once, on a line that comes out from under the bar. Tab completes, arrows (or Ctrl+N/P, Ctrl+J/K) move, Backspace at the start
  * drops the kind, Ctrl+U clears, Escape puts everything back.
  */
-export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function CommandBar({ tab, tree, place, frame, still, blocked, mark, host, display, onLift, onIdle }, handle) {
+export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function CommandBar({ tab, id, workspace, after, tree, place, frame, still, blocked, mark, loading, loaded, host, display, onLift }, handle) {
   const web = useWebActions();
   const engine = useSearchEngine();
   const { state: connection } = useConnection();
   const agents = useQuery({ ...agentsQueryOptions, enabled: isMeshOnline(connection) });
   const mirror = useFolders();
-  const mine = !isSystemOwned(tree, tab.workspace_id);
-  const here = useMemo(() => hereOf(tab, mine), [tab, mine]);
+  const mine = tab === null || !isSystemOwned(tree, tab.workspace_id);
+  const here = useMemo(() => (tab === null ? blankHere(id) : hereOf(tab, mine)), [tab, id, mine]);
   const own: BarMode = here.kind === "web" || here.kind === "file" || here.kind === "shell" ? here.kind : null;
   const hero = place === "hero";
 
@@ -129,14 +146,31 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   /** The path being made, from the key press until the box has answered; a second press makes nothing more. */
   const [creating, setCreating] = useState<string | null>(null);
   const creatingNow = useRef(false);
-  // The tab became something (or went back to a new tab): the bar is that kind's, at rest.
+  /** The row Enter was pressed on once, where acting on it ends what the shell is running: the foot asks for Enter again. */
+  const [armed, setArmed] = useState<string | null>(null);
+  /** What a first Enter armed: the row and the command it would end, so a second Enter never ends a command that started since. */
+  const armKey = (row: string) => `${row}\u0000${tab?.terminal?.command ?? ""}`;
+  /** The kind the tab is being turned into, from Enter until the tab is that kind: the key at rest already shows it, and never the old kind again. */
+  const [turning, setTurning] = useState<BarMode>(null);
+  const turn = async (kind: BarMode, done: Promise<unknown>) => {
+    setTurning(kind);
+    try {
+      await done;
+    } catch (error) {
+      setTurning(null);
+      throw error;
+    }
+  };
+  // The tab became something: the bar is that kind's, at rest.
   const wasOwn = useRef(own);
   if (wasOwn.current !== own) {
     wasOwn.current = own;
+    setTurning(null);
     setMode(own);
     setText("");
     setTouched(false);
     setMenu(false);
+    setArmed(null);
   }
 
   const listed: BarMode = text.trimStart().startsWith(":") ? null : mode;
@@ -168,7 +202,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     };
   }, [text, focus, listed, engine]);
 
-  const siblings = useMemo(() => visualTabs(tree, tab.workspace_id), [tree, tab.workspace_id]);
+  // The tabs typing can go to: this workspace's, and what he has pinned in his others.
+  const siblings = useMemo(() => [...visualTabs(tree, workspace), ...workspacesOf(tree).filter((other) => other.id !== workspace).flatMap((other) => visualTabs(tree, other.id).filter((one) => one.pinned))], [tree, workspace]);
   const boxSettled = request === null || (files.settled && files.status === "ready" && !files.indexing);
   const next = useMemo(() => {
     if (!focus || (!hero && !touched)) {
@@ -178,7 +213,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     const folders = new Set(mirror.folders);
     return barRows(listed, text, {
       here,
-      running: tab.terminal?.command,
+      running: tab?.terminal?.command,
       tabs: siblings,
       agents: agents.data ?? [],
       engine,
@@ -190,7 +225,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       peek,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, hero, touched, listed, text, here, tab.terminal?.command, siblings, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek]);
+  }, [focus, hero, touched, listed, text, here, tab?.terminal?.command, siblings, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek]);
 
   // The same text answered again (the box landed, the mirror moved): rows down to the cursor stay where they are.
   const listKey = `${listed ?? ""}|${text}`;
@@ -227,7 +262,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     active: at,
     fresh: [...list.fresh],
     none,
-    enter: creating !== null ? `Creating ${creating}…` : (row?.enter ?? null),
+    enter: creating !== null ? `Creating ${creating}…` : row !== undefined && armed === armKey(row.key) ? endWords(tab?.terminal?.command) : (row?.enter ?? null),
     hints: { complete: row?.complete !== undefined, beside: row !== undefined && row.action.kind !== "mode" && row.action.kind !== "agent" && row.action.kind !== "tab" },
     status:
       request !== null && files.status === "failed" ? "Your files didn’t load. This Mac’s own list"
@@ -236,11 +271,20 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       : asking && far ? "dadi is far. This Mac’s own list so far" : asking ? "Asking dadi" : null,
     pending: asking,
   };
+  // The bar's one line: dadi reading the files (which it counts), dadi being asked, or the tab's page loading.
+  // A page the engine counts as all there has no more of the line to fill, though what it still fetches keeps it loading.
+  const arriving = loading && (loaded ?? 0) < 1;
+  const progress = useProgress(asking || indexing || arriving, indexing && !asking ? files.read : arriving && !asking ? loaded : null);
   const open = focus && !menu && (rows.length > 0 || none !== null);
   const lifted = hero && (open || menu || typed || mode !== null);
   useEffect(() => onLift(lifted), [lifted, onLift]);
   const idle = hero && !typed && mode === null && !menu && !open;
-  useEffect(() => onIdle(idle), [idle, onIdle]);
+  // The grammar's line comes out from under the bar once the bar is up, on the blank page's first frame too: it is never simply there.
+  const [up, setUp] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setUp(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
   useEffect(() => {
     const editing = focus && !hero;
     host.current?.onEditing?.(editing);
@@ -255,13 +299,14 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setFocus(false);
     setMenu(false);
     setPeek(false);
+    setArmed(null);
     if (!hero) {
       setText("");
       setMode(own);
       setTouched(false);
     }
   };
-  /** Puts the bar back as it was: a tab's shows its address again, the new tab page's is emptied only by `clear`. */
+  /** Puts the bar back as it was: a tab's shows its address again, the blank page's is emptied only by `clear`. */
   const rest = (clear: boolean) => {
     setMenu(false);
     setPeek(false);
@@ -303,7 +348,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     element?.addEventListener("click", press);
     return () => element?.removeEventListener("click", press);
   }, []);
-  // A new tab opens with the keyboard in its bar.
+  // The blank page comes up with the keyboard in its bar, and Blank Tab asked for again puts it back there.
   useEffect(() => {
     if (hero) {
       take();
@@ -311,74 +356,74 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hero]);
   useMenuAction("tab.openLocation", take, blocked === null);
-  useMenuAction("file.quickOpen", take, blocked === null && (here.kind === "file" || here.kind === "new"));
+  useMenuAction("tab.focusAddress", take, blocked === null);
+  useMenuAction("tab.new", take, hero);
+  useMenuAction("file.quickOpen", take, blocked === null && (here.kind === "file" || here.kind === "blank"));
   // A press on the native page never reaches this document: it puts the bar back all the same.
   useEffect(() => (focus && !hero ? onPageDown(() => rest(false)) : undefined));
 
   const beside = async (made: Promise<NasWebTab>) => setOpenTab((await made).id);
-  /** The workspace a tab opened beside this one goes to: this one's, or his own when the tab on show is an agent's. */
-  const besideIn = () => (mine ? { workspace: tab.workspace_id, after: tab.id as string | undefined } : { workspace: selectedWorkspace(tree, localStorage.getItem(SELECTED_KEY)) ?? tab.workspace_id, after: undefined });
-  const switchTo = async (id: string, keep: boolean) => {
-    setOpenTab(id);
-    if (here.kind === "new" && mine && !keep) {
-      await web.deleteTab(tab);
-    }
-  };
-  const openFile = async (target: FileTarget, keep: boolean) => {
-    const to = besideIn();
-    const how = keep ? "beside" : planFor("file", here);
-    const { tab: shown } = placeFileTab(tree, to.workspace, target, tab.id);
-    if (shown !== null && shown.id !== tab.id && how !== "inplace") {
-      await switchTo(shown.id, keep);
-    } else if (how === "become") {
-      await web.become(tab, { kind: "file", target });
+  /** Where a tab made from here goes: from the blank page, where that says, under its id; beside a tab, right after it, or into his own workspace when the tab on show is an agent's. */
+  const madeIn = (): { workspace: string; after: string | undefined; id?: string } =>
+    tab === null ? { workspace, after, id } : mine ? { workspace: tab.workspace_id, after: tab.id } : { workspace: selectedWorkspace(tree, localStorage.getItem(SELECTED_KEY)) ?? tab.workspace_id, after: undefined };
+  /** What Enter does with a destination of `kind` here; Cmd+Enter (`keep`) leaves the tab alone and opens another. */
+  const howTo = (kind: BarKind, keep: boolean) => (keep && tab !== null ? "beside" : planFor(kind, here));
+  const openFile = async (target: FileTarget, keep: boolean, end: boolean) => {
+    const to = madeIn();
+    const how = howTo("file", keep);
+    const { tab: shown } = placeFileTab(tree, to.workspace, target, tab?.id ?? null);
+    if (shown !== null && shown.id !== here.id && (how === "open" || how === "beside")) {
+      setOpenTab(shown.id);
+    } else if (tab !== null && (how === "turn" || how === "turn-busy")) {
+      await turn("file", web.become(tab, { kind: "file", target }, end));
     } else if (how === "inplace" && host.current?.go !== undefined) {
       await host.current.go({ kind: "file", target });
     } else {
-      await beside(web.createFileTab(to.workspace, target, { after: to.after }));
+      await beside(web.createFileTab(to.workspace, target, { after: to.after, id: to.id }));
     }
   };
-  const run = async (action: BarAction, keep: boolean) => {
-    const to = besideIn();
+  /** Does what a row says. `end`: he has said, with a second Enter, that what the shell on show is running may end. */
+  const run = async (action: BarAction, keep: boolean, end: boolean) => {
+    const to = madeIn();
     switch (action.kind) {
       case "agent":
         openAgent(action.id);
         return;
       case "tab":
-        await switchTo(action.id, keep);
+        setOpenTab(action.id);
         return;
       case "file":
-        await openFile({ path: action.path, folder: action.folder }, keep);
+        await openFile({ path: action.path, folder: action.folder }, keep, end);
         return;
       case "create":
         creatingNow.current = true;
         setCreating(`${tilde(action.path)}${action.folder ? "/" : ""}`);
         try {
-          await openFile(await createAt(action.path, action.folder), keep);
+          await openFile(await createAt(action.path, action.folder), keep, end);
         } finally {
           creatingNow.current = false;
           setCreating(null);
         }
         return;
       case "web": {
-        const how = keep ? "beside" : planFor("web", here);
-        if (how === "become") {
-          await web.become(tab, { kind: "web", url: action.url });
+        const how = howTo("web", keep);
+        if (tab !== null && (how === "turn" || how === "turn-busy")) {
+          await turn("web", web.become(tab, { kind: "web", url: action.url }, end));
         } else if (how === "inplace" && host.current?.go !== undefined) {
           await host.current.go({ kind: "web", url: action.url });
         } else {
-          await beside(web.createTab(to.workspace, action.url, to.after));
+          await beside(web.createTab(to.workspace, action.url, to.after, to.id));
         }
         return;
       }
       case "shell": {
-        const how = keep ? "beside" : planFor("shell", here);
-        if (how === "become") {
-          await web.become(tab, { kind: "terminal", cwd: action.cwd });
+        const how = howTo("shell", keep);
+        if (tab !== null && how === "turn") {
+          await turn("shell", web.become(tab, { kind: "terminal", cwd: action.cwd }));
         } else if (how === "cd" && action.cwd !== undefined && host.current?.go !== undefined) {
           await host.current.go({ kind: "shell", cwd: action.cwd });
         } else {
-          await beside(web.createTerminal(to.workspace, { after: to.after }, action.cwd));
+          await beside(web.createTerminal(to.workspace, { after: to.after, id: to.id }, action.cwd));
         }
         return;
       }
@@ -400,25 +445,42 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       take();
       return;
     }
-    // This tab becoming what was chosen is a switch to it: the time from here to its page being up is logged as one.
-    if (!keep && here.kind === "new" && chosen.action.kind !== "agent" && chosen.action.kind !== "tab") {
-      startSwitch(tab.id);
-    }
     const action = chosen.action;
+    const opens = action.kind === "web" || action.kind === "shell" || action.kind === "file" || action.kind === "create";
+    // Turning a shell that is running something into another kind ends what it runs, which nothing brings back: the foot says so, and Enter again does it.
+    const how = opens ? howTo(action.kind === "web" ? "web" : action.kind === "shell" ? "shell" : "file", keep) : null;
+    const confirmed = armed === armKey(chosen.key);
+    if (how === "turn-busy" && !confirmed) {
+      setArmed(armKey(chosen.key));
+      return;
+    }
+    setArmed(null);
+    // The tab made here is the one shown next: the time from here to its page being up is logged as a switch to it.
+    if (here.kind === "blank" && opens) {
+      startSwitch(here.id);
+    }
     const failed = (error: unknown) => pushToast({ key: "command-open", tone: "error", title: "Couldn’t do that", body: failureWords(error) });
     if (action.kind === "create") {
       // Making waits for the box, which decides whether something is there already; the foot says so meanwhile.
-      void run(action, keep).then(() => rest(true), failed);
+      void run(action, keep, confirmed).then(() => rest(true), failed);
       return;
     }
-    if (!keep && here.kind === "new" && mine && (action.kind === "web" || action.kind === "shell" || action.kind === "file")) {
-      // The tab is about to become this: the bar keeps what it holds and travels to the header as it is. Should the box refuse, the text is still here.
+    if (tab?.kind === "terminal" && (how === "turn" || how === "turn-busy")) {
+      // Turning a shell waits for the box, which looks at the shell itself: one that holds a job the tab did not show as running is refused, and is asked about here as a running command is.
+      void run(action, keep, confirmed).then(
+        () => rest(true),
+        (error) => (webErrorType(error) === "terminal_busy" ? setArmed(armKey(chosen.key)) : failed(error)),
+      );
+      return;
+    }
+    if (here.kind === "blank" && opens) {
+      // The tab is about to be made: the bar keeps what it holds and travels to the header as it is.
       input.current?.blur();
     } else {
       // The bar is put back first: what is chosen shows at once, and the write follows it.
       rest(true);
     }
-    void run(action, keep).catch(failed);
+    void run(action, keep, confirmed).catch(failed);
   };
 
   // Enter pressed before anything is listed, while dadi is still being asked: it takes the first row once there is one.
@@ -444,8 +506,10 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setPeek(false);
     setTouched(true);
     setMenu(false);
+    setArmed(null);
   };
   const move = (by: 1 | -1) => {
+    setArmed(null);
     if (rows.length === 0) {
       setPeek(true);
       setTouched(true);
@@ -477,6 +541,10 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       complete();
     } else if (key === "Enter") {
       event.preventDefault();
+      // A held key is one press: its repeats never choose again, which would confirm ending a running command.
+      if (event.repeat) {
+        return;
+      }
       const keep = event.metaKey || event.ctrlKey;
       if (rows.length === 0 && asking) {
         waiting.current = { key: listKey, keep };
@@ -495,17 +563,28 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       event.stopPropagation();
       if (menu) {
         setMenu(false);
+      } else if (armed !== null) {
+        setArmed(null);
       } else if (hero && (typed || mode !== null || peek)) {
         setText("");
         setMode(null);
         setPeek(false);
         setActive(0);
-      } else {
+      } else if (!hero) {
         rest(false);
       }
+      // On the blank page with nothing typed Escape has nothing to put back: the page is not closed, only left by going to a tab.
+    }
+  };
+  /** The pointer on a row: the cursor follows it, and a row left is not asked about any more. */
+  const hover = (index: number) => {
+    setActive(index);
+    if (index !== at) {
+      setArmed(null);
     }
   };
   const pick = (picked: BarMode) => {
+    setArmed(null);
     setMode(picked);
     setMenu(false);
     setActive(0);
@@ -524,7 +603,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   onOver.current = (event) => {
     clearTimeout(pressed.current);
     if (event.op === "hover") {
-      setActive(event.index);
+      hover(event.index);
     } else if (event.op === "choose") {
       choose(event.index, event.beside);
     } else {
@@ -547,9 +626,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   }, [over, view, frame.left, frame.width]);
   useEffect(() => () => overNow.current?.hide(), []);
 
-  const info = mode === null ? null : barKind(mode);
+  const turningTo = !hero && !focus && turning !== null && turning !== own ? turning : null;
+  const info = turningTo !== null ? barKind(turningTo) : mode === null ? null : barKind(mode);
   const verbShown = info !== null && (hero || focus);
-  const resting = !hero && !focus ? mark : null;
+  // A tab on its way to another kind shows that kind's glyph, not the mark of the page it is leaving.
+  const resting = !hero && !focus && turningTo === null ? mark : null;
   return (
     <div
       ref={root}
@@ -563,7 +644,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       data-verb={verbShown ? "" : undefined}
       data-menu={menu ? "" : undefined}
       data-sheet={(open || menu) && over === null ? "" : undefined}
-      data-off={blocked === null ? undefined : ""}
+      data-off={blocked === null || loading ? undefined : ""}
       data-warn={resting?.warn === true ? "" : undefined}
       title={blocked ?? undefined}
       style={frame}
@@ -591,7 +672,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
           <Icon name="chevDown" size={11} />
         </span>
       </button>
-      <div className="cmd-field">
+      <div className="cmd-field" data-bare-field="">
         <div ref={setShown} className="cmd-disp" />
         <input
           ref={input}
@@ -616,7 +697,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
               folderMirror.wanted();
               if (!hero) {
                 // A tab's bar opens on its address, all of it selected: typing replaces it.
-                const address = host.current?.address ?? addressOf(tab);
+                const address = host.current?.address ?? (tab === null ? "" : addressOf(tab));
                 setText(address);
                 setMode(own);
                 setTouched(false);
@@ -637,10 +718,26 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       </div>
       {over !== null ? null : (
         <>
-          <Sheet model={model} open={open} id="command-list" place={place} onHover={setActive} onChoose={choose} onNearEnd={files.loadMore} />
+          <Sheet model={model} open={open} id="command-list" place={place} onHover={hover} onChoose={choose} onNearEnd={files.loadMore} />
           <KindSheet mode={mode} open={menu} onPick={pick} />
         </>
       )}
+      <ProgressLine progress={progress} words={asking || indexing ? "Searching" : "Loading"} />
+      {hero ? (
+        <div className="cmd-teach" data-shown={idle && up ? "" : undefined} aria-hidden>
+          <p>
+            <span>
+              <kbd className="cmd-kbd">:</kbd>web, file, shell
+            </span>
+            <span>
+              <kbd className="cmd-kbd">~</kbd>a path
+            </span>
+            <span>
+              <kbd className="cmd-kbd">@</kbd>an agent
+            </span>
+          </p>
+        </div>
+      ) : null}
     </div>
   );
 });

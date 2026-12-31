@@ -29,7 +29,14 @@ export type NasFindEntry = { path: string; is_dir: boolean };
 export type NasFindRequest = { query: string; cwd?: string; near?: string; kind?: "file" | "folder" };
 
 /** One page of Nas POST /fs/find, best first. `next` is the offset of the following page, absent on the last; `indexing` says the box is still reading its folders, so more may match in a moment. */
-export type NasFound = { entries: NasFindEntry[]; next?: number; indexing: boolean };
+export type NasFound = {
+  entries: NasFindEntry[];
+  next?: number;
+  indexing: boolean;
+  /** While `indexing`: the folders that first read has read, of those it has found so far (more are found as it reads). Each is absent while it is zero: Nas omits zero values. */
+  indexing_read?: number;
+  indexing_found?: number;
+};
 
 /**
  * Nas GET /fs/folders: every folder of the home, as paths under it. With no `since` (or one the box can no longer answer from) it is the whole list in `folders`, newest first;
@@ -122,8 +129,8 @@ export type NasWebDriving = {
   instruction: string;
 };
 
-/** What a tab is: a page (`web`), a pointer to a box file, a box terminal, a helper's session, or a new tab (`new`), which becomes one of the first three in place. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
-export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "new" | "unsupported";
+/** What a tab is: a page (`web`), a pointer to a box file, a box terminal, or a helper's session. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
+export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "unsupported";
 
 /** A folder of a user workspace (`/web/folders`): a flat, ordered group of tabs. Folders never nest and agent workspaces have none. */
 export type NasWebFolder = {

@@ -24,21 +24,27 @@ export type ViewerActionDeps = {
 
 /** The few things a right click over the page offers: history, reload and the address. The page keeps the rest; a richer menu waits for Nas to describe the page's own. */
 export function pageActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList {
+  return usable(pageRows(tab, deps));
+}
+
+/** Those rows with the ones that cannot run now kept, dimmed, for a menu that shows them in place (the menu of a right click in a page on this device). */
+export function pageRows(tab: NasWebTab, deps: ViewerActionDeps): ActionList {
   const step = (id: Action["id"], label: string, enabled: boolean, action: "back" | "forward" | "reload", shortcut?: string): Action => ({
     id,
     label,
     shortcut,
+    quick: true,
     icon: action === "reload" ? "retry" : action === "forward" ? "chevron" : "back",
     disabledReason: deps.blocked ?? (enabled ? undefined : action === "back" ? "No earlier page" : "No later page"),
     run: () => deps.navigate(action),
   });
-  return usable([
+  return [
     step("back", "Back", tab.can_back, "back", "mod+["),
     step("forward", "Forward", tab.can_forward, "forward", "mod+]"),
     step("reload", "Reload", true, "reload", "mod+r"),
     "separator",
     { id: "copy-address", label: "Copy address", icon: "copy", disabledReason: tab.url === "" ? "This tab has no address" : undefined, run: deps.copyAddress },
-  ]);
+  ];
 }
 
 /** The page menu on the toolbar: the right-click list with what can be done to the tab itself, except pinning, which dragging its row across the divider or Cmd/Ctrl+D does. */
@@ -55,7 +61,7 @@ export function menuActions(tab: NasWebTab, deps: ViewerActionDeps): ActionList 
       : [
           "separator" as const,
           ...(deps.updatePinned === undefined ? [] : [{ id: "update-pinned", label: "Update pinned tab", detail: "The page it is on becomes its bookmark", icon: "thumbtack" as const, run: deps.updatePinned }]),
-          { id: "close", label: "Close tab", icon: "close" as const, shortcut: "mod+w", destructive: true, run: deps.close },
+          { id: "close", label: "Close tab", icon: "close" as const, quick: true, shortcut: "mod+w", run: deps.close },
         ]),
   ]);
 }

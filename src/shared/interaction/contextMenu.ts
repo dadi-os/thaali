@@ -72,7 +72,8 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ActionList
           {
             id: "cut",
             label: "Cut",
-            icon: "close" as const,
+            icon: "scissors" as const,
+            quick: true,
             shortcut: "mod+x",
             disabledReason: selected === "" || secret ? "Nothing selected" : undefined,
             run: async () => {
@@ -86,6 +87,7 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ActionList
       id: "copy",
       label: "Copy",
       icon: "copy" as const,
+      quick: true,
       shortcut: "mod+c",
       disabledReason: selected === "" || secret ? "Nothing selected" : undefined,
       run: () => copyText(selected),
@@ -95,7 +97,8 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ActionList
           {
             id: "paste",
             label: "Paste",
-            icon: "clip" as const,
+            icon: "clipboard" as const,
+            quick: true,
             shortcut: "mod+v",
             run: async () => {
               field.focus();
@@ -120,7 +123,7 @@ function fieldActions(field: HTMLInputElement | HTMLTextAreaElement): ActionList
 
 /** Copy for text selected in readable content. */
 function selectionActions(text: string): ActionList {
-  return [{ id: "copy", label: "Copy selection", icon: "copy", shortcut: "mod+c", run: () => copyText(text) }];
+  return [{ id: "copy", label: "Copy selection", icon: "copy", quick: true, shortcut: "mod+c", run: () => copyText(text) }];
 }
 
 /**

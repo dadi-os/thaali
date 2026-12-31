@@ -17,7 +17,7 @@ describe("Shortcuts", () => {
     act(() => root.render(<Shortcuts onClose={onClose} />));
     const sheet = host.querySelector(".sheet")!;
     expect(sheet.getAttribute("role")).toBe("dialog");
-    expect(sheet.textContent).toContain("New Tab");
+    expect(sheet.textContent).toContain("Blank Tab");
     act(() => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
     expect(onClose).toHaveBeenCalled();
     act(() => root.unmount());

@@ -228,7 +228,10 @@ export function Screen({ controls, onReady, onInput, onResize, onOverflow, onLin
       const recolour = () => void (term.options.theme = terminalTheme());
       scheme.addEventListener("change", recolour);
       setSearch(finder);
-      term.focus();
+      // A terminal that comes up while he is typing somewhere (the address bar, opened before it connected) leaves the keyboard there.
+      if (!(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)) {
+        term.focus();
+      }
       latest.current.onReady();
       disposeAll = () => {
         cancelAnimationFrame(frame);

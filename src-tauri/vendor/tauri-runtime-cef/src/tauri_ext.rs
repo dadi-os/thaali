@@ -294,6 +294,13 @@ pub trait WebviewWindowBuilderCefExt {
   #[must_use]
   fn on_console_message<F: Fn(ConsoleMessage) + Send + Sync + 'static>(self, handler: F) -> Self;
 
+  // Thaali vendor change 8 (vendor/README.md): load progress.
+  /// Observes how far this webview's own browser's load has come, 0.0 to 1.0.
+  ///
+  /// The callback runs synchronously on CEF's UI thread, so it must return promptly.
+  #[must_use]
+  fn on_load_progress<F: Fn(f64) + Send + Sync + 'static>(self, handler: F) -> Self;
+
   /// Keeps the named families of Chrome commands rather than swallowing them.
   ///
   /// A Chrome style browser keeps its whole accelerator table live even hosted as a
@@ -375,6 +382,14 @@ where
     self
   }
 
+  fn on_load_progress<F: Fn(f64) + Send + Sync + 'static>(mut self, handler: F) -> Self {
+    let handler = Arc::new(handler);
+    with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
+      attributes.load_progress_handler = Some(handler);
+    });
+    self
+  }
+
   fn on_console_message<F: Fn(ConsoleMessage) + Send + Sync + 'static>(
     mut self,
     handler: F,
@@ -440,6 +455,13 @@ pub trait WebviewBuilderCefExt {
   #[must_use]
   fn on_console_message<F: Fn(ConsoleMessage) + Send + Sync + 'static>(self, handler: F) -> Self;
 
+  // Thaali vendor change 8 (vendor/README.md): load progress.
+  /// Observes how far this webview's own browser's load has come, 0.0 to 1.0.
+  ///
+  /// The callback runs synchronously on CEF's UI thread, so it must return promptly.
+  #[must_use]
+  fn on_load_progress<F: Fn(f64) + Send + Sync + 'static>(self, handler: F) -> Self;
+
   /// Keeps the named families of Chrome commands rather than swallowing them.
   ///
   /// A Chrome style browser keeps its whole accelerator table live even hosted as a
@@ -485,6 +507,14 @@ where
     let handler = Arc::new(handler);
     with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
       attributes.frame_event_handler = Some(handler);
+    });
+    self
+  }
+
+  fn on_load_progress<F: Fn(f64) + Send + Sync + 'static>(mut self, handler: F) -> Self {
+    let handler = Arc::new(handler);
+    with_cef_webview_attributes(self.runtime_specific_attributes_mut(), |attributes| {
+      attributes.load_progress_handler = Some(handler);
     });
     self
   }

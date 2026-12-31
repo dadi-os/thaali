@@ -1,6 +1,8 @@
 :root {
   /* Ground */
   --bone: #fafaf7;
+  /* The ground of a menu: the page's own in light, a step lifted from it in dark so the panel reads against a dark page. */
+  --menu-ground: var(--bone);
   --bone-raised: #f7f9f4;
   /* The ground is flat bone; the atmosphere is FieldBloom's many faint pools in these three hues, each at the given share of its peak. */
   --field-bloom: linear-gradient(180deg, #fafaf7 0%, #f7f9f4 100%);
@@ -147,10 +149,15 @@
   --breath: 2400ms;
   /* A row's hover wash arrives at once and leaves over this. */
   --hover-out: 120ms;
-  /* The command bar's machinery: the travel between the new tab page and the header, and the snap of a part landing. */
+  /* The command bar's machinery: the travel between the blank page and the header, and the snap of a part landing. */
   --mech: cubic-bezier(0.6, 0, 0.15, 1);
   --snap: cubic-bezier(0.2, 0.9, 0.2, 1);
   --travel: 500ms;
+  /* The command bar's one motion language. A part that moves by about its own size (the sheet unrolling, the hint line, the kind's word, the key's glyph, a header part arriving) takes `--cmd-move`
+     on `--mech`; what only appears or goes takes `--cmd-fade` on `--ease`; parts that arrive in a row follow each other by `--cmd-step`. The bar itself travels in `--travel`. */
+  --cmd-move: 260ms;
+  --cmd-fade: 140ms;
+  --cmd-step: 40ms;
   --shadow-slab: 0 1px 0 var(--rule), 0 26px 50px -18px rgba(44, 48, 42, 0.3);
   --wall-ground: #fcfbf8;
   /* The terminal tab's screen: on the tab's own ground, ink for text, and a muted 16-colour set that stays legible on it. */
@@ -182,6 +189,7 @@
 @media (prefers-color-scheme: dark) {
   :root {
     --bone: #161814;
+    --menu-ground: #232720;
     --bone-raised: #1c1f1a;
     --field-bloom: linear-gradient(180deg, #161814 0%, #121410 100%);
     --bloom-sage: #8fae7e;

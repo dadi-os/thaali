@@ -59,6 +59,8 @@ export class Fixtures {
   private readonly tasks: NasTask[];
   private readonly web: FixtureWeb;
   private readonly files: FixtureFiles;
+  /** Folders the `find-indexing` box says it has read so far; it grows with each ask. */
+  private indexRead = 0;
   private readonly reminders = new Map<string, ReminderList>();
   /** Agents Ankur stopped since the page loaded: their loop ends and they read idle. */
   private readonly stopped = new Set<string>();
@@ -212,7 +214,11 @@ export class Fixtures {
     if (route === "GET /fs/folders") return { epoch: "fixture", rev: 1, indexing: false, folders: this.files.folders() };
     if (route === "POST /fs/find") {
       if (s === "find-slow" || (s === "web-command-far" && (body as NasFindRequest).query !== "")) return new Promise(() => undefined);
-      return { ...this.files.find(body as NasFindRequest), indexing: s === "find-indexing" };
+      if (s === "find-indexing") {
+        this.indexRead = Math.min(this.indexRead + 60, 420);
+        return { ...this.files.find(body as NasFindRequest), indexing: true, indexing_read: this.indexRead, indexing_found: 480 };
+      }
+      return { ...this.files.find(body as NasFindRequest), indexing: false };
     }
     if (route === "POST /fs/grep") {
       const grep = body as { pattern: string; cwd: string; limit: number };

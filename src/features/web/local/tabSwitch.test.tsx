@@ -46,7 +46,7 @@ vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true, snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
-import { setOpenTab } from "../../../contexts/webTab";
+import { openBlankPage, setOpenTab } from "../../../contexts/webTab";
 import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
 import { flashCounts, resetFlashCounts } from "../../../shared/diagnostics/flash";
 import { PageRegion } from "../viewer";
@@ -73,6 +73,7 @@ const engine: BrowserEngine = {
   loginMatches: async () => null,
   setMuted: async () => undefined,
   answerDisplay: async () => undefined,
+  answerPageMenu: async () => undefined,
   dropLogin: async () => undefined,
   answerPasskey: async () => undefined,
   makePasskey: async () => undefined,
@@ -85,7 +86,7 @@ const local = (id: string, order: number, url: string) => ({ ...fixtureTab(id, "
 const a = local("t-a", 0, "https://a.example/");
 const b = local("t-b", 1, "https://b.example/");
 const c = local("t-c", 2, "https://c.example/");
-const fresh = fixtureTab("t-new", "w", 3, false, "", "", { kind: "new", state: "frozen" });
+const notes = fixtureTab("t-file", "w", 3, false, "notes.md", "", { kind: "file", path: "file:///var/home/ankur/notes.md" });
 const drag = { wasDragged: () => false, markOf: () => ({}) } as unknown as RowDrag;
 
 let root: Root;
@@ -95,7 +96,7 @@ beforeEach(async () => {
   pendingOpens.clear();
   resetLocal();
   setBrowserEngine(engine);
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, c, fresh] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, c, notes] };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -203,7 +204,11 @@ describe("opening and switching local tabs", () => {
     markLit("t-a", a.url);
     await open("t-a");
     calls.length = 0;
-    await open("t-new");
+    await open("t-file");
+    expect(calls).toEqual(["hideAll"]);
+    await open("t-a");
+    calls.length = 0;
+    await act(async () => openBlankPage("t-blank", "w"));
     expect(calls).toEqual(["hideAll"]);
     await open("t-a");
     calls.length = 0;

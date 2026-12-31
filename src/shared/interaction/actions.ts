@@ -8,9 +8,14 @@ export type Action = {
   label: string;
   /** One line that explains the row, shown as its tooltip. */
   detail?: string;
-  /** The row's icon. Every row has one, so labels line up and a menu reads at a glance. */
+  /** The action's glyph: what it is drawn as in a menu's strip when it is {@link Action.quick}, and on a button that offers it outside a menu. */
   icon: IconName;
-  /** The key combination that runs it, such as "mod+k"; shown at the row's end. */
+  /**
+   * The action is one of the menu's common ones and is drawn as a glyph in the strip along its top, not as a row of words. Only for a verb in
+   * {@link STRIP_ORDER} carrying that glyph, never a destructive one, and one per glyph in a menu; see {@link splitStrip}.
+   */
+  quick?: boolean;
+  /** The key combination that runs it, such as "mod+k"; said in its tooltip. */
   shortcut?: string;
   /** Drawn in the error tone and kept apart from the safe actions. */
   destructive?: boolean;
@@ -47,4 +52,50 @@ export function tidyActions(list: ActionList): ActionList {
     out.pop();
   }
   return out;
+}
+
+/**
+ * The glyphs a menu's strip may hold, in the order they stand in every menu: going back and forth, reloading, the clipboard, a link, a download, renaming,
+ * adding, revealing, finding, replying, closing. The same action is the same glyph in the same place wherever it appears.
+ */
+export const STRIP_ORDER: readonly IconName[] = ["back", "chevron", "retry", "scissors", "copy", "clipboard", "link", "download", "pencil", "plus", "eye", "search", "reply", "close"];
+
+/**
+ * Divide a menu into its strip of glyphs and its rows of words. The strip takes the {@link Action.quick} actions in {@link STRIP_ORDER}; a destructive
+ * action, a second one with a glyph already taken, or a glyph outside the order stays a row, and a menu with fewer than two quick actions has no strip.
+ * Two groups of one row each that the strip left next to each other join, unless one of them is destructive.
+ */
+export function splitStrip(list: ActionList): { strip: Action[]; rows: ActionList } {
+  const strip: Action[] = [];
+  for (const entry of list) {
+    if (entry !== "separator" && entry.quick === true && entry.destructive !== true && STRIP_ORDER.includes(entry.icon) && !strip.some((taken) => taken.icon === entry.icon)) {
+      strip.push(entry);
+    }
+  }
+  if (strip.length < 2) {
+    return { strip: [], rows: tidyActions(list) };
+  }
+  strip.sort((a, b) => STRIP_ORDER.indexOf(a.icon) - STRIP_ORDER.indexOf(b.icon));
+  const groups: Action[][] = [[]];
+  for (const entry of list) {
+    if (entry === "separator") {
+      groups.push([]);
+    } else if (!strip.includes(entry)) {
+      groups[groups.length - 1]!.push(entry);
+    }
+  }
+  const rows: Array<Action | "separator"> = [];
+  let last: Action[] = [];
+  for (const group of groups) {
+    if (group.length === 0) {
+      continue;
+    }
+    const joins: boolean = last.length === 1 && group.length === 1 && last[0]!.destructive !== true && group[0]!.destructive !== true;
+    if (last.length > 0 && !joins) {
+      rows.push("separator");
+    }
+    rows.push(...group);
+    last = joins ? [...last, ...group] : group;
+  }
+  return { strip, rows };
 }

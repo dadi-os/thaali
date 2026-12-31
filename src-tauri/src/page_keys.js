@@ -29,18 +29,31 @@
     if (!event.repeat) bind(JSON.stringify({ t: "key", key: combo, n: nonce }));
   }, true);
   // Cmd/Ctrl+Z is the page's: text undo, an editor, a canvas app. It goes to the app, which takes back its own last action, only when nothing in the page
-  // could use it: no field or frame has focus (a custom element may hold one in a closed shadow root), and no handler of the page took the key.
+  // could use it: no field that has been typed in or frame has focus (a custom element may hold one in a closed shadow root), and no handler of the page took the key.
+  const edited = new WeakSet();
+  window.addEventListener("input", (event) => {
+    if (event.isTrusted) edited.add(event.composedPath()[0]);
+  }, true);
   const typing = () => {
     let a = document.activeElement;
     while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
-    return document.designMode === "on" || Boolean(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT|IFRAME|FRAME|OBJECT|EMBED)$/.test(a.tagName) || a.tagName.includes("-")));
+    if (document.designMode === "on") return true;
+    if (!a) return false;
+    if (/^(IFRAME|FRAME|OBJECT|EMBED)$/.test(a.tagName) || a.tagName.includes("-")) return true;
+    return (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && edited.has(a);
   };
+  const handBack = () => bind(JSON.stringify({ t: "key", key: "mod+z", n: nonce }));
+  // The app's Edit > Undo while this page has the keyboard: on a Mac the menu takes the chord, so no keydown arrives. The event's name is a secret of its own.
+  window.addEventListener(__UNDO__, () => {
+    if (typing()) document.execCommand("undo");
+    else handBack();
+  });
   window.addEventListener("keydown", (event) => {
     if (!event.isTrusted || event.isComposing || event.repeat || event.altKey || event.shiftKey || event.key.toLowerCase() !== "z") return;
     if (!(mac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || typing()) return;
     // After the page's own handlers have had it.
     setTimeout(() => {
-      if (!event.defaultPrevented) bind(JSON.stringify({ t: "key", key: "mod+z", n: nonce }));
+      if (!event.defaultPrevented) handBack();
     }, 0);
   });
 })();

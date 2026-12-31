@@ -195,7 +195,7 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
         </Tooltip>
         <span className="flex-1" />
         {session.above === null ? null : <IconButton icon="chevDown" className="rotate-180" label="Go to the folder above" size={28} iconSize={14} onClick={() => session.enter(session.above!)} />}
-        <IconButton icon="search" label="Search the text inside files (⌥⌘F)" size={28} iconSize={14} selected={view === "search"} onClick={() => setView(view === "search" ? "files" : "search")} />
+        <IconButton icon="search" label="Search the text inside files" shortcut="mod+alt+f" size={28} iconSize={14} selected={view === "search"} onClick={() => setView(view === "search" ? "files" : "search")} />
       </div>
       {view === "search" ? <Search session={session} onClose={() => setView("files")} /> : <Tree session={session} hidden={hidden} actionsFor={treeActions} onOpenInTab={(entry) => void openBox(entry.path, entry.kind === "folder", { background: true })} />}
     </div>

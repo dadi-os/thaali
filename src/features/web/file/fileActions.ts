@@ -289,11 +289,11 @@ export function fileActions(entries: readonly NasFileEntry[], deps: FileActionDe
   const saveable = one !== null && one.kind === "file" ? undefined : "Select a single file";
   const list: ActionList = [
     ...(deps.onOpen === undefined ? [] : [{ id: "file.open", label: "Open", icon: "chevron" as const, disabledReason: many, run: () => deps.onOpen!(one!) }]),
-    { id: "file.copy-link", label: entries.length > 1 ? "Copy links" : "Copy link", icon: "link" as const, shortcut: "mod+c", run: () => copyLinks(entries).then(() => note(entries.length > 1 ? "Links copied" : "Link copied")) },
+    { id: "file.copy-link", label: entries.length > 1 ? "Copy links" : "Copy link", icon: "link" as const, quick: true, shortcut: "mod+c", run: () => copyLinks(entries).then(() => note(entries.length > 1 ? "Links copied" : "Link copied")) },
     { id: "file.copy-path", label: entries.length > 1 ? "Copy paths" : "Copy path", icon: "copy" as const, run: () => copyPaths(entries).then(() => note(entries.length > 1 ? "Paths copied" : "Path copied")) },
-    { id: "file.save", label: "Download to this device", icon: "download" as const, disabledReason: saveable, run: () => saveEntry(one!) },
+    { id: "file.save", label: "Download to this device", icon: "download" as const, quick: true, disabledReason: saveable, run: () => saveEntry(one!) },
     ...(deps.onRename === undefined && deps.onMove === undefined && deps.onNewFolder === undefined ? [] : (["separator"] as const)),
-    ...(deps.onRename === undefined ? [] : [{ id: "file.rename", label: "Rename", icon: "pencil" as const, disabledReason: many, run: () => deps.onRename!(one!) }]),
+    ...(deps.onRename === undefined ? [] : [{ id: "file.rename", label: "Rename", icon: "pencil" as const, quick: true, disabledReason: many, run: () => deps.onRename!(one!) }]),
     ...(deps.onMove === undefined ? [] : [{ id: "file.move", label: "Move to…", icon: "folder" as const, run: () => deps.onMove!([...entries]) }]),
     ...(deps.onNewFolder === undefined ? [] : [{ id: "file.new-folder", label: "New folder", icon: "folderPlus" as const, run: () => deps.onNewFolder!() }]),
     ...(deps.onTrash === undefined ? [] : (["separator"] as const)),

@@ -7,6 +7,7 @@ import "./newtab";
 import "./completion";
 import "./agents";
 import "./ghar";
+import "./menus";
 import "./onboarding";
 import "./shell";
 import "./sheet";

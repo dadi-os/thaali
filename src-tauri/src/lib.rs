@@ -1,5 +1,6 @@
 mod browser;
 mod display;
+mod page_menu;
 mod warm;
 mod overlay;
 mod snapshots;
@@ -141,6 +142,7 @@ pub fn run() {
         .manage(sync::SyncState::default())
         .manage(overlay::OverlayState::default())
         .manage(display::DisplayState::default())
+        .manage(page_menu::PageMenuState::default())
         .manage(default_browser::PendingLinks::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
@@ -179,6 +181,7 @@ pub fn run() {
             browser::browser_permissions,
             browser::browser_set_muted,
             display::browser_display_answer,
+            page_menu::browser_page_menu_answer,
             overlay::overlay_open,
             overlay::overlay_surface,
             overlay::overlay_place,
@@ -227,6 +230,7 @@ pub fn run() {
             #[cfg(not(target_os = "macos"))]
             default_browser::deliver(app.handle(), std::env::args().skip(1).collect());
             display::install(app.handle());
+            page_menu::install(app.handle());
             // Sign-in sync: push the workspaces that changed every few minutes.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

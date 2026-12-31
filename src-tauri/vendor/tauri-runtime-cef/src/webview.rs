@@ -402,6 +402,11 @@ pub enum ConsoleMessageLevel {
 /// Synchronous observer of renderer console output.
 pub type ConsoleMessageHandler = dyn Fn(ConsoleMessage) + Send + Sync + 'static;
 
+// Thaali vendor change 8 (vendor/README.md): load progress.
+/// Synchronous observer of how far the browser's load has come, 0.0 to 1.0
+/// (CEF's `OnLoadingProgressChange`).
+pub type LoadProgressHandler = dyn Fn(f64) + Send + Sync + 'static;
+
 /// Last look at a webview's [`cef::BrowserSettings`] before its browser is created.
 pub type BrowserSettingsCallback = dyn Fn(&mut cef::BrowserSettings) + Send + Sync + 'static;
 
@@ -757,6 +762,11 @@ impl<T: UserEvent> WinitCefApp<T> {
       console_message_handler: pending
         .runtime_specific_attributes
         .console_message_handler
+        .clone(),
+      // Thaali vendor change 8 (vendor/README.md): load progress.
+      load_progress_handler: pending
+        .runtime_specific_attributes
+        .load_progress_handler
         .clone(),
       permission_request_handler: pending.permission_request_handler.take().map(Arc::from),
       web_content_process_terminate_handler,
@@ -1274,6 +1284,9 @@ pub struct CefWebviewAttributes {
   /// Scoped to this webview's own native browser, so neither a CEF-owned popup's
   /// output nor that of a DevTools window opened on this webview is reported here.
   pub console_message_handler: Option<Arc<ConsoleMessageHandler>>,
+  // Thaali vendor change 8 (vendor/README.md): load progress.
+  /// Observer of this webview's own browser's load progress, 0.0 to 1.0.
+  pub load_progress_handler: Option<Arc<LoadProgressHandler>>,
   /// Families of Chrome commands this webview keeps rather than swallows.
   ///
   /// Empty by default, which blocks every group in [`ChromeCommandGroup`].

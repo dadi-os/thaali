@@ -177,6 +177,17 @@ body {
   }
 }
 
+/* A word that says something is still on its way is said only when the wait is plainly a wait: what arrives in time arrives once. */
+@keyframes late-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.late-in {
+  animation: late-in var(--fast) var(--ease) 900ms both;
+}
+
 /* ── Thread rhythm ────────────────────────────────────────────── */
 
 /* Every block in the thread sits one even gap from the one before it; a quick burst of agent one-liners uses the tight gap. */

@@ -37,6 +37,8 @@ mod tauri_ext;
 mod webview;
 pub use devtools::{DevToolsMessageIdExhausted, allocate_devtools_message_id};
 pub use cef_impl::client::permission::{set_desktop_capture_handler, DesktopCaptureHandler, DesktopCaptureRequest};
+// Thaali vendor change 9 (vendor/README.md): the application's own page menu.
+pub use cef_impl::client::context_menu::{set_context_menu_handler, ContextMenuRequest, CopiedImage, PageEdit};
 pub use frame::{FrameEvent, FrameEventHandler, FrameEventKind};
 pub use frame_navigation::{FrameNavigationState, NativeDocumentToken};
 mod window;

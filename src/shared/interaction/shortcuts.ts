@@ -60,3 +60,23 @@ export function useChords(combos: readonly string[], handler: (combo: string) =>
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [combos.join(" ")]);
 }
+
+/** Turn a key combination such as "mod+shift+k" into what a tooltip says: ⌘⇧K on a Mac. */
+export function shortcutLabel(shortcut: string): string {
+  const mac = navigator.platform.startsWith("Mac");
+  return shortcut
+    .split("+")
+    .map((part) => {
+      switch (part) {
+        case "mod":
+          return mac ? "⌘" : "Ctrl";
+        case "shift":
+          return mac ? "⇧" : "Shift";
+        case "alt":
+          return mac ? "⌥" : "Alt";
+        default:
+          return part.length === 1 ? part.toUpperCase() : part;
+      }
+    })
+    .join(mac ? "" : "+");
+}

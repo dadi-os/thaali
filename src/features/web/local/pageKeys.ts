@@ -1,6 +1,9 @@
+import { undoLast } from "../../../contexts/undo";
+import { UNDO_CHORD } from "../../../shared/desktop/menu";
+
 /** The combinations that are the browser's and not the page's, pressed while a page has focus. The same list is `PAGE_CHORDS` in `browser.rs`. */
 export const PAGE_CHORDS = [
-  "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+\\", "mod+=", "mod+-", "mod+0",
+  "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
   "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
 
@@ -9,6 +12,11 @@ export const PAGE_CHORDS = [
  * The page side swallows only these combinations; the modifiers here are the ones `matchesShortcut` reads.
  */
 export function replayPageKey(combo: string): void {
+  // A page hands Cmd+Z back once it has had it; replayed as a key it would run Edit ▸ Undo, which asks the page again.
+  if (combo === UNDO_CHORD) {
+    void undoLast();
+    return;
+  }
   const mac = navigator.platform.startsWith("Mac");
   const parts = combo.split("+");
   const mod = parts.includes("mod");

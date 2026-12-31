@@ -45,7 +45,7 @@ vi.mock("motion/react", async (original) => {
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true, snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
-import { setOpenTab } from "../../../contexts/webTab";
+import { openBlankPage, setOpenTab } from "../../../contexts/webTab";
 import { getToasts, pushToast, resetToasts } from "../../../contexts/toasts";
 import { getPrompts, resetPrompts } from "../../../contexts/prompts";
 import { setBrowserEngine, type BrowserEngine, type PageRect } from "../../../shared/desktop/browser";
@@ -74,6 +74,7 @@ const engine: BrowserEngine = {
   loginMatches: async () => null,
   setMuted: async () => undefined,
   answerDisplay: async () => undefined,
+  answerPageMenu: async () => undefined,
   dropLogin: async () => undefined,
   answerPasskey: async () => undefined,
   makePasskey: async () => undefined,
@@ -85,7 +86,6 @@ const engine: BrowserEngine = {
 const local = (id: string, order: number, url: string) => ({ ...fixtureTab(id, "w", order, false, id, url), where: "local", state: "frozen" }) as NasWebTab;
 const a = local("t-a", 0, "https://a.example/");
 const b = local("t-b", 1, "https://b.example/");
-const fresh = fixtureTab("t-new", "w", 2, false, "", "", { kind: "new", state: "frozen" });
 
 let root: Root;
 let host: HTMLElement;
@@ -111,7 +111,7 @@ beforeEach(async () => {
   resetToasts();
   resetFullscreen();
   setBrowserEngine(engine);
-  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b, fresh] };
+  held.tree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0)], folders: [], tabs: [a, b] };
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -273,12 +273,13 @@ describe("a tab in full screen", () => {
     titlebar.remove();
   });
 
-  it("leaves full screen for a new tab, which is no page", async () => {
+  it("leaves full screen for the blank page, which is no page", async () => {
     await toggle();
     await pass(HINT_MS + 50);
-    await open("t-new");
+    await act(async () => openBlankPage("t-blank", "w"));
     await pass(50);
-    expect(host.querySelector("[data-new-tab]")).not.toBeNull();
+    expect(host.querySelector("[data-blank-page]")).not.toBeNull();
+    expect(region()!.dataset.fullscreen).toBeUndefined();
   });
 
   it("holds the app's toasts back while a page's permission request is still asked; what asked something shows on the way out", async () => {

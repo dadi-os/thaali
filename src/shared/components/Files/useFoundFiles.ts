@@ -21,13 +21,15 @@ export type FoundFiles = {
   looking: boolean;
   /** The box is still reading its folders, so what is listed may be short. */
   indexing: boolean;
+  /** While `indexing`, how much of what the box has found it has read, 0 to 1; null when it is not reading, or while either count is zero (Nas omits zero values). */
+  read: number | null;
   error: unknown;
   /** Reads the next page, when there is one and none is being read. */
   loadMore: () => void;
 };
 
 /**
- * The box's files and folders matching what is typed, the one search behind every field that finds them (the new tab page, the `@` menu, a file tab's address). Each change asks the box at once and
+ * The box's files and folders matching what is typed, the one search behind every field that finds them (the blank page, the `@` menu, a file tab's address). Each change asks the box at once and
  * withdraws the ask before; the previous matches stay until the new ones arrive, so a list never flashes empty. A null `request` asks nothing and finds nothing.
  */
 export function useFoundFiles(request: NasFindRequest | null): FoundFiles {
@@ -51,13 +53,15 @@ export function useFoundFiles(request: NasFindRequest | null): FoundFiles {
     return [...byPath.values()];
   }, [found.data, request === null]);
   const status = request === null ? "ready" : !online ? "offline" : found.isError ? "failed" : found.data === undefined ? "loading" : "ready";
-  const indexing = request !== null && lastOf(found.data?.pages)?.indexing === true;
+  const last = lastOf(found.data?.pages);
+  const indexing = request !== null && last?.indexing === true;
   return {
     entries,
     status,
     settled: status !== "loading" && !found.isPlaceholderData,
     looking: status === "loading" || (status === "ready" && request !== null && (found.isPlaceholderData || indexing)),
     indexing,
+    read: indexing && typeof last?.indexing_read === "number" && typeof last.indexing_found === "number" && last.indexing_found > 0 ? Math.min(1, last.indexing_read / last.indexing_found) : null,
     error: found.error,
     loadMore: () => {
       if (found.hasNextPage && !found.isFetchingNextPage && !found.isPlaceholderData) {

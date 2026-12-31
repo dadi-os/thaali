@@ -72,6 +72,8 @@ export type OverlayFrame = {
   pin?: { right: number; top?: number; bottom?: number };
   /** Puts the surface's top left corner exactly here, in place of an anchor: it hangs from what opened it. */
   at?: { left: number; top: number };
+  /** Opens the surface at this point, as a context menu opens at the pointer: down and to the right of it, flipped to the other side where it would leave the window. */
+  point?: { x: number; y: number };
   win: { width: number; height: number };
 };
 

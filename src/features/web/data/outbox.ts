@@ -25,7 +25,7 @@ export type OutboxOp =
   | { kind: "workspace"; id: string; body: Record<string, unknown> }
   /** Makes a tab the device already shows, under the id the device made for it. `tab` is what the device shows meanwhile. */
   | { kind: "create"; id: string; workspace: string; body: Record<string, unknown>; tab: NasWebTab }
-  /** Turns a new tab the device already shows as `tab` into that page, file or terminal, in place. */
+  /** Turns a tab into the page, file or terminal the device already shows it as (`tab`), in place. It never ends what a shell is running (see {@link unforced}). */
   | { kind: "become"; id: string; body: NasWebTabTarget; tab: NasWebTab }
   | { kind: "opened"; id: string }
   /** Makes a workspace the device already shows under a temporary id (`workspace`, until the box answers with its own). */
@@ -60,6 +60,14 @@ export type OutboxDeps = {
   failed: (label: string, error: unknown, retry: () => void) => void;
 };
 
+/**
+ * `op` without `endRunning`. Ending a running command is confirmed for that moment only, so the queue never saves it or takes it from what was saved.
+ */
+function unforced(op: OutboxOp): OutboxOp {
+  const { endRunning: _, ...rest } = op as OutboxOp & { endRunning?: unknown };
+  return rest as OutboxOp;
+}
+
 const STORE = "thaali.webOutbox";
 /** Sends before a change is given up on (with Retry offered): about a minute of backing off. */
 export const MAX_ATTEMPTS = 7;
@@ -90,7 +98,7 @@ export class Outbox {
   constructor(private readonly deps: OutboxDeps) {
     try {
       const saved = JSON.parse(deps.storage.getItem(STORE) ?? "[]") as { op: OutboxOp; label: string }[];
-      this.entries = saved.map((entry) => ({ ...entry, attempts: 0, failed: null, done: [] }));
+      this.entries = saved.map((entry) => ({ ...entry, op: unforced(entry.op), attempts: 0, failed: null, done: [] }));
     } catch {
       this.entries = [];
     }
@@ -166,6 +174,12 @@ export class Outbox {
     this.changed();
   }
 
+  /** Forgets a change the box refused and that asking again cannot cure, so Retry does not send it again. */
+  drop(op: OutboxOp): void {
+    this.entries = this.entries.filter((entry) => entry.op !== op);
+    this.changed();
+  }
+
   /** Takes a queued delete back before it was sent (Undo). True when it was still waiting. */
   cancelDelete(id: string): boolean {
     const at = this.entries.findIndex((entry) => entry.op.kind === "delete" && entry.op.id === id && entry.attempts === 0);
@@ -203,7 +217,7 @@ export class Outbox {
 
   private changed(): void {
     this.version += 1;
-    this.deps.storage.setItem(STORE, JSON.stringify(this.entries.map(({ op, label }) => ({ op, label }))));
+    this.deps.storage.setItem(STORE, JSON.stringify(this.entries.map(({ op, label }) => ({ op: unforced(op), label }))));
     this.listeners.forEach((listener) => listener());
   }
 

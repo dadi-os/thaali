@@ -1,8 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-vi.mock("../../../shared/api", () => ({ nas: { web: {} }, isMeshOnline: () => true }));
-
-const { identityMark, identityOf } = await import("./WebHead");
+import { identityMark, identityOf } from "./identity";
 
 describe("what the bar says of a page at rest", () => {
   it("shows the host the page is served from and keeps the rest of the address apart", () => {

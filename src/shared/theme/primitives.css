@@ -665,22 +665,183 @@
     animation: slide-up 180ms var(--ease) both;
   }
 
+  /* The one menu. A strip of glyphs for its common actions, then rows of words; nothing fills under the pointer. */
   .menu-panel {
     width: 220px;
-    padding: 4px;
-    border-radius: var(--radius-inner);
+    padding: 0 0 5px;
+    border-radius: 10px;
+    background: var(--menu-ground);
+    box-shadow: var(--shadow-card), 0 6px 18px -8px rgb(44 48 42 / 0.14);
+  }
+
+  .menu-panel[role="menu"] > :first-child:not(.menu-strip) {
+    margin-top: 5px;
+  }
+
+  .menu-strip {
+    display: flex;
+    height: 38px;
+    align-items: center;
+    gap: 2px;
+    margin-bottom: 5px;
+    padding: 0 6px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  /* A menu that is all glyphs ends at its strip. */
+  .menu-panel:has(> .menu-strip:last-child) {
+    padding-bottom: 0;
+  }
+
+  .menu-strip:last-child {
+    margin-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .menu-glyph {
+    display: grid;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    place-items: center;
+    border-radius: 7px;
+    color: var(--ink-muted);
+    outline: none;
+    animation: menu-part-in var(--cmd-move) var(--mech) both;
+    animation-delay: calc(var(--i, 0) * var(--cmd-step));
+  }
+
+  .menu-glyph:hover:not(:disabled),
+  .menu-glyph:focus-visible {
+    background: var(--hl-press);
+    color: var(--ink);
+  }
+
+  .menu-glyph:disabled {
+    opacity: 0.34;
   }
 
   .menu-item {
+    position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
     width: 100%;
-    height: 36px;
-    padding: 0 12px;
-    border-radius: 10px;
-    font-size: 14px;
+    height: 29px;
+    padding: 0 12px 0 9px;
+    color: var(--ink-muted);
+    font-size: 13.5px;
+    font-weight: 400;
+    text-align: left;
+    outline: none;
+  }
+
+  /* The leaf that marks the row under the pointer or the keyboard. */
+  .menu-leaf {
+    position: relative;
+    display: flex;
+    width: 19px;
+    flex: none;
+    color: var(--sage-deep);
+    opacity: 0;
+    transform: translateX(-3px);
+    transition:
+      opacity var(--cmd-fade) var(--ease),
+      transform var(--cmd-fade) var(--mech);
+  }
+
+  .menu-item:hover:not(:disabled),
+  .menu-item:focus-visible,
+  .menu-item[data-armed] {
+    color: var(--ink);
     font-weight: 500;
+  }
+
+  .menu-item:hover:not(:disabled) > .menu-leaf,
+  .menu-item:focus-visible > .menu-leaf,
+  .menu-item[data-armed] > .menu-leaf {
+    opacity: 1;
+    transform: none;
+  }
+
+  .menu-item[data-on] {
+    color: var(--ink);
+  }
+
+  .menu-item[data-danger],
+  .menu-item[data-danger]:hover:not(:disabled),
+  .menu-item[data-danger]:focus-visible,
+  .menu-item[data-danger] > .menu-leaf {
+    color: var(--error);
+  }
+
+  /* A row that cannot run now is faint, in both themes; its tooltip says why. */
+  .menu-item:disabled {
+    color: var(--ink-faint);
+  }
+
+  .menu-item:disabled > .menu-label {
+    opacity: 0.6;
+  }
+
+  .menu-label {
+    position: relative;
+    display: grid;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .menu-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The tint of a row that has been pressed once and asks to be pressed again. */
+  .menu-arm {
+    position: absolute;
+    inset: 0;
+    background: var(--error-fill);
+    pointer-events: none;
+    transform-origin: left;
+  }
+
+  .menu-count {
+    position: relative;
+    margin-left: 10px;
+    color: var(--ink-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .menu-tick {
+    position: relative;
+    display: flex;
+    margin: 0 -2px 0 8px;
+    color: var(--sage-deep);
+  }
+
+  .menu-sep {
+    height: 1px;
+    margin: 5px 12px 5px 28px;
+    background: var(--rule);
+  }
+
+  /* The glyphs settle into the strip one after another. Only their place moves: a glyph is never unseen, even where animations do not run. */
+  @keyframes menu-part-in {
+    from {
+      transform: translateY(-4px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .menu-glyph {
+      animation: none;
+    }
+
+    .menu-leaf {
+      transition: none;
+    }
   }
 
   .popover-panel {

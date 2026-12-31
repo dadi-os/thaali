@@ -168,8 +168,8 @@ type FieldRowProps = {
 function FieldRow({ label, value, mono = false, multiline = false, extra, reveal, onCopy, copied = false, onOpen }: FieldRowProps) {
   const name = label.toLowerCase();
   const context = useContextActions(() => [
-    ...(onCopy ? [{ id: "copy", label: `Copy ${name}`, icon: "copy" as const, run: onCopy }] : []),
-    ...(reveal ? [{ id: "reveal", label: `${reveal.shown ? "Hide" : "Reveal"} ${name}`, icon: "eye" as const, disabledReason: reveal.pending ? "Working" : undefined, run: reveal.onToggle }] : []),
+    ...(onCopy ? [{ id: "copy", label: `Copy ${name}`, icon: "copy" as const, quick: true, run: onCopy }] : []),
+    ...(reveal ? [{ id: "reveal", label: `${reveal.shown ? "Hide" : "Reveal"} ${name}`, icon: "eye" as const, quick: true, disabledReason: reveal.pending ? "Working" : undefined, run: reveal.onToggle }] : []),
     ...(onOpen ? [{ id: "open", label: "Open website", icon: "link" as const, run: onOpen }] : []),
   ]);
   const controls = (

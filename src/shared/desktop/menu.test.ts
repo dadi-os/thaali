@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CHORDS, MENU_ITEMS, UI_ACTION_IDS, chordOf } from "./menu";
+import { CHORDS, MENU_ITEMS, UI_ACTION_IDS, UNDO_CHORD, chordOf } from "./menu";
 import { PAGE_CHORDS } from "../../features/web/local/pageKeys";
 import { updateLight } from "./shell";
 
@@ -46,6 +46,13 @@ describe("the menu table", () => {
     expect(chordOf("CmdOrCtrl+Shift+T")).toBe("mod+shift+t");
     expect(chordOf("Ctrl+Tab")).toBe("ctrl+tab");
     expect(CHORDS.get("tab.new")).toBe("mod+t");
+  });
+
+  it("makes Undo the app's own item on Cmd+Z, not the engine's, and leaves a focused page to decide the chord", () => {
+    expect(MENU_ITEMS.find((def) => def.id === "edit.undo")).toMatchObject({ text: "Undo", accel: "CmdOrCtrl+Z" });
+    expect(MENU_ITEMS.filter((def) => def.predefined === "undo")).toEqual([]);
+    expect(CHORDS.get("edit.undo")).toBe(UNDO_CHORD);
+    expect(PAGE_CHORDS).not.toContain(UNDO_CHORD);
   });
 
   it("binds Copy Tab Address to the one chord, in the menu and in the chords a focused page hands back", () => {

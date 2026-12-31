@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent }
 import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
 import { places, usePlaces } from "../file/places";
-import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
+import { getBlankPage, getOpenTab, openBlankPage, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
+import { mintTabId } from "../data/newTab";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
@@ -107,7 +108,7 @@ export function WebSidebar() {
   const renamingOf = (kind: "folder" | "workspace", id: string, submit: (name: string) => Promise<unknown>) =>
     renaming?.kind === kind && renaming.id === id ? { onSubmit: (name: string) => submit(name).then(() => setRenaming(null)), onCancel: () => setRenaming(null) } : null;
   const [newRow, setNewRow] = useState<NewRow>(IDLE);
-  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and a new tab opens there. Escape keeps the default name (see stepNewRow). */
+  /** Steps the new workspace's card. Committing it makes the workspace under the card's own temporary id (the card does not change); once the box answers, the choice follows to the box's id and the blank page comes up for it. Escape keeps the default name (see stepNewRow). */
   const sendNewRow = (event: NewRowEvent) => {
     const step = stepNewRow(newRowRef.current, event);
     newRowRef.current = step.row;
@@ -118,10 +119,7 @@ export function WebSidebar() {
         (pendingId, id) => {
           if (choicesRef.current.chosen === pendingId) {
             choicesRef.current.choose(id);
-            void web
-              .createNewTab(id)
-              .then((created) => choicesRef.current.chosen === id && setOpenTab(created.id))
-              .catch(failed("Couldn’t open a tab"));
+            openBlankPage(mintTabId(), id);
           }
         },
         step.create.id,
@@ -139,6 +137,7 @@ export function WebSidebar() {
   useEffect(() => () => setPaneWidth("web", 0), []);
 
   const openId = useSyncExternalStore(subscribeOpenTab, getOpenTab);
+  const blank = useSyncExternalStore(subscribeOpenTab, getBlankPage);
   const baseTree = state.kind === "ready" ? state.data : NO_TREE;
   const naming = newRow.mode === "naming" ? newRow : null;
   const tree = naming === null ? baseTree : { ...baseTree, workspaces: [...baseTree.workspaces, { id: naming.id, name: naming.text.trim() === "" ? DEFAULT_NAME : naming.text, order: workspacesOf(baseTree).length, created_at: "" }] };
@@ -160,6 +159,23 @@ export function WebSidebar() {
     previous.current = workspaceId;
   }, [workspaceId]);
   const switching: ListSwitch = { direction };
+  // A tab of another of his workspaces was gone to (the bar finds pinned tabs everywhere): the list goes there with it.
+  const openIn = openId === null ? undefined : tree.tabs.find((tab) => tab.id === openId)?.workspace_id;
+  useEffect(() => {
+    if (openIn !== undefined && openIn !== shownRef.current && mine.some((member) => member.id === openIn)) {
+      choicesRef.current.choose(openIn);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openId, openIn]);
+  // The blank page makes its tab in the workspace on show: it follows when another of his is chosen.
+  useEffect(() => {
+    const now = getBlankPage();
+    if (now !== null && workspaceId !== null && workspaceId !== now.workspace && mine.some((member) => member.id === workspaceId) && !isPendingWorkspace(workspaceId)) {
+      openBlankPage(now.id, workspaceId);
+    }
+    // Only a workspace being chosen moves it: the blank page coming up for another workspace (Blank Tab from a tab of that one) stays there.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceId]);
   const openFolder = tabFolder(tree, openId);
   useEffect(() => {
     if (openFolder !== null) openFolders.set(openFolder, true);
@@ -183,7 +199,7 @@ export function WebSidebar() {
     link: (id) => {
       const held = parseDrop(id);
       const tab = held?.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === held.id) : undefined;
-      return tab === undefined || tab.kind === "new" ? null : { label: tabTitle(tab), markdown: tabMarkdown(tab.id, tabTitle(tab)) };
+      return tab === undefined ? null : { label: tabTitle(tab), markdown: tabMarkdown(tab.id, tabTitle(tab)) };
     },
   });
   const ghost = dragging.ghost;
@@ -210,11 +226,8 @@ export function WebSidebar() {
   }, [hovered]);
 
   const failed = (title: string) => (error: unknown) => pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
-  const newTab = (target: NasWebWorkspace) =>
-    void web
-      .createNewTab(target.id)
-      .then((created) => setOpenTab(created.id))
-      .catch(failed("Couldn’t open a tab"));
+  /** Goes to the blank page, where whatever is opened or searched becomes a tab of `target`. */
+  const blankTab = (target: NasWebWorkspace) => openBlankPage(mintTabId(), target.id);
   /** Makes an empty pinned folder at the end of the pinned tier and puts its name in the field, selected: Enter keeps what is typed, Escape keeps the name it came with. */
   const newFolder = (target: NasWebWorkspace) =>
     void web
@@ -236,9 +249,7 @@ export function WebSidebar() {
     rename: (target) => setRenaming({ kind: "workspace", id: target.id }),
     remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
     closeTab: (tab) =>
-      tab.kind === "new"
-        ? handlers.deleteTab(tab)
-        : tab.kind !== "web"
+      tab.kind !== "web"
         ? (places.hide(tab.id), leave(tab))
         : (leave(tab), void web
         .closeTab(tab.id)
@@ -396,7 +407,9 @@ export function WebSidebar() {
   };
   const agentWorkspaceRow = (member: NasWebWorkspace) => <AgentWorkspaceRow key={member.id} workspace={member} tip={["Agent: " + member.name, "Pages its helpers have open", "Tabs close an hour after their last use"]} selected={member.id === workspaceId} onChoose={() => choices.chooseAgent(member.id)} />;
   const agentRow = (tab: NasWebTab) => <AgentTabRow key={tab.id} tab={tab} tip={cardOf(tab)} actions={() => tabActions(tree, tab, handlers)} />;
-  useMenuAction("tab.new", () => workspace !== null && newTab(workspace), workspace !== null && !isPendingWorkspace(workspace.id) && openId === null);
+  // Blank Tab from an agent's list is for his own workspace, the one he last chose.
+  const blankIn = agentMode ? (mine.find((member) => member.id === selectedWorkspace(tree, choices.chosen)) ?? null) : workspace;
+  useMenuAction("tab.new", () => blankIn !== null && blankTab(blankIn), blankIn !== null && !isPendingWorkspace(blankIn.id) && openId === null && blank === null);
   useMenuAction("workspace.new", newWorkspace, state.kind === "ready" || state.kind === "empty");
 
   const making = workspace === null || agentMode || isPendingWorkspace(workspace.id) || content !== null ? null : workspace;
@@ -424,11 +437,11 @@ export function WebSidebar() {
                       {zone("pinned", root.pinned)}
                       <div role="separator" aria-hidden className="mx-2 my-1.5 h-px flex-none bg-rule" />
                       {making === null ? null : (
-                        <button type="button" data-nav="" onClick={() => newTab(making)} title="New tab (⌘T)" className="web-row ui-trans ui-hover-fill text-ink-muted outline-none">
+                        <button type="button" data-nav="" data-blank-tab="" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => blankTab(making)} title="Blank tab (⌘T)" className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
                           <span className="flex size-4 flex-none items-center justify-center">
                             <Icon name="plus" size={15} />
                           </span>
-                          <span className="web-title text-[13.5px]">New tab</span>
+                          <span className="web-title text-[13.5px]">Blank tab</span>
                           <span className="flex-none text-[12px] text-ink-faint">⌘T</span>
                         </button>
                       )}
@@ -442,7 +455,7 @@ export function WebSidebar() {
             <div className="web-section relative flex flex-none flex-col border-t border-rule" style={{ maxHeight: workspacesMaxHeight(body.height) }}>
               <div className="flex h-8 flex-none items-center gap-1 pr-2 pl-4">
                 <span className="min-w-0 flex-1 text-[12.5px] font-semibold text-ink-muted">Workspaces</span>
-                <IconButton icon="plus" label="New workspace" size={24} iconSize={14} className="flex-none text-ink-muted" disabled={naming !== null} onClick={newWorkspace} />
+                <IconButton icon="plus" label="New workspace" shortcut="mod+shift+n" size={24} iconSize={14} className="flex-none text-ink-muted" disabled={naming !== null} onClick={newWorkspace} />
               </div>
               <div className="scroll flex min-h-0 flex-col gap-1 px-2 pt-0.5 pb-2.5" role="tree" aria-label="Workspaces" onKeyDown={navigate}>
                 <AnimatePresence initial={false}>{mine.map(workspaceRow)}</AnimatePresence>

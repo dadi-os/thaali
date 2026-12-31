@@ -1,4 +1,5 @@
 import type { BrowserEvent, WarmStatus } from "../../../shared/desktop/browser";
+import type { PageMenuRequest } from "./pageMenu";
 import type { NasWebDownload, NasWebLocalPatch, NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** What this device knows about a tab whose page is running here. A tab with no entry is a dim pointer. */
@@ -6,6 +7,8 @@ export type LocalPage = {
   url: string;
   title: string;
   loading: boolean;
+  /** How far the load has come, 0 to 1, as the engine counts it; null until it has said. */
+  progress: number | null;
   can_back: boolean;
   can_forward: boolean;
   favicon: string | null;
@@ -148,6 +151,21 @@ export function setWarm(statuses: WarmStatus[]): void {
   publish(new Map(lit));
 }
 
+let pageMenu: PageMenuRequest | null = null;
+
+/** The right click a page is waiting on a menu for, if any: the newest one, since the engine holds one at a time. */
+export function pageMenuAsk(): PageMenuRequest | null {
+  return pageMenu;
+}
+
+/** Forgets the right click `id` (or whichever is waiting) once its menu has closed. */
+export function clearPageMenu(id?: number): void {
+  if (pageMenu !== null && (id === undefined || pageMenu.id === id)) {
+    pageMenu = null;
+    publish(new Map(lit));
+  }
+}
+
 let displays: Array<{ id: number; origin: string }> = [];
 
 /** The oldest request to share the screen that is waiting for an answer, if any; later ones wait their turn. */
@@ -202,7 +220,7 @@ export function litPage(tab: string): LocalPage | undefined {
 export function markLit(tab: string, url: string, title = ""): void {
   openFailures.delete(tab);
   sleeping.delete(tab);
-  publish(new Map(lit).set(tab, { url, title, loading: true, can_back: false, can_forward: false, favicon: null }));
+  publish(new Map(lit).set(tab, { url, title, loading: true, progress: null, can_back: false, can_forward: false, favicon: null }));
 }
 
 /** Folds one engine event into the lit tabs. Events for a tab that is not lit (a late one after a close) are dropped. */
@@ -242,6 +260,18 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     pageDowns.forEach((listener) => listener());
     return;
   }
+  if (event.kind === "page_menu") {
+    pageMenu = { id: event.id, tab: event.tab, x: event.x, y: event.y, link: event.link, media: event.media, source: event.source, hasImage: event.has_image, selection: event.selection, editable: event.editable, edit: event.edit, misspelled: event.misspelled, suggestions: event.suggestions, pageUrl: event.page_url, inspect: event.inspect };
+    publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "page_scroll") {
+    // A menu drawn at the pointer does not follow the page under it.
+    if (pageMenu?.tab === event.tab) {
+      clearPageMenu();
+    }
+    return;
+  }
   if (event.kind === "passkey") {
     passkeyAsks = new Map(passkeyAsks).set(event.tab, { op: event.op, rpId: event.rp_id, allow: event.allow, exclude: event.exclude, userName: event.user_name, request: event.request });
     publish(new Map(lit));
@@ -266,6 +296,14 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     publish(new Map(lit));
     return;
   }
+  if (event.kind === "progress") {
+    const page = lit.get(event.tab);
+    if (page !== undefined) {
+      // The engine says "all of it" once the page is read and drawn, which is often before the last image is in; said after the load has been reported over, it belongs to no load still running.
+      publish(new Map(lit).set(event.tab, { ...page, progress: event.value >= 1 && !page.loading ? null : Math.min(1, event.value) }));
+    }
+    return;
+  }
   if (event.kind !== "state") {
     return;
   }
@@ -278,6 +316,8 @@ export function applyBrowserEvent(event: BrowserEvent): void {
       url: event.url ?? held.url,
       title: event.title ?? held.title,
       loading: event.loading ?? held.loading,
+      // A load that ended leaves no figure behind for the next one to start from.
+      progress: event.loading === false ? null : held.progress,
       can_back: event.can_back ?? held.can_back,
       can_forward: event.can_forward ?? held.can_forward,
       favicon: event.favicon ?? held.favicon,
@@ -314,6 +354,7 @@ export function resetLocal(): void {
   sleeping.clear();
   filledFrom.clear();
   passkeyAsks = new Map();
+  pageMenu = null;
   publish(new Map());
 }
 

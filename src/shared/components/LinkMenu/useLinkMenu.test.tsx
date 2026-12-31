@@ -23,7 +23,7 @@ vi.mock("../../../features/web/data/useFolders", () => ({ folderMirror: { wanted
 
 import { LinkMenu, useLinkMenu } from ".";
 
-const found = (over: Partial<FoundFiles> = {}): FoundFiles => ({ entries: [], status: "ready", settled: true, looking: false, indexing: false, error: null, loadMore: vi.fn(), ...over });
+const found = (over: Partial<FoundFiles> = {}): FoundFiles => ({ entries: [], status: "ready", settled: true, looking: false, indexing: false, read: null, error: null, loadMore: vi.fn(), ...over });
 
 function Composer() {
   const [draft, setDraft] = useState("");

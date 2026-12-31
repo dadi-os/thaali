@@ -28,13 +28,12 @@ export function infoOf(kind: Kind): KindInfo {
 
 /** The tabs that are none of {@link KINDS}; a `file` here is one that names no path. */
 const OTHERS: Record<Exclude<NasWebTabKind, "web" | "terminal">, { icon: IconName; name: string }> = {
-  new: { icon: "search", name: "New tab" },
   file: { icon: "doc", name: "File" },
   session: { icon: "pulse", name: "Helper session" },
   unsupported: { icon: "alert", name: "Unsupported tab" },
 };
 
-/** The kind an open tab is, null for what cannot be opened or linked by name: a new tab, a helper's session, a kind this app does not know, a file tab that names no path. */
+/** The kind an open tab is, null for what cannot be opened or linked by name: a helper's session, a kind this app does not know, a file tab that names no path. */
 export function kindOf(tab: Pick<NasWebTab, "kind" | "path">): Kind | null {
   if (tab.kind === "web" || tab.kind === "terminal") {
     return tab.kind;

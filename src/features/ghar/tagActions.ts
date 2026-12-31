@@ -19,8 +19,8 @@ export type TagActionDeps = {
 export function tagActions({ disabled, onRename, onAddDevices, onDelete }: TagActionDeps): ActionList {
   const unreachable = disabled ? "Ghar is unreachable" : undefined;
   const list: Array<Action | "separator"> = [
-    { id: "rename", label: "Rename tag", icon: "pencil", disabledReason: unreachable, run: onRename },
-    { id: "add-devices", label: "Add devices", icon: "plus", disabledReason: unreachable, run: onAddDevices },
+    { id: "rename", label: "Rename tag", icon: "pencil", quick: true, disabledReason: unreachable, run: onRename },
+    { id: "add-devices", label: "Add devices", icon: "plus", quick: true, disabledReason: unreachable, run: onAddDevices },
     "separator",
     { id: "delete", label: "Delete tag", icon: "trash", destructive: true, disabledReason: unreachable, run: onDelete },
   ];

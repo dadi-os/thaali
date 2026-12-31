@@ -39,6 +39,9 @@
   if (top) Object.defineProperty(window, "__dadiForm", { value: { send, recheck }, configurable: true });
   // A press on the page never reaches the app's own document, so the app is told of it (to put away an address being edited).
   window.addEventListener("pointerdown", (event) => { if (event.isTrusted) send({ t: "pagedown" }); }, true);
+  // Nor does a turn of the wheel: the app is told, at most four times a second, to put away a menu it drew at the pointer.
+  let wheelAt = 0;
+  window.addEventListener("wheel", (event) => { if (event.isTrusted && Date.now() - wheelAt > 250) { wheelAt = Date.now(); send({ t: "pagescroll" }); } }, { capture: true, passive: true });
   // A press, or Enter or Space, in any frame: the app opens a window the page asks for right after it in front, and one nothing asked for behind.
   const pressed = (event) => { if (event.isTrusted) bind({ t: "press" }); };
   window.addEventListener("pointerdown", pressed, true);

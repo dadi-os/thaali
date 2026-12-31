@@ -209,7 +209,7 @@ function adopt(el: Element): void {
 /**
  * Take over every hover hint in the window: a native `title` becomes the target's `data-tip` the moment it is set, and
  * one {@link TooltipController} decides when the single tooltip shows, which the host in shared/overlay draws. Touch
- * never shows tooltips; keyboard focus shows one only when it is focus-visible. Returns the function that stops it.
+ * never shows tooltips; keyboard focus shows one only when it is focus-visible and a key moved it there. Returns the function that stops it.
  */
 export function installTooltips(): () => void {
   const controller = new TooltipController<Element>(
@@ -259,9 +259,15 @@ export function installTooltips(): () => void {
     const target = targetOf(event.target);
     controller.press(target, target?.hasAttribute("data-tip-stay") === true);
   };
+  // Focus a key moved (Tab, an arrow in a menu) is the keyboard's; focus a surface gives its first control as it opens is not, and says nothing.
+  let keyed = false;
+  const onKeyFirst = (): void => {
+    keyed = true;
+    window.setTimeout(() => (keyed = false), 0);
+  };
   const onFocusIn = (event: FocusEvent): void => {
     const target = targetOf(event.target);
-    if (target !== null && event.target instanceof Element && event.target.matches(":focus-visible") && !redundant(target)) {
+    if (keyed && target !== null && event.target instanceof Element && event.target.matches(":focus-visible") && !redundant(target)) {
       controller.focus(target);
     }
   };
@@ -284,6 +290,7 @@ export function installTooltips(): () => void {
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("keydown", onKeyDown);
+  document.addEventListener("keydown", onKeyFirst, true);
   document.addEventListener("scroll", dismiss, { capture: true, passive: true });
   document.addEventListener("wheel", dismiss, { passive: true });
   window.addEventListener("blur", dismiss);
@@ -296,6 +303,7 @@ export function installTooltips(): () => void {
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("keydown", onKeyDown);
+    document.removeEventListener("keydown", onKeyFirst, true);
     document.removeEventListener("scroll", dismiss, true);
     document.removeEventListener("wheel", dismiss);
     window.removeEventListener("blur", dismiss);

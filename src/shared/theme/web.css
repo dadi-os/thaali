@@ -11,7 +11,7 @@
     transition: background-color var(--slow) var(--ease);
   }
 
-  /* The one height of a row in the sidebar's tab list: tab rows, folder rows, the tabs inside folders and the New tab row. */
+  /* The one height of a row in the sidebar's tab list: tab rows, folder rows, the tabs inside folders and the Blank tab row. */
   .web-side {
     --web-row-h: 36px;
   }
@@ -484,15 +484,6 @@
     border: 1px solid var(--glass-border);
     border-radius: 12px;
     box-shadow: var(--shadow);
-  }
-
-  @keyframes web-load {
-    from {
-      transform: translateX(-100%);
-    }
-    to {
-      transform: translateX(280%);
-    }
   }
 
 }

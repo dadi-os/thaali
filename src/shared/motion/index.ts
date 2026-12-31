@@ -163,12 +163,15 @@ export const SECTION = {
   transition: { duration: SLOW_S, ease: EASE },
 } as const;
 
-/** A menu or popover surface opening at its anchor: grows from the anchor's corner. */
+/**
+ * A menu or popover surface opening at its anchor, in the command bar's mechanical language: it drops the last few px into place on the bar's curve as it
+ * fades in, and only fades as it goes. The curve is `MECH` below and the times are `--cmd-move` and `--cmd-fade`.
+ */
 export const MENU = {
-  initial: { opacity: 0, scale: 0.96, y: -4 },
-  animate: { opacity: 1, scale: 1, y: 0 },
-  exit: { opacity: 0, scale: 0.97, transition: { duration: LEAVE_S, ease: EASE_OUT } },
-  transition: { duration: 0.2, ease: EASE },
+  initial: { opacity: 0, y: -5 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, transition: { duration: 0.14, ease: EASE_OUT } },
+  transition: { y: { duration: 0.26, ease: [0.6, 0, 0.15, 1] }, opacity: { duration: 0.14, ease: EASE } },
 } as const;
 
 /** A sheet hanging from the edge it belongs to (a page's question under its toolbar): it drops down from that edge and goes back up it. */
@@ -233,7 +236,7 @@ export function stagger(index: number, step = 0.03, max = 0.3): number {
 /** The command bar's machinery: slow to leave, quick through the middle, a firm stop. The CSS counterpart is `--mech`. */
 export const MECH = [0.6, 0, 0.15, 1] as const;
 
-/** How long the bar travels between the new tab page and the header, in ms (`--travel`), and how long after it the header's parts and the tab's content have arrived. */
+/** How long the bar travels between the blank page and the header, in ms (`--travel`), and how long after it the header's parts and the tab's content have arrived. */
 export const TRAVEL_MS = 500;
 export const ARRIVE_MS = 1000;
 
@@ -244,3 +247,10 @@ export const UNROLL = {
   exit: { height: 0, transition: { duration: LEAVE_S, ease: EASE_OUT } },
   transition: { duration: 0.26, ease: MECH },
 } as const;
+
+/**
+ * The address bar's progress line. Work must have lasted `waitMs` before the line shows, so an answer that comes at once draws nothing. Where the work reports no figure the line starts at `from`
+ * and every `stepMs` covers `gain` of what is left to `ceiling`, which it nears and never reaches; a figure that is reported is shown as it is. When the work ends the line fills, and `doneMs`
+ * later it is gone. The CSS counterparts are `--progress-step` and `--progress-done`.
+ */
+export const PROGRESS = { waitMs: 300, stepMs: 200, from: 0.08, gain: 0.09, ceiling: 0.92, doneMs: 360 } as const;

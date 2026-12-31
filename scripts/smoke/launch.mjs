@@ -3,9 +3,10 @@
 //
 // The port exists in a release build only when THAALI_CI_SMOKE=1 is set, which only this script sets.
 //
-//   node scripts/smoke/launch.mjs [--expect-file <path>]... [--window-open-only | --passkey-only] -- <command> [args...]
+//   node scripts/smoke/launch.mjs [--expect-file <path>]... [--window-open-only | --passkey-only | --page-menu-only] -- <command> [args...]
 //
 // --window-open-only stops after the warm-up and runs only the window-open probe (windowopen.mjs), failing on it. --passkey-only does the same with the
+// page-menu probe (pagemenu.mjs: a right click in a page, the app's menu over it; THAALI_SMOKE_SHOTS names a folder for its pictures) and with the
 // passkey probe (passkey.mjs), which needs a debug build and THAALI_CHAAVI_BASE naming the port its stand-in vault listens on. A debug build run next to an
 // installed Thaali needs THAALI_MULTI_INSTANCE=1 so it does not hand its launch to that one; its data folder is under a temporary HOME either way.
 import http from "node:http";
@@ -17,6 +18,7 @@ import { nativeOpLines, pageOpenProbe } from "./pageopen.mjs";
 import { fullscreenProbe } from "./fullscreen.mjs";
 import { windowOpenProbe } from "./windowopen.mjs";
 import { passkeyProbe } from "./passkey.mjs";
+import { pageMenuProbe } from "./pagemenu.mjs";
 
 const argv = process.argv.slice(2);
 const split = argv.indexOf("--");
@@ -30,6 +32,7 @@ if (split < 0 || command.length === 0) {
 
 const windowOpenOnly = flags.includes("--window-open-only");
 const passkeyOnly = flags.includes("--passkey-only");
+const pageMenuOnly = flags.includes("--page-menu-only");
 const PORT = Number(process.env.THAALI_SMOKE_PORT ?? 9333);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (why) => {
@@ -128,6 +131,17 @@ if (windowOpenOnly) {
   }
   stop();
   console.log("WINDOW-OPEN PROBE PASSED");
+  process.exit(0);
+}
+
+if (pageMenuOnly) {
+  try {
+    await pageMenuProbe({ call, targets, evaluate, siteOrigins, home, sleep, pid: child.pid });
+  } catch (error) {
+    fail(`${error}`);
+  }
+  stop();
+  console.log("PAGE-MENU PROBE PASSED");
   process.exit(0);
 }
 

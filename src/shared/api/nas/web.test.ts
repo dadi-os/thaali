@@ -4,10 +4,10 @@ import { createWebClient } from "./web";
 
 /** A client over a transport that records each request and the stream it opens. */
 function recording() {
-  const requests: Array<{ path: string; method?: string }> = [];
+  const requests: Array<{ path: string; method?: string; body?: unknown }> = [];
   const streams: string[] = [];
   const transport = {
-    request: async (request: { path: string; method?: string }) => {
+    request: async (request: { path: string; method?: string; body?: unknown }) => {
       requests.push(request);
       return undefined;
     },
@@ -41,5 +41,16 @@ describe("stream", () => {
     await client.openStream("t1", new AbortController().signal);
     expect(streams[0]).toMatch(/^\/web\/tabs\/t1\/stream\?width=1920&kbps=\d+$/);
     expect("setViewport" in client).toBe(false);
+  });
+});
+
+describe("become", () => {
+  it("posts the target, and asks for a running shell to be ended only when told to", async () => {
+    const { client, requests } = recording();
+    await client.become("t 1", { kind: "web", url: "https://docs.fernway.example/" });
+    await client.become("t2", { kind: "terminal", cwd: "/var/home/ankur" }, true);
+    expect(requests.map((request) => [request.method, request.path])).toEqual([["POST", "/web/tabs/t%201/become"], ["POST", "/web/tabs/t2/become"]]);
+    expect(requests[0]!.body).toEqual({ kind: "web", url: "https://docs.fernway.example/" });
+    expect(requests[1]!.body).toEqual({ kind: "terminal", cwd: "/var/home/ankur", end_running: true });
   });
 });

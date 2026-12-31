@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with seven changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all seven.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with nine changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all nine.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -45,6 +45,26 @@
    - A popup no longer calls the opener's navigation handler (the app's names the opener's tab, so a sign-in window's addresses were
      reported as the opener's); its main-frame navigations are limited to http, https, about and data.
    - A refused request logs through `log`. Report upstream.
+
+8. Load progress (`webview.rs`, `tauri_ext.rs`, `cef_impl/client/mod.rs`, `cef_impl/client/display.rs`; each place is marked
+   `Thaali vendor change 8`). `WebviewBuilderCefExt::on_load_progress` (and the window builder's) registers a
+   `LoadProgressHandler`, which the display handler calls from CEF's `OnLoadingProgressChange` with 0.0 to 1.0 for the webview's
+   own browser only (never a popup's or a DevTools window's). Upstream surfaces the loading state but not how far the load has
+   come, so the address bar's line could only estimate. Used by `src-tauri/src/browser.rs` (`BrowserEvent::Progress`). Removing
+   this change means deleting that event, `progress` in `features/web/local/store.ts` and `loaded` in the command stage. Propose upstream.
+
+9. The application's own page menu (`cef_impl/client/context_menu.rs`, `cef_impl/client/mod.rs`, `lib.rs`; each place is marked
+   `Thaali vendor change 9`). `set_context_menu_handler(owns, handler)` registers one handler for the webviews whose label `owns`
+   accepts. For those, `RunContextMenu` hands the click to it as a `ContextMenuRequest` (pointer, link, image, selection, edit state,
+   spelling) and holds CEF's callback, so Chrome's menu is never drawn; the request is answered with an edit in the clicked frame
+   (`PageEdit`), an inspection, the clicked picture as pixels, a spelling replacement, a download, or a cancel (also on drop). Each
+   answer closes the held menu first and then does the thing on the frame or the host: Chrome runs none of its own commands for a
+   menu it never drew, and takes no further right click in the page until the held one is closed. CEF asks only when the page did not take the
+   `contextmenu` event, so a page with a menu of its own keeps it. The model is left unfiltered for these webviews, because an emptied
+   model is never offered. Only the webview's own browser is taken (never a popup's or a DevTools window's). Upstream can only filter
+   Chrome's menu, which cannot be themed. Used by `src-tauri/src/page_menu.rs`. Removing this change means deleting that file (and its
+   `.manage`, `install`, command and permission entry), `BrowserEvent::PageMenu` and the React path: `features/web/local/pageMenu.ts`
+   and the `pageMenu` state in `features/web/local/store.ts` and `LocalViewer.tsx`. Propose upstream.
 
 ## The CEF binary
 

@@ -1,10 +1,10 @@
 import { useDesktopUpdate } from "../../../shared/desktop/useDesktopUpdate";
 import { Button } from "../../../shared/ui/Button";
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { useLocation } from "react-router-dom";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
-import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
+import { getBlankPage, getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
 import { useRetained } from "../../../shared/hooks/useRetained";
 import { PAGE } from "../../../shared/motion";
@@ -13,6 +13,7 @@ import { useWebTree } from "../data/useWebTree";
 import { webOutbox } from "../data/webOutbox";
 import { infoOf, kindOf } from "../kinds";
 import { isSystemOwned, tabName, visualTabs } from "../tree";
+import { useTabSelect } from "../useTabSelect";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
 import { coversTitleBar, takesWindow } from "../local/fullscreen";
@@ -20,21 +21,23 @@ import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
 import { TabStage } from "../command/stage";
-import { useWebActions } from "../data/useWebActions";
-import { neighbourAfterClose } from "../paging";
 import { useMenuAction } from "../../../shared/desktop/menu";
-import { useTabKeys } from "../useTabKeys";
+import { useBlankKeys, useTabKeys } from "../useTabKeys";
 import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { TerminalTab } from "../terminal";
 
+/** What the region shows: a tab, or the blank page (`tab` null), whose `id` is the one the tab made from it will carry. */
+type Page = { id: string; tab: NasWebTab | null; workspace: string; after?: string };
+
 /**
- * The open tab, Ankur's or an agent's, as a region of the main area beside the sidebar and over whatever page the app is on, which stays where it was; the conversation rail and the sidebar stay usable.
+ * The open tab, Ankur's or an agent's, or the blank page, as a region of the main area beside the sidebar and over whatever page the app is on, which stays where it was; the conversation rail and the sidebar stay usable.
  * It carries the tint of the tab's workspace (an agent's tab the gray of the Agents area), and goes when the route changes or the tab is closed, expires or is removed (and says so).
  * In full screen (`local/fullscreen.ts`) the same region covers the whole window.
  */
 export function PageRegion() {
   useMountFlash("page-region");
   const id = useSyncExternalStore(subscribeOpenTab, getOpenTab);
+  const blank = useSyncExternalStore(subscribeOpenTab, getBlankPage);
   useLocalEngine();
   const { query } = useWebTree();
   const tree = query.data ?? null;
@@ -50,17 +53,20 @@ export function PageRegion() {
   useEffect(() => {
     setOpenTab(null);
   }, [pathname]);
-  const shown = useRetained(tab);
+  const blankIn = id === null && blank !== null && tree !== null && tree.workspaces.some((workspace) => workspace.id === blank.workspace) ? blank : null;
+  const page = useMemo<Page | null>(() => (tab !== null ? { id: tab.id, tab, workspace: tab.workspace_id } : blankIn !== null ? { ...blankIn, tab: null } : null), [tab, blankIn]);
+  const shown = useRetained(page);
   const held = useRetained(tree);
-  const agent = shown !== null && held !== null && isSystemOwned(held, shown.workspace_id);
+  const shownTab = shown?.tab ?? null;
+  const agent = shown !== null && held !== null && isSystemOwned(held, shown.workspace);
   // A local page can have the whole window (tab full screen, or a video's own): the region then covers the app, which stays mounted under it.
   const fullscreen = useFullscreen(id, tab !== null && tab.where === "local" && tab.state !== "unsupported");
-  const taken = shown !== null && shown.where === "local" && takesWindow(fullscreen, shown.id);
+  const taken = shownTab !== null && shownTab.where === "local" && takesWindow(fullscreen, shownTab.id);
   return (
     <AnimatePresence>
-      {tab === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} initial={shown.where === "local" || shown.kind === "new" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={shown.kind === "new" ? tabName(shown) : `${regionWords(shown)}: ${tabName(shown)}`}>
-          <TabSurface tab={shown} tree={held} />
+      {page === null || tree === null || shown === null || held === null ? null : (
+        <motion.div key="page" {...PAGE} initial={shownTab === null || shownTab.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={shownTab === null ? "Blank tab" : `${regionWords(shownTab)}: ${tabName(shownTab)}`}>
+          <PageSurface page={shown} tree={held} />
         </motion.div>
       )}
     </AnimatePresence>
@@ -74,41 +80,58 @@ const regionWords = (tab: NasWebTab) => {
 };
 
 /**
- * The surface of the open tab, by its kind, with the menu items every kind answers alike. Every kind is shown on the one stage (`command/stage.tsx`): its header and its bar are the same object for
- * a new tab, a page, a file and a terminal, so a new tab that becomes something changes surface here, under the same id, while its bar travels into the header.
+ * What the region shows, on the one stage (`command/stage.tsx`): its header and its bar are the same objects for the blank page, a page, a file and a terminal, so a tab made from the blank page
+ * changes surface here, under the id the blank page held for it, while its bar travels into the header.
  */
-function TabSurface({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
-  useTabKeys(tab, tree);
-  if (tab.where === "unsupported" || tab.state === "unsupported" || !["new", "file", "terminal", "web"].includes(tab.kind)) {
-    return <UnsupportedTab kind={tab.kind} />;
+function PageSurface({ page, tree }: { page: Page; tree: NasWebTree }) {
+  const tab = page.tab;
+  if (tab !== null && (tab.where === "unsupported" || tab.state === "unsupported" || !["file", "terminal", "web"].includes(tab.kind))) {
+    return (
+      <>
+        <TabKeys tab={tab} tree={tree} />
+        <UnsupportedTab kind={tab.kind} />
+      </>
+    );
   }
   return (
-    <ErrorBoundary label={tab.kind === "new" ? "The new tab page" : "This tab"}>
-      <TabStage tab={tab} tree={tree}>
-        {tab.kind === "new" ? (
-          <NewTab key={tab.id} tab={tab} tree={tree} />
-        ) : tab.kind === "file" ? (
-          <FileTab tab={tab} />
-        ) : tab.kind === "terminal" ? (
-          <TerminalTab key={tab.id} tab={tab} tree={tree} />
-        ) : tab.where === "local" ? (
-          <LocalViewer tab={tab} tree={tree} />
+    <ErrorBoundary label={tab === null ? "The blank page" : "This tab"}>
+      <TabStage {...(tab === null ? { tab, id: page.id, workspace: page.workspace, after: page.after } : { tab })} tree={tree}>
+        {tab === null ? (
+          <BlankSurface page={page} tree={tree} />
         ) : (
-          <Viewer tab={tab} tree={tree} />
+          <>
+            <TabKeys tab={tab} tree={tree} />
+            {tab.kind === "file" ? (
+              <FileTab tab={tab} />
+            ) : tab.kind === "terminal" ? (
+              <TerminalTab key={tab.id} tab={tab} tree={tree} />
+            ) : tab.where === "local" ? (
+              <LocalViewer tab={tab} tree={tree} />
+            ) : (
+              <Viewer tab={tab} tree={tree} />
+            )}
+          </>
         )}
       </TabStage>
     </ErrorBoundary>
   );
 }
 
-/** A new tab has no surface of its own: the stage's bar over the leaves is the page. Close Tab takes the tab away and shows the one beside it. */
-function NewTab({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
-  const web = useWebActions();
-  useMenuAction("tab.close", () => {
-    const next = neighbourAfterClose(visualTabs(tree, tab.workspace_id), tab.id);
-    void web.deleteTab(tab).then(() => setOpenTab(next));
-  });
-  return <h1 className="sr-only">New tab</h1>;
+/** The menu items every kind of tab answers alike (see {@link useTabKeys}). */
+function TabKeys({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
+  useTabKeys(tab, tree);
+  return null;
+}
+
+/**
+ * The blank page has no surface of its own: the stage's bar over the leaves is the page. It is no tab, so there is nothing for Close Tab to close: the item is answered here and does nothing,
+ * and never reaches anything behind it. Select, Next, Previous and Reopen work in the workspace it would make one in (see {@link useBlankKeys}).
+ */
+function BlankSurface({ page, tree }: { page: Page; tree: NasWebTree }) {
+  useMenuAction("tab.close", () => undefined);
+  useBlankKeys(page, tree);
+  useTabSelect(visualTabs(tree, page.workspace));
+  return <h1 className="sr-only">Blank tab</h1>;
 }
 
 /** What a tab of each kind this version has no surface for is called in the sentence that says so. */

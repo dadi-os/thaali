@@ -1,6 +1,6 @@
 /**
  * The `@` link menu (`--flow linkmenu`): each state captured and the list read back as text, so a frame that did nothing is caught. The menu is the thread composer of `schedule-specialist` on the
- * `normal` scenario. The new tab page and the bar are `--flow slab` (`command.mjs`).
+ * `normal` scenario. The blank page and the bar are `--flow slab` (`command.mjs`).
  */
 import { ORIGIN } from "./harness.mjs";
 

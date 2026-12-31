@@ -90,7 +90,7 @@ export function TipBody({ lines }: { lines: TipLines }) {
 const FileGlyph = lazy(() => import("./fileGlyphs"));
 
 /**
- * A tab's mark, one for every surface that shows a tab (the sidebar, tooltips and headers, quick open, search results, the new tab page). It draws {@link markPlan}'s decision: the specific picture (a loaded
+ * A tab's mark, one for every surface that shows a tab (the sidebar, tooltips and headers, quick open, search results, the blank page). It draws {@link markPlan}'s decision: the specific picture (a loaded
  * page's icon, served by Nas and never fetched from the site; a file's type glyph; a play sign for a shell running something) the play sign alone with the terminal badge at the bottom right, or the type glyph
  * alone at full size when nothing more specific is known. A tab that is only a pointer here, or whose shell is gone, is muted. A crashed page shows a warning.
  */

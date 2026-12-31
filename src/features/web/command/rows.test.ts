@@ -13,7 +13,7 @@ const tab = (id: string, more: Partial<NasWebTab>): NasWebTab => ({ id, workspac
 const FOLDERS = ["Projects/resume-site", "Projects/lumen", "Documents/Resumes", "Projects/tidepool", "Documents/Resume drafts 2026", "School/Semester 5/BIO 210", "Projects", "Documents"].map(at);
 const FILES = ["Documents/Resumes/resume-2026.pdf", "Projects/lumen/src/App.tsx"].map(at);
 const sources = (more: Partial<BarSources> = {}): BarSources => ({
-  here: { id: "new", kind: "new", busy: false, mine: true },
+  here: { id: "blank", kind: "blank", busy: false, mine: true },
   tabs: [tab("t1", { url: "https://docs.fernway.example/guide", title: "Fernway docs" }), tab("t5", { kind: "terminal", terminal: { alive: true, busy: false, cwd: at("Projects/tidepool") } })],
   agents: [],
   engine: "google",
@@ -62,7 +62,9 @@ describe("a shell bar", () => {
     const busy = barRows("shell", "lumen", sources({ here: { id: "t5", kind: "shell", busy: true, mine: true }, running: "npm run dev" }));
     expect(busy[0]!.enter).toBe("New terminal in ~/Projects/lumen; npm run dev keeps running here");
     const page = barRows("shell", "lumen", sources({ here: { id: "t1", kind: "web", busy: false, mine: true } }));
-    expect(page[0]!.enter).toBe("New terminal in ~/Projects/lumen, beside this tab");
+    expect(page[0]!.enter).toBe("Open a terminal in ~/Projects/lumen");
+    const theirs = barRows("shell", "lumen", sources({ here: { id: "t1", kind: "web", busy: false, mine: false } }));
+    expect(theirs[0]!.enter).toBe("New terminal in ~/Projects/lumen, beside this tab");
   });
 });
 
@@ -75,8 +77,9 @@ describe("a web bar", () => {
     expect(barRows("web", "fernway.example", sources())[0]).toMatchObject({ enter: "Go to fernway.example", action: { kind: "web", url: "https://fernway.example" } });
   });
 
-  it("opens beside a tab that is not a page", () => {
-    expect(barRows("web", "fernway.example", sources({ here: { id: "t5", kind: "shell", busy: true, mine: true } }))[0]!.enter).toBe("Go to fernway.example, beside this tab");
+  it("says it opens beside only on a tab that is not his to turn", () => {
+    expect(barRows("web", "fernway.example", sources({ here: { id: "t5", kind: "shell", busy: true, mine: true } }))[0]!.enter).toBe("Go to fernway.example");
+    expect(barRows("web", "fernway.example", sources({ here: { id: "t5", kind: "shell", busy: false, mine: false } }))[0]!.enter).toBe("Go to fernway.example, beside this tab");
   });
 });
 

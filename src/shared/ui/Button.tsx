@@ -1,3 +1,4 @@
+import { shortcutLabel } from "../interaction/shortcuts";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { Icon, type IconName } from "./Icon";
 
@@ -53,6 +54,8 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "chi
   icon: IconName;
   /** The accessible name and the tooltip. */
   label: string;
+  /** The key combination that does the same, such as "mod+w"; the tooltip says it after the label. */
+  shortcut?: string;
   /** Width and height in px. */
   size?: number;
   /** The icon's size in px. */
@@ -62,13 +65,13 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "chi
 };
 
 /** A square icon control with an accessible name. */
-export function IconButton({ icon, label, size = 32, iconSize = 16, selected, className, type = "button", style, ...rest }: IconButtonProps) {
+export function IconButton({ icon, label, shortcut, title, size = 32, iconSize = 16, selected, className, type = "button", style, ...rest }: IconButtonProps) {
   return (
     <button
       type={type}
       aria-label={label}
       aria-pressed={selected}
-      title={label}
+      title={shortcut === undefined ? (title ?? label) : `${title ?? label} (${shortcutLabel(shortcut)})`}
       className={["icon-btn", "ui-trans", "ui-hover-fill", className ?? ""].filter(Boolean).join(" ")}
       style={{ width: size, height: size, ...style }}
       {...rest}

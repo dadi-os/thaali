@@ -33,10 +33,6 @@ describe("markPlan", () => {
     expect(markPlan(tab({ kind: "terminal", terminal: { alive: true, busy: true } }), true).muted).toBe(true);
   });
 
-  it("gives a new tab a mark of its own, never the browser's", () => {
-    expect(markPlan(tab({ kind: "new", url: "", state: "frozen" }))).toEqual({ primary: { kind: "type", icon: "search" }, badge: null, muted: false });
-  });
-
   it("maps extensions to families with a generic fallback", () => {
     expect([familyOf("a.TS"), familyOf("b.png"), familyOf("c.pdf"), familyOf("Makefile"), familyOf(".env")]).toEqual(["code", "image", "pdf", "generic", "generic"]);
   });

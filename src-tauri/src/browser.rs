@@ -360,6 +360,8 @@ pub struct BrowserState {
     opening: Mutex<std::collections::HashSet<String>>,
     /// tab -> the label of the view that shows it (a spare view keeps its own label when a tab claims it).
     pub(crate) pages: Mutex<HashMap<String, String>>,
+    /// view label -> the secret name of the event its `page_keys.js` listens on for the app's undo.
+    undo_events: Mutex<HashMap<String, String>>,
     /// tab -> whether its page has painted since it was opened; a page is first put on screen only once it has.
     painted: Mutex<HashMap<String, Arc<Painted>>>,
     pub(crate) warm: crate::warm::WarmState,
@@ -413,6 +415,8 @@ pub enum BrowserEvent {
         can_forward: Option<bool>,
         favicon: Option<String>,
     },
+    /// How far a tab's page load has come, 0 to 1, as the engine counts it.
+    Progress { tab: String, value: f64 },
     /// A page asked for a new window (window.open, target=_blank): React adopts it as a tab. `background`: no press asked for it, so the tab opens without being shown.
     Popup { opener: String, url: String, background: bool },
     Download { tab: String, url: String, state: String, path: Option<String> },
@@ -427,6 +431,29 @@ pub enum BrowserEvent {
     Audio { tab: String, playing: bool },
     /// The page was pressed.
     PageDown { tab: String },
+    /// The page was scrolled with the wheel; told at most a few times a second.
+    PageScroll { tab: String },
+    /// The page was right-clicked and did not take the click itself (`page_menu.rs`): what is under the pointer, at `x`, `y` in the page view's own
+    /// logical pixels. `edit` is what an editable field can do now (undo 1, redo 2, cut 4, copy 8, paste 16, select all 64, rich text 256). Answered
+    /// with `browser_page_menu_answer`.
+    PageMenu {
+        id: u64,
+        tab: String,
+        x: i32,
+        y: i32,
+        link: String,
+        media: String,
+        source: String,
+        has_image: bool,
+        selection: String,
+        editable: bool,
+        edit: u32,
+        misspelled: String,
+        suggestions: Vec<String>,
+        page_url: String,
+        frame_url: String,
+        inspect: bool,
+    },
     /// A page asked for a passkey of the site `rp_id` and is waiting, under this `request`. `op` `get` is a sign-in, answered with `browser_passkey`; `allow`
     /// holds the credential ids the site accepts (standard base64), empty when it accepts any. `op` `create` is a new passkey for the account `user_name`,
     /// answered with `browser_passkey_make`; `exclude` holds the credential ids the site says the account has already.
@@ -589,6 +616,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let ws_load = workspace.to_string();
     let blank = "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())?;
     let view = label.clone();
+    use tauri_runtime_cef::WebviewBuilderCefExt;
     let mut builder = WebviewBuilder::new(label, WebviewUrl::External(blank))
         .data_directory(PathBuf::from(format!("ws-{workspace}")))
         // Made outside the window: a new view is visible and above everything until it is hidden, and this one is blank.
@@ -605,6 +633,21 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
                 emit(&a_state, BrowserEvent::State { tab, url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
             }
             true
+        })
+        .on_load_progress({
+            let (app, tab) = (app.clone(), tabid.clone());
+            // The engine reports far more often than a line can show: a step is told when it is a hundredth on, and the end always.
+            let told = Mutex::new(0.0_f64);
+            move |value| {
+                let mut told = told.lock().unwrap_or_else(|e| e.into_inner());
+                if (value - *told).abs() < 0.01 && value < 1.0 {
+                    return;
+                }
+                *told = value;
+                if let Some(tab) = tab.live() {
+                    emit(&app, BrowserEvent::Progress { tab, value });
+                }
+            }
         })
         .on_document_title_changed(move |_, title| {
             if let Some(tab) = t_title.live() {
@@ -713,10 +756,16 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
     let binding = format!("__dadi{}", &uuid_like());
     let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
-    let keys = include_str!("page_keys.js").replace("__CHORDS__", &chords).replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?);
+    // Its own secret, not the chord nonce: it passes through the page's globals when sent, so a page that reads it can at most ask for an undo.
+    let undo_event = format!("dadi-undo-{}{}", uuid_like(), uuid_like());
+    let keys = include_str!("page_keys.js")
+        .replace("__CHORDS__", &chords)
+        .replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?)
+        .replace("__UNDO__", &serde_json::to_string(&undo_event).map_err(|e| e.to_string())?);
     let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("form_watch.js"), include_str!("links.js"), include_str!("paint.js"), keys).replace("__LOGIN_FORM__", crate::chaavi_fill::LOGIN_FORM);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
+    app.state::<BrowserState>().undo_events.lock().unwrap().insert(created.label().to_string(), undo_event);
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
     tokio::time::timeout(std::time::Duration::from_secs(10), tabid.blank_loaded()).await.map_err(|_| format!("engine_failed: the page for workspace {workspace} never finished its first load"))?;
     if let Some(look) = appearance() {
@@ -1040,6 +1089,7 @@ pub enum Control {
     ClearFind,
     Print,
     Devtools { open: bool },
+    Undo,
 }
 
 #[tauri::command]
@@ -1067,6 +1117,11 @@ pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> R
         Control::Devtools { open } => {
             if open { wv.open_devtools() } else { wv.close_devtools() }
             Ok(())
+        }
+        Control::Undo => {
+            let event = app.state::<BrowserState>().undo_events.lock().unwrap().get(wv.label()).cloned().ok_or_else(|| format!("tab {tab} has no undo listener"))?;
+            let name = serde_json::to_string(&event).map_err(|e| e.to_string())?;
+            wv.eval(format!("window.dispatchEvent(new CustomEvent({name}))"))
         }
     };
     r.map_err(|e| e.to_string())
@@ -1106,6 +1161,7 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
 fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
     if let Some(label) = state.pages.lock().unwrap().remove(tab) {
         crate::sync::forget_page(&label);
+        state.undo_events.lock().unwrap().remove(&label);
     }
     state.urls.lock().unwrap().remove(tab);
     state.painted.lock().unwrap().remove(tab);
@@ -1300,9 +1356,9 @@ pub(crate) fn emit_login(app: &AppHandle, tab: &str, host: String, username: Str
 pub(crate) const UNDO_CHORD: &str = "mod+z";
 
 /// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, close, reload, find,
-/// back, forward, pin, tab full screen, the Chaavi fill, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
-pub(crate) const PAGE_CHORDS: [&str; 28] = [
-    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+\\", "mod+=", "mod+-", "mod+0",
+/// back, forward, pin, tab full screen, the Chaavi fill, the address bar from anywhere, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
+pub(crate) const PAGE_CHORDS: [&str; 29] = [
+    "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
     "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
 ];
 
@@ -1325,6 +1381,10 @@ pub(crate) fn emit_audio(app: &AppHandle, tab: &str, playing: bool) {
 
 pub(crate) fn emit_page_down(app: &AppHandle, tab: &str) {
     emit(app, BrowserEvent::PageDown { tab: tab.to_string() });
+}
+
+pub(crate) fn emit_page_scroll(app: &AppHandle, tab: &str) {
+    emit(app, BrowserEvent::PageScroll { tab: tab.to_string() });
 }
 
 /// Tells React a page entered (`on`) or left the HTML full screen of one of its elements.

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { rootEntries, tabsOf, workspacesOf } from "../tree";
+import { becomeTab } from "./newTab";
 import type { OutboxOp } from "./outbox";
 import { withOp } from "./withOp";
 
@@ -111,5 +112,46 @@ describe("what a queued change does to a tree read before the box took it", () =
     ];
     const once = fold(ops);
     expect(fold(ops, once)).toBe(once);
+  });
+});
+
+describe("a tab turned into another kind", () => {
+  const old: NasWebTab = tab("in", true, 0, { folder_id: "f-1", where: "local", state: "live", title: "Old page", url: "https://old.example/", pinned_url: "https://old.example/home", opened_by: "a", snapshot_version: 4, can_back: true, can_forward: true, loading: true, view_state: {}, expires_at: "2026-12-31T00:00:00Z" });
+  const SEAT = ["id", "workspace_id", "pinned", "order", "folder_id", "created_by", "created_at", "last_used_at"] as const;
+  const BARE = ["kind", "where", "state", "url", "title", "loading", "snapshot_version", "can_back", "can_forward"] as const;
+
+  it.each([
+    [{ kind: "web", url: "https://next.example/", where: "local" }, { kind: "web", where: "local", state: "frozen", url: "https://next.example/", pinned_url: "https://next.example/" }, ["pinned_url"]],
+    [{ kind: "file", path: "file:///var/home/ankur/notes.md" }, { kind: "file", where: "box", state: "live", url: "", title: "notes.md", path: "file:///var/home/ankur/notes.md", pinned_path: "file:///var/home/ankur/notes.md" }, ["path", "pinned_path"]],
+    [{ kind: "terminal", cwd: "/var/home/ankur/Projects" }, { kind: "terminal", where: "box", state: "live", url: "", title: "Terminal", pinned_cwd: "/var/home/ankur/Projects", terminal: { alive: true, busy: false, cwd: "/var/home/ankur/Projects" } }, ["terminal", "pinned_cwd"]],
+  ] as const)("keeps its place and nothing of what it was: %o", (target, shown, own) => {
+    const made = becomeTab(old, target);
+    expect(made).toMatchObject(shown);
+    for (const key of SEAT) expect(made[key]).toEqual(old[key]);
+    expect(Object.keys(made).sort()).toEqual([...SEAT, ...BARE, ...own].sort());
+  });
+
+  it("gives an unpinned tab no home", () => {
+    const made = becomeTab(tab("a", false, 0), { kind: "file", path: "file:///var/home/ankur/notes.md" });
+    expect(made.pinned_path).toBeUndefined();
+    expect(made.pinned_url).toBeUndefined();
+  });
+
+  it("shows over a read tab of any other kind, in the order the read has it", () => {
+    const shell = becomeTab(tab("a", false, 0), { kind: "terminal" });
+    const moved = { ...read, tabs: read.tabs.map((held) => (held.id === "a" ? { ...held, order: 5 } : held)) };
+    const file = becomeTab(shell, { kind: "file", path: "file:///var/home/ankur/notes.md" });
+    for (const [was, next] of [[tab("a", false, 0), shell], [shell, file]] as const) {
+      const tree = { ...moved, tabs: moved.tabs.map((held) => (held.id === "a" ? { ...was, order: 5 } : held)) };
+      const after = fold([{ kind: "become", id: "a", body: { kind: "terminal" }, tab: next }], tree);
+      expect(after.tabs.find((held) => held.id === "a")).toEqual({ ...next, order: 5 });
+    }
+  });
+
+  it("gives back the same tree once the read tab is that kind, or is gone", () => {
+    const shell = becomeTab(tab("a", false, 0), { kind: "terminal" });
+    const landed = { ...read, tabs: read.tabs.map((held) => (held.id === "a" ? shell : held)) };
+    expect(fold([{ kind: "become", id: "a", body: { kind: "terminal" }, tab: shell }], landed)).toBe(landed);
+    expect(fold([{ kind: "become", id: "gone", body: { kind: "terminal" }, tab: { ...shell, id: "gone" } }])).toBe(read);
   });
 });

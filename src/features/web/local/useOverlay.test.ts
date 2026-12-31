@@ -23,6 +23,16 @@ describe("placeSurface", () => {
   it("hangs exactly where it is put, as the command bar's sheet is", () => {
     expect(placeSurface({ anchor: null, at: { left: 426, top: 83 }, win }, { width: 464, height: 372 })).toEqual({ x: 426, y: 83, width: 464, height: 372 });
   });
+  it("opens at a point as a context menu does, down and to the right of the pointer", () => {
+    expect(placeSurface({ anchor: null, point: { x: 400, y: 300 }, win }, { width: 220, height: 200 })).toEqual({ x: 400, y: 300, width: 220, height: 200 });
+  });
+  it("flips a surface opened at a point to the other side of it at the right and bottom edges", () => {
+    expect(placeSurface({ anchor: null, point: { x: 950, y: 650 }, win }, { width: 220, height: 200 })).toEqual({ x: 730, y: 450, width: 220, height: 200 });
+    expect(placeSurface({ anchor: null, point: { x: 950, y: 100 }, win }, { width: 220, height: 200 })).toEqual({ x: 730, y: 100, width: 220, height: 200 });
+  });
+  it("keeps a surface opened at a point inside the window when it is taller than the room on either side", () => {
+    expect(placeSurface({ anchor: null, point: { x: 100, y: 150 }, win: { width: 1000, height: 300 } }, { width: 220, height: 200 })).toEqual({ x: 100, y: 8, width: 220, height: 200 });
+  });
   it("centres without an anchor", () => {
     expect(placeSurface({ anchor: null, win }, { width: 400, height: 200 })).toEqual({ x: 300, y: 250, width: 400, height: 200 });
   });

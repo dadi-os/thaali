@@ -1,6 +1,6 @@
 /*
- * The tab stage (features/web/command): one header for a page, a file and a terminal, and the one bar that is the new tab page's field and every tab's address.
- * The bar is a sheet of paper with a sage edge: centred over the leaves on a new tab, with its list hanging from it as part of the same sheet; docked, it is the page's own tab in the header.
+ * The tab stage (features/web/command): one header for a page, a file and a terminal, and the one bar that is the blank page's field and every tab's address.
+ * The bar is a sheet of paper with a sage edge: centred over the leaves on the blank page, with its list hanging from it as part of the same sheet; docked, it is the page's own tab in the header.
  * It travels between the two as one object, and the header's buttons arrive after it has seated.
  */
 @layer components {
@@ -21,15 +21,17 @@
     background: var(--wall-ground);
     opacity: 0;
     transform: scale(1.035);
+    /* The leaves stay until what the tab shows has risen over them, then go: the ground under them is never seen through the travel. */
     transition:
-      opacity 420ms var(--ease),
-      transform 620ms var(--ease);
+      opacity var(--cmd-fade) var(--ease) var(--travel),
+      transform 0s linear var(--travel);
     pointer-events: none;
   }
 
-  .cmd-stage[data-kind="new"] .cmd-wall {
+  .cmd-stage[data-kind="blank"] .cmd-wall {
     opacity: 1;
     transform: none;
+    transition: none;
   }
 
   .cmd-wall img {
@@ -94,7 +96,7 @@
     transition: transform var(--travel) var(--mech);
   }
 
-  .cmd-stage:not([data-kind="new"]) .cmd-head::after {
+  .cmd-stage:not([data-kind="blank"]) .cmd-head::after {
     transform: scaleX(1);
   }
 
@@ -119,17 +121,17 @@
     align-self: flex-end;
   }
 
-  .cmd-stage[data-kind="new"] .cmd-head {
+  .cmd-stage[data-kind="blank"] .cmd-head {
     background: color-mix(in srgb, var(--bone) 55%, transparent);
   }
 
-  .cmd-stage[data-kind="new"] .cmd-side {
+  .cmd-stage[data-kind="blank"] .cmd-side {
     visibility: hidden;
   }
 
   .cmd-stage[data-arrive] .cmd-side > * {
-    animation: cmd-part-in 260ms var(--ease) both;
-    animation-delay: calc(var(--i, 0) * 40ms + 420ms);
+    animation: cmd-part-in var(--cmd-move) var(--mech) both;
+    animation-delay: calc(var(--travel) - var(--cmd-move) + var(--i, 0) * var(--cmd-step));
   }
 
   .cmd-stage[data-arrive] .cmd-side:not([data-end]) > * {
@@ -192,26 +194,6 @@
     background: var(--clay);
   }
 
-  .cmd-loadbar {
-    position: absolute;
-    right: 0;
-    bottom: -1px;
-    left: 0;
-    z-index: 7;
-    height: 2px;
-    overflow: hidden;
-    pointer-events: none;
-  }
-
-  .cmd-loadbar::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    width: 36%;
-    background: var(--sage-deep);
-    animation: web-load 1.1s var(--ease) infinite;
-  }
-
   /* ---------- what the tab shows ---------- */
   .cmd-content {
     position: relative;
@@ -222,12 +204,22 @@
     background: var(--paper);
   }
 
-  .cmd-stage[data-kind="new"] .cmd-content {
+  .cmd-stage[data-kind="blank"] .cmd-content {
     background: none;
   }
 
   .cmd-stage[data-arrive] .cmd-content {
-    animation: cmd-slide-up 460ms var(--mech) 180ms both;
+    animation: cmd-slide-up var(--travel) var(--mech) both;
+  }
+
+  /* A placeholder for what is loading stays away while the tab arrives: the surface rises quiet, and what has come by then is the first thing on it. */
+  .cmd-wait {
+    transition: opacity var(--fast) var(--ease);
+  }
+
+  .cmd-stage[data-arrive] .cmd-wait {
+    opacity: 0;
+    transition: none;
   }
 
   @keyframes cmd-slide-up {
@@ -264,7 +256,9 @@
     transition: none;
   }
 
+  /* On the blank page the bar only rises to make room for its list, a move of its own size, in step with the list unrolling. */
   .cmd-bar[data-place="hero"] {
+    transition-duration: var(--cmd-move), var(--cmd-move), var(--cmd-move), var(--cmd-move), var(--cmd-move), var(--cmd-move), var(--cmd-move), var(--slow), var(--slow), var(--slow);
     border-color: var(--glass-border);
     border-top: 3px solid var(--sage-deep);
     border-radius: 8px;
@@ -292,6 +286,14 @@
 
   .cmd-bar[data-off] {
     opacity: 0.55;
+  }
+
+  /* Nothing in the bar or its sheet draws a focus ring or box, by pointer or by keyboard: the caret, the cursor row and the sheet's own edge say where the keyboard is. */
+  .cmd-bar,
+  .cmd-bar *,
+  .cmd-sheet,
+  .cmd-sheet * {
+    outline: none !important;
   }
 
   /* The key: what kind of tab the bar makes, which is also the `:verb`. */
@@ -366,11 +368,11 @@
   }
 
   .cmd-roll > [data-flap="out"] {
-    animation: cmd-flap-out 200ms var(--mech) both;
+    animation: cmd-flap-out var(--cmd-move) var(--mech) both;
   }
 
   .cmd-roll > [data-flap="in"] {
-    animation: cmd-flap-in 240ms var(--snap) 70ms both;
+    animation: cmd-flap-in var(--cmd-move) var(--mech) both;
   }
 
   @keyframes cmd-flap-out {
@@ -395,16 +397,21 @@
     font-weight: 500;
     letter-spacing: -0.01em;
     opacity: 0;
+    /* Going, the word's room closes as fast as the word fades, so the key is never an empty box. */
     transition:
-      max-width 260ms var(--mech),
-      opacity 200ms var(--ease),
-      margin 260ms var(--mech);
+      max-width var(--cmd-fade) var(--ease),
+      opacity var(--cmd-fade) var(--ease),
+      margin var(--cmd-fade) var(--ease);
   }
 
   .cmd-bar[data-verb] .cmd-verb {
     max-width: 78px;
     margin-left: 7px;
     opacity: 1;
+    transition:
+      max-width var(--cmd-move) var(--mech),
+      opacity var(--cmd-fade) var(--ease),
+      margin var(--cmd-move) var(--mech);
   }
 
   .cmd-chev {
@@ -414,8 +421,8 @@
     color: var(--ink-faint);
     opacity: 0;
     transition:
-      width 260ms var(--mech),
-      opacity 200ms var(--ease);
+      width var(--cmd-move) var(--mech),
+      opacity var(--cmd-fade) var(--ease);
   }
 
   .cmd-bar[data-verb] .cmd-chev,
@@ -476,7 +483,6 @@
     min-width: 0;
     align-items: center;
     overflow: hidden;
-    transition: opacity 160ms var(--ease);
   }
 
   .cmd-bar[data-place="dock"]:not([data-focus]) input {
@@ -545,22 +551,34 @@
     font-size: 12px;
   }
 
-  /* The grammar, said once under the idle bar. */
+  /*
+   * The grammar, said once under the idle bar. The line is the bar's own: it hangs from the bar's lower edge, which clips it, so it comes out from under the bar and goes back in under it,
+   * and wherever the bar is put the line is there with it.
+   */
   .cmd-teach {
     position: absolute;
+    top: 100%;
     right: 0;
     left: 0;
-    z-index: 5;
+    z-index: 0;
+    overflow: hidden;
+    padding-top: 22px;
+    pointer-events: none;
+  }
+
+  .cmd-teach p {
     display: flex;
     justify-content: center;
     gap: 22px;
+    margin: 0;
+    padding-bottom: 4px;
     color: var(--ink-muted);
     font-size: 12.5px;
     opacity: 0;
-    pointer-events: none;
+    transform: translateY(calc(-100% - 22px));
     transition:
-      opacity 260ms var(--ease),
-      top var(--travel) var(--mech);
+      transform var(--cmd-move) var(--mech),
+      opacity var(--cmd-fade) var(--ease);
   }
 
   .cmd-teach span {
@@ -569,9 +587,47 @@
     gap: 7px;
   }
 
-  .cmd-stage[data-kind="new"][data-idle] .cmd-teach {
+  .cmd-teach[data-shown] p {
     opacity: 1;
-    transition-delay: 240ms;
+    transform: none;
+    transition:
+      transform var(--cmd-move) var(--mech),
+      opacity var(--cmd-fade) var(--ease);
+  }
+
+  /*
+   * The bar's one progress line, along its lower edge: a page loading, dadi being asked or still reading the files. It fills from the left and completes, then goes. `--progress-step` is the
+   * time between two readings of how far along it is (PROGRESS.stepMs), which the fill takes to move from one to the next, and `--progress-done` how long a full line stays (PROGRESS.doneMs).
+   */
+  .cmd-progress {
+    --progress-step: 200ms;
+    --progress-done: 360ms;
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    left: -1px;
+    z-index: 3;
+    height: 2px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .cmd-progress i {
+    position: absolute;
+    inset: 0;
+    border-radius: 0 1px 1px 0;
+    background: var(--sage-deep);
+    transform-origin: left;
+    transition: transform var(--progress-step) linear;
+  }
+
+  .cmd-progress[data-done] {
+    opacity: 0;
+    transition: opacity calc(var(--progress-done) - var(--cmd-fade)) var(--ease) var(--cmd-fade);
+  }
+
+  .cmd-progress[data-done] i {
+    transition: transform var(--cmd-fade) var(--ease);
   }
 
   .cmd-kbd {
@@ -607,18 +663,28 @@
     color: var(--ink);
     font-size: 14px;
     white-space: nowrap;
-    clip-path: inset(0 -80px 100% -80px);
+    /*
+     * It comes out from under the bar and goes back in under it, as one sheet with its own lower edge and shadow: it is moved up by its height and clipped by as much from its top,
+     * and the two change together, so the clip stays on the bar's lower edge the whole way and nothing is ever cut across the list.
+     */
+    clip-path: inset(100% -80px -90px -80px);
+    transform: translateY(-100%);
     opacity: 0;
     pointer-events: none;
     transition:
-      clip-path 260ms var(--mech),
-      opacity 100ms var(--ease);
+      clip-path var(--cmd-move) var(--mech),
+      transform var(--cmd-move) var(--mech),
+      opacity 0s linear var(--cmd-move);
   }
 
   .cmd-sheet[data-open] {
     clip-path: inset(0 -80px -90px -80px);
+    transform: none;
     opacity: 1;
     pointer-events: auto;
+    transition:
+      clip-path var(--cmd-move) var(--mech),
+      transform var(--cmd-move) var(--mech);
   }
 
   .cmd-bar[data-place="dock"] .cmd-sheet,
@@ -638,6 +704,7 @@
     border-top: 3px solid var(--sage-deep);
     border-radius: 8px;
     clip-path: inset(100% -80px -90px -80px);
+    transform: none;
   }
 
   .cmd-sheet[data-up][data-open] {
@@ -653,6 +720,7 @@
     overflow: hidden;
     box-shadow: none;
     clip-path: none;
+    transform: none;
     opacity: 1;
     pointer-events: auto;
     transition: none;
@@ -700,7 +768,7 @@
   }
 
   .cmd-row[data-new] {
-    animation: cmd-row-in 260ms var(--ease) both;
+    animation: cmd-row-in var(--cmd-move) var(--mech) both;
   }
 
   @keyframes cmd-row-in {
@@ -767,8 +835,8 @@
     background: var(--hl-on);
     opacity: 0;
     transition:
-      transform 130ms var(--snap),
-      opacity 120ms var(--ease);
+      transform var(--cmd-fade) var(--mech),
+      opacity var(--cmd-fade) var(--ease);
   }
 
   .cmd-cursor::before {
@@ -828,27 +896,6 @@
     gap: 5px;
   }
 
-  /* dadi is being asked: a line crosses the foot until it answers. */
-  .cmd-sheet[data-pending] .cmd-foot::before {
-    content: "";
-    position: absolute;
-    top: -1px;
-    left: 0;
-    width: 22%;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, var(--sage-deep), transparent);
-    animation: cmd-scan 1100ms linear infinite;
-  }
-
-  @keyframes cmd-scan {
-    from {
-      left: -22%;
-    }
-    to {
-      left: 100%;
-    }
-  }
-
   .cmd-kind {
     display: flex;
     width: 100%;
@@ -885,9 +932,18 @@
     color: var(--sage-deep);
   }
 
+  /* Reduced motion: every part is where it ends at once. The tokens carry it, so nothing here names a part. */
   @media (prefers-reduced-motion: reduce) {
-    .cmd-stage {
+    .cmd-stage,
+    .cmd-sheet {
       --travel: 1ms;
+      --cmd-move: 1ms;
+      --cmd-fade: 1ms;
+      --cmd-step: 0ms;
+    }
+
+    .cmd-progress {
+      --progress-step: 1ms;
     }
 
     .cmd-stage *,
@@ -898,22 +954,6 @@
       animation-duration: 1ms !important;
       animation-delay: 0ms !important;
       animation-iteration-count: 1 !important;
-    }
-
-    .cmd-sheet,
-    .cmd-cursor,
-    .cmd-verb,
-    .cmd-chev {
-      transition-duration: 1ms !important;
-    }
-
-    .cmd-wall {
-      transform: none;
-      transition: opacity 140ms linear;
-    }
-
-    .cmd-loadbar::after {
-      width: 100%;
     }
   }
 }

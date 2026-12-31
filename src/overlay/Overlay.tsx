@@ -4,6 +4,8 @@ import { PAGE_CHORDS } from "../features/web/local/pageKeys";
 import { useDismiss } from "../shared/interaction/dismiss";
 import { useChords } from "../shared/interaction/shortcuts";
 import { MenuSurface } from "../shared/overlay/Menu";
+import { TooltipHost } from "../shared/overlay/Tooltip";
+import { installTooltips } from "../shared/interaction/tooltip";
 import { menuPlacement } from "../shared/overlay/AnchoredMenu";
 import type { ToastModule } from "../contexts/toasts";
 import type { Action, ActionList } from "../shared/interaction/actions";
@@ -21,10 +23,19 @@ import { onOverlaySurface, placeOverlay, readOverlaySurface, sendOverlayEvent, t
 const asActions = (rows: OverlayAction[], id: string): ActionList =>
   rows.map((row): Action | "separator" => (row === "separator" ? row : { ...row, run: () => sendOverlayEvent({ id, type: "action", action: row.id }) }));
 
+/** How close to the window's edge a surface opened at a point may come, in px. */
+const POINT_EDGE = 8;
+
 /** Where the surface goes, from its measured size: next to its anchor, or centred in the window when it has none. */
 export function placeSurface(frame: OverlayFrame, size: { width: number; height: number }): OverlayRect {
   if (frame.at !== undefined) {
     return { x: frame.at.left, y: frame.at.top, ...size };
+  }
+  if (frame.point !== undefined) {
+    const { x, y } = frame.point;
+    const flipX = x + size.width + POINT_EDGE > frame.win.width;
+    const flipY = y + size.height + POINT_EDGE > frame.win.height;
+    return { x: Math.max(POINT_EDGE, Math.round(flipX ? x - size.width : x)), y: Math.max(POINT_EDGE, Math.round(flipY ? y - size.height : y)), ...size };
   }
   if (frame.pin !== undefined) {
     return { x: Math.max(0, Math.round(frame.win.width - frame.pin.right - size.width)), y: frame.pin.bottom !== undefined ? Math.max(0, Math.round(frame.win.height - frame.pin.bottom - size.height)) : (frame.pin.top ?? 0), ...size };
@@ -34,6 +45,20 @@ export function placeSurface(frame: OverlayFrame, size: { width: number; height:
   }
   const { left, top } = menuPlacement(frame.anchor, size.height, size.width, frame.win);
   return { x: Math.round(left), y: Math.round(top), ...size };
+}
+
+/** Room kept around a menu for its tooltips, in px: above it for a glyph's, beside it for a row's. The view is that much larger than the menu and cut to what it draws. */
+const TIP_ABOVE = 40;
+const TIP_BESIDE = 236;
+
+/**
+ * The room a menu at `menu` gets for its tooltips inside a window of `win`: above it, and on the side that has it (the right first). A side the window has
+ * no room on gets none, so the tooltip goes to the other side, and with none above it drops below its glyph.
+ */
+export function tipRoom(menu: OverlayRect, win: { width: number; height: number }): { top: number; left: number; right: number } {
+  const right = win.width - (menu.x + menu.width) >= TIP_BESIDE ? TIP_BESIDE : 0;
+  const left = right === 0 && menu.x >= TIP_BESIDE ? TIP_BESIDE : 0;
+  return { top: menu.y >= TIP_ABOVE ? TIP_ABOVE : 0, left, right };
 }
 
 /** Room under the toast stack for a toast to rise from, in px; the view is that much taller and sits that much lower. */
@@ -58,7 +83,8 @@ function opacityWithin(element: Element, root: Element): number {
 
 /** The cards `root` draws (toasts, floating panels; `root` itself when it marks none), where each is in the view right now. */
 export function cardsOf(root: HTMLElement): OverlayCard[] {
-  const marked = [...root.querySelectorAll(".tst, .floating")];
+  // A tooltip is drawn outside the surface's own box, straight in the document.
+  const marked = [...root.querySelectorAll(".tst, .floating"), ...root.ownerDocument.querySelectorAll(".tooltip-bubble")];
   const outer = marked.filter((element) => !marked.some((other) => other !== element && other.contains(element)));
   return (outer.length === 0 ? [root] : outer).map((element): OverlayCard => {
     const box = element.getBoundingClientRect();
@@ -143,7 +169,17 @@ export function Overlay({ id }: { id: string }) {
         const pin = loaded.frame.pin;
         frameOf = pin === undefined ? loaded.frame : { ...loaded.frame, pin: { ...pin, bottom: Math.max(0, (pin.bottom ?? 0) - TOAST_RISE) } };
       }
-      const rect = placeSurface(frameOf, size);
+      let rect = placeSurface(frameOf, size);
+      // A menu's view is larger than the menu by the room its tooltips need; where the view is one opaque rectangle it is the menu alone and they stay inside it.
+      const menu = loaded.surface.kind === "menu" && shaped ? element.querySelector<HTMLElement>(".menu-panel") : null;
+      if (menu !== null) {
+        const inner = placeSurface(frameOf, { width: Math.ceil(menu.offsetWidth), height: Math.ceil(menu.offsetHeight) });
+        const room = tipRoom(inner, frameOf.win);
+        element.style.padding = `${room.top}px ${room.right}px 0 ${room.left}px`;
+        rect = { x: inner.x - room.left, y: inner.y - room.top, width: inner.width + room.left + room.right, height: inner.height + room.top };
+      } else {
+        element.style.padding = "";
+      }
       const cards = shaped ? cardsOf(element) : [];
       const signature = JSON.stringify([rect, cards]);
       if (signature === sent) {
@@ -173,6 +209,10 @@ export function Overlay({ id }: { id: string }) {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, loaded]);
+
+  const menuShown = loaded?.surface.kind === "menu";
+  // A menu says its shortcuts and reasons in the app's one tooltip, drawn in this view.
+  useEffect(() => (menuShown ? installTooltips() : undefined), [menuShown]);
 
   if (failure !== null) {
     return <p style={{ padding: 8, fontSize: 12 }}>{failure}</p>;
@@ -262,9 +302,10 @@ export function Overlay({ id }: { id: string }) {
   // The toast stack is anchored to the foot of its view, which only grows while it shows, so toasts stay where they are as the view makes room.
   const style: CSSProperties = surface.kind !== "toasts" ? { display: "inline-block", verticalAlign: "top" } : shaped ? { ...stack, position: "fixed", right: 0, bottom: 0, paddingBottom: TOAST_RISE } : { ...stack, display: "inline-flex", verticalAlign: "top" };
   return (
-    <div ref={box} style={style} className="overlay-surface" data-kind={surface.kind}>
-      <style>{`html,body{margin:0;overflow:hidden}${css}.overlay-surface .menu-panel{width:auto}.overlay-surface [role=menu]{max-height:none!important;overflow:visible!important}`}</style>
+    <div ref={box} style={style} className="overlay-surface" data-kind={surface.kind} onPointerDown={surface.kind === "menu" ? (event) => (event.target === event.currentTarget ? dismiss() : undefined) : undefined}>
+      <style>{`html,body{margin:0;overflow:hidden}${css}.overlay-surface .menu-panel{width:auto}.overlay-surface [role=menu]{max-height:none!important;overflow:visible!important}.tooltip-bubble{max-width:220px${shaped ? ";box-shadow:none" : ""}}`}</style>
       {body}
+      {surface.kind === "menu" ? <TooltipHost /> : null}
     </div>
   );
 }

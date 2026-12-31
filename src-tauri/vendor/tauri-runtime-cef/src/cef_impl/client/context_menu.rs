@@ -170,9 +170,240 @@ fn remove_redundant_separators(model: &MenuModel) {
   {}
 }
 
+// Thaali vendor change 9 (vendor/README.md): the application's own page menu.
+/// A page was right-clicked and did not take the click itself; the application draws the menu and answers here.
+///
+/// BRIDGE: upstream only filters Chrome's own menu. The application registers one handler here, as it does for
+/// screen sharing. Delete with the vendor. Dropping a request unanswered cancels the menu.
+pub struct ContextMenuRequest {
+  /// The label of the webview that was clicked.
+  pub label: String,
+  /// Where the pointer was, in the view's own logical pixels (a click inside a frame is given in the view's coordinates too).
+  pub x: i32,
+  pub y: i32,
+  /// The link under the pointer, or empty.
+  pub link_url: String,
+  /// The address of the image, video or audio under the pointer, or empty.
+  pub source_url: String,
+  /// `image`, `video`, `audio`, `canvas`, `file`, `plugin` or `none`.
+  pub media: &'static str,
+  /// Whether an image under the pointer has contents that can be copied.
+  pub has_image_contents: bool,
+  pub page_url: String,
+  /// The address of the frame that was clicked; the page's own for its main frame.
+  pub frame_url: String,
+  pub selection_text: String,
+  /// Whether the pointer is in something that takes text.
+  pub editable: bool,
+  /// What the field can do now: `CM_EDITFLAG_*` (undo 1, redo 2, cut 4, copy 8, paste 16, delete 32, select all 64, edit richly 256).
+  pub edit_flags: u32,
+  /// The misspelled word under the pointer and what the dictionary offers for it.
+  pub misspelled_word: String,
+  pub suggestions: Vec<String>,
+  /// Whether this webview may open DevTools.
+  pub devtools: bool,
+  callback: Option<RunContextMenuCallback>,
+  browser: Browser,
+  /// The frame that was clicked, which is the one an edit runs in.
+  frame: Option<Frame>,
+}
+
+/// An edit of the field or selection that was clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PageEdit {
+  Undo,
+  Redo,
+  Cut,
+  Copy,
+  Paste,
+  PastePlain,
+  SelectAll,
+}
+
+/// A picture as plain RGBA rows, for the clipboard.
+pub struct CopiedImage {
+  pub rgba: Vec<u8>,
+  pub width: u32,
+  pub height: u32,
+}
+
+type ImageTaker = Box<dyn Fn(Result<CopiedImage, String>) + Send + Sync>;
+
+wrap_download_image_callback! {
+  struct TakeImage {
+    done: std::sync::Arc<ImageTaker>,
+  }
+
+  impl DownloadImageCallback {
+    fn on_download_image_finished(&self, _image_url: Option<&CefString>, http_status_code: c_int, image: Option<&mut Image>) {
+      let copied = image.ok_or_else(|| format!("no picture came back (status {http_status_code})")).and_then(|image| {
+        let (mut width, mut height) = (0, 0);
+        let pixels = image
+          .as_bitmap(1.0, cef::sys::cef_color_type_t::CEF_COLOR_TYPE_RGBA_8888.into(), cef::sys::cef_alpha_type_t::CEF_ALPHA_TYPE_POSTMULTIPLIED.into(), Some(&mut width), Some(&mut height))
+          .ok_or_else(|| format!("the picture has no pixels (status {http_status_code}, empty {})", image.is_empty()))?;
+        let mut rgba = vec![0u8; pixels.size()];
+        let read = pixels.data(Some(&mut rgba), 0);
+        if width <= 0 || height <= 0 || read != rgba.len() || rgba.len() != width as usize * height as usize * 4 {
+          return Err(format!("the picture's pixels do not add up ({width}x{height}, {} bytes, {read} read)", rgba.len()));
+        }
+        Ok(CopiedImage { rgba, width: width as u32, height: height as u32 })
+      });
+      (self.done)(copied);
+    }
+  }
+}
+
+// SAFETY: the callback, the browser and the frame are only used through the methods below, which post to CEF's UI thread.
+unsafe impl Send for ContextMenuRequest {}
+
+/// What a held menu is answered with.
+enum MenuAnswer {
+  Cancel,
+  Edit(PageEdit),
+  Inspect(Point),
+  CopyImage(String, std::sync::Arc<ImageTaker>),
+  Replace(String),
+  Download(String),
+}
+
+wrap_task! {
+  struct AnswerMenuTask {
+    callback: RunContextMenuCallback,
+    browser: Browser,
+    frame: Option<Frame>,
+    answer: std::sync::Arc<MenuAnswer>,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      match &*self.answer {
+        MenuAnswer::Cancel => self.callback.cancel(),
+        // The menu is closed first: Chrome runs nothing for a menu it never drew, so what was chosen is done here, on the frame and the host.
+        MenuAnswer::Edit(edit) => {
+          self.callback.cancel();
+          if let Some(frame) = self.frame.clone().or_else(|| self.browser.focused_frame()) {
+            match edit {
+              PageEdit::Undo => frame.undo(),
+              PageEdit::Redo => frame.redo(),
+              PageEdit::Cut => frame.cut(),
+              PageEdit::Copy => frame.copy(),
+              PageEdit::Paste => frame.paste(),
+              PageEdit::PastePlain => frame.paste_and_match_style(),
+              PageEdit::SelectAll => frame.select_all(),
+            }
+          }
+        }
+        MenuAnswer::Inspect(at) => {
+          self.callback.cancel();
+          if let Some(host) = self.browser.host() {
+            host.show_dev_tools(None, None, None, Some(at));
+          }
+        }
+        MenuAnswer::CopyImage(url, done) => {
+          self.callback.cancel();
+          match self.browser.host() {
+            Some(host) => host.download_image(Some(&CefString::from(url.as_str())), 0, 0, 0, Some(&mut TakeImage::new(done.clone()))),
+            None => done(Err("the page is gone".into())),
+          }
+        }
+        MenuAnswer::Replace(word) => {
+          if let Some(host) = self.browser.host() {
+            host.replace_misspelling(Some(&CefString::from(word.as_str())));
+          }
+          self.callback.cancel();
+        }
+        MenuAnswer::Download(url) => {
+          self.callback.cancel();
+          if let Some(host) = self.browser.host() {
+            host.start_download(Some(&CefString::from(url.as_str())));
+          }
+        }
+      }
+    }
+  }
+}
+
+impl ContextMenuRequest {
+  fn answer(&mut self, answer: MenuAnswer) {
+    if let Some(callback) = self.callback.take() {
+      let mut task = AnswerMenuTask::new(callback, self.browser.clone(), self.frame.clone(), std::sync::Arc::new(answer));
+      cef::post_task(cef::sys::cef_thread_id_t::TID_UI.into(), Some(&mut task));
+    }
+  }
+
+  /// Runs an edit in the frame that was clicked.
+  pub fn edit(mut self, edit: PageEdit) {
+    self.answer(MenuAnswer::Edit(edit));
+  }
+
+  /// Opens DevTools on what was clicked. Does nothing for a webview that may not open them.
+  pub fn inspect(mut self) {
+    let at = Point { x: self.x, y: self.y };
+    self.answer(if self.devtools { MenuAnswer::Inspect(at) } else { MenuAnswer::Cancel });
+  }
+
+  /// Fetches the picture that was clicked the way the page did (its cache, its sign-in) and hands it to `done` as pixels, or says why it could not be had.
+  /// `done` runs on CEF's UI thread.
+  pub fn copy_image(mut self, done: impl Fn(Result<CopiedImage, String>) + Send + Sync + 'static) {
+    let url = self.source_url.clone();
+    self.answer(MenuAnswer::CopyImage(url, std::sync::Arc::new(Box::new(done))));
+  }
+
+  /// Replaces the misspelled word that was clicked with `word`.
+  pub fn replace_misspelling(mut self, word: &str) {
+    self.answer(MenuAnswer::Replace(word.to_string()));
+  }
+
+  /// Downloads `url` through the webview's download handler.
+  pub fn download(mut self, url: &str) {
+    self.answer(MenuAnswer::Download(url.to_string()));
+  }
+
+  /// Closes the menu with nothing chosen.
+  pub fn cancel(mut self) {
+    self.answer(MenuAnswer::Cancel);
+  }
+}
+
+impl Drop for ContextMenuRequest {
+  fn drop(&mut self) {
+    self.answer(MenuAnswer::Cancel);
+  }
+}
+
+struct AppMenu {
+  owns: Box<dyn Fn(&str) -> bool + Send + Sync>,
+  handler: Box<dyn Fn(ContextMenuRequest) + Send + Sync>,
+}
+
+static APP_MENU: OnceLock<AppMenu> = OnceLock::new();
+
+/// Registers the application's page menu: `handler` gets every right click Chrome would have shown its own menu for, in the
+/// webviews whose label `owns` accepts. It runs on CEF's UI thread and must return promptly. Later calls are ignored.
+pub fn set_context_menu_handler(owns: impl Fn(&str) -> bool + Send + Sync + 'static, handler: impl Fn(ContextMenuRequest) + Send + Sync + 'static) {
+  let _ = APP_MENU.set(AppMenu { owns: Box::new(owns), handler: Box::new(handler) });
+}
+
+fn media_name(media: ContextMenuMediaType) -> &'static str {
+  use cef::sys::cef_context_menu_media_type_t as M;
+  let raw: M = media.into();
+  match raw {
+    M::CM_MEDIATYPE_IMAGE => "image",
+    M::CM_MEDIATYPE_VIDEO => "video",
+    M::CM_MEDIATYPE_AUDIO => "audio",
+    M::CM_MEDIATYPE_CANVAS => "canvas",
+    M::CM_MEDIATYPE_FILE => "file",
+    M::CM_MEDIATYPE_PLUGIN => "plugin",
+    _ => "none",
+  }
+}
+
 wrap_context_menu_handler! {
   pub struct TauriCefContextMenuHandler {
     devtools_enabled: bool,
+    // Thaali vendor change 9: which webview this is, and which browser is its own.
+    label: String,
+    frame_navigation_state: crate::FrameNavigationState,
   }
 
   impl ContextMenuHandler {
@@ -186,6 +417,11 @@ wrap_context_menu_handler! {
       let Some(model) = model else {
         return;
       };
+
+      // Thaali vendor change 9: a menu the application draws is never shown, and an emptied model would not be offered to it.
+      if self.app_menu(_browser.as_deref()).is_some() {
+        return;
+      }
 
       // Removing a command this menu does not carry is a no-op, so the whole
       // policy can be applied to every menu without first asking `params` which
@@ -205,5 +441,56 @@ wrap_context_menu_handler! {
       // An empty model is left empty on purpose: CEF then shows no menu at all,
       // which is the right outcome for a menu with nothing in it.
     }
+
+    // Thaali vendor change 9 (vendor/README.md): the application's own page menu.
+    fn run_context_menu(
+      &self,
+      browser: Option<&mut Browser>,
+      frame: Option<&mut Frame>,
+      params: Option<&mut ContextMenuParams>,
+      _model: Option<&mut MenuModel>,
+      callback: Option<&mut RunContextMenuCallback>,
+    ) -> c_int {
+      let Some(app) = self.app_menu(browser.as_deref()) else {
+        return 0;
+      };
+      let (Some(browser), Some(params), Some(callback)) = (browser, params, callback) else {
+        return 0;
+      };
+      let text = |value: CefStringUserfree| CefString::from(&value).to_string();
+      let mut suggestions = CefStringList::new();
+      params.dictionary_suggestions(Some(&mut suggestions));
+      let edit: cef::sys::cef_context_menu_edit_state_flags_t = params.edit_state_flags().into();
+      (app.handler)(ContextMenuRequest {
+        label: self.label.clone(),
+        x: params.xcoord(),
+        y: params.ycoord(),
+        link_url: text(params.unfiltered_link_url()),
+        source_url: text(params.source_url()),
+        media: media_name(params.media_type()),
+        has_image_contents: params.has_image_contents() != 0,
+        page_url: text(params.page_url()),
+        frame_url: text(params.frame_url()),
+        selection_text: text(params.selection_text()),
+        editable: params.is_editable() != 0,
+        edit_flags: edit.0 as u32,
+        misspelled_word: text(params.misspelled_word()),
+        suggestions: suggestions.into_iter().filter(|word| !word.is_empty()).collect(),
+        devtools: self.devtools_enabled,
+        callback: Some(callback.clone()),
+        browser: browser.clone(),
+        frame: frame.map(|frame| frame.clone()),
+      });
+      1
+    }
+  }
+}
+
+impl TauriCefContextMenuHandler {
+  /// The application's menu, when it is registered and takes this webview's own browser (never a popup's or a DevTools window's).
+  fn app_menu(&self, browser: Option<&Browser>) -> Option<&'static AppMenu> {
+    let app = APP_MENU.get()?;
+    let own = browser.is_some_and(|browser| browser.is_popup() == 0 && self.frame_navigation_state.has_browser_id(browser.identifier()));
+    (own && (app.owns)(&self.label)).then_some(app)
   }
 }

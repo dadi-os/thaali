@@ -92,9 +92,9 @@ export function messageActions(message: ChatMessage, target: Element | null = nu
   return [
     ...part,
     ...(part.length === 0 ? [] : ["separator" as const]),
-    { id: "message.reply", label: "Reply", icon: "reply", disabledReason: empty, run: () => requestReply(message) },
+    { id: "message.reply", label: "Reply", icon: "reply", quick: true, disabledReason: empty, run: () => requestReply(message) },
     "separator",
-    { id: "message.copy", label: "Copy text", icon: "copy", disabledReason: empty, run: () => copyText(plainText(message.content)) },
+    { id: "message.copy", label: "Copy text", icon: "copy", quick: true, disabledReason: empty, run: () => copyText(plainText(message.content)) },
     { id: "message.copy-markdown", label: "Copy markdown", icon: "doc", disabledReason: empty, run: () => copyText(message.content) },
   ];
 }

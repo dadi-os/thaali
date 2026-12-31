@@ -33,14 +33,43 @@ describe("the web outbox", () => {
     expect(box.pending).toBe(0);
   });
 
-  it("sends a new tab's create before what it became, and shows it as that until the box has heard", async () => {
+  it("sends a tab's create before what it was turned into, and shows it as that until the box has heard", async () => {
     const shown = { id: "t", kind: "terminal" } as NasWebTab;
     const { deps, box } = make(async () => undefined);
-    box.enqueue({ kind: "create", id: "t", workspace: "w", body: { id: "t", kind: "new" }, tab: { id: "t", kind: "new" } as NasWebTab }, "open a new tab");
+    box.enqueue({ kind: "create", id: "t", workspace: "w", body: { id: "t", url: "https://a.example/" }, tab: { id: "t", kind: "web" } as NasWebTab }, "open the tab");
     box.enqueue({ kind: "become", id: "t", body: { kind: "terminal" }, tab: shown }, "open that");
     expect(box.shown().map((op) => op.kind)).toEqual(["create", "become"]);
     await flush();
     expect(deps.send.mock.calls.map(([op]) => op.kind)).toEqual(["create", "become"]);
+    expect(box.shown()).toEqual([]);
+  });
+
+  it("never saves or restores leave to end a running command", async () => {
+    const forced = { kind: "become", id: "t", body: { kind: "file", path: "file:///a" }, tab: { id: "t" }, endRunning: true } as unknown as OutboxOp;
+    const storage = memory();
+    const waiting = new Outbox({ ...make(() => new Promise(() => undefined)).deps, storage });
+    waiting.enqueue(forced, "open that");
+    expect(storage.getItem("thaali.webOutbox")).not.toContain("endRunning");
+
+    storage.setItem("thaali.webOutbox", JSON.stringify([{ op: forced, label: "open that" }]));
+    const { deps } = make(async () => undefined);
+    new Outbox({ ...deps, storage });
+    await flush();
+    expect(deps.send).toHaveBeenCalledOnce();
+    expect(deps.send.mock.calls[0]![0]).not.toHaveProperty("endRunning");
+  });
+
+  it("forgets a refused change that is dropped, so Retry does not send it again", async () => {
+    const { deps, box } = make(async () => {
+      throw refused(409);
+    });
+    const op: OutboxOp = { kind: "become", id: "t", body: { kind: "terminal" }, tab: { id: "t", kind: "terminal" } as NasWebTab };
+    box.enqueue(op, "open that", undefined, () => (box.drop(op), true));
+    await flush();
+    box.retry();
+    await flush();
+    expect(deps.send).toHaveBeenCalledOnce();
+    expect(deps.failed).not.toHaveBeenCalled();
     expect(box.shown()).toEqual([]);
   });
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, usePresence } from "motion/react";
-import { BREATH_S, EASE, FAST_S, SLOW_S } from "../../../shared/motion";
+import { EASE, FAST_S, SLOW_S } from "../../../shared/motion";
 import { logLine } from "../../../shared/lib/log";
 import { setOpenTab } from "../../../contexts/webTab";
 import { pushToast } from "../../../contexts/toasts";
@@ -20,18 +20,23 @@ import { failureWords, useWebActions } from "../data/useWebActions";
 import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITIVE_SCRIPT, snapshotOf, snapshotVersion, subscribeSnapshots } from "./snapshots";
 import { TabMark } from "../sidebar";
 import { StageUnder, useStage, useStageHost, type SheetOver } from "../command/stage";
-import { identityMark, WebHead } from "../command/WebHead";
+import { WebHead } from "../command/WebHead";
 import { overlaysAvailable } from "../../../shared/desktop/overlay";
-import { menuActions, type ViewerActionDeps } from "../viewer/viewerActions";
+import { menuActions, pageRows, type ViewerActionDeps } from "../viewer/viewerActions";
 import { folderIdOf, isSystemOwned, tabName, siblingsOf, visualTabs } from "../tree";
 import { describeActions, useOverlay } from "./useOverlay";
 import { useFill } from "./useFill";
 import { countScript, FindBar } from "./bars";
-import { neighbourAfterClose } from "../paging";
+import { neighbourAfterClose, placeAfterOpener } from "../paging";
+import { getSearchEngine, SEARCH_ENGINES } from "../address";
+import { copyText } from "../../../shared/desktop/clipboard";
+import { note } from "../../../contexts/note";
+import { contextMenuWidth } from "../../../shared/overlay/ContextMenuHost";
+import { pageMenuActions } from "./pageMenu";
 import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
 import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
-import { askOf, clearAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { askOf, clearAsk, clearPageMenu, pageMenuAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -42,12 +47,15 @@ function measure(element: HTMLElement): PageRect {
 /** The workspace each page lit from this viewer was opened in, which is the profile it runs in. */
 const openedIn = new Map<string, string>();
 
+/** How long a page menu's opening and closing are given to settle, in ms: a dismissal that belongs to the surface before it has landed, and the row chosen has reported. */
+const PAGE_MENU_SETTLE_MS = 200;
+
 /**
  * A tab whose page runs on this device. The toolbar is the same one a box tab has; below it is the slot the native page is laid over. Opening the tab lights it
  * (the page starts here, in the tab's workspace profile); leaving hides the page but keeps it running. The region reports its rect whenever it moves or resizes.
  *
  * One instance serves every local tab in turn. Choosing a tab shows that tab at once: the slot draws its kept picture (or, for a tab never pictured, its mark
- * over a quiet progress line) on the frame of the click, and the one command sent (`show` for a running page, `open` for one that must load) has the engine
+ * while the bar's line runs) on the frame of the click, and the one command sent (`show` for a running page, `open` for one that must load) has the engine
  * take the page that was there off at once. The page left is never on screen after the click. The arriving page is put over its picture once it has drawn,
  * fading in where the platform can. The slot's own drawing cross-fades from one tab to the next and waits on nothing.
  *
@@ -85,6 +93,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const engineState = warmOf(pointer.workspace_id)?.engine;
   const shownFailure = failure ?? openFailure(pointer.id) ?? (engineState?.state === "failed" ? engineState.message : null);
   const ask = askOf(pointer.id);
+  /** The right click this tab's page is waiting on a menu for. */
+  const clicked = pageMenuAsk()?.tab === pointer.id ? pageMenuAsk() : null;
+  /** The right click the engine has been answered for, so closing its menu does not answer it again. */
+  const answeredClick = useRef<number | null>(null);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, getFullscreen);
   const taken = takesWindow(fullscreen, pointer.id);
   const allowed = barAllowed(fullscreen, pointer.id);
@@ -141,7 +153,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     address: tab.url === "about:blank" ? "" : tab.url,
     go: (to) => (to.kind === "web" ? engine.control(tab.id, { op: "navigate", url: to.url }).catch((error) => pushToast({ key: "web-navigate", tone: "error", title: "Couldn’t do that", body: failureWords(error) })) : undefined),
     onEditing: setTyping,
-    mark: identityMark(tab.url),
+    // Loading, or still being put on screen: the bar's line says so. A page that could not be opened is not on its way.
+    loading: tab.loading || (!ready && failure === null),
+    loaded: litPage(pointer.id)?.progress ?? null,
     over,
   });
   // The bar gave the keyboard up (Enter, Escape, a row chosen in the sheet's own view, which had taken it): it goes back to the page, or to the app when another field of the app is being typed in.
@@ -441,7 +455,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     );
   const pageActions: ActionList = [
     "separator",
-    { id: "find", label: "Find in page", icon: "search", shortcut: "mod+f", run: () => setFinding(true) },
+    { id: "find", label: "Find in page", icon: "search", quick: true, shortcut: "mod+f", run: () => setFinding(true) },
     { id: "fill", label: "Fill from Chaavi", icon: "key", shortcut: "mod+\\", disabledReason: tab.state === "live" ? undefined : "The page is not open yet", run: fill.raise },
     { id: "print", label: "Print", icon: "download", run: () => void control({ op: "print" }) },
     { id: "site-permissions", label: "Site permissions", icon: "shield", run: () => setSitePermissions(true) },
@@ -530,17 +544,69 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useEffect(() => () => closePrompt(permissionKey(pointer.id)), [pointer.id]);
 
   const menuList: ActionList = [...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions];
+  // A right click in the page: the click is the engine's to hold until its menu closes, and the menu goes when the page moves on or another surface opens.
+  useEffect(() => {
+    if (clicked === null) {
+      return undefined;
+    }
+    const { id } = clicked;
+    setMenu(null);
+    setDownloadsAt(null);
+    setSitePermissions(false);
+    if (fill.state !== null) {
+      fill.dismiss();
+    }
+    return () => {
+      clearPageMenu(id);
+      // After the row that was chosen has had its turn: its report follows the menu's dismissal.
+      setTimeout(() => {
+        if (answeredClick.current !== id) {
+          void engine.answerPageMenu(id, { op: "cancel" }).catch(() => undefined);
+        }
+      }, PAGE_MENU_SETTLE_MS);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clicked?.id, tab.url]);
+  const openBeside = (url: string) =>
+    void actions.createTab(tab.workspace_id, url, placeAfterOpener(tab)).then(
+      (created) => setOpenTab(created.id),
+      (error) => pushToast({ key: "web-popup", tone: "error", title: "Couldn’t open the link", body: failureWords(error) }),
+    );
+  const clickedList: ActionList =
+    clicked === null
+      ? []
+      : pageMenuActions(clicked, {
+          page: [...pageRows(tab, deps), "separator", ...pageActions.filter((entry) => entry !== "separator" && (entry.id === "find" || entry.id === "print"))],
+          searchName: SEARCH_ENGINES[getSearchEngine()].name,
+          open: openBeside,
+          copy: (text, said) => void copyText(text).then(() => note(said), (error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t copy that", body: failureWords(error) })),
+          search: (text) => openBeside(SEARCH_ENGINES[getSearchEngine()].url + encodeURIComponent(text)),
+          engine: (answer) => {
+            answeredClick.current = clicked.id;
+            void engine.answerPageMenu(clicked.id, answer).catch((error) => pushToast({ key: "web-local", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
+          },
+          fill: tab.state === "live" ? fill.raise : undefined,
+        });
   useEffect(() => {
     const failed = (error: unknown) => pushToast({ key: "web-overlay", tone: "error", title: "Couldn’t open that", body: failureWords(error) });
     if (asked !== null) {
       return;
     }
-    if (menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions) {
+    if (clicked !== null || menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions) {
       surfaced.current = true;
     }
-    if (menu !== null) {
+    if (clicked !== null) {
+      const { rows, run } = describeActions(clickedList);
+      const box = region.current?.getBoundingClientRect() ?? new DOMRect(0, 0, 0, 0);
+      const arrived = performance.now();
+      // The press that asked for this menu also took the keyboard from the surface before it, whose dismissal may land after this one opens: that one is not this menu's.
+      const dismiss = () => (performance.now() - arrived < PAGE_MENU_SETTLE_MS ? undefined : clearPageMenu(clicked.id));
+      // Put away first, so the view is shown anew and takes the keyboard for the arrow keys even when a menu was already up.
+      void overlay.close().catch(() => undefined);
+      void overlay.open({ kind: "menu", actions: rows, width: contextMenuWidth(clickedList) }, null, { action: run, dismiss }, undefined, undefined, { x: box.left + clicked.x, y: box.top + clicked.y }).catch(failed);
+    } else if (menu !== null) {
       const { rows, run } = describeActions(menuList);
-      void overlay.open({ kind: "menu", actions: rows, width: 220 }, menu, { action: run, dismiss: () => setMenu(null) }).catch(failed);
+      void overlay.open({ kind: "menu", actions: rows, width: Math.max(220, contextMenuWidth(menuList)) }, menu, { action: run, dismiss: () => setMenu(null) }).catch(failed);
     } else if (downloadsAt !== null) {
       const { rows, run } = describeActions(
         localDownloads().map((download) => ({
@@ -576,7 +642,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menu, downloadsAt, fill.state, sitePermissions, asked === null]);
+  }, [clicked?.id, menu, downloadsAt, fill.state, sitePermissions, asked === null]);
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
@@ -616,7 +682,7 @@ const SLOT_IN = { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opac
 
 /**
  * What fills the page's slot before and under the native view, one layer per tab: the last picture of the page when there is one, else (until the page is on
- * screen) the tab's mark and name over a quiet progress line, on the ground the rest of the app has, so the slot is never empty and never flashes. A tab
+ * screen) the tab's mark and name (the bar's line says it is on its way), on the ground the rest of the app has, so the slot is never empty and never flashes. A tab
  * chosen cross-fades in over the one before; the picture does not move, because the page arrives exactly over it.
  */
 function PageSlot({ picture, ready, tab }: { picture: string | undefined; ready: boolean; tab: NasWebTab }) {
@@ -629,9 +695,6 @@ function PageSlot({ picture, ready, tab }: { picture: string | undefined; ready:
           <motion.div data-page-picture="" data-waiting="" className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
             <TabMark tab={tab} size={28} />
             <span className="max-w-[60%] truncate text-[13px]">{tabName(tab)}</span>
-            <span className="relative h-[2px] w-24 overflow-hidden rounded-full" style={{ background: "var(--rule)" }}>
-              <motion.span className="absolute inset-y-0 left-0 w-1/3 rounded-full" style={{ background: "var(--sage-text)" }} animate={{ x: ["-100%", "300%"], opacity: [0.35, 1, 0.35] }} transition={{ duration: BREATH_S / 2, ease: "easeInOut", repeat: Infinity }} />
-            </span>
           </motion.div>
         )}
       </motion.div>

@@ -1,4 +1,4 @@
-import { BOX_HOME, ancestorsOf, parentPath } from "../../../../shared/lib/content/fileLink";
+import { BOX_HOME, ancestorsOf, baseName, parentPath } from "../../../../shared/lib/content/fileLink";
 import type { NasFileEntry } from "../../../../types/nas";
 import type { FileTarget } from "../target";
 
@@ -9,6 +9,19 @@ export function rootOf(target: FileTarget): string {
   }
   const root = parentPath(target.path);
   return root === BOX_HOME || root.startsWith(`${BOX_HOME}/`) ? root : BOX_HOME;
+}
+
+/** The folders from the root down to `path`, each with its path: the address's links. */
+export function crumbs(root: string, path: string): Array<{ name: string; path: string }> {
+  const out = [{ name: baseName(root), path: root }];
+  if (path !== root && path.startsWith(`${root}/`)) {
+    let at = root;
+    for (const part of path.slice(root.length + 1).split("/")) {
+      at = `${at}/${part}`;
+      out.push({ name: part, path: at });
+    }
+  }
+  return out;
 }
 
 /** A folder's listing as the tree holds it. */

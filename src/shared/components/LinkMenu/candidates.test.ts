@@ -14,7 +14,6 @@ const sources: LinkSources = {
     page("t1", "Course schedule", "https://msu.example/cse-431/schedule", "2026-12-24T08:00:00Z"),
     page("t2", "Linear", "https://linear.app/", "2026-12-24T09:00:00Z"),
     page("blank", "", "about:blank", "2026-12-24T10:00:00Z"),
-    { ...page("n1", "", "", "2026-12-24T12:00:00Z"), kind: "new" },
     { ...page("s1", "Helper", "", "2026-12-24T11:00:00Z"), kind: "session" },
     { ...page("term", "Terminal", "", "2026-12-23T00:00:00Z"), kind: "terminal" },
   ],
@@ -31,8 +30,8 @@ describe("linkCandidates", () => {
     expect(rows.slice(14, 17).map((row) => row.key)).toEqual(["tab:t2", "tab:t1", "tab:term"]);
   });
 
-  it("never offers a retired agent, a new tab, a blank page or a helper's session", () => {
-    for (const key of ["agent:old-one", "tab:n1", "tab:blank", "tab:s1"]) {
+  it("never offers a retired agent, a tab on an empty page or a helper's session", () => {
+    for (const key of ["agent:old-one", "tab:blank", "tab:s1"]) {
       expect(keys("")).not.toContain(key);
     }
     expect(keys("old")).toEqual([]);

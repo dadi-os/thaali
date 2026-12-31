@@ -3,9 +3,9 @@ import { clearOf } from "./avoid";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "motion/react";
-import { tidyActions, type ActionList } from "../interaction/actions";
+import type { ActionList } from "../interaction/actions";
 import { useDismiss } from "../interaction/dismiss";
-import { MenuSurface } from "./Menu";
+import { MenuSurface, menuHeight } from "./Menu";
 
 /** Props of {@link AnchoredMenu}. */
 export type AnchoredMenuProps = {
@@ -21,11 +21,9 @@ export type AnchoredMenuProps = {
   width?: number;
 };
 
-/** The gap between the anchor and the panel, the room kept from the window's edge, and the height of one row plus the panel's padding, in px. */
+/** The gap between the anchor and the panel, and the room kept from the window's edge, in px. */
 const GAP = 6;
 const EDGE = 8;
-const ROW = 36;
-const PAD = 10;
 /** The room a header takes above the rows, to place the panel before it has been measured. */
 const HEADER = 64;
 
@@ -58,7 +56,7 @@ export function AnchoredMenu({ actions, anchor, onClose, header, width = 220 }: 
     };
   }, [open, onClose]);
 
-  const height = tidyActions(actions).length * ROW + PAD + (header === undefined ? 0 : HEADER);
+  const height = menuHeight(actions) + (header === undefined ? 0 : HEADER);
   const { flip, left, top } = anchor === null ? { flip: false, left: 0, top: 0 } : menuPlacement(anchor, height, width, { width: window.innerWidth, height: window.innerHeight }, getPageLayer() === null ? [] : [getPageLayer()!]);
 
   return createPortal(

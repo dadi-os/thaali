@@ -56,7 +56,7 @@ export type NasWebTabCreate = {
   after?: string;
   where?: "box" | "local";
   folder_id?: string;
-  kind?: "file" | "terminal" | "session" | "new";
+  kind?: "file" | "terminal" | "session";
   path?: string;
   title?: string;
   /** `terminal`: where the shell starts; the box chooses the terminal's own id. */
@@ -65,7 +65,7 @@ export type NasWebTabCreate = {
   task_id?: string;
 };
 
-/** What a new tab becomes, in place: a page (`where` left out is a page on the box), a file or folder by its `file://` link (a folder's ends in a slash), or a shell in `cwd` (left out, the home). */
+/** What a tab is made as, or turned into in place: a page (`where` left out is a page on the box), a file or folder by its `file://` link (a folder's ends in a slash), or a shell in `cwd` (left out, the home). */
 export type NasWebTabTarget = { kind: "web"; url: string; where?: "box" | "local" } | { kind: "file"; path: string; title?: string } | { kind: "terminal"; cwd?: string; title?: string };
 
 /** What a folder is created with: a client-made `f-` and 8 hex digits id makes a retried create one folder. */
@@ -130,9 +130,12 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("POST", `/web/workspaces/${encodeURIComponent(workspace)}/tabs`, body);
     },
 
-    /** POST /web/tabs/:id/become — turns a new tab into a page, file or terminal under the same id and in the same place. Already that kind, it is returned as it is; another kind answers `tab_not_new` (409). */
-    become(id: string, target: NasWebTabTarget): Promise<NasWebTab> {
-      return call("POST", `/web/tabs/${encodeURIComponent(id)}/become`, target);
+    /**
+     * POST /web/tabs/:id/become — turns a tab of his into a page, file or terminal under the same id and in the same place, pin and folder. The box makes the new content first and ends the old
+     * (a shell, a page it ran) only once that worked. Already that kind, it is returned as it is. A shell that is running something answers `terminal_busy` (409) unless `endRunning`, which ends it.
+     */
+    become(id: string, target: NasWebTabTarget, endRunning = false): Promise<NasWebTab> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/become`, endRunning ? { ...target, end_running: true } : target);
     },
 
     /** PATCH /web/tabs/:id — pin, unpin or reposition a tab in its workspace. */

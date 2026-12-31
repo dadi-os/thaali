@@ -9,8 +9,8 @@ import { Outbox, type OutboxOp } from "./outbox";
 /** The workspaces the box has answered for, by the temporary id they were shown under until the queue's `done` reads them. */
 export const createdWorkspaces = new Map<string, NasWebWorkspace>();
 
-/** The box tabs a move reopened under a new id, by the id they were shown under until the queue's `done` reads them. */
-export const reopenedTabs = new Map<string, NasWebTab>();
+/** The box tabs a move reopened, by their new id, with the id each had until then (`was`), kept until the queue's `done` reads them. */
+export const reopenedTabs = new Map<string, { was: string; tab: NasWebTab }>();
 
 /** The id each box tab a move reopened was given, by the id it had before. */
 const renamed = new Map<string, string>();
@@ -53,7 +53,9 @@ const send = (op: OutboxOp): Promise<unknown> => {
     case "move":
       return nas.web.moveTab(op.id, op.body).then((moved) => {
         if (moved.reopened === true && moved.tab.id !== op.id) {
-          reopenedTabs.set(op.id, moved.tab);
+          reopenedTabs.set(moved.tab.id, { was: op.id, tab: moved.tab });
+          // The id just given is the tab's latest, whatever it may have named before.
+          renamed.delete(moved.tab.id);
           renamed.set(op.id, moved.tab.id);
           webOutbox.retarget(op.id, moved.tab.id);
         }

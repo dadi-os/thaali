@@ -43,13 +43,13 @@ vi.mock("motion/react", async (original) => {
 });
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
-import { setBrowserEngine, type BrowserEngine } from "../../../shared/desktop/browser";
+import { setBrowserEngine, type BrowserEngine, type BrowserEvent } from "../../../shared/desktop/browser";
 
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true }));
 import { LocalViewer } from "./LocalViewer";
 import { TabStage } from "../command/stage";
-import { applyBrowserEvent, litPage, resetLocal } from "./store";
-import { openOverlay } from "../../../shared/desktop/overlay";
+import { applyBrowserEvent, litPage, pageMenuAsk, resetLocal } from "./store";
+import { closeOverlay, openOverlay } from "../../../shared/desktop/overlay";
 
 const calls: string[] = [];
 const engine: BrowserEngine = {
@@ -68,6 +68,7 @@ const engine: BrowserEngine = {
   loginMatches: async () => null,
   setMuted: async () => undefined,
   answerDisplay: async (id, share) => void calls.push(`display ${id} ${share}`),
+  answerPageMenu: async (id, answer) => void calls.push(`page-menu ${id} ${JSON.stringify(answer)}`),
   dropLogin: async () => undefined,
   answerPasskey: async () => undefined,
   makePasskey: async () => undefined,
@@ -132,6 +133,53 @@ describe("LocalViewer", () => {
       await new Promise((resolve) => setTimeout(resolve, 5));
     });
     expect(pages()).toEqual(["close t1", "open t1 v https://a.example/"]);
+  });
+
+  const click = { kind: "page_menu", id: 3, tab: "t1", x: 40, y: 60, link: "https://b.example/x", media: "none", source: "", has_image: false, selection: "", editable: false, edit: 0, misspelled: "", suggestions: [], page_url: "https://a.example/", frame_url: "https://a.example/", inspect: false } satisfies BrowserEvent;
+  const menus = () => vi.mocked(openOverlay).mock.calls.filter(([, surface]) => surface.kind === "menu");
+  const lastMenu = () => menus()[menus().length - 1]!;
+
+  it("draws the app's menu at the pointer for a right click in the page, with the rows of what was clicked", async () => {
+    await mount();
+    vi.mocked(openOverlay).mockClear();
+    await act(async () => applyBrowserEvent(click));
+    const [, surface, frame] = lastMenu();
+    expect(surface.kind === "menu" && surface.actions.map((entry) => (entry === "separator" ? "-" : entry.id))).toEqual(["open-link", "copy-link"]);
+    const slot = host.querySelector("[data-local-page]")!.getBoundingClientRect();
+    expect(frame.point).toEqual({ x: slot.left + 40, y: slot.top + 60 });
+    expect(calls.some((call) => call.startsWith("page-menu"))).toBe(false);
+  });
+
+  it("puts the menu away when the page is scrolled, and lets the engine go of the click", async () => {
+    await mount();
+    await act(async () => applyBrowserEvent(click));
+    vi.mocked(closeOverlay).mockClear();
+    await act(async () => applyBrowserEvent({ kind: "page_scroll", tab: "t1" }));
+    expect(pageMenuAsk()).toBeNull();
+    expect(vi.mocked(closeOverlay)).toHaveBeenCalled();
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect(calls).toContain('page-menu 3 {"op":"cancel"}');
+  });
+
+  it("leaves a menu up when another tab's page is scrolled, and replaces it for a newer click", async () => {
+    await mount();
+    await act(async () => applyBrowserEvent(click));
+    await act(async () => applyBrowserEvent({ kind: "page_scroll", tab: "other" }));
+    expect(pageMenuAsk()?.id).toBe(3);
+    vi.mocked(openOverlay).mockClear();
+    await act(async () => applyBrowserEvent({ ...click, id: 4, link: "", selection: "words" }));
+    const [, surface] = lastMenu();
+    expect(surface.kind === "menu" && surface.actions.map((entry) => (entry === "separator" ? "-" : entry.id))).toEqual(["copy", "search"]);
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 250)));
+    expect(calls).toContain('page-menu 3 {"op":"cancel"}');
+    expect(calls).not.toContain('page-menu 4 {"op":"cancel"}');
+  });
+
+  it("ignores a right click in a page that is not this tab's", async () => {
+    await mount();
+    vi.mocked(openOverlay).mockClear();
+    await act(async () => applyBrowserEvent({ ...click, tab: "other" }));
+    expect(menus()).toEqual([]);
   });
 
   it("asks about a screen share in an overlay and refuses it when the view goes away unanswered", async () => {

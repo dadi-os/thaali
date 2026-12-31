@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BOX_HOME } from "../../../shared/lib/content/fileLink";
-import { addressOf, boxPath, hereOf, kindNamed, kindsBegun, planFor, takeVerb, tilde, unquote, type Here } from "./grammar";
+import { addressOf, blankHere, boxPath, endWords, hereOf, kindNamed, kindsBegun, planFor, takeVerb, tilde, unquote, type BarKind, type Here, type Plan } from "./grammar";
 
 const here = (kind: Here["kind"], more: Partial<Here> = {}): Here => ({ id: "t", kind, busy: false, mine: true, ...more });
 
@@ -50,32 +50,36 @@ describe("what a tab's bar holds when pressed", () => {
   });
 });
 
-describe("replace or beside", () => {
-  it("lets a new tab become anything", () => {
-    for (const kind of ["web", "file", "shell"] as const) expect(planFor(kind, here("new"))).toBe("become");
+describe("what Enter does where the bar is", () => {
+  const TABLE: Array<[string, Here, Record<BarKind, Plan>]> = [
+    ["the blank page", blankHere("t"), { web: "open", file: "open", shell: "open" }],
+    ["a page", here("web"), { web: "inplace", file: "turn", shell: "turn" }],
+    ["a file tab", here("file"), { web: "turn", file: "inplace", shell: "turn" }],
+    ["a shell at its prompt", here("shell"), { web: "turn", file: "turn", shell: "cd" }],
+    ["a shell running something", here("shell", { busy: true }), { web: "turn-busy", file: "turn-busy", shell: "beside-busy" }],
+    ["an agent's page", here("web", { mine: false }), { web: "inplace", file: "beside", shell: "beside" }],
+    ["an agent's file tab", here("file", { mine: false }), { web: "beside", file: "inplace", shell: "beside" }],
+    ["an agent's idle shell", here("shell", { mine: false }), { web: "beside", file: "beside", shell: "beside" }],
+    ["an agent's busy shell", here("shell", { mine: false, busy: true }), { web: "beside", file: "beside", shell: "beside" }],
+    ["a tab the bar cannot change", here("other"), { web: "beside", file: "beside", shell: "beside" }],
+  ];
+
+  it.each(TABLE)("on %s", (_where, at, plans) => {
+    for (const kind of ["web", "file", "shell"] as const) {
+      expect([kind, planFor(kind, at)]).toEqual([kind, plans[kind]]);
+    }
   });
 
-  it("changes the same kind in place, and opens any other kind beside", () => {
-    expect(planFor("web", here("web"))).toBe("inplace");
-    expect(planFor("file", here("file"))).toBe("inplace");
-    expect(planFor("web", here("shell"))).toBe("beside");
-    expect(planFor("shell", here("web"))).toBe("beside");
-    expect(planFor("file", here("other"))).toBe("beside");
+  it("says what a second Enter ends, by its command where the box knows it", () => {
+    expect(endWords("npm run dev")).toBe("Enter again to end npm run dev");
+    expect(endWords(undefined)).toBe("Enter again to end what this shell is running");
+    expect(endWords("")).toBe("Enter again to end what this shell is running");
   });
 
-  it("sends cd to a shell at its prompt, and never types into one that is running something", () => {
-    expect(planFor("shell", here("shell"))).toBe("cd");
-    expect(planFor("shell", here("shell", { busy: true }))).toBe("beside-busy");
-  });
-
-  it("only ever opens beside an agent's tab", () => {
-    expect(planFor("shell", here("shell", { mine: false }))).toBe("beside");
-    expect(planFor("web", here("new", { mine: false }))).toBe("beside");
-  });
-
-  it("reads a tab as the bar's kind", () => {
+  it("reads a tab as the bar's kind, and the blank page as no tab of his yet", () => {
     expect(hereOf({ id: "a", kind: "terminal", where: "box", state: "live", terminal: { alive: true, busy: true } }, true)).toEqual({ id: "a", kind: "shell", busy: true, mine: true });
     expect(hereOf({ id: "a", kind: "session", where: "box", state: "live" }, false).kind).toBe("other");
-    expect(hereOf({ id: "a", kind: "new", where: "box", state: "frozen" }, true).kind).toBe("new");
+    expect(hereOf({ id: "a", kind: "web", where: "unsupported", state: "live" }, true).kind).toBe("other");
+    expect(blankHere("n")).toEqual({ id: "n", kind: "blank", busy: false, mine: true });
   });
 });

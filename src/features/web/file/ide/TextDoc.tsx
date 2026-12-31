@@ -254,7 +254,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
 
   const previews = surface.renders !== "none";
   const extra: ActionList = [
-    { id: "doc.find", label: "Find and replace", icon: "search", shortcut: "mod+f", run: () => void runMenuAction("find.open") },
+    { id: "doc.find", label: "Find and replace", icon: "search", quick: true, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
     { id: "doc.goto", label: "Go to line…", icon: "target" as const, shortcut: "ctrl+g", run: () => editor.current?.goToLine() },
     { id: "doc.wrap", label: "Soft wrap", icon: "wrap" as const, selected: editor.current?.wrapped() ?? false, keepOpen: true, run: () => editor.current?.toggleWrap() },
     ...(previews ? [{ id: "doc.preview", label: "Preview beside the text", icon: "eye" as const, selected: preview, run: () => (setSnapshot(editor.current?.text() ?? snapshot), setPreview(!preview)) }] : []),

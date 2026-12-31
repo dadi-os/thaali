@@ -197,7 +197,7 @@ export function FillList({ state, host, now, onFill, onUnlock }: FillListProps) 
 
   return (
     <div ref={surface} style={{ width: WIDTH }}>
-      <motion.div className="floating menu-panel" style={{ width: WIDTH, transformOrigin: "top right", animation: "none" }} {...MENU}>
+      <motion.div className="floating menu-panel" style={{ width: WIDTH, padding: 4, transformOrigin: "top right", animation: "none" }} {...MENU}>
         {body()}
       </motion.div>
     </div>

@@ -25,6 +25,8 @@ wrap_with_args! {
     document_title_changed_handler: Option<Arc<tauri_runtime::webview::DocumentTitleChangedHandler>>,
     frame_event_handler: Option<Arc<crate::FrameEventHandler>>,
     console_message_handler: Option<Arc<crate::ConsoleMessageHandler>>,
+    // Thaali vendor change 8 (vendor/README.md): load progress.
+    load_progress_handler: Option<Arc<crate::LoadProgressHandler>>,
     frame_navigation_state: crate::FrameNavigationState,
     cursor_handler: Option<Arc<crate::CursorHandler>>,
   }
@@ -110,6 +112,20 @@ wrap_with_args! {
 
       // 0 leaves CEF's own logging of the message exactly as it was.
       0
+    }
+
+    // Thaali vendor change 8 (vendor/README.md): load progress.
+    fn on_loading_progress_change(&self, browser: Option<&mut Browser>, progress: f64) {
+      let Some(handler) = &self.load_progress_handler else {
+        return;
+      };
+      // CEF routes browsers this webview does not own (a popup, a DevTools window)
+      // through the same client; only its own browser's progress is reported.
+      if browser.is_some_and(|browser| {
+        browser.is_popup() == 0 && self.frame_navigation_state.has_browser_id(browser.identifier())
+      }) {
+        handler(progress);
+      }
     }
 
     fn on_fullscreen_mode_change(

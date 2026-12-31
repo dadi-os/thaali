@@ -118,12 +118,12 @@ export function useOverlay(name: string, warm = false) {
     return () => clearTimeout(timer);
   }, [id, warm]);
   return {
-    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { right: number; top?: number; bottom?: number }, at?: { left: number; top: number }) => {
+    open: (surface: OverlaySurface, anchor: DOMRect | null, next: OverlayHandlers, pin?: { right: number; top?: number; bottom?: number }, at?: { left: number; top: number }, point?: { x: number; y: number }) => {
       handlers.current = next;
       const asked = { at: performance.now(), kind: surface.kind, made: false };
       // A surface replaced while it shows (the toasts, the popover's states) is not an opening.
       timing.current = timing.current ?? asked;
-      const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, at, win: { width: window.innerWidth, height: window.innerHeight } };
+      const frame: OverlayFrame = { anchor: anchor === null ? null : { top: anchor.top, bottom: anchor.bottom, left: anchor.left }, pin, at, point, win: { width: window.innerWidth, height: window.innerHeight } };
       const room = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
       return inOrder(() => openOverlay(id, surface, frame, room)).then((made) => {
         asked.made = made === true;

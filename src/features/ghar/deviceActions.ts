@@ -31,7 +31,7 @@ export function deviceActions(device: GharDevice, { disabled, inTag, onIdentify,
     { id: "identify", label: "Identify", icon: "bolt", disabledReason: unreachable, run: onIdentify },
   );
   if (onRename !== undefined) {
-    list.push({ id: "rename", label: "Rename", icon: "pencil", disabledReason: disabled ? "Ghar is unreachable" : undefined, run: onRename });
+    list.push({ id: "rename", label: "Rename", icon: "pencil", quick: true, disabledReason: disabled ? "Ghar is unreachable" : undefined, run: onRename });
   }
   if (inTag !== undefined && onRemoveFromTag !== undefined) {
     list.push("separator", { id: "remove-tag", label: `Remove from ${inTag}`, icon: "close", disabledReason: disabled ? "Ghar is unreachable" : undefined, run: onRemoveFromTag });

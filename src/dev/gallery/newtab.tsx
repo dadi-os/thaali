@@ -5,9 +5,7 @@ import type { NasWebTree } from "../../types/nas";
 import { CASES } from "./cases";
 import { Connected } from "./files";
 
-/** The new tab page's cases (the stage with its bar over the leaves): a new tab in a workspace that holds pinned pages, recent pages, a file and a terminal; the box's files are the fixture tree's. */
-
-const blank = fixtureTab("blank", "w", 0, false, "", "", { kind: "new", state: "frozen" });
+/** The blank page's cases (the stage with its bar over the leaves): the blank page of a workspace that holds pinned pages, recent pages, a file and a terminal; the box's files are the fixture tree's. */
 
 function treeWith(pins: number, recent = 0): NasWebTree {
   const pinned = Array.from({ length: pins }, (_, i) => fixtureTab(`p${i}`, "w", i, true, ["GitHub", "Linear", "Docs", "Calendar", "Mail"][i] ?? `Pinned ${i}`, `https://${["github.com", "linear.app", "docs.example", "calendar.example", "mail.example"][i] ?? `p${i}.example`}/`));
@@ -16,7 +14,6 @@ function treeWith(pins: number, recent = 0): NasWebTree {
     workspaces: [fixtureWorkspace("w", "W", 0)],
     folders: [],
     tabs: [
-      blank,
       ...pinned,
       { ...fixtureTab("r1", "w", 1, false, "Thaali release checklist · Notion", "https://notion.example/thaali-release"), last_used_at: "2026-12-24T09:00:00Z" },
       { ...fixtureTab("r2", "w", 2, false, "Course schedule", "https://msu.example/cse-431/schedule"), last_used_at: "2026-12-24T08:00:00Z" },
@@ -32,7 +29,7 @@ function Page({ pins, recent }: { pins: number; recent?: number }) {
   return (
     <div style={{ position: "relative", width: "100vw", height: "100vh" }}>
       <div className="web-region" style={{ position: "absolute", inset: 0 }}>
-        <TabStage tree={tree} tab={blank}>
+        <TabStage tree={tree} tab={null} id="t-0000b1a4" workspace="w">
           {null}
         </TabStage>
       </div>

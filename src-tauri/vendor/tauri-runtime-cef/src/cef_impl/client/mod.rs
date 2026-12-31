@@ -14,7 +14,7 @@ use crate::{
 };
 
 mod command;
-mod context_menu;
+pub(crate) mod context_menu;
 mod display;
 mod download;
 mod drag;
@@ -52,6 +52,8 @@ pub(crate) struct TauriCefBrowserClientHandlers<T: UserEvent> {
     Option<Arc<tauri_runtime::webview::NewWindowHandler<T, CefRuntime<T>>>>,
   pub(crate) download_handler: Option<Arc<tauri_runtime::webview::DownloadHandler>>,
   pub(crate) console_message_handler: Option<Arc<crate::ConsoleMessageHandler>>,
+  // Thaali vendor change 8 (vendor/README.md): load progress.
+  pub(crate) load_progress_handler: Option<Arc<crate::LoadProgressHandler>>,
   pub(crate) permission_request_handler: Option<Arc<PermissionRequestHandler>>,
   pub(crate) web_content_process_terminate_handler:
     Option<Arc<tauri_runtime::webview::OnWebContentProcessTerminateHandler>>,
@@ -68,6 +70,7 @@ impl<T: UserEvent> Clone for TauriCefBrowserClientHandlers<T> {
       new_window_handler: self.new_window_handler.clone(),
       download_handler: self.download_handler.clone(),
       console_message_handler: self.console_message_handler.clone(),
+      load_progress_handler: self.load_progress_handler.clone(),
       permission_request_handler: self.permission_request_handler.clone(),
       web_content_process_terminate_handler: self.web_content_process_terminate_handler.clone(),
     }
@@ -208,6 +211,8 @@ wrap_with_args! {
             // SSO or OAuth window's URLs to an observer registered for the app's
             // own content.
             console_message_handler: None,
+            // A popup's progress is its own, not the opener's.
+            load_progress_handler: None,
             ipc_handler: None,
             on_page_load_handler: None,
             document_title_changed_handler: None,
@@ -245,6 +250,7 @@ wrap_with_args! {
         document_title_changed_handler: self.handlers.document_title_changed_handler.clone(),
         frame_event_handler: self.handlers.frame_event_handler.clone(),
         console_message_handler: self.handlers.console_message_handler.clone(),
+        load_progress_handler: self.handlers.load_progress_handler.clone(),
         cursor_handler: self.cursor_handler.clone(),
         frame_navigation_state: self.frame_navigation_state.clone(),
       }))
@@ -259,7 +265,12 @@ wrap_with_args! {
     }
 
     fn context_menu_handler(&self) -> Option<ContextMenuHandler> {
-      Some(TauriCefContextMenuHandler::new(self.devtools_enabled))
+      // Thaali vendor change 9 (vendor/README.md): the application's own page menu.
+      Some(TauriCefContextMenuHandler::new(
+        self.devtools_enabled,
+        self.label.clone(),
+        self.frame_navigation_state.clone(),
+      ))
     }
 
     fn keyboard_handler(&self) -> Option<KeyboardHandler> {

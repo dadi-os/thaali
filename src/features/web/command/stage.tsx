@@ -8,6 +8,7 @@ import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import type { FileTarget } from "../file/target";
 import { CommandBar, type BarHandle } from "./CommandBar";
 import type { BarMode } from "./grammar";
+import { identityMark } from "./identity";
 import type { SheetModel } from "./Sheet";
 
 /** What the bar's sheet shows when it is drawn in a view of its own above a running page. */
@@ -30,11 +31,13 @@ export type StageHost = {
   go?: (to: { kind: "web"; url: string } | { kind: "file"; target: FileTarget } | { kind: "shell"; cwd: string }) => void | Promise<void>;
   /** Why the tab cannot be changed from the bar now (a helper is working in it), or null. */
   blocked?: string | null;
-  /** What the key shows at rest: a page's lock, or its warning. */
-  mark?: StageMark | null;
   /** The folder a file tab is in, so what is near it is found first; and the places it showed before, newest first. */
   near?: string;
   recent?: readonly string[];
+  /** The tab is loading what it shows (a page on its way): the bar's line runs until it is not. */
+  loading?: boolean;
+  /** How far that load has come, 0 to 1, when what loads it counts; the line follows it instead of advancing on its own. */
+  loaded?: number | null;
   /** Hears that the bar is being typed in, and that it stopped. */
   onEditing?: (editing: boolean) => void;
   /** Where the sheet is drawn instead of in the page, while a native page is under it. */
@@ -56,7 +59,8 @@ type Stage = {
   head: () => HTMLElement | null;
   host: { current: StageHost };
   setBlocked: (reason: string | null) => void;
-  setMark: (mark: StageMark | null) => void;
+  setLoading: (loading: boolean) => void;
+  setLoaded: (loaded: number | null) => void;
   setHold: (hold: HeadHold | null) => void;
   /** Puts the keyboard in the bar with its address selected. */
   focusBar: () => void;
@@ -84,16 +88,20 @@ export function useStageHost(host: StageHost): void {
   latest.current = host;
   stage.host.current = host;
   const blocked = host.blocked ?? null;
-  useEffect(() => stage.setBlocked(blocked), [stage, blocked]);
-  const { icon, words, warn } = host.mark ?? {};
-  useEffect(() => stage.setMark(icon === undefined || words === undefined ? null : { icon, words, warn }), [stage, icon, words, warn]);
-  useEffect(() => {
-    // The stage's parts arriving make a new stage value: what the last one's leaving cleared is told again.
+  // Told before the first paint, so a tab's bar is never drawn once without its line.
+  useLayoutEffect(() => stage.setBlocked(blocked), [stage, blocked]);
+  const loading = host.loading === true;
+  useLayoutEffect(() => stage.setLoading(loading), [stage, loading]);
+  const loaded = host.loaded ?? null;
+  useLayoutEffect(() => stage.setLoaded(loaded), [stage, loaded]);
+  useLayoutEffect(() => {
+    // The stage's parts arriving make a new stage value: what the last one's leaving cleared is told again (the same phase as the telling above, so a clearing never lands after it).
     stage.host.current = latest.current;
     return () => {
       stage.host.current = {};
       stage.setBlocked(null);
-      stage.setMark(null);
+      stage.setLoading(false);
+      stage.setLoaded(null);
     };
   }, [stage]);
 }
@@ -121,23 +129,37 @@ function wallBox(width: number, height: number): { left: number; top: number; wi
   return { left: (width - wide) / 2, top: tip - 0.065 * tall, width: wide, height: tall };
 }
 
-/** The bar on the new tab page: its size, and how far from the stage's edges it keeps. */
+/** The bar on the blank page: its size, and how far from the stage's edges it keeps. */
 export const HERO = { height: 58, width: 640, margin: 48, rest: 0.4, lifted: 0.17 };
 
 /** Props of {@link TabStage}. */
 export type TabStageProps = {
-  tab: NasWebTab;
   tree: NasWebTree;
   /** The tab's surface: what is under the header. It fills the header through {@link StageLeft}, {@link StageRight}, {@link StageUnder} and {@link StageDisplay}. */
   children: ReactNode;
-};
+} & (
+  | { /** The tab on show. */ tab: NasWebTab }
+  | {
+      /** The blank page. */
+      tab: null;
+      /** The id the tab made from the blank page will carry, so the stage and its bar are the same objects before and after. */
+      id: string;
+      /** Where that tab goes, after `after` when it names a tab. */
+      workspace: string;
+      after?: string;
+    }
+);
 
 /**
- * The frame every tab is shown in: one header and one bar, whatever the tab is. On a new tab the bar stands alone over the leaves and is the whole page; when the tab becomes something the same bar
+ * The frame every tab is shown in: one header and one bar, whatever the tab is. On the blank page, which is no tab, the bar stands alone over the leaves and is the whole page; when a tab is made from it the same bar
  * travels up into the header as one object, the header's parts arrive after it has seated and the tab's content rises under it. On a page, a file or a terminal the bar is the address: where the tab is,
  * and pressed, the same field that made it. The stage keeps the bar across kinds, so nothing is rebuilt as a tab changes.
  */
-export function TabStage({ tab, tree, children }: TabStageProps) {
+export function TabStage(props: TabStageProps) {
+  const { tab, tree, children } = props;
+  const id = props.tab === null ? props.id : props.tab.id;
+  const workspace = props.tab === null ? props.workspace : props.tab.workspace_id;
+  const after = props.tab === null ? props.after : undefined;
   const root = useRef<HTMLDivElement>(null);
   const headEl = useRef<HTMLDivElement>(null);
   const slotEl = useRef<HTMLDivElement>(null);
@@ -147,26 +169,28 @@ export function TabStage({ tab, tree, children }: TabStageProps) {
   const [under, setUnder] = useState<HTMLElement | null>(null);
   const [display, setDisplay] = useState<HTMLElement | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
-  const [mark, setMark] = useState<StageMark | null>(null);
+  // A page at rest shows where it came from on the key: read from the tab itself, so it is there on the first frame.
+  const mark = useMemo(() => (tab !== null && tab.kind === "web" ? identityMark(tab.url) : null), [tab]);
+  const [loading, setLoading] = useState(false);
+  const [loaded, setLoaded] = useState<number | null>(null);
   const [hold, setHoldState] = useState<HeadHold | null>(null);
   const holdProps = useRef<HeadHold["props"]>({});
   const host = useRef<StageHost>({});
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [dock, setDock] = useState({ left: 0, top: 8, width: 0 });
   const [lifted, setLifted] = useState(false);
-  const [idle, setIdle] = useState(true);
-  const fresh = tab.kind === "new";
+  const fresh = tab === null;
 
-  // A tab that was a new tab a moment ago arrives: the bar travels, then the header's parts and the content come in.
-  const [seen, setSeen] = useState({ id: tab.id, fresh });
+  // A tab made from the blank page a moment ago arrives: the bar travels, then the header's parts and the content come in.
+  const [seen, setSeen] = useState({ id, fresh });
   const [arrive, setArrive] = useState(false);
   /** The bar's last placing was a window resize or a tab switch, which is not travel. */
   const [still, setStill] = useState(true);
   const arriving = useRef(false);
   const arrived = useRef(new Set<() => void>());
-  if (seen.id !== tab.id || seen.fresh !== fresh) {
-    const same = seen.id === tab.id;
-    setSeen({ id: tab.id, fresh });
+  if (seen.id !== id || seen.fresh !== fresh) {
+    const same = seen.id === id;
+    setSeen({ id, fresh });
     setStill(!same);
     setArrive(same && seen.fresh && !fresh);
   }
@@ -181,7 +205,7 @@ export function TabStage({ tab, tree, children }: TabStageProps) {
       arrived.current.forEach((listener) => listener());
     }, ARRIVE_MS);
     return () => clearTimeout(timer);
-  }, [arrive, tab.id]);
+  }, [arrive, id]);
 
   useLayoutEffect(() => {
     const stage = root.current;
@@ -265,7 +289,8 @@ export function TabStage({ tab, tree, children }: TabStageProps) {
       head: () => headEl.current,
       host,
       setBlocked,
-      setMark,
+      setLoading,
+      setLoaded,
       setHold,
       focusBar: () => bar.current?.focus(),
       onArrived: (listener) => {
@@ -279,7 +304,7 @@ export function TabStage({ tab, tree, children }: TabStageProps) {
 
   return (
     <StageContext.Provider value={stage}>
-      <div ref={root} className="cmd-stage" data-kind={fresh ? "new" : tab.kind} data-arrive={arrive ? "" : undefined} data-idle={fresh && idle ? "" : undefined} data-new-tab={fresh ? "" : undefined}>
+      <div ref={root} className="cmd-stage" data-kind={tab === null ? "blank" : tab.kind} data-arrive={arrive ? "" : undefined} data-blank-page={fresh ? "" : undefined}>
         <div className="cmd-wall" aria-hidden>
           {size.width === 0 ? null : (
             <>
@@ -299,20 +324,7 @@ export function TabStage({ tab, tree, children }: TabStageProps) {
             <div ref={slotEl} className="cmd-slot" />
             <div ref={setRight} className="cmd-side" data-end="" />
           </header>
-          <CommandBar key={tab.id} ref={bar} tab={tab} tree={tree} place={fresh ? "hero" : "dock"} frame={frame} still={still || size.width === 0} blocked={blocked} mark={fresh ? null : mark} host={host} display={setDisplay} onLift={lift} onIdle={setIdle} />
-          {fresh ? (
-            <p className="cmd-teach" style={{ top: frame.top + frame.height + 22 }} aria-hidden>
-              <span>
-                <kbd className="cmd-kbd">:</kbd>web, file, shell
-              </span>
-              <span>
-                <kbd className="cmd-kbd">~</kbd>a path
-              </span>
-              <span>
-                <kbd className="cmd-kbd">@</kbd>an agent
-              </span>
-            </p>
-          ) : null}
+          <CommandBar key={id} ref={bar} tab={tab} id={id} workspace={workspace} after={after} tree={tree} place={fresh ? "hero" : "dock"} frame={frame} still={still || size.width === 0} blocked={blocked} mark={fresh ? null : mark} loading={!fresh && loading} loaded={loaded} host={host} display={setDisplay} onLift={lift} />
           <div ref={setUnder} />
         </div>
         <div className="cmd-content">{children}</div>

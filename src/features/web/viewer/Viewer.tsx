@@ -16,7 +16,7 @@ import type { NasWebDownload, NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { folderIdOf, isSystemOwned, siblingsOf, visualTabs } from "../tree";
 import { useStageHost } from "../command/stage";
-import { identityMark, WebHead } from "../command/WebHead";
+import { WebHead } from "../command/WebHead";
 import { FITTED, PAGE_SIZE, ZOOM_MAX, ZOOM_MIN, clampView, stepZoom, zoomTo, type Size, type View } from "./fit";
 import { useInterrupt } from "./interrupt";
 import { InputNotice, StatusLayer } from "./notices";
@@ -57,7 +57,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const prompt = prompts[0];
 
   const working = tab.driving !== undefined;
-  const blocked = working ? "A helper is working in this tab" : prompt !== undefined ? "Answer the page’s question first" : tab.state !== "live" ? "Wake the tab first" : null;
+  const blocked = working ? "A helper is working in this tab" : prompt !== undefined ? "Answer the page’s question first" : tab.state === "waking" ? "The tab is waking" : tab.state !== "live" ? "Wake the tab first" : null;
   const siblings = owned ? [] : visualTabs(tree, tab.workspace_id);
   const [openedAt] = useState(() => Date.now());
   const poster = !isMeshOnline(connection) ? null : tab.state === "live" ? nas.web.liveSnapshotUrl(tab.id, openedAt) : tab.snapshot_version > 0 ? nas.web.snapshotUrl(tab.id, tab.snapshot_version) : null;
@@ -102,7 +102,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
 
-  useStageHost({ blocked, mark: identityMark(tab.url), go: (to) => (to.kind === "web" ? navigate({ url: to.url }) : undefined) });
+  useStageHost({ blocked, loading: tab.loading || tab.state === "waking", go: (to) => (to.kind === "web" ? navigate({ url: to.url }) : undefined) });
   useMenuAction("tab.reload", () => step("reload"), blocked === null);
   useMenuAction("tab.close", () => void closeTab(), !owned);
   useMenuAction("tab.back", () => step("back"), blocked === null && tab.can_back);

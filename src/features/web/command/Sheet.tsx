@@ -71,7 +71,13 @@ function Marked({ text, at }: { text: string; at: readonly number[] }) {
  * The bar's list: rows under quiet headings, one cursor that slides between them, and a foot that says what Enter will do for the row it is on. It is one sheet with the bar it hangs from. The pointer
  * moves the cursor and a press chooses; the keyboard stays in the field, which is the caller's. It holds no state of its own, so the same sheet is drawn in the page and in the view above a running one.
  */
-export function Sheet({ model, open, id, label = "Results", hang = "under", place = "hero", onHover, onChoose, onNearEnd }: SheetProps) {
+export function Sheet({ model: given, open, id, label = "Results", hang = "under", place = "hero", onHover, onChoose, onNearEnd }: SheetProps) {
+  // A sheet that is closing rolls up with what it held: its rows do not leave before it does.
+  const last = useRef(given);
+  if (open) {
+    last.current = given;
+  }
+  const model = open ? given : last.current;
   const list = useRef<HTMLDivElement>(null);
   const cursor = useRef<HTMLDivElement>(null);
   const fresh = new Set(model.fresh);
@@ -118,11 +124,12 @@ export function Sheet({ model, open, id, label = "Results", hang = "under", plac
               onMouseDown={(event) => {
                 // The field keeps the keyboard. In a view of its own the press is the choice: the view may be put away before a click is made of it.
                 event.preventDefault();
-                if (hang === "view") {
+                // A double press is one choice: its second half never chooses again.
+                if (hang === "view" && event.detail <= 1) {
                   onChoose(index, event.metaKey || event.ctrlKey);
                 }
               }}
-              onClick={hang === "view" ? undefined : (event) => onChoose(index, event.metaKey || event.ctrlKey)}
+              onClick={hang === "view" ? undefined : (event) => (event.detail > 1 ? undefined : onChoose(index, event.metaKey || event.ctrlKey))}
             >
               <span className="cmd-row__mark">
                 <CandidateMark mark={entry.mark} size={17} />
@@ -175,13 +182,13 @@ export function Sheet({ model, open, id, label = "Results", hang = "under", plac
   );
   if (hang === "view") {
     return (
-      <motion.div {...UNROLL} className="cmd-sheet" data-view="" data-place={place} data-pending={model.pending ? "" : undefined}>
+      <motion.div {...UNROLL} className="cmd-sheet" data-view="" data-place={place}>
         {body}
       </motion.div>
     );
   }
   return (
-    <div className="cmd-sheet" data-open={open ? "" : undefined} data-up={hang === "up" ? "" : undefined} data-place={place} data-pending={open && model.pending ? "" : undefined} aria-hidden={open ? undefined : true}>
+    <div className="cmd-sheet" data-open={open ? "" : undefined} data-up={hang === "up" ? "" : undefined} data-place={place} aria-hidden={open ? undefined : true}>
       {body}
     </div>
   );

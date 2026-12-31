@@ -18,7 +18,7 @@ import { PromptHost } from "./PromptHost";
 import { bootstrapMesh } from "../../../contexts/connection";
 import { useConnection } from "../../hooks/useConnection";
 import { startToastDelivery } from "../../desktop/toastDelivery";
-import { useUndoKeys } from "../../interaction/undoKeys";
+import { useUndoAction } from "../../interaction/undoKeys";
 import { startLayered } from "../../desktop/layered";
 import { watchLayers } from "../../desktop/layers";
 import { useDesktopMenu } from "../../desktop/useDesktopMenu";
@@ -52,7 +52,7 @@ export function AppShell() {
 
   useEvents();
   useLiveQueries();
-  useUndoKeys();
+  useUndoAction();
   useEffect(() => startToastDelivery(), []);
   useDeviceRemote();
   useEffect(() => {

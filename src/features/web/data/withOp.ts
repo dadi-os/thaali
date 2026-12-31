@@ -28,7 +28,7 @@ export function withOp(tree: NasWebTree, op: OutboxOp): NasWebTree {
     case "create":
       return tree.tabs.some((tab) => tab.id === op.id) ? tree : withMadeTab(tree, op.tab, typeof op.body.after === "string" ? op.body.after : undefined, typeof op.body.folder_id === "string" ? op.body.folder_id : null).tree;
     case "become":
-      return tree.tabs.some((tab) => tab.id === op.id && tab.kind === "new") ? { ...tree, tabs: tree.tabs.map((tab) => (tab.id === op.id && tab.kind === "new" ? { ...op.tab, order: tab.order } : tab)) } : tree;
+      return tree.tabs.some((tab) => tab.id === op.id && tab.kind !== op.tab.kind) ? { ...tree, tabs: tree.tabs.map((tab) => (tab.id === op.id ? { ...op.tab, order: tab.order } : tab)) } : tree;
     case "newFolder":
       return tree.folders.some((folder) => folder.id === op.id) ? tree : { ...tree, folders: [...tree.folders, op.folder] };
     case "deleteFolder":

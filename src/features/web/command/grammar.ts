@@ -95,13 +95,18 @@ export function boxPath(typed: string): string | null {
   return text.startsWith("/") ? `${BOX_HOME}${text}` : null;
 }
 
-/** What the bar is on: the tab's kind as the bar reads it, whether its shell runs something, and whether it is the user's to change. */
-export type Here = { id: string; kind: BarKind | "new" | "other"; busy: boolean; mine: boolean };
+/** What the bar is on: the blank page (`blank`) or the tab's kind as the bar reads it, whether its shell runs something, and whether it is the user's to change. */
+export type Here = { id: string; kind: BarKind | "blank" | "other"; busy: boolean; mine: boolean };
 
-/** The bar's kind of an open tab: `new` for a new tab, `other` for what the bar cannot change in place (a helper's session, a kind this version does not know). */
+/** The bar's kind of an open tab: `other` for what the bar cannot change in place (a helper's session, a kind this version does not know). */
 export function hereOf(tab: Pick<NasWebTab, "id" | "kind" | "path" | "terminal" | "state" | "where">, mine: boolean): Here {
-  const kind = tab.where === "unsupported" || tab.state === "unsupported" ? "other" : tab.kind === "new" ? "new" : tab.kind === "web" ? "web" : tab.kind === "terminal" ? "shell" : tab.kind === "file" && tab.path !== undefined ? "file" : "other";
+  const kind = tab.where === "unsupported" || tab.state === "unsupported" ? "other" : tab.kind === "web" ? "web" : tab.kind === "terminal" ? "shell" : tab.kind === "file" && tab.path !== undefined ? "file" : "other";
   return { id: tab.id, kind, busy: tab.terminal?.busy === true, mine };
+}
+
+/** The blank page as the bar reads it: no tab yet, and whatever is opened from it is made under `id`. */
+export function blankHere(id: string): Here {
+  return { id, kind: "blank", busy: false, mine: true };
 }
 
 /** What the field holds when a tab's bar is pressed: the page's address, the file's or folder's path (a folder's ends in a slash), the shell's folder. */
@@ -120,20 +125,26 @@ export function addressOf(tab: Pick<NasWebTab, "kind" | "url" | "path" | "termin
 }
 
 /**
- * What Enter does with a destination of `kind`, the one rule of replace versus beside: a new tab becomes it; the same kind is changed in place (a shell at its prompt is sent `cd`, one running
- * something is never typed into and a terminal opens beside it); any other kind opens beside and leaves the tab alone. A tab that is not his to change (an agent's) only ever gets a tab beside.
+ * What Enter does with a destination of `kind`. The bar acts on the tab it is in: the blank page makes a tab (`open`); the same kind is changed in place (`inplace`; a shell at its prompt is sent
+ * `cd`, and one running something is never typed into, so a terminal opens beside it, `beside-busy`); any other kind turns the tab into it where it stands (`turn`), and a shell that is running
+ * something is asked twice first, since that ends what it runs (`turn-busy`). A tab that is not his to change (an agent's) is never turned into another kind and its shell is never typed into: those open beside, as does anything asked of a tab the bar cannot change.
  */
-export type Plan = "become" | "inplace" | "cd" | "beside" | "beside-busy";
+export type Plan = "open" | "inplace" | "cd" | "turn" | "turn-busy" | "beside" | "beside-busy";
 
 export function planFor(kind: BarKind, here: Here): Plan {
-  if (here.kind === "new" && here.mine) {
-    return "become";
+  if (here.kind === "blank") {
+    return "open";
   }
-  if (here.kind !== kind) {
+  if (here.kind === kind) {
+    return kind !== "shell" ? "inplace" : !here.mine ? "beside" : here.busy ? "beside-busy" : "cd";
+  }
+  if (here.kind === "other" || !here.mine) {
     return "beside";
   }
-  if (kind === "shell") {
-    return !here.mine ? "beside" : here.busy ? "beside-busy" : "cd";
-  }
-  return "inplace";
+  return here.kind === "shell" && here.busy ? "turn-busy" : "turn";
+}
+
+/** What the foot says once Enter has been pressed on a row that would end what the shell is running (`running`, its command where the box knows it): a second Enter does it. */
+export function endWords(running: string | undefined): string {
+  return `Enter again to end ${running === undefined || running === "" ? "what this shell is running" : running}`;
 }

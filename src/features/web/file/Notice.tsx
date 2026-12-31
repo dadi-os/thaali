@@ -35,10 +35,10 @@ export function Notice({ title, detail, subject, children, tone = "calm" }: Noti
   );
 }
 
-/** The few grey bars a file shows while its first answer is on the way. */
+/** The few grey bars a file or a terminal shows while its first answer is on the way; while its tab is arriving from the blank page they stay away (`cmd-wait`), so what loads in that time arrives once. */
 export function Loading({ label }: { label: string }) {
   return (
-    <div aria-label={label} aria-busy className="flex flex-col gap-2.5 px-6 py-6">
+    <div aria-label={label} aria-busy className="cmd-wait flex flex-col gap-2.5 px-6 py-6">
       {[72, 54, 88, 40, 66, 58].map((width) => (
         <span key={width} className="h-2.5 animate-pulse rounded-full bg-rule/60" style={{ width: `${width}%` }} />
       ))}

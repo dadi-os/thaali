@@ -1,7 +1,7 @@
 import { ApiError } from "../../shared/api/errors";
 import type { NasWebTab, NasWebTree, NasWebViewState } from "../../types/nas";
 import type { NasWebTabTarget } from "../../shared/api/nas/web";
-import { becomeTab, newTabOf, withMadeTab } from "../../features/web/data/newTab";
+import { becomeTab, seatOf, withMadeTab } from "../../features/web/data/newTab";
 import type { Scenario } from "../scenario";
 import { folderIdOf, isSystemOwned, withFolderIn, sectionOf, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../../features/web/tree";
 
@@ -38,10 +38,28 @@ export class FixtureWeb {
   }
 
   /** `tab` made what a create or a become asks for, with what only the box knows: a shell's state, a box page loaded. */
-  private became(tab: NasWebTab, input: Record<string, unknown>): NasWebTab {
+  private became(tab: Parameters<typeof becomeTab>[0], input: Record<string, unknown>): NasWebTab {
     checkFileTab(input);
     const shown = becomeTab(tab, { ...input, kind: input.kind ?? "web" } as NasWebTabTarget);
     return shown.kind === "terminal" ? { ...shown, terminal_id: `${tab.id}-tmux`, terminal: { alive: true, busy: false, cwd: String(input.cwd ?? "/var/home/ankur") } } : shown.state === "waking" ? { ...shown, state: "live" } : shown;
+  }
+
+  /** `tab` put in `folder` where a patch asks, as Nas does: `after` must name a sibling there, a tab pinned now takes the place it is at as its bookmark unless one is named, and an unpinned tab has none. */
+  private placed(tree: NasWebTree, tab: NasWebTab, folder: string | null, input: Record<string, unknown>): NasWebTree {
+    if (folder !== null && !tree.folders.some((other) => other.id === folder && other.workspace_id === tab.workspace_id)) throw fail(400, "invalid_request", `folder ${folder} is not a folder of workspace ${tab.workspace_id}`);
+    if (folder !== null && input.pinned === false) throw fail(409, "tab_in_folder", `tab ${tab.id} is in a folder and stays pinned; move it out of the folder to unpin it`);
+    const pinned = folder !== null || ((input.pinned as boolean | undefined) ?? tab.pinned);
+    const field = tab.kind === "file" ? "pinned_path" : tab.kind === "terminal" ? "pinned_cwd" : "pinned_url";
+    if (typeof input[field] === "string" && !pinned) throw fail(409, "tab_not_pinned", `tab ${tab.id} is not pinned; pin it first`);
+    const at = tab.kind === "file" ? tab.path : tab.kind === "terminal" ? tab.terminal?.cwd : tab.url;
+    const bookmark = !pinned ? undefined : ((input[field] as string | undefined) ?? (tab.pinned ? tab[field] : at));
+    const tier: Tier = pinned ? "pinned" : "temporary";
+    const after = (input.after as string | undefined) ?? (tab.pinned && !pinned ? "" : undefined);
+    const section = sectionOf(tree, tab.workspace_id, folder, tier).filter((id) => id !== tab.id);
+    if (after !== undefined && after !== "" && !section.includes(after)) throw fail(400, "invalid_request", `after ${after} is not a sibling in the same workspace, folder and pinned tier`);
+    const stays = input.after === undefined && pinned === tab.pinned && folder === folderIdOf(tab) && tree === this.tree;
+    const there = stays ? tree : withTabIn(tree, tab.id, tier, after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1, folder);
+    return { ...there, tabs: there.tabs.map((x) => (x.id === tab.id ? { ...x, [field]: bookmark } : x)) };
   }
 
   respond(route: string, body: unknown, scenario: Scenario): unknown {
@@ -129,8 +147,8 @@ export class FixtureWeb {
       owned(m[1]);
       const held = t.tabs.find((tab) => tab.id === input.id);
       if (held !== undefined) return held;
-      const blank: NasWebTab = { ...newTabOf(typeof input.id === "string" ? input.id : `t${this.next++}`, m[1]!), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString() };
-      const made = withMadeTab(t, input.kind === "new" ? blank : this.became(blank, input), typeof input.after === "string" ? input.after : undefined, typeof input.folder_id === "string" ? input.folder_id : null);
+      const seat = seatOf(typeof input.id === "string" ? input.id : `t${this.next++}`, m[1]!);
+      const made = withMadeTab(t, { ...this.became(seat, input), expires_at: new Date(Date.now() + 36 * 3_600_000).toISOString() }, typeof input.after === "string" ? input.after : undefined, typeof input.folder_id === "string" ? input.folder_id : null);
       bump(made.tree);
       return made.tab;
     }
@@ -138,10 +156,22 @@ export class FixtureWeb {
       const tab = t.tabs.find((x) => x.id === m![1]);
       if (tab === undefined) throw fail(404, "not_found", "no such tab");
       if (tab.kind === input.kind) return tab;
-      if (tab.kind !== "new") throw fail(409, "tab_not_new", `tab ${tab.id} is already a ${tab.kind} tab`);
+      owned(tab.workspace_id);
+      // As Nas: a shell that is running something is ended only when the ask says so.
+      if (tab.kind === "terminal" && tab.terminal?.busy === true && input.end_running !== true) throw fail(409, "terminal_busy", "the shell is running a command");
       const became = this.became(tab, input);
       bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? became : x)) });
       return became;
+    }
+    if ((m = /^(?:POST \/web\/tabs\/([^/]+)\/opened|PATCH \/web\/tabs\/([^/]+)\/local)$/.exec(route))) {
+      // What a device running the page itself reports, which only the app's own engine sends.
+      const tab = t.tabs.find((x) => x.id === (m![1] ?? m![2]));
+      if (tab === undefined) throw fail(404, "not_found", "no such tab");
+      if (m[2] === undefined) return tab;
+      const { url, title, loading } = input as { url?: string; title?: string; loading?: boolean };
+      const told = { ...tab, ...(url === undefined ? {} : { url }), ...(title === undefined ? {} : { title }), ...(loading === undefined ? {} : { loading }) };
+      this.tree = { ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? told : x)) };
+      return told;
     }
     if ((m = /^(PATCH|DELETE) \/web\/tabs\/([^/]+)$/.exec(route))) {
       const tab = t.tabs.find((x) => x.id === m![2]);
@@ -151,14 +181,19 @@ export class FixtureWeb {
         bump({ ...t, tabs: t.tabs.filter((x) => x.id !== tab.id) });
         return undefined;
       }
-      if (typeof input.workspace_id === "string") {
-        owned(input.workspace_id);
-        // As Nas: the tab leaves its folder unless one is given, and keeps its pin unless `pinned` says otherwise.
-        const folder = typeof input.folder_id === "string" ? input.folder_id : "";
-        const pinned = folder !== "" || ((input.pinned as boolean | undefined) ?? tab.pinned);
-        const moved = { ...tab, id: `t${this.next++}`, workspace_id: input.workspace_id, state: "live" as const, pinned, folder_id: folder === "" ? undefined : folder };
-        bump({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), moved] });
-        return { tab: moved, reopened: true, previous_id: tab.id };
+      if (typeof input.workspace_id === "string" && input.workspace_id !== tab.workspace_id) {
+        const workspace = input.workspace_id;
+        owned(workspace);
+        if (!t.workspaces.some((other) => other.id === workspace)) throw fail(404, "not_found", `workspace ${workspace} not found`);
+        if (tab.kind !== "web") throw fail(400, "invalid_request", `a ${tab.kind} tab does not change workspace`);
+        // As Nas: the tab leaves its folder unless one is given, and keeps its pin unless `pinned` says otherwise. A tab on a device keeps its id; a box tab is reopened under a new one, frozen.
+        const id = tab.where === "local" ? tab.id : `t${this.next++}`;
+        const { folder_id: _left, ...rest } = tab;
+        const arrived: NasWebTab = { ...rest, id, workspace_id: workspace, ...(tab.where === "local" ? {} : { state: "frozen" as const }) };
+        const folder = typeof input.folder_id === "string" && input.folder_id !== "" ? input.folder_id : null;
+        bump(this.placed({ ...t, tabs: [...t.tabs.filter((x) => x.id !== tab.id), arrived] }, arrived, folder, input));
+        const moved = this.tree.tabs.find((x) => x.id === id)!;
+        return tab.where === "local" ? { tab: moved, reopened: false } : { tab: moved, reopened: true, previous_id: tab.id };
       }
       if ("cwd" in input) {
         // As Nas: a shell running something is never typed into.
@@ -175,11 +210,7 @@ export class FixtureWeb {
         bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? ({ ...x, ...input } as NasWebTab) : x)) });
         return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
       }
-      const tier: Tier = folder !== null || ((input.pinned as boolean | undefined) ?? tab.pinned) ? "pinned" : "temporary";
-      const after = input.after as string | undefined;
-      const section = sectionOf(t, tab.workspace_id, folder, tier).filter((id) => id !== tab.id);
-      const index = after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1;
-      bump(withTabIn(t, tab.id, tier, index, folder));
+      bump(this.placed(t, tab, folder, input));
       return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
     }
     throw new Error(`fixtures: no route for nas ${route}`);
