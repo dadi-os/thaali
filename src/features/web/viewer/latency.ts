@@ -79,18 +79,3 @@ export function createLatencyTracker() {
 
 /** The tracker a viewer makes. */
 export type LatencyTracker = ReturnType<typeof createLatencyTracker>;
-
-const listeners = new Set<(tracker: LatencyTracker) => void>();
-
-/** Hears each viewer's tracker as it starts, so a dev tool can read click-to-photon without the viewer knowing about it; returns the unsubscribe. */
-export function onLatencyTracker(listener: (tracker: LatencyTracker) => void): () => void {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-}
-
-/** Tells the listeners a viewer started measuring with `tracker`. */
-export function announceTracker(tracker: LatencyTracker): void {
-  for (const listener of listeners) {
-    listener(tracker);
-  }
-}

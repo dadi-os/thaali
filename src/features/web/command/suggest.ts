@@ -1,7 +1,7 @@
-import { getJson } from "../../shared/desktop/http";
-import { SEARCH_ENGINES, type SearchEngine } from "./address";
-import { pinWords } from "./pin";
-import type { NasWebTab } from "../../types/nas";
+import { getJson } from "../../../shared/desktop/http";
+import { SEARCH_ENGINES, type SearchEngine } from "../address";
+import { pinWords } from "../pin";
+import type { NasWebTab } from "../../../types/nas";
 
 /** Where search suggestions come from: Google's public endpoint, which needs no key. Only asked while Google is the chosen engine, so what is typed goes nowhere the person did not choose. */
 export const SUGGEST_URL = "https://suggestqueries.google.com/complete/search?client=firefox&q=";

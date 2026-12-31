@@ -9,7 +9,7 @@ import { afterOf, folderIdOf, sectionOf, siblingsOf, tabName, tierOf, workspaces
 import { homeOf, updatePinnedHome, updatePinnedTab } from "../pin";
 import { places } from "../file/places";
 import { deviceId } from "../file/sync";
-import { findOpenTab } from "../resolveOpen";
+import { findOpenTab } from "./resolveOpen";
 import { tabPathOf, type FileTarget } from "../file/target";
 import { BOX_HOME, baseName } from "../../../shared/lib/content/fileLink";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";

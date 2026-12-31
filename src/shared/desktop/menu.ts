@@ -65,10 +65,13 @@ let rows: Record<string, Array<{ arg: string; text: string }>> = {};
 let labels: Record<string, string> = {};
 let ready = false;
 let scheduled = false;
-const lastRun = new Map<string, number>();
+const lastRun = new Map<string, { at: number; from: MenuSource }>();
 
 /** The same action pressed twice within this long is one press: a chord reaches both the native menu and the page's key listener. */
 const REPEAT_MS = 200;
+
+/** Where a press was heard: the native menu's event, or the app's own page (a key listener, a button). */
+export type MenuSource = "menu" | "page";
 
 function report(): void {
   if (scheduled || !isTauriRuntime()) {
@@ -132,17 +135,21 @@ export function useMenuActions(ids: readonly string[], run: (id: string) => void
   }, [ids.join(" "), enabled]);
 }
 
-/** Runs the newest enabled handler of `id`. Returns whether one ran. */
-export function runMenuAction(id: string, arg?: string, now = Date.now()): boolean {
+/**
+ * Runs the newest enabled handler of `id`. Returns whether there is one. A repeat within {@link REPEAT_MS} is dropped, except that
+ * Undo drops only the other source's copy of a press: every further Cmd+Z from the same source takes back one more step.
+ */
+export function runMenuAction(id: string, arg?: string, now = Date.now(), from: MenuSource = "page"): boolean {
   const handler = [...(handlers.get(id) ?? [])].reverse().find((h) => h.enabled);
   if (handler === undefined) {
     return false;
   }
   const key = `${id}\u0000${arg ?? ""}`;
-  if (now - (lastRun.get(key) ?? -Infinity) < REPEAT_MS) {
+  const last = lastRun.get(key);
+  if (last !== undefined && now - last.at < REPEAT_MS && !(id === "edit.undo" && last.from === from)) {
     return true;
   }
-  lastRun.set(key, now);
+  lastRun.set(key, { at: now, from });
   handler.run(arg);
   return true;
 }
@@ -189,7 +196,7 @@ export async function listenMenu(): Promise<() => void> {
   }
   const { listen } = await import("@tauri-apps/api/event");
   return listen<{ id: string; arg: string | null }>("menu-action", (event) => {
-    if (!runMenuAction(event.payload.id, event.payload.arg ?? undefined)) {
+    if (!runMenuAction(event.payload.id, event.payload.arg ?? undefined, Date.now(), "menu")) {
       logLine("warn", `menu item ${event.payload.id} had no handler`, "menu_action_unhandled");
     }
   });

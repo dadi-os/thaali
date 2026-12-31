@@ -2,7 +2,7 @@ import { classifyAddress } from "../../../features/web/address";
 import { targetOf } from "../../../features/web/file/target";
 import { kindOf } from "../../../features/web/kinds";
 import { tabHost, tabTitle } from "../../../features/web/tree";
-import { BOX_HOME, baseName, fileMarkdownLink, parentPath } from "../../lib/content/fileLink";
+import { baseName, fileMarkdownLink, parentPath, tilde } from "../../lib/content/fileLink";
 import { agentMarkdown, markdownLink, tabMarkdown } from "../../lib/content/linkMarkdown";
 import { matchName } from "../../lib/ux/fuzzy";
 import type { AgentRecord } from "../../../types/hath";
@@ -48,9 +48,6 @@ export type LinkSources = { agents: readonly AgentRecord[]; tabs: readonly NasWe
 /** How many rows the menu shares among the kinds that matched before the rest follow: what its height shows at once. */
 const MENU_ROOM = 6;
 
-/** A box path as he writes it: `~/Documents`. */
-export const homePath = (path: string) => (path === BOX_HOME ? "~" : path.startsWith(`${BOX_HOME}/`) ? `~/${path.slice(BOX_HOME.length + 1)}` : path);
-
 /**
  * The rows of several groups as one list, the group with the best row first. The first `room` rows are shared out among the groups, best rows first, so none crowds another out of sight; everything they leave
  * out follows under "More …", the endless group last. A group alone is simply listed.
@@ -92,7 +89,7 @@ export function agentGroup(typed: string, agents: readonly AgentRecord[]): Group
 function tabCandidate(tab: NasWebTab): LinkCandidate {
   const label = tabTitle(tab);
   const kind = kindOf(tab);
-  const where = kind === "web" ? tabHost(tab.pinned && tab.pinned_url ? { ...tab, url: tab.pinned_url } : tab) : homePath(kind === "terminal" ? (tab.terminal?.cwd ?? "") : parentPath(targetOf(tab).path));
+  const where = kind === "web" ? tabHost(tab.pinned && tab.pinned_url ? { ...tab, url: tab.pinned_url } : tab) : tilde(kind === "terminal" ? (tab.terminal?.cwd ?? "") : parentPath(targetOf(tab).path));
   return { key: `tab:${tab.id}`, label, detail: where, detailIsPath: kind !== "web", at: [], markdown: tabMarkdown(tab.id, label), mark: { kind: "tab", tab }, open: { kind: "tab", id: tab.id } };
 }
 
@@ -108,7 +105,7 @@ export function fileGroup(typed: string, entries: readonly NasFindEntry[], open:
     .filter((entry) => !open.has(entry.path))
     .map((entry): LinkCandidate => {
       const base = baseName(entry.path);
-      const detail = homePath(parentPath(entry.path));
+      const detail = tilde(parentPath(entry.path));
       return { key: `path:${entry.path}`, label: `${base}${entry.is_dir ? "/" : ""}`, detail, detailIsPath: true, at: matchName(typed, base, detail)?.at ?? [], markdown: fileMarkdownLink(entry.path, entry.is_dir), mark: { kind: "path", path: entry.path, folder: entry.is_dir }, open: { kind: "path", path: entry.path, folder: entry.is_dir } };
     });
   const best = items[0];

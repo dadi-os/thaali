@@ -1,5 +1,5 @@
 import type { NasWebTab } from "../../../types/nas";
-import type { TabCardModel } from "../tips";
+import type { TabCardModel } from "./tips";
 import { TabMark } from ".";
 
 /**

@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { agentTab, fixtureTab } from "../../../dev/fixtures/web";
 import { HOUR, MIN, ago } from "../../../dev/fixtures/time";
-import { tabCard } from "../tips";
+import { tabCard } from "./tips";
 
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } } }));
 

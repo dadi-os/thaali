@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { BOX_HOME } from "../../../shared/lib/content/fileLink";
-import { addressOf, blankHere, boxPath, endWords, hereOf, kindNamed, kindsBegun, planFor, takeVerb, tilde, unquote, type BarKind, type Here, type Plan } from "./grammar";
+import { BOX_HOME, tilde } from "../../../shared/lib/content/fileLink";
+import { addressOf, blankHere, boxPath, endWords, hereOf, kindNamed, kindsBegun, planFor, takeVerb, unquote, type BarKind, type Here, type Plan } from "./grammar";
 
 const here = (kind: Here["kind"], more: Partial<Here> = {}): Here => ({ id: "t", kind, busy: false, mine: true, ...more });
 

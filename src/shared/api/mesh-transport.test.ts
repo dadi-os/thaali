@@ -61,7 +61,7 @@ describe("MeshTransport.connect onboarding", () => {
     invoke.mockImplementation(async (cmd: string) => {
       if (cmd === "mesh_start") {
         expect(transport.needsProvisioningKey()).toBe(true);
-        return 0;
+        return 4242;
       }
       throw new Error(`unexpected invoke ${cmd}`);
     });

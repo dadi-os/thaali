@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Plan } from "../../types/planner";
-import { axisRange, formatClockCompact, formatRange, formatSpan, gapsBetween, hasEnded, nowAndNext, segmentsOn } from "./layout";
+import { formatClockCompact, formatRange, formatSpan, gapsBetween, hasEnded, segmentsOn } from "./layout";
 
 const day = new Date(2026, 9, 21);
 const at = (hour: number, minute = 0, dayOffset = 0) => new Date(2026, 9, 21 + dayOffset, hour, minute).toISOString();
@@ -95,28 +95,6 @@ describe("planner segments", () => {
         end.getHours() * 60 + 10,
       ]);
     }
-  });
-
-  it("spans the axis around the blocks, with a default window when empty", () => {
-    const segments = segmentsOn(
-      [block("A", at(6, 30), at(7)), block("B", at(21), at(22, 5))],
-      day,
-    );
-    expect(axisRange([segments])).toEqual({ from: 6, to: 23 });
-    expect(axisRange([[]])).toEqual({ from: 7, to: 22 });
-  });
-
-  it("names the current and next block, and a gap has no current block", () => {
-    const segments = segmentsOn(
-      [block("A", at(9), at(10)), block("B", at(10, 30), at(11))],
-      day,
-    );
-    expect(nowAndNext(segments, 570)?.current?.block.title).toBe("A");
-    expect(nowAndNext(segments, 570)?.next?.block.title).toBe("B");
-    const between = nowAndNext(segments, 615);
-    expect(between.current).toBeNull();
-    expect(between.next?.block.title).toBe("B");
-    expect(nowAndNext(segments, 700)).toEqual({ current: null, next: null });
   });
 
   it("treats a declined plan as no commitment when finding free time", () => {

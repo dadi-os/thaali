@@ -1,6 +1,6 @@
-import { setOpenTab } from "../../contexts/webTab";
-import { useMenuActions } from "../../shared/desktop/menu";
-import type { NasWebTab } from "../../types/nas";
+import { setOpenTab } from "../../../contexts/webTab";
+import { useMenuActions } from "../../../shared/desktop/menu";
+import type { NasWebTab } from "../../../types/nas";
 
 /** The Select Tab items, in the menu's order: Cmd/Ctrl+1 to 8 open that tab of the workspace, and 9 the last. */
 const SELECT_TAB_IDS = ["tab.select.1", "tab.select.2", "tab.select.3", "tab.select.4", "tab.select.5", "tab.select.6", "tab.select.7", "tab.select.8", "tab.select.last"] as const;

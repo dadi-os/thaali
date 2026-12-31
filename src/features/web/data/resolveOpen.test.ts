@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { NasWebTree } from "../../types/nas";
-import { fixtureTab } from "../../dev/fixtures/web";
+import type { NasWebTree } from "../../../types/nas";
+import { fixtureTab } from "../../../dev/fixtures/web";
 import { findOpenTab, pageAddress } from "./resolveOpen";
 
 const tree = (urls: Array<[string, string]>): NasWebTree => ({ rev: 1, workspaces: [], folders: [], tabs: urls.map(([workspace, url], at) => fixtureTab(`t${at}`, workspace, at, false, "t", url)) });

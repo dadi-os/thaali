@@ -43,6 +43,11 @@ export function parentPath(path: string): string {
   return path === BOX_HOME || !path.startsWith(`${BOX_HOME}/`) ? BOX_HOME : path.slice(0, path.lastIndexOf("/"));
 }
 
+/** A box path as he writes it: the home is `~`. */
+export function tilde(path: string): string {
+  return path === BOX_HOME ? "~" : path.startsWith(`${BOX_HOME}/`) ? `~${path.slice(BOX_HOME.length)}` : path;
+}
+
 /** `path` joined with a child `name`. */
 export function childPath(path: string, name: string): string {
   return `${path}/${name}`;

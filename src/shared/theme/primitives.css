@@ -97,15 +97,6 @@
   }
 }
 
-@keyframes scrim-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes grow-in {
   from {
     opacity: 0;
@@ -291,10 +282,6 @@
     background-color: var(--sage-deep-hover) !important;
   }
 
-  .ui-hover-today:hover:not(:disabled) {
-    filter: brightness(1.06);
-  }
-
   .ui-hover-solid:active:not(:disabled) {
     background-color: var(--sage-deep-press) !important;
   }
@@ -303,11 +290,6 @@
     background-color: var(--glass-hover) !important;
     border-color: var(--sage-line) !important;
     box-shadow: 0 2px 6px rgba(92, 107, 82, 0.08), 0 14px 34px rgba(44, 48, 42, 0.07) !important;
-  }
-
-
-  .ui-hover-danger:hover:not(:disabled) {
-    background-color: var(--error-hover) !important;
   }
 
   /* Buttons: standalone controls on one family. Height, radius and type come from the size; the tone sets only color. No border and no track, so none reads as a Segmented choice. */
@@ -844,13 +826,6 @@
     }
   }
 
-  .popover-panel {
-    width: 292px;
-    padding: 14px;
-    gap: 10px;
-    border-radius: 16px;
-  }
-
   /* The one tooltip: a solid raised surface, ink text, wrapping within 260 px. */
   .tooltip-bubble {
     width: max-content;
@@ -937,10 +912,6 @@
     backdrop-filter: blur(16px);
   }
 
-  .scrim-leaving {
-    animation: scrim-in 200ms var(--ease) reverse both;
-  }
-
   /* The camera's modal: the live view (or the shot) at 16:9 over the buttons, as roomy as the window allows. */
   .camera-panel {
     padding: 14px;
@@ -1011,39 +982,6 @@
     border: 1px solid var(--glass-border);
     box-shadow: var(--shadow-deep);
     animation: grow-in 240ms var(--ease) both;
-  }
-
-  .dialog-leaving,
-  .modal-leaving {
-    animation: grow-in 200ms var(--ease) reverse both;
-  }
-
-  .dialog-option {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 3px;
-    width: 100%;
-    padding: 12px 16px;
-    border-radius: 12px;
-    text-align: left;
-    border: 1px solid transparent;
-  }
-
-  .dialog-option-fill {
-    background: var(--sage-deep);
-    color: var(--bone);
-  }
-
-  .dialog-option-danger {
-    background: var(--error-fill);
-    color: var(--error);
-  }
-
-  .dialog-option-outline {
-    background: transparent;
-    color: var(--ink);
-    border-color: var(--sage-line);
   }
 
   .modal-panel {

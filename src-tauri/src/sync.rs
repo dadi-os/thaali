@@ -503,16 +503,6 @@ pub fn restore_script(payload: &Payload) -> Option<String> {
     Some(format!("(()=>{{try{{const m={map}[location.origin];if(!m)return;for(const k in m){{if(localStorage.getItem(k)===null)localStorage.setItem(k,m[k]);}}}}catch(e){{}}}})();"))
 }
 
-#[tauri::command]
-pub async fn browser_sync_pull(app: AppHandle, workspace: String) -> Result<SyncReport, String> {
-    pull(&app, &workspace).await
-}
-
-#[tauri::command]
-pub async fn browser_sync_push(app: AppHandle, workspace: String) -> Result<SyncReport, String> {
-    push(&app, &workspace).await
-}
-
 /// Pushes every workspace that changed since its last push; called every few minutes and on quit.
 pub async fn flush_dirty(app: &AppHandle) {
     for ws in app.state::<SyncState>().dirty_list() {

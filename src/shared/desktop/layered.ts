@@ -6,7 +6,6 @@ import { isTauriRuntime } from "./runtime";
 const KEY = "thaali.layered";
 
 let active = false;
-let transparent = false;
 const listeners = new Set<() => void>();
 
 /** Whether Help > Layered page (experimental) is on. It takes effect at the next launch, when the main webview is wrapped. */
@@ -26,11 +25,6 @@ export function layeredActive(): boolean {
   return active;
 }
 
-/** Whether the app's webview is truly see-through (stock CEF allowed it), so the page shows through it and no mask is used. False means the mask path. */
-export function layeredTransparent(): boolean {
-  return transparent;
-}
-
 /** Listens for the layered page starting; returns the unsubscribe function. */
 export function subscribeLayered(listener: () => void): () => void {
   listeners.add(listener);
@@ -44,7 +38,7 @@ export async function startLayered(): Promise<void> {
   }
   try {
     await layeringInstall();
-    transparent = await tryTransparent();
+    await tryTransparent();
     active = true;
     logLine("info", "layered page on", "tab_timing");
     listeners.forEach((listener) => listener());
@@ -55,8 +49,8 @@ export async function startLayered(): Promise<void> {
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
 
-/** Empties the screen for a moment (the native side puts a black scrim under it), asks for a see-through webview, and keeps the answer. Whether it took is in the log as `layered_transparent`. */
-async function tryTransparent(): Promise<boolean> {
+/** Empties the screen for a moment (the native side puts a black scrim under it) and asks for a see-through webview. Whether it took is in the log as `layered_transparent`. */
+async function tryTransparent(): Promise<void> {
   const root = document.documentElement;
   root.setAttribute("data-layered-probe", "");
   try {
@@ -65,10 +59,8 @@ async function tryTransparent(): Promise<boolean> {
     if (report.ok) {
       root.setAttribute("data-layered", "transparent");
     }
-    return report.ok;
   } catch (error) {
     logLine("warn", `layered_transparent ok=false (${error instanceof Error ? error.message : String(error)}): the mask path stays in use`, "layered_transparent");
-    return false;
   } finally {
     root.removeAttribute("data-layered-probe");
   }

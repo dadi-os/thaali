@@ -22,7 +22,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 import { inPlaceJobs } from "./inplace.mjs";
-import { completionJobs, dragJobs, linkMenuJobs } from "./newtab.mjs";
+import { completionJobs, dragJobs, linkMenuJobs, tabRow } from "./links.mjs";
 import { commandJobs } from "./command.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -938,7 +938,9 @@ function viewerJobs() {
   const agents = (agent) => [{ wait: 1500 }, { eval: 'document.querySelector(".web-side [data-agent-folder] [aria-expanded]")?.click(); 0' }, { wait: 500 }, { eval: `[...document.querySelectorAll("button[data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(agent)}))?.click(); 0` }, { wait: 500 }];
   /** The harness window is hidden, which stops a viewer's session by design; these captures show live pages, so the page is told its window shows. */
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
-  const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
+  const open = (id) => ({ eval: `${shown} ${tabRow(id)}.click(); 0` });
+  /** The first tab of the agent workspace on show (its rows carry no id). */
+  const openAgent = { eval: `${shown} document.querySelector(".web-side [role=listitem][data-agent]").click(); 0` };
   const emit = (event) => ({ eval: `window.__fixtures.emit("nas", "/events?v=4", ${JSON.stringify(event)}); 0` });
   const prompt = (tab, kind, payload) => emit({ type: "tab_prompt", tab, prompt: { id: `p-${kind}`, kind, created_at: new Date().toISOString(), payload } });
   const WIDTHS = [1280, 1440, 1920];
@@ -946,32 +948,32 @@ function viewerJobs() {
   const settle = { wait: 1500 };
   const each = (name, scenario, steps) => WIDTHS.map((width) => job(name, scenario, width, steps));
   return [
-    ...each("live", "web-viewer", [open("Lab 4"), settle]),
-    ...each("loading", "web-states", [open("Loading page"), settle]),
-    ...each("frozen", "web-viewer", [open("Mitochondria"), settle]),
-    ...each("waking", "web-states", [open("Waking page"), settle]),
-    ...each("crashed", "web-states", [open("Crashed page"), settle]),
-    ...each("busy", "web-busy", [open("Mitochondria"), settle, { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Wake")?.click(); 0` }, { wait: 800 }]),
-    ...each("agent-idle", "web-viewer", [...agents("finance"), open("Statements"), settle]),
-    ...each("agent-driving", "web-viewer", [...agents("application"), open("Careers at Northwind"), settle]),
-    ...each("agent-interrupt", "web-viewer", [...agents("application"), open("Careers at Northwind"), settle, hover, { wait: 500 }]),
-    ...each("reconnecting", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
-    ...each("failed", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
-    ...each("input-down", "web-viewer", [open("Lab 4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }, { eval: `document.body.innerText.includes("Input is not reaching the page") ? "input-down notice shown" : "input-down notice MISSING"` }]),
-    ...each("menu", "web-viewer", [open("Lab 4"), settle, { eval: `document.querySelector("button[aria-label='Page menu']").click(); 0` }, { wait: 500 }]),
-    ...each("downloads", "web-viewer", [open("Lab 4"), settle, emit({ type: "tab_download", tab: "t4", id: "d1", name: "lab4-handout.pdf", state: "progress", progress: 0.4 }), { wait: 400 }, { eval: `document.querySelector("button[title='Downloads'], button[aria-label^='Downloading']").click(); 0` }, { wait: 500 }]),
-    ...each("prompt-alert", "web-viewer", [open("Lab 4"), settle, prompt("t4", "dialog", { type: "confirm", message: "Delete this draft?" }), { wait: 600 }]),
-    ...each("prompt-prompt", "web-viewer", [open("Lab 4"), settle, prompt("t4", "dialog", { type: "prompt", message: "Name this copy", default: "Lab 4 copy" }), { wait: 600 }]),
-    ...each("prompt-leave", "web-viewer", [open("Lab 4"), settle, prompt("t4", "beforeunload", { message: "" }), { wait: 600 }]),
-    ...each("prompt-auth", "web-viewer", [open("Lab 4"), settle, prompt("t4", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }), { wait: 600 }]),
-    ...each("prompt-files", "web-viewer", [open("Lab 4"), settle, prompt("t4", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }), { wait: 900 }]),
-    ...each("prompt-passkey", "web-viewer", [open("Lab 4"), settle, prompt("t4", "passkey", { op: "get", rp_id: "canvas.example.edu", origin: "https://canvas.example.edu", candidates: [{ item: "pk1", username: "ankur@example.com", created: new Date(Date.now() - 20 * 86400000).toISOString() }] }), { wait: 600 }]),
+    ...each("live", "web-viewer", [open("t4"), settle]),
+    ...each("loading", "web-states", [open("s4"), settle]),
+    ...each("frozen", "web-viewer", [open("t5"), settle]),
+    ...each("waking", "web-states", [open("s2"), settle]),
+    ...each("crashed", "web-states", [open("s3"), settle]),
+    ...each("busy", "web-busy", [open("t5"), settle, { eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Wake")?.click(); 0` }, { wait: 800 }]),
+    ...each("agent-idle", "web-viewer", [...agents("finance"), openAgent, settle]),
+    ...each("agent-driving", "web-viewer", [...agents("application"), openAgent, settle]),
+    ...each("agent-interrupt", "web-viewer", [...agents("application"), openAgent, settle, hover, { wait: 500 }]),
+    ...each("reconnecting", "web-viewer", [open("t4"), settle, { eval: `window.__mock.drop("reconnecting"); 0` }, { wait: 500 }]),
+    ...each("failed", "web-viewer", [open("t4"), settle, { eval: `window.__mock.drop("failed"); 0` }, { wait: 500 }]),
+    ...each("input-down", "web-viewer", [open("t4"), settle, { eval: `window.__mock.drop("inputDown"); 0` }, { wait: 500 }, { eval: `document.body.innerText.includes("Input is not reaching the page") ? "input-down notice shown" : "input-down notice MISSING"` }]),
+    ...each("menu", "web-viewer", [open("t4"), settle, { eval: `document.querySelector("button[aria-label='Page menu']").click(); 0` }, { wait: 500 }]),
+    ...each("downloads", "web-viewer", [open("t4"), settle, emit({ type: "tab_download", tab: "t4", id: "d1", name: "lab4-handout.pdf", state: "progress", progress: 0.4 }), { wait: 400 }, { eval: `document.querySelector("button[title='Downloads'], button[aria-label^='Downloading']").click(); 0` }, { wait: 500 }]),
+    ...each("prompt-alert", "web-viewer", [open("t4"), settle, prompt("t4", "dialog", { type: "confirm", message: "Delete this draft?" }), { wait: 600 }]),
+    ...each("prompt-prompt", "web-viewer", [open("t4"), settle, prompt("t4", "dialog", { type: "prompt", message: "Name this copy", default: "Lab 4 copy" }), { wait: 600 }]),
+    ...each("prompt-leave", "web-viewer", [open("t4"), settle, prompt("t4", "beforeunload", { message: "" }), { wait: 600 }]),
+    ...each("prompt-auth", "web-viewer", [open("t4"), settle, prompt("t4", "auth", { origin: "https://canvas.example.edu", scheme: "Basic", realm: "Biology 201", proxy: false }), { wait: 600 }]),
+    ...each("prompt-files", "web-viewer", [open("t4"), settle, prompt("t4", "file_chooser", { multiple: true, accept: [".pdf", "image/*"] }), { wait: 900 }]),
+    ...each("prompt-passkey", "web-viewer", [open("t4"), settle, prompt("t4", "passkey", { op: "get", rp_id: "canvas.example.edu", origin: "https://canvas.example.edu", candidates: [{ item: "pk1", username: "ankur@example.com", created: new Date(Date.now() - 20 * 86400000).toISOString() }] }), { wait: 600 }]),
   ];
 }
 
 /**
  * The browsing sidebar (`--flow web`): every state it has at 1280, 1440 and 1920 wide, then at 1440 a tab's and a workspace's menu, the delete
- * dialog, the move-and-reopen dialog, and drags read back mid-motion (a tab over a workspace, over the pinned section, a workspace reordered). `--flow web-agents` is the
+ * dialog, and drags read back mid-motion (a tab over a workspace, over the pinned section, a workspace reordered). `--flow web-agents` is the
  * Agents area: the grayed list of live agent tabs grouped under their agent, a tab's menu, an agent's tab opened in the page region (no modal, no lifecycle controls), the hover interrupt over a helper at work, and the empty list.
  */
 function webJobs() {
@@ -984,21 +986,19 @@ function webJobs() {
   const release = `(() => { window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, clientX: window.__drag.x, clientY: window.__drag.y, button: 0, pointerId: 1 })); })(); 0`;
   const state = (scenario, width, height = 900) => ({ name: `flow-web-${scenario}-${width}`, url: home(scenario), width, height, settleMs: 2500, steps: [{ shot: `flow-web-${scenario}-${width}.png` }, { checks: "settled" }] });
   const ws = (name) => row("button[aria-label]", name);
-  const tab = (name) => row("[role=listitem]", name);
-  const menu = (name, selector, text, extra = []) => ({ name: `flow-web-menu-${name}`, url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [...extra, { eval: `${row(selector, text)}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: ${row(selector, text)}.getBoundingClientRect().left + 40, clientY: ${row(selector, text)}.getBoundingClientRect().top + 12, button: 2 })); 0` }, { wait: 500 }, { shot: `flow-web-menu-${name}.png` }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim() + (r.disabled || r.getAttribute("aria-disabled") === "true" ? "(off)" : "")).join(" | ")` }] });
-  const click = (selector, text) => ({ eval: `${row(selector, text)}?.click(); 0` });
+  const tab = tabRow;
+  const menu = (name, el, extra = []) => ({ name: `flow-web-menu-${name}`, url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [...extra, { eval: `${el}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: ${el}.getBoundingClientRect().left + 40, clientY: ${el}.getBoundingClientRect().top + 12, button: 2 })); 0` }, { wait: 500 }, { shot: `flow-web-menu-${name}.png` }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim() + (r.disabled || r.getAttribute("aria-disabled") === "true" ? "(off)" : "")).join(" | ")` }] });
   return [
     ...["normal", "loading", "offline", "web-empty", "web-fresh", "web-down", "web-unsupported", "errors", "web-stale", "web-states", "web-many", "web-agents", "web-no-agents"].flatMap((scenario) => [1280, 1440, 1920].map((width) => state(scenario, width, width === 1920 ? 1080 : 900))),
     { name: "flow-web-stale-after", url: home("web-stale"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'window.__fixtures.emit("nas", "/events?v=4", { type: "web_changed", rev: 99 }); 0' }, { wait: 1500 }, { shot: "flow-web-stale-after.png" }] },
-    menu("tab", "[role=listitem]", "Lab 4"),
-    menu("workspace", "button[aria-label]", "Literature"),
+    menu("tab", tab("t4")),
+    menu("workspace", ws("Literature")),
     { name: "flow-web-delete-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("School")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' }, { wait: 600 }, { shot: "flow-web-delete-workspace.png" }, { checks: "dialog" }] },
     { name: "flow-web-delete-failed", url: home("web-refused"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Literature")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 600, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Delete workspace")).click(); 0' }, { wait: 500 }, { eval: '[...document.querySelectorAll("button")].find((b) => b.textContent.startsWith("Delete workspace")).click(); 0' }, { wait: 900 }, { shot: "flow-web-delete-failed.png" }] },
-    { name: "flow-web-move-tab", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${tab("Lab 4")}.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 1200, clientY: 200, button: 2 })); 0` }, { wait: 400 }, { eval: '[...document.querySelectorAll("[role=menuitem]")].find((r) => r.textContent.includes("Move to workspace")).click(); 0' }, { wait: 500 }, { eval: '[...document.querySelectorAll("[role=radio]")][1].click(); 0' }, { wait: 300 }, { shot: "flow-web-move-tab.png" }] },
-    { name: "flow-web-drag-tab-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("Lab 4"), ws("Literature")) }, { wait: 400 }, { shot: "flow-web-drag-tab-workspace.png" }, { eval: release }, { wait: 700 }, { shot: "flow-web-drag-tab-workspace-dialog.png" }] },
-    { name: "flow-web-drag-tab-pin", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("Lab 4"), tab("Gradebook"), 0.8) }, { wait: 400 }, { shot: "flow-web-drag-tab-pin.png" }, { eval: release }, { wait: 800 }, { shot: "flow-web-drag-tab-pin-after.png" }, { eval: '[...document.querySelectorAll("[role=listitem]")].map((r) => r.getAttribute("aria-label")).join(" | ")' }] },
+    { name: "flow-web-drag-tab-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("t4"), ws("Literature")) }, { wait: 400 }, { shot: "flow-web-drag-tab-workspace.png" }, { eval: release }, { wait: 700 }, { shot: "flow-web-drag-tab-workspace-dropped.png" }] },
+    { name: "flow-web-drag-tab-pin", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("t4"), tab("t2"), 0.8) }, { wait: 400 }, { shot: "flow-web-drag-tab-pin.png" }, { eval: release }, { wait: 800 }, { shot: "flow-web-drag-tab-pin-after.png" }, { eval: '[...document.querySelectorAll("[role=listitem]")].map((r) => r.getAttribute("aria-label")).join(" | ")' }] },
     { name: "flow-web-drag-workspace", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(ws("Literature"), ws("Applications"), 0.8) }, { wait: 400 }, { shot: "flow-web-drag-workspace.png" }, { eval: release }, { wait: 800 }, { shot: "flow-web-drag-workspace-after.png" }] },
-    { name: "flow-web-drag-blocked", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("Lab 4"), ws("School")) }, { wait: 400 }, { shot: "flow-web-drag-blocked.png" }] },
+    { name: "flow-web-drag-blocked", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: dragTo(tab("t4"), ws("School")) }, { wait: 400 }, { shot: "flow-web-drag-blocked.png" }] },
     { name: "flow-web-switch", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: `${ws("Home")}.click(); 0` }, { wait: 90 }, { shot: "flow-web-switch-90.png" }, { wait: 500 }, { shot: "flow-web-switch-done.png" }] },
     { name: "flow-web-resize", url: home("normal"), width: 1440, height: 900, settleMs: 2500, steps: [{ eval: 'document.querySelector("[aria-label=\'Resize sidebar\']").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true, bubbles: true })); 0' }, { wait: 300 }, { shot: "flow-web-resize.png" }, { eval: 'JSON.stringify({ side: document.querySelector(".web-side").getBoundingClientRect().width, rail: document.querySelector(".rail").getBoundingClientRect().width, saved: localStorage.getItem("thaali.webSidebarWidth") })' }] },
     ...webAgentsJobs(home, row),
@@ -1079,30 +1079,31 @@ function fileTabJobs() {
  */
 function terminalTabJobs() {
   const job = (name, steps, extra = {}) => ({ name: `flow-terminal-${name}`, url: `${ORIGIN}/?fixtures=web-terminals`, width: 1440, height: 900, settleMs: 6000, steps: [...steps, { shot: `flow-terminal-${name}.png` }], ...extra });
-  const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]:not([data-agent])")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
-  const agent = (workspace, text) => [{ eval: 'document.querySelector(".web-side [data-agent-folder] [aria-expanded]")?.click(); 0' }, { wait: 500 }, { eval: `[...document.querySelectorAll("button[data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(workspace)}))?.click(); 0` }, { wait: 600 }, ...(text === undefined ? [] : [{ eval: `[...document.querySelectorAll("[role=listitem][data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` }, { wait: 3200 }])];
+  const open = (id) => ({ eval: `${tabRow(id)}.click(); 0` });
+  /** A helper's row in an agent workspace, by what its helper is doing: its shell is named by its directory, so several read alike. */
+  const agent = (workspace, state) => [{ eval: 'document.querySelector(".web-side [data-agent-folder] [aria-expanded]")?.click(); 0' }, { wait: 500 }, { eval: `[...document.querySelectorAll("button[data-agent]")].find((el) => el.textContent.includes(${JSON.stringify(workspace)}))?.click(); 0` }, { wait: 600 }, ...(state === undefined ? [] : [{ eval: `document.querySelector("[role=listitem][data-agent][data-helper=${state}]").click(); 0` }, { wait: 3200 }])];
   const wait = { wait: 3200 };
   const press = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   return [
-    job("live", [open("thaali"), wait]),
-    job("more-menu", [open("thaali"), wait, { eval: `document.querySelector("button[aria-label='Terminal menu']").click(); 0` }, { wait: 500 }]),
-    job("busy", [open("build"), wait]),
-    job("long", [open("journalctl"), wait]),
-    job("find", [open("thaali"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); 0` }, { wait: 500 }, { eval: `(() => { const el = document.querySelector("input[aria-label='Find in the terminal']"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "error"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),
-    job("menu", [open("thaali"), wait, press("Actions"), { wait: 500 }]),
-    job("dropped", [open("thaali"), wait, { eval: `window.__pty.refuse("pt-live", "pty_dial_failed"); window.__pty.drop("pt-live"); 0` }, { wait: 700 }]),
-    job("reconnecting", [open("flaky-link"), { wait: 4200 }]),
-    job("ended", [open("short-lived"), { wait: 1800 }]),
-    job("gone", [open("Terminal"), wait]),
-    job("refused", [open("refused"), wait]),
-    job("old-box", [open("old box"), wait]),
+    job("live", [open("pt-live"), wait]),
+    job("more-menu", [open("pt-live"), wait, { eval: `document.querySelector("button[aria-label='Terminal menu']").click(); 0` }, { wait: 500 }]),
+    job("busy", [open("pt-busy"), wait]),
+    job("long", [open("pt-long"), wait]),
+    job("find", [open("pt-live"), wait, { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, bubbles: true })); 0` }, { wait: 500 }, { eval: `(() => { const el = document.querySelector("input[aria-label='Find in the terminal']"); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, "error"); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` }, { wait: 600 }]),
+    job("menu", [open("pt-live"), wait, press("Actions"), { wait: 500 }]),
+    job("dropped", [open("pt-live"), wait, { eval: `window.__pty.refuse("pt-live", "pty_dial_failed"); window.__pty.drop("pt-live"); 0` }, { wait: 700 }]),
+    job("reconnecting", [open("pt-reconnect"), { wait: 4200 }]),
+    job("ended", [open("pt-ended"), { wait: 1800 }]),
+    job("gone", [open("pt-gone"), wait]),
+    job("refused", [open("pt-failed"), wait]),
+    job("old-box", [open("pt-unsupported"), wait]),
     job("agents-both", [...agent("application-manager")]),
-    job("helper-working", [...agent("application-manager", "Run the migration")]),
-    job("helper-interrupt", [...agent("coding-manager", "Build the thaali release"), { wait: 1500 }, { eval: expectText("Interrupt") }]),
-    job("helper-asking", [...agent("research-specialist", "Collect the benchmark")]),
-    job("helper-idle", [...agent("research-specialist", "Tidy the Inbox")]),
-    job("delete-busy", [open("build"), wait, { eval: `(() => { const row = [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("build")); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 700 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes("Delete tab"))?.click(); 0` }, { wait: 700 }]),
-    job("delete-idle", [open("old shell"), wait, { eval: `(() => { const row = [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("flaky link")); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 700 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes("Delete tab"))?.click(); 0` }, { wait: 700 }]),
+    job("helper-working", [...agent("application-manager", "working")]),
+    job("helper-interrupt", [...agent("coding-manager", "working"), { wait: 1500 }, { eval: expectText("Interrupt") }]),
+    job("helper-asking", [...agent("research-specialist", "asking")]),
+    job("helper-idle", [...agent("research-specialist", "idle")]),
+    job("delete-busy", [open("pt-busy"), wait, { eval: `(() => { const row = ${tabRow("pt-busy")}; row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 700 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes("Delete tab"))?.click(); 0` }, { wait: 700 }]),
+    job("delete-idle", [open("pt-gone"), wait, { eval: `(() => { const row = ${tabRow("pt-reconnect")}; row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 700 })); })(); 0` }, { wait: 500 }, { eval: `[...document.querySelectorAll("[role=menuitem]")].find((el) => el.textContent.includes("Delete tab"))?.click(); 0` }, { wait: 700 }]),
     job("new-terminal", [{ eval: `(() => { const row = [...document.querySelectorAll(".web-side button")].find((b) => b.getAttribute("aria-label") === "School"); row.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 2200, clientY: 1000 })); })(); 0` }, { wait: 600 }]),
   ];
 }
@@ -1114,7 +1115,7 @@ function terminalTabJobs() {
  */
 function webFoldersJobs(home, row, dragTo, release) {
   const folder = (name) => row("[data-folder]", name);
-  const tab = (name) => row("[role=listitem]", name);
+  const tab = tabRow;
   const click = (el) => ({ eval: `${el}?.click(); 0` });
   const opened = [click(`${folder("Course project")}`), { wait: 900 }];
   const job = (name, scenario, steps, extra = {}) => ({ name: `flow-web-folders-${name}`, url: home(scenario), width: 1440, height: 900, settleMs: 2500, steps: [...steps, { shot: `flow-web-folders-${name}.png` }], ...extra });
@@ -1128,22 +1129,22 @@ function webFoldersJobs(home, row, dragTo, release) {
     job("empty-tabs", "web-folders", [click(`[...document.querySelectorAll(".web-side [role=tree] button, .web-side [role=tree] [role=treeitem]")].find((e) => e.textContent.includes("Applications"))`), { wait: 900 }, read('({ header: [...document.querySelectorAll(".web-side .web-section")[0].querySelectorAll("button")].map((b) => b.getAttribute("aria-label")), belowDivider: document.querySelector(".web-side [role=separator]")?.nextElementSibling?.textContent })')]),
     job("open", "web-folders", opened),
     job("open-long", "web-folders", [...opened, click(`${folder("Reading list")}`), { wait: 900 }]),
-    job("hover-tab", "web-folders", [...opened, { eval: `${tab("notes.md")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` }, { wait: 900 }]),
-    job("unsupported-open", "web-folders", [...opened, click(`${folder("Reading list")}`), { wait: 600 }, click(tab("From the future")), { wait: 900 }]),
-    job("file-open", "web-folders", [...opened, click(tab("notes.md")), { wait: 900 }]),
+    job("hover-tab", "web-folders", [...opened, { eval: `${tab("c2")}.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` }, { wait: 900 }]),
+    job("unsupported-open", "web-folders", [...opened, click(`${folder("Reading list")}`), { wait: 600 }, click(tab("c5")), { wait: 900 }]),
+    job("file-open", "web-folders", [...opened, click(tab("c2")), { wait: 900 }]),
     job("menu-folder", "web-folders", [context(folder("Scratch"))]),
-    job("menu-tab-terminal", "web-folders", [...opened, context(tab("Terminal"))]),
-    job("menu-tab-page", "web-folders", [...opened, context(tab("canvas.example.edu"))]),
+    job("menu-tab-terminal", "web-folders", [...opened, context(tab("c3"))]),
+    job("menu-tab-page", "web-folders", [...opened, context(tab("c1"))]),
     job("new-folder", "web-folders", [{ eval: 'document.querySelector(".web-side button[aria-label=\'New folder\']").click(); 0' }, { wait: 900 }, read('({ field: document.activeElement?.getAttribute("aria-label"), value: document.activeElement?.value, selected: document.activeElement?.selectionStart === 0 && document.activeElement?.selectionEnd === document.activeElement?.value?.length })')]),
     job("rename", "web-folders", [focus(`${folder("Scratch")}`), key("F2"), { wait: 600 }, read('({ field: document.activeElement?.getAttribute("aria-label"), value: document.activeElement?.value })')]),
     job("focus", "web-folders", [...opened, focus(`${folder("Course project")}`), key("ArrowDown"), key("ArrowDown"), { wait: 400 }, read('document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent')]),
-    job("drag-tab-folder", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
-    job("drag-tab-between", "web-folders", [...opened, { eval: dragTo(tab("Mitochondria"), tab("notes.md"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-tab-folder", "web-folders", [{ eval: dragTo(tab("c7"), folder("Scratch")) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-tab-between", "web-folders", [...opened, { eval: dragTo(tab("c7"), tab("c2"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
     job("drag-folder", "web-folders", [{ eval: dragTo(folder("Course project"), folder("Reading list"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
-    job("drag-folder-refused", "web-folders", [{ eval: dragTo(folder("Course project"), tab("Mitochondria"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].length, hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
-    job("drag-tab-out", "web-folders", [...opened, { eval: dragTo(tab("notes.md"), tab("Mitochondria"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
-    job("drag-session-root", "web-folders", [...opened, { eval: dragTo(tab("Research helper"), tab("Gradebook"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
-    job("drag-folder-dropped", "web-folders", [{ eval: dragTo(tab("Mitochondria"), folder("Scratch")) }, { wait: 300 }, { eval: release }, { wait: 900 }, read('[...document.querySelectorAll("[data-folder]")].map((f) => f.textContent.trim())')]),
+    job("drag-folder-refused", "web-folders", [{ eval: dragTo(folder("Course project"), tab("c7"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].length, hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-tab-out", "web-folders", [...opened, { eval: dragTo(tab("c2"), tab("c7"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-session-root", "web-folders", [...opened, { eval: dragTo(tab("c4"), tab("t2"), 0.8) }, { wait: 500 }, read('({ hot: [...document.querySelectorAll("[data-hot]")].map((e) => e.textContent.trim().slice(0, 20)), edge: [...document.querySelectorAll("[data-edge]")].map((e) => e.dataset.edge + ":" + e.textContent.trim().slice(0, 16)), hint: document.querySelector("[aria-live=polite]")?.textContent })')]),
+    job("drag-folder-dropped", "web-folders", [{ eval: dragTo(tab("c7"), folder("Scratch")) }, { wait: 300 }, { eval: release }, { wait: 900 }, read('[...document.querySelectorAll("[data-folder]")].map((f) => f.textContent.trim())')]),
     job("agents", "web-agents", [{ eval: 'document.querySelector(".web-side [data-agent-folder] [aria-expanded]")?.click(); 0' }, { wait: 500 }, click(row("button[data-agent]", "finance")), { wait: 700 }]),
     job("local", "web-local", [{ wait: 300 }]),
     job("empty", "web-empty", [{ wait: 300 }]),
@@ -1208,17 +1209,16 @@ function webAgentsJobs(home, row) {
 function webLookJobs() {
   const home = (scenario) => `${ORIGIN}/?fixtures=${scenario}`;
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
-  const open = (text) => ({ eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => (el.getAttribute("aria-label") ?? "").includes(${JSON.stringify(text)}))?.click(); 0` });
+  const open = (id) => ({ eval: `${shown} ${tabRow(id)}.click(); 0` });
   const widths = `JSON.stringify({ side: document.querySelector(".web-side")?.getBoundingClientRect().width, region: document.querySelector(".web-region")?.getBoundingClientRect().width ?? null, rail: document.querySelector(".rail")?.getBoundingClientRect().width })`;
-  const row = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((el) => el.textContent.includes(${JSON.stringify(text)}) || (el.getAttribute("aria-label") ?? "").includes(${JSON.stringify(text)}))`;
   const rect = (el) => `(() => { const r = ${el}.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
   const job = (name, width, steps, scenario = "web-viewer", height = width === 1920 ? 1080 : 900) => ({ name: `flow-web-look-${name}-${width}`, url: home(scenario), width, height, settleMs: 4000, steps: [...steps, { shot: `flow-web-look-${name}-${width}.png` }] });
   return [
     ...[1280, 1440, 1920].map((width) => job("rest", width, [{ wait: 800 }, { eval: widths }])),
-    ...[1280, 1440].map((width) => job("page", width, [open("Gradebook"), { wait: 1800 }, { eval: widths }])),
+    ...[1280, 1440].map((width) => job("page", width, [open("t2"), { wait: 1800 }, { eval: widths }])),
     job("drag-unpin", 1440, [
       { wait: 600 },
-      { eval: `(() => { const a = ${rect(row("[role=listitem]", "Syllabus"))}; const b = ${rect(row("[role=listitem]", "Lab 4 handout"))}; const fire = (type, x, y, target) => (target ?? window).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true })); fire("pointerdown", a.x, a.y, ${row("[role=listitem]", "Syllabus")}); for (const f of [0.25, 0.6, 1]) { window.__drag = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; fire("pointermove", window.__drag.x, window.__drag.y); } })(); 0` },
+      { eval: `(() => { const a = ${rect(tabRow("t12"))}; const b = ${rect(tabRow("t4"))}; const fire = (type, x, y, target) => (target ?? window).dispatchEvent(new PointerEvent(type, { bubbles: true, clientX: x, clientY: y, button: 0, pointerId: 1, isPrimary: true })); fire("pointerdown", a.x, a.y, ${tabRow("t12")}); for (const f of [0.25, 0.6, 1]) { window.__drag = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }; fire("pointermove", window.__drag.x, window.__drag.y); } })(); 0` },
       { wait: 500 },
     ]),
   ];
@@ -1229,11 +1229,11 @@ function webLookJobs() {
  * hovered with its card, a pinned row at its pin, a temporary tab near expiry and a long title, each with the card shown.
  */
 function tabsJobs() {
-  const mark = (text) => ({ eval: `document.querySelectorAll("[data-probe]").forEach((el) => el.removeAttribute("data-probe")); [...document.querySelectorAll("[role=listitem]")].find((el) => (el.getAttribute("aria-label") ?? "").includes(${JSON.stringify(text)}))?.setAttribute("data-probe", ""); 0` });
+  const mark = (id) => ({ eval: `document.querySelectorAll("[data-probe]").forEach((el) => el.removeAttribute("data-probe")); ${tabRow(id)}?.setAttribute("data-probe", ""); 0` });
   const dark = process.env.SNAP_DARK === "1" ? "dark" : "light";
   /** WKWebView's synthetic mouse moves set neither :hover nor pointer events, so the flow mirrors every `.web-row:hover` / `:focus-within` rule onto the marked row and raises the pointer event the tooltip listens to. */
   const hoverIt = `(() => { const mirror = (rules) => { for (const rule of [...rules]) { if (rule.cssRules && !rule.selectorText) mirror(rule.cssRules); else if (rule.selectorText && /\\.web-row(:hover|:focus-within)/.test(rule.selectorText)) { const sel = rule.selectorText.split(",").filter((x) => /\\.web-row(:hover|:focus-within)/.test(x)).map((x) => x.replace(/\\.web-row(:hover|:focus-within)/, ".web-row[data-probe]")).join(","); try { (rule.parentRule ?? rule.parentStyleSheet).insertRule(sel + " {" + rule.style.cssText + "}", (rule.parentRule ?? rule.parentStyleSheet).cssRules.length); } catch {} } } }; if (!window.__mirrored) { window.__mirrored = true; for (const sheet of document.styleSheets) { try { mirror(sheet.cssRules); } catch {} } } const el = document.querySelector("[data-probe]"); el?.dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); return !!el; })()`;
-  const at = (tag, text) => [mark(text), { eval: hoverIt }, { wait: 1000 }, { eval: `(() => { const t = document.querySelector("[role=tooltip]"); if (!t) { console.error("flow: no tab card on hover"); return "no card"; } const side = document.querySelector("[data-region=sidebar]").getBoundingClientRect(), r = t.getBoundingClientRect(); if (r.left < side.left - 0.5 || r.right > side.right + 0.5) console.error("flow: the tab card leaves the sidebar column: " + JSON.stringify([r.left, r.right, side.left, side.right])); const c = getComputedStyle(t).backgroundColor; if (!/^rgb\\(/.test(c)) console.error("flow: the tab card surface is not solid: " + c); return c; })()` }, { shot: `flow-tabs-${tag}-${dark}.png` }];
+  const at = (tag, id) => [mark(id), { eval: hoverIt }, { wait: 1000 }, { eval: `(() => { const t = document.querySelector("[role=tooltip]"); if (!t) { console.error("flow: no tab card on hover"); return "no card"; } const side = document.querySelector("[data-region=sidebar]").getBoundingClientRect(), r = t.getBoundingClientRect(); if (r.left < side.left - 0.5 || r.right > side.right + 0.5) console.error("flow: the tab card leaves the sidebar column: " + JSON.stringify([r.left, r.right, side.left, side.right])); const c = getComputedStyle(t).backgroundColor; if (!/^rgb\\(/.test(c)) console.error("flow: the tab card surface is not solid: " + c); return c; })()` }, { shot: `flow-tabs-${tag}-${dark}.png` }];
   return [
     {
       name: "flow-tabs",
@@ -1241,7 +1241,7 @@ function tabsJobs() {
       width: 1440,
       height: 900,
       settleMs: 3000,
-      steps: [{ shot: `flow-tabs-rest-${dark}.png` }, ...at("loaded-hover", "Live page"), ...at("unloaded-hover", "Frozen page"), ...at("pinned-away", "gone elsewhere"), ...at("pinned-at-pin", "at its pin"), ...at("near-expiry", "Near expiry"), ...at("github", "dadi/thaali")],
+      steps: [{ shot: `flow-tabs-rest-${dark}.png` }, ...at("loaded-hover", "s0"), ...at("unloaded-hover", "s1"), ...at("pinned-away", "s8"), ...at("pinned-at-pin", "s7"), ...at("near-expiry", "s9"), ...at("github", "github-mark")],
     },
   ];
 }
@@ -1269,7 +1269,7 @@ function fullscreenJobs() {
       height: 900,
       settleMs: 5000,
       steps: [
-        { eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("Site One"))?.click(); 0` },
+        { eval: `${tabRow("tl1")}.click(); 0` },
         // The dev server has no default-browser check to answer, and says so in a toast: the frames wait for it to go.
         { wait: 7500 },
         { eval: `window.__fsBefore = (() => { const r = document.querySelector("[data-mock-page-view]").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(","); })(); window.__fsBefore` },
@@ -1279,7 +1279,7 @@ function fullscreenJobs() {
         ...frame("entering"),
         { wait: 2200 },
         ...frame("rest"),
-        { eval: `document.querySelector(".web-bar").dispatchEvent(new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" })); 0` },
+        { eval: `document.querySelector(".web-bar").dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })); 0` },
         { wait: 500 },
         ...frame("reveal"),
         { eval: `document.querySelector(".web-bar .cmd-disp").click(); 0` },
@@ -1442,16 +1442,6 @@ function flowJobs(scenario) {
       { eval: emit({ type: "router_failed", run_id: "00000000-0000-4000-9000-000000000008", message: "dwar returned 529: overloaded" }) },
       ...frames("toast-error-folded", [1300]),
       { checks: "toasts" },
-    ]),
-    job("system-tasks", "/system", [
-      { eval: 'document.querySelector(".trow")?.scrollIntoView({ block: "center" }); 0' },
-      { wait: 200 },
-      { eval: "window.__mountSince = performance.now(); 0" },
-      { eval: 'document.querySelector(".trow > button")?.click(); 0' },
-      ...frames("system-task-open", [100, 450, 1200]),
-      { checks: "task-open" },
-      { eval: '[...document.querySelectorAll("button[aria-pressed]")].find((b) => b.textContent.startsWith("Working"))?.click(); 0' },
-      ...frames("system-task-filtered", [300]),
     ]),
     job("system-logs", "/system", [
       { eval: "window.__mountSince = performance.now(); 0" },

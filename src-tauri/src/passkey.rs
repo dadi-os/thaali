@@ -219,9 +219,7 @@ async fn load(app: &AppHandle, tab: &str, item: &str, asked: &Asked, allow: &[St
     let sign_count = match (key["signCount"].as_i64(), key["counted"].as_bool()) {
         (Some(0), _) => -1,
         (Some(count), Some(true)) if count > 0 => count,
-        // BRIDGE: a Chaavi from before `counted` does not record the use, and signing a stale count would get the passkey refused
-        // elsewhere later. Delete this arm once the box's Chaavi serves `counted` (the arm above then takes every count above 0).
-        _ => return Err("passkey_counter: this passkey counts its uses, and the box's Chaavi is too old to record one; update Chaavi".into()),
+        _ => return Err("passkey_counter: Chaavi did not say it recorded this use of a passkey that counts its uses".into()),
     };
     let wv = crate::browser::page(app, tab)?;
     let authenticator = authenticator(app, tab, &wv).await?;

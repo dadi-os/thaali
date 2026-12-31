@@ -157,11 +157,6 @@ pub async fn shell_disconnect(app: AppHandle, state: State<'_, MeshState>) -> Re
 }
 
 /// Reloads the app's own page.
-#[tauri::command]
-pub fn shell_reload(app: AppHandle) -> Result<(), String> {
-    reload(&app)
-}
-
 pub fn reload(app: &AppHandle) -> Result<(), String> {
     main_page(app)?.reload().map_err(|e| e.to_string())
 }

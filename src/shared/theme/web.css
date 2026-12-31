@@ -203,17 +203,6 @@
     background: color-mix(in srgb, var(--web-ws, var(--sage)) 30%, transparent);
   }
 
-  /* The sidebar's section controls are there when the pointer or the keyboard is. */
-  .web-quiet {
-    opacity: 0;
-    transition: opacity var(--fast) var(--ease);
-  }
-
-  .web-section:hover .web-quiet,
-  .web-section:focus-within .web-quiet {
-    opacity: 1;
-  }
-
   /* A drag over a row says where the item would land: a sage line along the row's top or bottom edge. */
   .web-row[data-edge="before"]::before,
   .web-row[data-edge="after"]::after {
@@ -345,8 +334,7 @@
 
   @media (prefers-reduced-motion: reduce) {
     .web-zone,
-    .web-side,
-    .web-quiet {
+    .web-side {
       transition: none;
     }
   }
@@ -354,64 +342,6 @@
 
 /* The tab viewer's chrome (features/web/viewer): its tab strip, address bar and the loading bar. */
 @layer components {
-  .web-vtab {
-    position: relative;
-    display: flex;
-    height: 32px;
-    width: 188px;
-    flex: 0 1 188px;
-    min-width: 76px;
-    align-items: center;
-    gap: 6px;
-    padding: 0 4px 0 9px;
-    border-radius: 10px;
-    touch-action: none;
-    user-select: none;
-  }
-
-  .web-vtab-pinned {
-    width: 36px;
-    flex: none;
-    min-width: 36px;
-    justify-content: center;
-    padding: 0;
-  }
-
-  .web-vtab[data-edge="before"]::before,
-  .web-vtab[data-edge="after"]::after {
-    content: "";
-    position: absolute;
-    top: 5px;
-    bottom: 5px;
-    width: 2px;
-    border-radius: 1px;
-    background: var(--sage-deep);
-    pointer-events: none;
-  }
-
-  .web-vtab[data-edge="before"]::before {
-    left: -2px;
-  }
-
-  .web-vtab[data-edge="after"]::after {
-    right: -2px;
-  }
-
-  .web-vtab[data-lifted] {
-    opacity: 0.4;
-  }
-
-  .web-vtab .web-vtab-close {
-    opacity: 0;
-    transition: opacity var(--fast) var(--ease);
-  }
-
-  .web-vtab:hover .web-vtab-close,
-  .web-vtab:focus-within .web-vtab-close,
-  .web-vtab[aria-selected="true"] .web-vtab-close {
-    opacity: 1;
-  }
-
   /* The user's open tab: a region of the main area over the page the app is on, tinted by its workspace; the page sits in a framed, rounded inset . */
   .web-region {
     position: absolute;

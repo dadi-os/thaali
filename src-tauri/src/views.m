@@ -113,3 +113,16 @@ void thaali_overlay_shape(void *webview, const double *shapes, size_t count, dou
   }
   [CATransaction commit];
 }
+
+/**
+ * Sends `undo:` down the responder chain when the key window is not `mainWindow`, so the engine view of a sign-in popup or DevTools undoes its own text.
+ * Answers whether it did; with no key window it does not.
+ */
+bool thaali_undo_outside(void *mainWindow) {
+  NSWindow *key = NSApp.keyWindow;
+  if (key == nil || key == (__bridge NSWindow *)mainWindow) {
+    return false;
+  }
+  [NSApp sendAction:@selector(undo:) to:nil from:nil];
+  return true;
+}

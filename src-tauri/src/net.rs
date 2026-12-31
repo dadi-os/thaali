@@ -106,13 +106,6 @@ pub fn mesh_status(app: AppHandle) -> u8 {
     crate::sysmesh::status(&app)
 }
 
-/// The local mesh proxy port, or `None` while disconnected.
-#[tauri::command]
-pub fn mesh_port(state: State<'_, MeshState>) -> Result<Option<u16>, String> {
-    let guard = state.port.lock().map_err(|e| e.to_string())?;
-    Ok(*guard)
-}
-
 /// Saved mesh credentials, or `None` when this device has not been provisioned.
 /// An unreadable, malformed or incomplete credentials file is an error.
 #[tauri::command]
@@ -138,11 +131,6 @@ pub fn mesh_load_credentials(app: AppHandle) -> Result<Option<Credentials>, Stri
 }
 
 /// Delete persisted mesh credentials (forces onboarding on next prepare).
-#[tauri::command]
-pub fn mesh_clear_credentials(app: AppHandle) -> Result<(), String> {
-    clear_credentials(&app)
-}
-
 fn clear_credentials(app: &AppHandle) -> Result<(), String> {
     let path = credentials_path(app)?;
     if path.exists() {

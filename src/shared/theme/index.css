@@ -144,10 +144,6 @@ body {
   }
 }
 
-.animate-pulse-out {
-  animation: pulse-out var(--breath) ease-out infinite;
-}
-
 /* Loading placeholder in the shape of what is coming: a sage bar a light sweeps across. */
 @keyframes skeleton-sweep {
   from {

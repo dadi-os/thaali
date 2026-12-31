@@ -1,4 +1,4 @@
-import type { NasWebTab, NasWebTree } from "../../types/nas";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
 
 /** Query parameters that only say where a visitor came from: two addresses that differ by them are the same page. */
 const TRACKING = /^(utm_[a-z_]+|fbclid|gclid|dclid|msclkid|mc_[a-z]+|igshid|yclid|_ga|_gl)$/i;

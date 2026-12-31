@@ -11,12 +11,6 @@ import { logLine } from "../lib/log";
 
 export { NotProvisionedError } from "./errors";
 
-/**
- * Legacy `mesh_start` port when desktop dialed `*.dadi` via the OS resolver.
- * Current desktop returns a local MagicDNS HTTP proxy port (`/@host`).
- */
-const SYSTEM_MESH_PORT = 0;
-
 /** Probe often so sleep/wake and brief flaps are caught quickly. */
 const HEALTH_MS = 2_000;
 /** Hath pings its event stream every 20s; an SSE stream silent this long is half-open and is dropped so its owner reconnects. */
@@ -323,12 +317,8 @@ export class MeshTransport implements Transport {
     };
   }
 
-  /** Local `/@host` proxy; port `0` is the unused libc MagicDNS path. */
+  /** Local `/@host` proxy. */
   private meshUrl(baseUrl: string, path: string): string {
-    if (this.port === SYSTEM_MESH_PORT) {
-      const base = baseUrl.replace(/\/$/, "");
-      return `${base}${path}`;
-    }
     const host = meshHost(baseUrl);
     return `http://127.0.0.1:${this.port}/@${host}${path}`;
   }

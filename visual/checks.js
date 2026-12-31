@@ -58,7 +58,7 @@ window.__runChecks = function () {
     if (hasOwnText && clipsX && el.scrollWidth > el.clientWidth + 1) {
       const clamped = s.webkitLineClamp && s.webkitLineClamp !== "none";
       if (s.textOverflow !== "ellipsis" && !clamped) add("text-clipped-no-ellipsis", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
-      else if (!el.closest("[title],[aria-label],[data-tip],[data-tip-id]") && !el.closest("[data-tooltip]")) add("truncated-without-title", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
+      else if (!el.closest("[title],[aria-label],[data-tip],[data-tip-id]")) add("truncated-without-title", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);
     }
     if (hasOwnText && !clipsX && s.display !== "inline" && el.scrollWidth > el.clientWidth + 1 && !scrolls(s)) {
       add("content-spills-box", el, `scrollWidth ${el.scrollWidth} > clientWidth ${el.clientWidth}`);

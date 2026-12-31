@@ -1,7 +1,6 @@
 import { logLine } from "../lib/log";
 import { layeringRegions, type Regions, type RegionShape } from "./browser";
 import { layeredActive, subscribeLayered } from "./layered";
-import { overlaysAvailable } from "./overlay";
 
 /** A rectangle in window coordinates. */
 export type LayerRect = { x: number; y: number; width: number; height: number };
@@ -44,11 +43,6 @@ export function overlaps(a: LayerRect, b: LayerRect): boolean {
  */
 export function routeLayer(layer: LayerRect, pageRect: LayerRect | null, canOverlay: boolean): LayerRoute {
   return canOverlay && pageRect !== null && overlaps(layer, pageRect) ? "overlay" : "dom";
-}
-
-/** {@link routeLayer} for the page and platform as they are now. */
-export function routeNow(layer: LayerRect): LayerRoute {
-  return routeLayer(layer, page, overlaysAvailable());
 }
 
 /** What counts as a layer over the page besides whatever a portal adds to the body: the shared primitives mark themselves by role or class. */

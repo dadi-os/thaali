@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { BAR_KINDS, barKind, kindsBegun, takeVerb, tilde, type BarKind } from "../../../features/web/command/grammar";
+import { BAR_KINDS, barKind, kindsBegun, takeVerb, type BarKind } from "../../../features/web/command/grammar";
 import { askFor, barRows, mergeRows } from "../../../features/web/command/rows";
 import { Sheet, type SheetModel, type SheetRow } from "../../../features/web/command/Sheet";
 import { WEB_TREE_KEY } from "../../../features/web/data/keys";
@@ -9,6 +9,7 @@ import { isMeshOnline, nas } from "../../api";
 import { useConnection } from "../../hooks/useConnection";
 import { agentsQueryOptions } from "../../hooks/useEvents";
 import { useDismiss } from "../../interaction/dismiss";
+import { tilde } from "../../lib/content/fileLink";
 import { onLinkDrop } from "../../interaction/linkDrag";
 import type { NasFindEntry } from "../../../types/nas";
 import { useFoundFiles } from "../Files/useFoundFiles";

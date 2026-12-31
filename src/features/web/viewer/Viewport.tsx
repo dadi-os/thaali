@@ -6,7 +6,7 @@ import { logLine } from "../../../shared/lib/log";
 import type { NasWebTab } from "../../../types/nas";
 import { pictureRect, pointOnPage, panBy, routeWheel, zoomTo, type Size, type View } from "./fit";
 import type { TabInterrupt } from "./interrupt";
-import { announceTracker, createLatencyTracker } from "./latency";
+import { createLatencyTracker } from "./latency";
 import { createInputPipe, type InputPipe } from "./inputPipe";
 import type { PointerButton, PointerMessage, Unstamped } from "./protocol";
 import type { Session } from "./session";
@@ -111,7 +111,6 @@ export function Viewport({ tab, session, status, input: allowed, onWake, poster,
       return undefined;
     }
     const tracker = createLatencyTracker();
-    announceTracker(tracker);
     const made = createInputPipe({
       send: (message) => session.sendInput(message),
       now: () => performance.now(),

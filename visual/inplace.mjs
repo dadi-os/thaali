@@ -3,6 +3,7 @@
  * the row's landing glow, each captured mid-motion and settled with what the page says read back, so a frame that did nothing is caught.
  */
 import { ORIGIN } from "./harness.mjs";
+import { tabRow } from "./links.mjs";
 
 const typeInto = (selector, value) =>
   `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0`;
@@ -292,16 +293,15 @@ export function inPlaceJobs() {
   ];
 }
 
-/** The workspace sidebar: a terminal tab renamed by F2 in its row (`web-terminals`), and on `web-folders` a workspace renamed from its menu, a new workspace kept by Escape. */
+/** The workspace sidebar: a busy shell's delete asking in its row (`web-terminals`), and on `web-folders` a tab dragged onto a workspace, a workspace deleted, a workspace renamed from its menu, a new workspace kept by Escape. */
 function sidebarJobs(job, shot) {
   const url = `${ORIGIN}/?fixtures=web-folders`;
   const shells = `${ORIGIN}/?fixtures=web-terminals`;
   const row = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find((e) => e.textContent.includes(${JSON.stringify(text)}))`;
   const opened = [{ eval: `${row("[data-folder]", "Course project")}?.click(); 0` }, { wait: 900 }];
   const sideField = ".web-side input";
-  const focusedKey = (k) => `document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, cancelable: true })); 0`;
   const readSide = `JSON.stringify({ field: document.activeElement?.getAttribute("aria-label") ?? null, value: document.activeElement?.value ?? null, heading: document.querySelector(".web-side header")?.textContent?.trim() ?? null, workspaces: [...document.querySelectorAll(".web-side .web-section .web-title, .web-side .web-section input")].map((e) => e.value || e.textContent).join(" | ") })`;
-  const buildRow = `document.querySelector('.web-side [role=listitem][aria-label="build"]')`;
+  const buildRow = tabRow("pt-busy");
   return [
     job(
       "side-shell-end-asks",
@@ -335,7 +335,7 @@ function sidebarJobs(job, shot) {
       [
         {
           eval: `(() => {
-            const from = ${row(".web-side [role=listitem]", "Gradebook")};
+            const from = ${tabRow("t2")};
             const to = ${row(".web-side .web-section button.web-row", "Literature")};
             const a = from.getBoundingClientRect(), b = to.getBoundingClientRect();
             const at = (x, y) => ({ bubbles: true, cancelable: true, clientX: x, clientY: y, pointerId: 1, button: 0, isPrimary: true, pointerType: "mouse" });
@@ -350,7 +350,7 @@ function sidebarJobs(job, shot) {
         shot("side-drag-carrying-early"),
         { wait: 1500 },
         shot("side-drag-carrying"),
-        { eval: `JSON.stringify({ targets: [...document.querySelectorAll(".web-side [data-target]")].map((el) => el.textContent.trim().slice(0, 14)), hot: [...document.querySelectorAll(".web-side [data-hot]")].map((el) => el.textContent.trim().slice(0, 14)), agentsInert: document.querySelector("[data-agent-folder]")?.hasAttribute("data-inert") ?? null })` },
+        { eval: `JSON.stringify({ hot: [...document.querySelectorAll(".web-side [data-hot]")].map((el) => el.textContent.trim().slice(0, 14)), agentsInert: document.querySelector("[data-agent-folder]")?.hasAttribute("data-inert") ?? null })` },
         { eval: `window.__drop(); 0` },
         { wait: 900 },
         shot("side-drag-dropped"),
@@ -378,27 +378,6 @@ function sidebarJobs(job, shot) {
         { eval: readSide },
       ],
       url,
-    ),
-    job(
-      "side-tab-rename",
-      [
-        { eval: `document.querySelector(".web-side [role=listitem][data-kind=terminal]").focus(); 0` },
-        { eval: focusedKey("F2") },
-        { wait: 70 },
-        shot("side-tab-rename-opening"),
-        { wait: 400 },
-        shot("side-tab-rename-open"),
-        { eval: readSide },
-        { eval: typeInto(sideField, "Build shell") },
-        { eval: measure("edit", "field") },
-        { eval: press(sideField, "Enter") },
-        { wait: 900 },
-        shot("side-tab-rename-kept"),
-        { eval: measure("shown", "label", "Build shell", ".web-side") },
-        { eval: same("edit", "shown") },
-        { eval: `JSON.stringify({ focused: document.activeElement?.getAttribute("aria-label"), rows: [...document.querySelectorAll(".web-side [role=listitem]")].map((r) => r.getAttribute("aria-label")).join(" | "), alerts: [...document.querySelectorAll("[role=alert]")].map((a) => a.textContent).join(" | ") })` },
-      ],
-      shells,
     ),
     job(
       "side-workspace-rename",
@@ -446,7 +425,7 @@ function sidebarJobs(job, shot) {
 /** A page's questions (`web-viewer`, tab Lab 4): each asked in the sheet under the toolbar, caught as it drops and settled. */
 function promptJobs(job, shot) {
   const shown = `Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" }); document.dispatchEvent(new Event("visibilitychange"));`;
-  const open = { eval: `${shown} [...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes("Lab 4"))?.click(); 0` };
+  const open = { eval: `${shown} ${tabRow("t4")}.click(); 0` };
   const ask = (kind, payload) => ({ eval: `window.__fixtures.emit("nas", "/events?v=4", ${JSON.stringify({ type: "tab_prompt", tab: "t4", prompt: { id: `p-${kind}`, kind, created_at: "2026-12-24T12:00:00Z", payload } })}); 0` });
   const one = (name, kind, payload) =>
     job(
@@ -531,13 +510,13 @@ function menuJobs(job, shot, project, treeRow) {
     job(
       "tab-menus",
       [
-        { eval: rightClick('.web-side [role=listitem][aria-label="Pinned, gone elsewhere"]') },
+        { eval: rightClick('.web-side [role=listitem][data-drop="tab:s8"]') },
         { wait: 900 },
         shot("menu-tab-pinned"),
         items,
         escape,
         away,
-        { eval: rightClick('.web-side [role=listitem][aria-label="Live page"]') },
+        { eval: rightClick('.web-side [role=listitem][data-drop="tab:s0"]') },
         { wait: 900 },
         shot("menu-tab-temporary"),
         items,

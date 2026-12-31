@@ -88,7 +88,7 @@ const meshDriver: LinkDriver = {
   join: (refresh) => (transport as MeshJoin).connect(undefined, refresh),
   leave: () => transport.disconnect(),
 };
-let driver: LinkDriver = meshDriver;
+const driver: LinkDriver = meshDriver;
 
 let link: LinkState = "checking";
 const linkListeners = new Set<() => void>();
@@ -122,11 +122,6 @@ export function publishLink(next: LinkState): void {
   for (const listener of linkListeners) {
     listener();
   }
-}
-
-/** Replaces the driver, for another way of reaching dadi. */
-export function setLinkDriver(next: LinkDriver): void {
-  driver = next;
 }
 
 function needsProvisioningNow(): boolean {

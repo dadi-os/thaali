@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type InputHTMLAttributes, type KeyboardEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useAnimate } from "motion/react";
 import { focusApp } from "../desktop/browser";
@@ -37,10 +37,6 @@ export type InlineNameProps = {
    * returns the unsubscribe. A press anywhere in the app is already a blur.
    */
   away?: (leave: () => void) => () => void;
-  /** Hears each key first, for a field that drives a list under it (the file tab's finder): a key it prevents is not the field's. */
-  keys?: (event: KeyboardEvent<HTMLInputElement>) => void;
-  /** More of the input's attributes, such as a combobox's `aria-controls` and `aria-activedescendant`. */
-  inputProps?: InputHTMLAttributes<HTMLInputElement>;
 };
 
 /**
@@ -51,7 +47,7 @@ export type InlineNameProps = {
  * turns the text and its line the error tone, and says why under it; it stays editable until it is right. Its keys and
  * presses stay with it, so the row or tree around it does not navigate, activate or drag.
  */
-export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255, onType, away, keys, inputProps }: InlineNameProps) {
+export function InlineName({ value, label, onSubmit, onCancel, create = false, select = "all", validate, className = "", maxLength = 255, onType, away }: InlineNameProps) {
   const input = useRef<HTMLInputElement>(null);
   const [scope, animate] = useAnimate<HTMLSpanElement>();
   const [busy, setBusy] = useState(false);
@@ -196,7 +192,6 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
         spellCheck={false}
         maxLength={maxLength}
         data-selectable
-        {...inputProps}
         onPointerDown={(event) => event.stopPropagation()}
         onClick={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
@@ -214,7 +209,6 @@ export function InlineName({ value, label, onSubmit, onCancel, create = false, s
         }}
         onKeyDown={(event) => {
           event.stopPropagation();
-          keys?.(event);
           if (event.defaultPrevented) {
             return;
           }

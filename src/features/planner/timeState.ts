@@ -2,7 +2,6 @@
 import type { Plan, Task } from "../../types/planner";
 import { startOfDay } from "./dates";
 import { agoPhrase, coarse, dayWord, duration, inPhrase, momentPhrase } from "./phrases";
-import { formatClock } from "../../shared/lib/ux/time";
 
 /** Where a plan stands against the clock. */
 export type TimeState = "past" | "now" | "next" | "later";
@@ -100,11 +99,6 @@ export function taskStatus(task: Task, now: Date): TaskStatus {
   const left = Date.parse(task.closes_at) - now.getTime();
   if (left <= 0) return { label: `Past due by ${coarse(left)}`, tone: "late" };
   return { label: `Closes ${momentPhrase(task.closes_at, now)} · ${inPhrase(left)}`, tone: left < 6 * 3_600_000 ? "soon" : "open" };
-}
-
-/** The clock time a plan ends at, for a label such as "until 3:30 PM". */
-export function untilClock(plan: Plan): string | null {
-  return plan.end_at === null ? null : formatClock(plan.end_at);
 }
 
 /**

@@ -1,11 +1,12 @@
 import { agentGroup, tabGroup, type Group, type LinkCandidate, type LinkMark, type LinkSources } from "../../../shared/components/LinkMenu/candidates";
-import { BOX_HOME, baseName, parentPath } from "../../../shared/lib/content/fileLink";
+import type { LinkPayload } from "../../../shared/interaction/linkDrag";
+import { BOX_HOME, baseName, fileMarkdownLink, parentPath, tilde } from "../../../shared/lib/content/fileLink";
 import { matchName } from "../../../shared/lib/ux/fuzzy";
 import type { NasFindEntry, NasFindRequest, NasWebTab } from "../../../types/nas";
 import { classifyAddress, SEARCH_ENGINES, type SearchEngine } from "../address";
 import { childPlaces, matchPlaces, type PlaceHit } from "../data/folders";
 import { targetOf } from "../file/target";
-import { BAR_KINDS, barKind, boxPath, isPath, kindsBegun, planFor, tilde, unquote, type BarKind, type BarMode, type Here } from "./grammar";
+import { BAR_KINDS, barKind, boxPath, isPath, kindsBegun, planFor, unquote, type BarKind, type BarMode, type Here } from "./grammar";
 
 /** What Enter does on a row. `mode` sets the bar's kind and keeps it open; `create` makes the file or folder, then opens it; a `shell` with no `cwd` starts in the home. */
 export type BarAction =
@@ -35,6 +36,8 @@ export type BarRow = {
   trail?: string;
   /** What Tab puts in the field: the row's own text, so the next key narrows from it. */
   complete?: string;
+  /** What the row is when dragged onto a composer: a file, a folder or a tab is a link there. */
+  link?: LinkPayload;
   /** What Enter will do, in words: the foot of the list says it for the row the cursor is on. */
   enter: string;
   action: BarAction;
@@ -45,8 +48,13 @@ export type BarSources = {
   here: Here;
   /** The command the shell the bar is on is running, for the words of a row that will not type into it. */
   running?: string;
-  /** The other tabs of the workspace, in the order the sidebar shows them. */
+  /** The tabs at hand: the workspace's, in the order the sidebar shows them, and what he has pinned in his others. */
   tabs: readonly NasWebTab[];
+  /** The rest of the tabs in his other workspaces, which only typed words find. */
+  away?: readonly NasWebTab[];
+  /** The workspace on show, and every workspace's name by id: a tab of another one says which. */
+  workspace?: string;
+  spaces?: ReadonlyMap<string, string>;
   agents: LinkSources["agents"];
   engine: SearchEngine;
   /** This device's copy of the box's folders, absolute, newest first. */
@@ -61,21 +69,27 @@ export type BarSources = {
   suggestions: readonly string[];
   /** An empty bar was asked to show what is at hand (ArrowDown). */
   peek?: boolean;
+  /** How many places this device offers for the text; the list asks for more as its end is reached. {@link ROOM} when not given. */
+  room?: number;
 };
 
 /** How many rows of each sort the mixed list shows. */
 const MIXED = { tabs: 3, places: 5, agents: 3 };
-/** How many places this device offers for one text before the rest are the box's to find. */
-const LOCAL_ROOM = 40;
+/** How many places this device offers for one text at first, and how many more each time the list's end is reached. */
+export const ROOM = 40;
 
 /** What to ask the box's search for the bar's text, or null when no file or folder belongs in its list. */
 export function askFor(mode: BarMode, raw: string): NasFindRequest | null {
   const text = raw.trim();
-  if (text === "" || mode === "web" || (mode === null && /^[:@?]/.test(text))) {
+  // An empty file bar asks for the newest files; any other empty bar asks nothing.
+  if ((text === "" && mode !== "file") || mode === "web" || (mode === null && /^[:@?]/.test(text))) {
     return null;
   }
   if (mode === null && !isPath(text) && classifyAddress(text)?.kind === "url" && /^[a-z][a-z0-9+.-]*:\S/i.test(text)) {
     return null;
+  }
+  if (text === "") {
+    return { query: "", kind: "file" };
   }
   const query = unquote(text);
   return { query: query === "~" ? "" : query, ...(mode === "shell" ? { kind: "folder" as const } : {}) };
@@ -86,6 +100,7 @@ function findPlaces(text: string, want: { folders: boolean; files: boolean }, so
   const typed = unquote(text);
   const local: PlaceHit[] = [];
   const fromBox: PlaceHit[] = [];
+  const room = sources.room ?? ROOM;
   const full = boxPath(typed);
   if (isPath(typed) && full !== null) {
     const dir = typed.endsWith("/") ? full.replace(/\/+$/, "") : parentPath(full);
@@ -95,10 +110,10 @@ function findPlaces(text: string, want: { folders: boolean; files: boolean }, so
     if ((typed.endsWith("/") || typed === "~") && (under === BOX_HOME || sources.folders.includes(under))) {
       local.push({ path: under, folder: true, rank: 0, at: [] });
     }
-    local.push(...childPlaces(sources.folders, true, under, segment, LOCAL_ROOM), ...childPlaces(sources.files, false, under, segment, LOCAL_ROOM));
-    fromBox.push(...childPlaces(sources.box.filter((entry) => entry.is_dir).map((entry) => entry.path), true, under, segment, LOCAL_ROOM), ...childPlaces(sources.box.filter((entry) => !entry.is_dir).map((entry) => entry.path), false, under, segment, LOCAL_ROOM));
+    local.push(...childPlaces(sources.folders, true, under, segment, room), ...childPlaces(sources.files, false, under, segment, room));
+    fromBox.push(...childPlaces(sources.box.filter((entry) => entry.is_dir).map((entry) => entry.path), true, under, segment, room), ...childPlaces(sources.box.filter((entry) => !entry.is_dir).map((entry) => entry.path), false, under, segment, room));
   } else {
-    local.push(...matchPlaces(sources.folders, true, typed, LOCAL_ROOM), ...matchPlaces(sources.files, false, typed, LOCAL_ROOM));
+    local.push(...matchPlaces(sources.folders, true, typed, room), ...matchPlaces(sources.files, false, typed, room));
     for (const entry of sources.box) {
       const match = matchName(typed, baseName(entry.path), tilde(parentPath(entry.path)));
       fromBox.push({ path: entry.path, folder: entry.is_dir, rank: match?.rank ?? 5, at: match?.at ?? [] });
@@ -133,6 +148,7 @@ function placeRow(hit: PlaceHit, as: "shell" | "file", sources: BarSources): Bar
     at: hit.at,
     detail: tilde(parentPath(hit.path)),
     detailPath: true,
+    link: { label: baseName(hit.path), markdown: fileMarkdownLink(hit.path, hit.folder) },
     complete: `${place}${hit.folder ? "/" : ""}`,
     enter: enterWords(as, place, sources),
     action: shell ? { kind: "shell", cwd: hit.path } : { kind: "file", path: hit.path, folder: hit.folder },
@@ -140,11 +156,29 @@ function placeRow(hit: PlaceHit, as: "shell" | "file", sources: BarSources): Bar
   };
 }
 
-/** The open tabs `text` names as rows that switch to them; `only` keeps one kind. */
+/** The open tabs `text` names as rows that switch to them; `only` keeps one kind. Typed words reach the tabs of his other workspaces too, and such a row ends in its workspace's name. */
 function tabRows(text: string, sources: BarSources, only?: BarKind): Group<BarRow> {
   const kindOfTab = (tab: NasWebTab): BarKind | null => (tab.kind === "web" ? "web" : tab.kind === "terminal" ? "shell" : tab.kind === "file" ? "file" : null);
-  const group = tabGroup(text, sources.tabs.filter((tab) => tab.id !== sources.here.id && (only === undefined || kindOfTab(tab) === only)), "Open tabs");
-  return { ...group, items: group.items.map((candidate: LinkCandidate): BarRow => ({ key: candidate.key, group: "Open tabs", mark: candidate.mark, label: candidate.label, at: candidate.at, detail: candidate.detail, detailPath: candidate.detailIsPath, trail: "Switch", enter: `Switch to ${candidate.label}`, action: { kind: "tab", id: candidate.open.kind === "tab" ? candidate.open.id : "" } })) };
+  const reach = text === "" ? sources.tabs : [...sources.tabs, ...(sources.away ?? [])];
+  const group = tabGroup(text, reach.filter((tab) => tab.id !== sources.here.id && (only === undefined || kindOfTab(tab) === only)), "Open tabs");
+  const row = (candidate: LinkCandidate): BarRow => {
+    const tab = candidate.mark.kind === "tab" ? candidate.mark.tab : undefined;
+    const elsewhere = tab === undefined || tab.workspace_id === sources.workspace ? undefined : sources.spaces?.get(tab.workspace_id);
+    return {
+      key: candidate.key,
+      group: "Open tabs",
+      mark: candidate.mark,
+      label: candidate.label,
+      at: candidate.at,
+      detail: candidate.detail,
+      detailPath: candidate.detailIsPath,
+      trail: elsewhere ?? "Switch",
+      link: { label: candidate.label, markdown: candidate.markdown },
+      enter: `Switch to ${candidate.label}${elsewhere === undefined ? "" : ` in ${elsewhere}`}`,
+      action: { kind: "tab", id: tab?.id ?? "" },
+    };
+  };
+  return { ...group, items: group.items.map(row) };
 }
 
 /** What the web does with `text`: go to it when it reads as an address, else search for it. `search` makes it a search whatever it reads as. */
@@ -181,16 +215,16 @@ const kindRows = (verb: string): BarRow[] =>
   });
 
 /**
- * What could be made at the path `text` names (in a file bar, words alone name one in the home): a folder for a path that ends in a slash, a file for a name with an extension, both when it could be either.
+ * What could be made at the path `text` names (in a file bar, a name alone that nothing matches names one in the home): a folder for a path that ends in a slash, a file for a name with an extension, both when it could be either.
  * Nothing where it exists already, or while the box has not answered: only the box knows what is there.
  */
-function createRows(text: string, sources: BarSources, found: readonly PlaceHit[]): BarRow[] {
+function createRows(text: string, sources: BarSources, found: readonly PlaceHit[], bare = false): BarRow[] {
   const typed = unquote(text);
   const full = boxPath(typed) ?? `${BOX_HOME}/${typed}`;
   const path = full.replace(/\/+$/, "");
   const name = baseName(path);
-  // Plain words name something to find; only a path, a name with an extension or a trailing slash names something to make.
-  if (!isPath(typed) && !typed.endsWith("/") && !name.includes(".")) {
+  // Plain words name something to find; only a path, a name with an extension or a trailing slash names something to make, and in a file bar (`bare`) a name nothing was found for.
+  if (!isPath(typed) && !typed.endsWith("/") && !name.includes(".") && !(bare && found.length === 0 && !typed.includes("/"))) {
     return [];
   }
   if (typed === "" || path === BOX_HOME || name === "" || !sources.boxSettled || found.some((hit) => hit.path === path) || sources.folders.includes(path)) {
@@ -235,13 +269,20 @@ export function barRows(mode: BarMode, raw: string, sources: BarSources): BarRow
     if (text === "") {
       const open = tabRows("", sources, "file").items;
       const shown = new Set(sources.tabs.flatMap((tab) => (tab.kind === "file" && tab.path !== undefined ? [targetOf(tab).path] : [])));
-      return [...open, ...regroup(sources.files.filter((path) => !shown.has(path)).slice(0, 6).map((path) => plain(placeRow({ path, folder: false, rank: 0, at: [] }, "file", sources))), "Recent")];
+      const recent = sources.files.filter((path) => !shown.has(path)).slice(0, 6);
+      const listed = new Set([...shown, ...recent]);
+      const newest = sources.box.filter((entry) => !entry.is_dir && !listed.has(entry.path));
+      return [
+        ...open,
+        ...regroup(recent.map((path) => plain(placeRow({ path, folder: false, rank: 0, at: [] }, "file", sources))), "Recent"),
+        ...regroup(newest.map((entry) => plain(placeRow({ path: entry.path, folder: entry.is_dir, rank: 0, at: [] }, "file", sources))), "Newest"),
+      ];
     }
     const found = findPlaces(text, { folders: true, files: true }, sources);
     const rows = found.map((hit) => placeRow(hit, "file", sources));
     const filesFirst = rows[0]?.group === "Files";
     const ordered = [...rows.filter((row) => (row.group === "Files") === filesFirst), ...rows.filter((row) => (row.group === "Files") !== filesFirst)].map(plain);
-    return [...ordered, ...createRows(text, sources, found)];
+    return [...ordered, ...createRows(text, sources, found, true)];
   }
   if (text === "") {
     return sources.peek === true ? [...tabRows("", sources).items, ...regroup(sources.folders.slice(0, 4).map((path) => plain(placeRow({ path, folder: true, rank: 0, at: [] }, "file", sources))), "Recent")] : [];
@@ -264,12 +305,15 @@ export function barRows(mode: BarMode, raw: string, sources: BarSources): BarRow
     return [...found.map((hit) => plain(placeRow(hit, "file", sources))), ...createRows(text, sources, found)];
   }
   const web = webRow(text, sources);
-  const places = findPlaces(text, { folders: true, files: true }, sources).slice(0, MIXED.places).map((hit) => placeRow(hit, "file", sources));
   const open = tabRows(text, sources);
+  const shown = open.items.slice(0, MIXED.tabs);
+  // A file or folder open in a tab that is listed is that tab's row, once.
+  const inTabs = new Set(shown.flatMap((row) => (row.mark.kind === "tab" && row.mark.tab.kind === "file" && row.mark.tab.path !== undefined ? [targetOf(row.mark.tab).path] : [])));
+  const places = findPlaces(text, { folders: true, files: true }, sources).filter((hit) => !inTabs.has(hit.path)).slice(0, MIXED.places).map((hit) => placeRow(hit, "file", sources));
   const agents = agentRows(text, sources);
   const ranked = (rows: Array<BarRow & { rank: number }>) => ({ rank: rows[0]?.rank ?? 9, items: rows.map(plain) });
   const groups = [
-    { rank: open.rank, items: open.items.slice(0, MIXED.tabs) },
+    { rank: open.rank, items: shown },
     ranked(places.filter((row) => row.group === "Folders")),
     ranked(places.filter((row) => row.group === "Files")),
     { rank: agents.rank, items: agents.rank <= 3 ? agents.items.slice(0, MIXED.agents) : [] },
@@ -282,11 +326,6 @@ export function barRows(mode: BarMode, raw: string, sources: BarSources): BarRow
   }
   const { goes, ...row } = web;
   return goes ? [row, ...groups] : [...groups, row];
-}
-
-/** Whether a row is drawn from the box's files: while the box has not answered for the text, such a first row may not be the best answer to it. Every other row is the answer already. */
-export function drawnFromBox(row: BarRow): boolean {
-  return row.action.kind === "file" || row.action.kind === "create" || (row.action.kind === "shell" && row.action.cwd !== undefined);
 }
 
 /**

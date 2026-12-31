@@ -4,6 +4,9 @@
  */
 import { ORIGIN } from "./harness.mjs";
 
+/** The sidebar row of the user's tab `id` (a fixture id), as a page expression. A row is named by its domain, file or directory, not its title, so names repeat. */
+export const tabRow = (id) => `document.querySelector('.web-side [role=listitem][data-drop="tab:${id}"]')`;
+
 /** Types `value` into the first element matching `selector` the way a person does, so React sees it. */
 const typeInto = (selector, value) =>
   `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0`;
@@ -94,7 +97,6 @@ export function dragJobs() {
   const target = `(() => { const r = document.querySelector("${composer}").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`;
   const pointer = (type, x, y) => `new PointerEvent("${type}", { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, pointerType: "mouse", clientX: ${x}, clientY: ${y} })`;
   const row = (selector) => `document.querySelector(${JSON.stringify(selector)})`;
-  const listItem = (text) => `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))`;
   const grab = (find, to = "composer") => ({ eval: `(() => { const s = ${centre(find)}; const t = ${to === "composer" ? target : to}; window.__drag = { s, t }; s.el.dispatchEvent(${pointer("pointerdown", "s.x", "s.y")}); window.dispatchEvent(${pointer("pointermove", "s.x + 12", "s.y + 12")}); window.dispatchEvent(${pointer("pointermove", "(s.x + t.x) / 2", "(s.y + t.y) / 2")}); window.dispatchEvent(${pointer("pointermove", "t.x", "t.y")}); return "held"; })()` });
   const release = { eval: `(() => { const { t } = window.__drag; window.dispatchEvent(${pointer("pointerup", "t.x", "t.y")}); return "released"; })()` };
   const escape = { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })); 0` };
@@ -106,17 +108,17 @@ export function dragJobs() {
     width: 1440,
     height: 900,
     settleMs: 2500,
-    steps: [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("schedule-specialist"))?.click(); 0` }, { wait: 2000 }, { eval: `${listItem("schedule.ts")}?.click(); 0` }, { wait: 1500 }, ...steps],
+    steps: [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.includes("schedule-specialist"))?.click(); 0` }, { wait: 2000 }, { eval: `${tabRow("f1")}?.click(); 0` }, { wait: 1500 }, ...steps],
   });
   const dropped = (name, find, extra = []) => job(name, [...extra, grab(find), { wait: 400 }, { shot: `flow-drag-${name}-over.png` }, state, release, { wait: 500 }, { shot: `flow-drag-${name}-dropped.png` }, draft]);
   const tree = row('[role=treeitem][data-path$="/src/App.tsx"]');
   return [
     dropped("tree", tree),
-    dropped("tab-web", listItem("Mitochondria")),
-    dropped("tab-file", listItem("dadi-notes.md")),
-    job("tab-terminal", [grab(listItem("flaky link")), { wait: 400 }, { shot: "flow-drag-tab-terminal-over.png" }, release, { wait: 500 }, { shot: "flow-drag-tab-terminal-dropped.png" }, draft], "web-terminals"),
+    dropped("tab-web", tabRow("c7")),
+    dropped("tab-file", tabRow("f2")),
+    job("tab-terminal", [grab(tabRow("pt-reconnect")), { wait: 400 }, { shot: "flow-drag-tab-terminal-over.png" }, release, { wait: 500 }, { shot: "flow-drag-tab-terminal-dropped.png" }, draft], "web-terminals"),
     job("cancel", [grab(tree), { wait: 300 }, state, escape, { wait: 400 }, state, { eval: `window.dispatchEvent(${pointer("pointerup", "window.__drag.t.x", "window.__drag.t.y")}); 0` }, { wait: 300 }, { shot: "flow-drag-cancel.png" }, draft]),
-    job("search", [{ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Search")?.click(); 0` }, { wait: 500 }, { eval: typeInto("input[placeholder*=earch]", "rooms") }, { wait: 1200 }, grab(row("[role=option] .font-mono")?.toString() ? 'document.querySelector("[role=option]")' : 'document.querySelector("[role=option]")'), { wait: 400 }, { shot: "flow-drag-search-over.png" }, release, { wait: 500 }, { shot: "flow-drag-search-dropped.png" }, draft]),
+    job("search", [{ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: true, altKey: true, bubbles: true })); 0` }, { wait: 500 }, { eval: typeInto("input[aria-label='Search in files']", "rooms") }, { wait: 1200 }, grab(row("[role=option]")), { wait: 400 }, { shot: "flow-drag-search-over.png" }, release, { wait: 500 }, { shot: "flow-drag-search-dropped.png" }, draft]),
     job("editor-selection", [
       { eval: `(() => { const lines = document.querySelectorAll(".cm-line"); const a = lines[7].getBoundingClientRect(); const b = lines[8].getBoundingClientRect(); const at = (type, x, y, target) => target.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: 1, clientX: x, clientY: y, detail: 1 })); const content = document.querySelector(".cm-content"); content.focus(); at("mousedown", a.left + 4, a.top + a.height / 2, lines[7]); at("mousemove", b.left + 300, b.top + b.height / 2, document); at("mouseup", b.left + 300, b.top + b.height / 2, document); return "selected"; })()` },
       { wait: 500 },
@@ -138,6 +140,6 @@ export function dragJobs() {
       { shot: "flow-drag-landing.png" },
       { eval: `[document.body.innerText.match(/Ln \\d+, Col \\d+/)?.[0], document.querySelector(".cm-activeLine")?.textContent].join(" | ")` },
     ]),
-    job("reorder", [grab(listItem("grades.csv"), `(() => { const r = ${listItem("notes.json")}.getBoundingClientRect(); return { x: r.left + 60, y: r.top + 4 }; })()`), { wait: 400 }, { shot: "flow-drag-reorder-over.png" }, release, { wait: 800 }, { shot: "flow-drag-reorder-dropped.png" }, state, draft]),
+    job("reorder", [{ eval: `${tabRow("f5")}.scrollIntoView({ block: "center" }); 0` }, { wait: 300 }, grab(tabRow("f5"), `(() => { const r = ${tabRow("f4")}.getBoundingClientRect(); return { x: r.left + 60, y: r.top + 4 }; })()`), { wait: 400 }, { shot: "flow-drag-reorder-over.png" }, release, { wait: 800 }, { shot: "flow-drag-reorder-dropped.png" }, state, draft]),
   ];
 }

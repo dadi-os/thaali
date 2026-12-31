@@ -55,6 +55,8 @@ export function commandJobs() {
     job("10-web-can-pigs-fly", typed(":web can pigs fly")),
     job("11-kinds", typed(":")),
     job("11b-kind-file", typed(":file resume")),
+    job("11c-go-to-file", typed(":file ", [{ wait: 800 }])),
+    job("11d-file-name-to-make", typed(":file fresh", [{ wait: 800 }])),
     job("12-dadi-far", typed("resume", [{ wait: 1500 }]), { scenario: "web-command-far" }),
     job("13-no-match", typed(":shell zzqx", [{ wait: 1500 }]), { scenario: "web-command-far" }),
     job("14-path-with-spaces", typed("~/School/Semester 5/BIO")),

@@ -1,4 +1,4 @@
-import { BOX_HOME } from "../../../shared/lib/content/fileLink";
+import { BOX_HOME, baseName, parentPath, tilde } from "../../../shared/lib/content/fileLink";
 import { logLine } from "../../../shared/lib/log";
 import { matchName } from "../../../shared/lib/ux/fuzzy";
 import type { NasFindEntry, NasFolders, NasFoldersChanged } from "../../../types/nas";
@@ -165,12 +165,6 @@ export class FolderMirror {
 /** A path this device found for what was typed, with where the text matched its name. */
 export type PlaceHit = { path: string; folder: boolean; rank: number; at: number[] };
 
-const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
-const whereOf = (path: string) => {
-  const parent = path.slice(0, path.lastIndexOf("/"));
-  return parent === BOX_HOME ? "~" : parent.startsWith(`${BOX_HOME}/`) ? `~${parent.slice(BOX_HOME.length)}` : parent;
-};
-
 /**
  * The paths among `paths` that `text` names, best first and otherwise in the order given (the mirror's is newest first), at most `limit`. Words match as the box matches them ({@link matchName}):
  * every word in the name or in where it lives, ranked by what the last word does to the name.
@@ -178,7 +172,7 @@ const whereOf = (path: string) => {
 export function matchPlaces(paths: readonly string[], folder: boolean, text: string, limit: number): PlaceHit[] {
   const hits: PlaceHit[] = [];
   for (const path of paths) {
-    const match = matchName(text, nameOf(path), whereOf(path));
+    const match = matchName(text, baseName(path), tilde(parentPath(path)));
     if (match !== null) {
       hits.push({ path, folder, rank: match.rank, at: match.at });
     }
@@ -195,10 +189,10 @@ export function childPlaces(paths: readonly string[], folder: boolean, dir: stri
     if (!path.startsWith(prefix) || path.indexOf("/", prefix.length) !== -1) {
       continue;
     }
-    const at = typed === "" ? 0 : nameOf(path).toLowerCase().indexOf(typed);
+    const at = typed === "" ? 0 : baseName(path).toLowerCase().indexOf(typed);
     if (at >= 0) {
       hits.push({ path, folder, rank: at === 0 ? 1 : 3, at: Array.from({ length: typed.length }, (_, index) => at + index) });
     }
   }
-  return hits.sort((a, b) => a.rank - b.rank || nameOf(a.path).localeCompare(nameOf(b.path))).slice(0, limit);
+  return hits.sort((a, b) => a.rank - b.rank || baseName(a.path).localeCompare(baseName(b.path))).slice(0, limit);
 }

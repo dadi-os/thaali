@@ -132,9 +132,6 @@ export const listSwitchVariants = {
   leave: ({ direction }: ListSwitch) => ({ opacity: 0, x: -10 * direction, transition: { duration: LEAVE_S, ease: EASE_OUT } }),
 } as const;
 
-/** A row of a list that can be reordered gliding to its new place; spread on a `motion` element with `layout="position"`. */
-export const REORDER = { layout: "position", transition: SPRING } as const;
-
 /**
  * A row of a live list (tabs, workspaces) arriving or leaving: it fades in with a hair of rise and fades out quickly, while its siblings glide to their new places on the reorder spring.
  * Spread on a `motion` element that is a direct child of an `AnimatePresence initial={false}` with `mode="popLayout"`, so the first draw of a list is still.

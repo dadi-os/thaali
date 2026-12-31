@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { webTree } from "../../dev/fixtures/web";
+import { webTree } from "../../../dev/fixtures/web";
 import { AGENT_KEEP_MS, TEMPORARY_KEEP_MS, expiryOf, shortAddress, tabCard, workspaceTip } from "./tips";
 
 const tree = webTree("normal");

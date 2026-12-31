@@ -103,11 +103,11 @@ export function tabOf(raw: unknown): NasWebTab | null {
 /**
  * GET /web/tree, read at the boundary. A tab in a state or place this app does not know stays in the tree marked `unsupported`
  * (the sidebar lists it, the viewer says it cannot show it); a workspace or tab without its identity is left out and noted as
- * skew. A tab with no `kind` is a web tab (a box older than kinds); one with a kind this app does not know is `unsupported` the same way. A tree without its envelope throws {@link ContractError}.
+ * skew. A tab with no `kind` is a web tab (Nas leaves the default out); one with a kind this app does not know is `unsupported` the same way. A tree without its envelope throws {@link ContractError}.
  */
 export function decodeWebTree(raw: unknown): NasWebTree {
-  if (!isRecord(raw) || typeof raw.rev !== "number" || !Array.isArray(raw.workspaces) || !Array.isArray(raw.tabs)) {
-    throw new ContractError("web tree", "the tree has no rev, workspaces or tabs");
+  if (!isRecord(raw) || typeof raw.rev !== "number" || !Array.isArray(raw.workspaces) || !Array.isArray(raw.folders) || !Array.isArray(raw.tabs)) {
+    throw new ContractError("web tree", "the tree has no rev, workspaces, folders or tabs");
   }
   const workspaces = raw.workspaces.filter((workspace): workspace is NasWebWorkspace => {
     const ok = isRecord(workspace) && typeof workspace.id === "string" && typeof workspace.name === "string";
@@ -116,8 +116,7 @@ export function decodeWebTree(raw: unknown): NasWebTree {
     }
     return ok;
   });
-  // BRIDGE: a box older than tree schema 4 sends no `folders`, which reads as none. Delete the `undefined` case once every box sends them.
-  const folders = (raw.folders === undefined ? [] : Array.isArray(raw.folders) ? raw.folders : []).filter((folder): folder is NasWebFolder => {
+  const folders = raw.folders.filter((folder): folder is NasWebFolder => {
     const ok = isRecord(folder) && typeof folder.id === "string" && typeof folder.workspace_id === "string" && typeof folder.name === "string";
     if (!ok) {
       noteSkew("web tree", "a folder without id, workspace or name");

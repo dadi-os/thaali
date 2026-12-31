@@ -10,11 +10,14 @@ import { setOpenTab } from "../../contexts/webTab";
 import { markLit, resetLocal } from "../../features/web/local/store";
 import { replayPageKey } from "../../features/web/local/pageKeys";
 import { browserEngine, setBrowserEngine, type BrowserEngine } from "../desktop/browser";
-import { runMenuAction } from "../desktop/menu";
+import { runMenuAction, useMenuAction } from "../desktop/menu";
 import { useUndoAction } from "./undoKeys";
+
+const closeTab = vi.fn();
 
 function App() {
   useUndoAction();
+  useMenuAction("tab.close", closeTab);
   return null;
 }
 
@@ -62,6 +65,21 @@ describe("Edit > Undo", () => {
     await press();
     expect(undo).toHaveBeenCalledTimes(2);
     expect(execCommand).not.toHaveBeenCalled();
+  });
+
+  it("undoes once for each press, however fast, and once for a press that both the menu and the page hear", async () => {
+    focused("<input>", "input");
+    const hear = (id: string, after: number, from: "menu" | "page") => void runMenuAction(id, undefined, at + after, from);
+    at += 1000;
+    hear("edit.undo", 0, "menu");
+    hear("edit.undo", 3, "page");
+    hear("edit.undo", 30, "menu");
+    hear("edit.undo", 33, "page");
+    hear("edit.undo", 60, "menu");
+    expect(execCommand).toHaveBeenCalledTimes(3);
+    hear("tab.close", 0, "menu");
+    hear("tab.close", 30, "menu");
+    expect(closeTab).toHaveBeenCalledTimes(1);
   });
 
   it.each([

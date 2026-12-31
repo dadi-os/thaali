@@ -9,6 +9,7 @@ import { webErrorType } from "../../../shared/api/nas/web";
 import { useFoundFiles } from "../../../shared/components/Files";
 import { focusApp } from "../../../shared/desktop/browser";
 import { useMenuAction } from "../../../shared/desktop/menu";
+import { tilde } from "../../../shared/lib/content/fileLink";
 import { startSwitch } from "../../../shared/diagnostics/flash";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { agentsQueryOptions } from "../../../shared/hooks/useEvents";
@@ -21,10 +22,10 @@ import { placeFileTab } from "../file/open";
 import type { FileTarget } from "../file/target";
 import { onPageDown } from "../local/store";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
-import { fetchSuggestions } from "../suggest";
+import { fetchSuggestions } from "./suggest";
 import { isSystemOwned, visualTabs, workspacesOf } from "../tree";
-import { ANY_PLACEHOLDER, addressOf, barKind, blankHere, endWords, hereOf, planFor, takeVerb, tilde, type BarKind, type BarMode } from "./grammar";
-import { askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
+import { ANY_PLACEHOLDER, addressOf, barKind, blankHere, endWords, hereOf, planFor, takeVerb, type BarKind, type BarMode } from "./grammar";
+import { ROOM, askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
 import { ProgressLine, useProgress } from "./progress";
 import { KindSheet, Sheet, type SheetModel } from "./Sheet";
 import type { CommandEvent, StageHost, StageMark } from "./stage";
@@ -141,6 +142,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const [menu, setMenu] = useState(false);
   const [active, setActive] = useState(0);
   const [peek, setPeek] = useState(false);
+  /** How many places this device lists for the text: more each time the list's end is reached, and the first lot again for another text. */
+  const [room, setRoom] = useState(ROOM);
   /** The field has been changed since it was pressed; until then a tab's bar shows its address and no list. */
   const [touched, setTouched] = useState(false);
   /** The path being made, from the key press until the box has answered; a second press makes nothing more. */
@@ -202,8 +205,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     };
   }, [text, focus, listed, engine]);
 
-  // The tabs typing can go to: this workspace's, and what he has pinned in his others.
-  const siblings = useMemo(() => [...visualTabs(tree, workspace), ...workspacesOf(tree).filter((other) => other.id !== workspace).flatMap((other) => visualTabs(tree, other.id).filter((one) => one.pinned))], [tree, workspace]);
+  // The tabs at hand: this workspace's, and what he has pinned in his others. Typed words reach the rest of his other workspaces' tabs too.
+  const others = useMemo(() => workspacesOf(tree).filter((other) => other.id !== workspace).flatMap((other) => visualTabs(tree, other.id)), [tree, workspace]);
+  const siblings = useMemo(() => [...visualTabs(tree, workspace), ...others.filter((one) => one.pinned)], [tree, workspace, others]);
+  const away = useMemo(() => others.filter((one) => !one.pinned), [others]);
+  const spaces = useMemo(() => new Map(tree.workspaces.map((space) => [space.id, space.name])), [tree]);
   const boxSettled = request === null || (files.settled && files.status === "ready" && !files.indexing);
   const next = useMemo(() => {
     if (!focus || (!hero && !touched)) {
@@ -215,6 +221,9 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       here,
       running: tab?.terminal?.command,
       tabs: siblings,
+      away,
+      workspace,
+      spaces,
       agents: agents.data ?? [],
       engine,
       folders: mirror.folders,
@@ -223,9 +232,10 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       boxSettled,
       suggestions,
       peek,
+      room,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, hero, touched, listed, text, here, tab?.terminal?.command, siblings, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek]);
+  }, [focus, hero, touched, listed, text, here, tab?.terminal?.command, siblings, away, workspace, spaces, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek, room]);
 
   // The same text answered again (the box landed, the mirror moved): rows down to the cursor stay where they are.
   const listKey = `${listed ?? ""}|${text}`;
@@ -240,6 +250,16 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   }, [next, listKey]);
   const rows = list.rows;
   const at = Math.min(active, Math.max(0, rows.length - 1));
+  const roomFor = useRef(listKey);
+  if (roomFor.current !== listKey) {
+    roomFor.current = listKey;
+    setRoom(ROOM);
+  }
+  /** The list's end is near: the box is asked for its next page, and this device lists more of what it holds when it held some back. */
+  const more = () => {
+    files.loadMore();
+    setRoom((held) => (rows.length >= held ? held + ROOM : held));
+  };
 
   // dadi is asked for what this device may not hold; the list says so only while that matters.
   const [far, setFar] = useState(false);
@@ -320,17 +340,26 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     // A press on the sheet's own view had already taken the keyboard from the field, so no blur comes now: the bar is left here.
     leave();
   };
-  const take = () => {
+  /** Brings the keyboard to the field. Given a kind (Go to File), the bar opens set to it with nothing typed, in place of the tab's address. */
+  const take = (kind?: BarKind) => {
     void focusApp()
       .catch(() => undefined)
       .then(() =>
         requestAnimationFrame(() => {
           input.current?.focus();
           input.current?.select();
+          if (kind !== undefined) {
+            setText("");
+            setMode(kind);
+            setTouched(true);
+            setActive(0);
+            setMenu(false);
+            setArmed(null);
+          }
         }),
       );
   };
-  useImperativeHandle(handle, () => ({ focus: take }));
+  useImperativeHandle(handle, () => ({ focus: () => take() }));
   // A press on the resting address opens the bar. What rests there is drawn by the tab's surface through a portal, and React hands a portal's events to the surface, not to this field: the press is heard on the element itself.
   const shown = useRef<HTMLDivElement | null>(null);
   const pressShown = useRef<(event: MouseEvent) => void>(() => undefined);
@@ -355,10 +384,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hero]);
-  useMenuAction("tab.openLocation", take, blocked === null);
-  useMenuAction("tab.focusAddress", take, blocked === null);
-  useMenuAction("tab.new", take, hero);
-  useMenuAction("file.quickOpen", take, blocked === null && (here.kind === "file" || here.kind === "blank"));
+  useMenuAction("tab.openLocation", () => take(), blocked === null);
+  useMenuAction("tab.focusAddress", () => take(), blocked === null);
+  useMenuAction("tab.new", () => take(), hero);
+  // Go to File opens the bar as a file bar with nothing typed: the files open in tabs, the ones seen lately, then the box's newest.
+  useMenuAction("file.quickOpen", () => take("file"), blocked === null && (here.kind === "file" || here.kind === "blank"));
   // A press on the native page never reaches this document: it puts the bar back all the same.
   useEffect(() => (focus && !hero ? onPageDown(() => rest(false)) : undefined));
 
@@ -546,7 +576,16 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         return;
       }
       const keep = event.metaKey || event.ctrlKey;
-      if (rows.length === 0 && asking) {
+      if (!hero && !touched) {
+        // The address as it stands: a page loads it again, and the bar is put back. Any other tab is where it says already.
+        if (!keep) {
+          const again = own === "web" && blocked === null ? classifyAddress(text.trim(), engine) : null;
+          rest(false);
+          if (again !== null) {
+            void Promise.resolve(host.current?.go?.({ kind: "web", url: again.url })).catch((error: unknown) => pushToast({ key: "command-open", tone: "error", title: "Couldn’t do that", body: failureWords(error) }));
+          }
+        }
+      } else if (rows.length === 0 && asking) {
         waiting.current = { key: listKey, keep };
       } else {
         choose(at, keep);
@@ -606,6 +645,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       hover(event.index);
     } else if (event.op === "choose") {
       choose(event.index, event.beside);
+    } else if (event.op === "more") {
+      more();
     } else {
       pick(event.mode);
       take();
@@ -718,7 +759,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       </div>
       {over !== null ? null : (
         <>
-          <Sheet model={model} open={open} id="command-list" place={place} onHover={hover} onChoose={choose} onNearEnd={files.loadMore} />
+          <Sheet model={model} open={open} id="command-list" place={place} onHover={hover} onChoose={choose} onNearEnd={more} />
           <KindSheet mode={mode} open={menu} onPick={pick} />
         </>
       )}

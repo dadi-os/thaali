@@ -1,4 +1,4 @@
-import { BOX_HOME } from "../../../shared/lib/content/fileLink";
+import { BOX_HOME, tilde } from "../../../shared/lib/content/fileLink";
 import type { IconName } from "../../../shared/ui/Icon";
 import type { NasWebTab } from "../../../types/nas";
 import { targetOf } from "../file/target";
@@ -62,11 +62,6 @@ export function takeVerb(text: string): { mode: BarKind; rest: string } | null {
   const begun = kindsBegun(command[1]!);
   const mode = kindNamed(command[1]!) ?? (begun.length === 1 ? begun[0]! : null);
   return mode === null ? null : { mode, rest: command[2]! };
-}
-
-/** A box path as he writes it: the home is `~`. */
-export function tilde(path: string): string {
-  return path === BOX_HOME ? "~" : path.startsWith(`${BOX_HOME}/`) ? `~${path.slice(BOX_HOME.length)}` : path;
 }
 
 /** Whether the text is written as a path. */

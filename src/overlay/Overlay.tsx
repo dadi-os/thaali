@@ -112,6 +112,8 @@ export function Overlay({ id }: { id: string }) {
   const dismiss = () => void sendOverlayEvent({ id, type: "dismiss" });
   /** Set while the surface is a question the page waits on: pressing elsewhere leaves it up. */
   const stays = useRef(false);
+  /** The command list whose end was last reported, by its first row and its length: one report for each, however long the scroll. */
+  const endAt = useRef("");
 
   useDismiss({ open: true, onDismiss: dismiss, surface: box, outside: false });
   // Browser chords pressed while this view has focus run in the window that opened it.
@@ -281,7 +283,14 @@ export function Overlay({ id }: { id: string }) {
             {view.is === "kinds" ? (
               <KindSheet key="kinds" view mode={view.mode} open onPick={(mode) => say({ op: "mode", mode })} />
             ) : (
-              <Sheet key="list" hang="view" place="dock" model={view.model} id={view.listId} open onHover={(index) => say({ op: "hover", index })} onChoose={(index, beside) => say({ op: "choose", index, beside })} />
+              <Sheet key="list" hang="view" place="dock" model={view.model} id={view.listId} open onHover={(index) => say({ op: "hover", index })} onChoose={(index, beside) => say({ op: "choose", index, beside })} onNearEnd={() => {
+                  const end = `${view.model.rows[0]?.key ?? ""} ${view.model.rows.length}`;
+                  if (endAt.current !== end) {
+                    endAt.current = end;
+                    say({ op: "more" });
+                  }
+                }}
+              />
             )}
           </AnimatePresence>
         </div>

@@ -350,22 +350,3 @@ export function DownloadButton({ source, text }: DownloadButtonProps) {
     </span>
   );
 }
-
-/** The selected file's preview under the list: its name over its kind and size, the controls, and the body for its kind. */
-export function FilePane({ entry }: { entry: NasFileEntry }) {
-  const view = useFileView(boxSource(entry));
-  return (
-    <>
-      <div className="flex min-h-12 flex-none items-center gap-3 border-b border-rule px-4 py-1.5">
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span data-selectable className="truncate text-[13px] font-semibold text-ink" title={entry.name}>
-            {entry.name}
-          </span>
-          <span className="truncate text-[12px] text-ink-muted">{view.meta}</span>
-        </div>
-        <FileViewActions view={view} />
-      </div>
-      <FileViewBody view={view} />
-    </>
-  );
-}

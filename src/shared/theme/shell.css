@@ -513,27 +513,6 @@
     }
   }
 
-  /* The list runs under the search and the dock and dissolves into the rail's own color just before each, so rows slip beneath them. */
-  .rail-fade {
-    position: absolute;
-    left: 0;
-    right: 0;
-    pointer-events: none;
-    z-index: 5;
-  }
-
-  .rail-fade--top {
-    top: 0;
-    height: 84px;
-    background: linear-gradient(to bottom, var(--rail-ground) 0%, var(--rail-ground) 56%, transparent 100%);
-  }
-
-  .rail-fade--bottom {
-    bottom: 0;
-    height: 110px;
-    background: linear-gradient(to top, var(--rail-ground) 0%, var(--rail-ground) 52%, transparent 100%);
-  }
-
   .search-field {
     display: flex;
     align-items: center;
@@ -659,23 +638,6 @@
     }
   }
 
-  .rail-mark {
-    width: 40px;
-    height: 40px;
-    border-radius: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-
-  .rail-mark-dadi {
-    font-family: "Noto Sans Gujarati", sans-serif;
-    font-synthesis: none;
-    font-size: 19px;
-    font-weight: 600;
-    padding-top: 2px;
-  }
-
   .titlebar-mark {
     font-family: "Noto Sans Gujarati", sans-serif;
     font-synthesis: none;
@@ -685,10 +647,6 @@
     animation: ui-breath 4.8s ease-in-out infinite;
     line-height: 1;
     translate: 0 2px;
-  }
-
-  .pane-in {
-    animation: fade 240ms var(--ease) both;
   }
 }
 

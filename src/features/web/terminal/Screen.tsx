@@ -84,7 +84,7 @@ export function Screen({ controls, onReady, onInput, onResize, onOverflow, onLin
       if (cancelled || element === null) {
         return;
       }
-      const term = new Terminal({ ...terminalType(), theme: terminalTheme(), scrollback: SCROLLBACK, cursorStyle: "bar", cursorBlink: false, cursorInactiveStyle: "outline", minimumContrastRatio: 3, allowProposedApi: false, macOptionIsMeta: false, convertEol: false });
+      const term = new Terminal({ ...terminalType(), theme: terminalTheme(), scrollback: SCROLLBACK, cursorStyle: "bar", cursorBlink: false, cursorInactiveStyle: "outline", minimumContrastRatio: 3, allowProposedApi: true, macOptionIsMeta: false, convertEol: false });
       const fit = new FitAddon();
       const finder = new SearchAddon();
       term.loadAddon(fit);

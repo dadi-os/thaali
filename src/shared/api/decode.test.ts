@@ -42,7 +42,7 @@ describe("decodeThreadPage", () => {
 
 describe("decodeWebTree", () => {
   it("keeps a tab in an unknown state or place, marked unsupported", () => {
-    const tree = decodeWebTree({ rev: 3, workspaces: [{ id: "w", name: "Home", order: 0, created_at: "", extra: 1 }], tabs: [tab(), tab({ id: "u", state: "hibernating" }), tab({ id: "v", where: "cloud" })], favorites: [] });
+    const tree = decodeWebTree({ rev: 3, workspaces: [{ id: "w", name: "Home", order: 0, created_at: "", extra: 1 }], folders: [], tabs: [tab(), tab({ id: "u", state: "hibernating" }), tab({ id: "v", where: "cloud" })], favorites: [] });
     expect(tree.tabs.map((t) => [t.state, t.where])).toEqual([["frozen", "local"], ["unsupported", "local"], ["frozen", "unsupported"]]);
     expect(getSkew().map((note) => note.detail)).toEqual(['tab state "hibernating"', 'tab place "cloud"']);
   });
@@ -59,12 +59,12 @@ describe("decodeWebTree", () => {
     expect(getSkew().map((note) => note.detail)).toEqual(["a folder without id, workspace or name", 'tab kind "hologram"']);
   });
 
-  it("reads a tree from a box older than folders as having none", () => {
-    expect(decodeWebTree({ rev: 1, workspaces: [], tabs: [] }).folders).toEqual([]);
+  it("refuses a tree without its folders, which every box sends", () => {
+    expect(() => decodeWebTree({ rev: 1, workspaces: [], tabs: [] })).toThrow(ContractError);
   });
 
   it("leaves out a workspace or tab without its identity", () => {
-    const tree = decodeWebTree({ rev: 1, workspaces: [{ id: "w", name: "A" }, { name: "no id" }], tabs: [{ url: "x" }] });
+    const tree = decodeWebTree({ rev: 1, workspaces: [{ id: "w", name: "A" }, { name: "no id" }], folders: [], tabs: [{ url: "x" }] });
     expect(tree.workspaces).toHaveLength(1);
     expect(tree.tabs).toEqual([]);
   });

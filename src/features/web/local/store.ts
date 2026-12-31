@@ -180,13 +180,6 @@ export function clearDisplay(): void {
 }
 
 let lit = new Map<string, LocalPage>();
-/** Tabs whose page the engine closed to give memory back, until they are lit again. */
-const sleeping = new Set<string>();
-
-/** Whether the engine put this tab's page to sleep (closed it to give its memory back). The tab keeps its picture and loads again when chosen; nothing announces it. */
-export function isSleeping(tab: string): boolean {
-  return sleeping.has(tab);
-}
 let version = 0;
 const listeners = new Set<Listener>();
 
@@ -219,7 +212,6 @@ export function litPage(tab: string): LocalPage | undefined {
 /** Records that a tab's page is now running here, at `url`. */
 export function markLit(tab: string, url: string, title = ""): void {
   openFailures.delete(tab);
-  sleeping.delete(tab);
   publish(new Map(lit).set(tab, { url, title, loading: true, progress: null, can_back: false, can_forward: false, favicon: null }));
 }
 
@@ -243,7 +235,6 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     return;
   }
   if (event.kind === "discarded") {
-    sleeping.add(event.tab);
     const next = new Map(lit);
     next.delete(event.tab);
     publish(next);
@@ -351,7 +342,6 @@ export function shuttingOf(tab: string): Promise<unknown> | undefined {
 
 /** Empties the store (tests). */
 export function resetLocal(): void {
-  sleeping.clear();
   filledFrom.clear();
   passkeyAsks = new Map();
   pageMenu = null;

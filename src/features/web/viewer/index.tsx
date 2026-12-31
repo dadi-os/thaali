@@ -13,7 +13,7 @@ import { useWebTree } from "../data/useWebTree";
 import { webOutbox } from "../data/webOutbox";
 import { infoOf, kindOf } from "../kinds";
 import { isSystemOwned, tabName, visualTabs } from "../tree";
-import { useTabSelect } from "../useTabSelect";
+import { useTabSelect } from "./useTabSelect";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
 import { coversTitleBar, takesWindow } from "../local/fullscreen";
@@ -22,7 +22,7 @@ import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
 import { TabStage } from "../command/stage";
 import { useMenuAction } from "../../../shared/desktop/menu";
-import { useBlankKeys, useTabKeys } from "../useTabKeys";
+import { useBlankKeys, useTabKeys } from "./useTabKeys";
 import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { TerminalTab } from "../terminal";
 

@@ -64,8 +64,6 @@ export type NasDiskVolume = {
 export type NasStatus = {
   uptime_seconds: number;
   services: Array<{ name: string; healthy: boolean }>;
-  /** Writable state volume (legacy single meter). */
-  disk: { free_bytes: number; total_bytes: number; used_percent?: number };
   /** Per physical disk capacities when available. */
   disks?: NasDiskVolume[];
   cpu?: NasCpuStatus;

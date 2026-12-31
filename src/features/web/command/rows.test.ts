@@ -4,7 +4,7 @@ import type { NasWebTab } from "../../../types/nas";
 
 vi.mock("../../../shared/api", () => ({ nas: { web: { faviconUrl: () => "" } } }));
 
-const { askFor, barRows, drawnFromBox, mergeRows, noneWords } = await import("./rows");
+const { askFor, barRows, mergeRows, noneWords } = await import("./rows");
 type BarSources = import("./rows").BarSources;
 type BarRow = import("./rows").BarRow;
 
@@ -130,6 +130,9 @@ describe("what dadi is asked", () => {
     expect(askFor(null, "@study")).toBeNull();
     expect(askFor(null, "https://fernway.example/x")).toBeNull();
     expect(askFor(null, "")).toBeNull();
+    expect(askFor("shell", "")).toBeNull();
+    // An empty file bar asks for the newest files.
+    expect(askFor("file", "")).toEqual({ query: "", kind: "file" });
   });
 });
 
@@ -145,11 +148,6 @@ describe("the list when dadi's answer lands", () => {
   it("takes the new list whole when nothing was shown", () => {
     expect(mergeRows([], 0, [row("x")]).rows.map((one) => one.key)).toEqual(["x"]);
   });
-
-  it("knows which rows are dadi's to confirm", () => {
-    expect(drawnFromBox(row("a"))).toBe(true);
-    expect(drawnFromBox({ ...row("a"), action: { kind: "web", url: "https://a.example" } })).toBe(false);
-  });
 });
 
 describe("nothing matching", () => {
@@ -158,5 +156,17 @@ describe("nothing matching", () => {
     expect(noneWords("shell", "zzqx", "answered")).toBe("No folder matches “zzqx”.");
     expect(noneWords("file", "zzqx", "unreachable")).toBe("No file or folder matches “zzqx” on this Mac. dadi has more, when it is back.");
     expect(noneWords(null, "@zz", "unused")).toBe("No agent matches “zz”.");
+  });
+});
+
+describe("a row dragged onto a composer", () => {
+  it("is a link to its file, folder or tab; a command, a search and an agent are not dragged", () => {
+    const rows = barRows(null, "resume", sources({ tabs: [tab("t9", { url: "https://resume.fernway.example/", title: "Resume tips" })] }));
+    const links = Object.fromEntries(rows.map((row) => [row.label, row.link?.markdown]));
+    expect(links["resume-site/"]).toBe(`[resume-site](file://${at("Projects/resume-site")}/)`);
+    expect(links["resume-2026.pdf"]).toBe(`[resume-2026.pdf](file://${at("Documents/Resumes/resume-2026.pdf")})`);
+    expect(links["Resume tips"]).toContain("[Resume tips](");
+    expect(rows.find((row) => row.group === "Web")?.link).toBeUndefined();
+    expect(barRows(null, ":sh", sources())[0]!.link).toBeUndefined();
   });
 });

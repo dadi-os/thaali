@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { InlineName } from "../../../../shared/ui/InlineName";
-import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
+import { BOX_HOME, parentPath, tilde } from "../../../../shared/lib/content/fileLink";
 import { crumbs } from "./model";
 import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
 import { runMenuAction } from "../../../../shared/desktop/menu";
@@ -9,7 +9,6 @@ import { IconButton } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import type { GitIndex } from "../git/status";
 import { useIde } from "./context";
-import { tilde } from "../../command/grammar";
 import { StageDisplay, StageLeft, StageRight, useStageHost } from "../../command/stage";
 
 /** Props of {@link Header}. */

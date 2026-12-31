@@ -377,12 +377,6 @@
 }
 
 /* Bone glass surfaces */
-.frost-scrim {
-  background: color-mix(in srgb, var(--bone) 28%, transparent);
-  -webkit-backdrop-filter: blur(16px);
-  backdrop-filter: blur(16px);
-}
-
 .glass-veil {
   background: var(--glass-veil);
   -webkit-backdrop-filter: blur(var(--glass-blur));
@@ -567,16 +561,6 @@
   transition-duration: 90ms;
 }
 
-.pane-bubble--open {
-  border-color: color-mix(in srgb, var(--sage) 46%, transparent);
-  background: var(--sage-active);
-}
-
-/* An error toast keeps the glass but takes the error rim. */
-.pane-bubble--error {
-  border-color: var(--error-line);
-}
-
 /* The thread header's magnifier grown into the search field: the glass thickens as it grows, so the words typed read clearly over the messages under it. */
 .thread-search {
   transition: background-color 260ms var(--ease);
@@ -605,21 +589,6 @@
 .newest-button:focus-visible {
   outline: 2px solid var(--focus-ring, var(--sage));
   outline-offset: 2px;
-}
-
-/* Attach choices sit above the plus control. Position is unlayered so it stays out of the row. */
-.composer-menu {
-  position: absolute;
-  bottom: calc(100% + 8px);
-  left: 0;
-  z-index: 30;
-  min-width: 11rem;
-  overflow: hidden;
-  border-radius: 16px;
-  border: 1px solid color-mix(in srgb, var(--sage-line) 42%, transparent);
-  background: color-mix(in srgb, var(--bone) 88%, transparent);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
 }
 
 /* Images sit on a faint checkerboard so transparency reads as transparency. */

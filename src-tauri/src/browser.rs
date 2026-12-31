@@ -1089,11 +1089,14 @@ pub enum Control {
     ClearFind,
     Print,
     Devtools { open: bool },
+    /// The app's Edit > Undo while the page has the keyboard. A focused frame gets the engine's text undo, which no script of the top document can
+    /// reach; otherwise `page_keys.js` is asked, and hands the key back to the app when the page has no use for it.
     Undo,
 }
 
 #[tauri::command]
 pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> Result<(), String> {
+    use tauri_runtime_cef::WebviewCefExt;
     let wv = page(&app, &tab)?;
     let r = match control {
         Control::Navigate { url } => {
@@ -1121,7 +1124,19 @@ pub async fn browser_control(app: AppHandle, tab: String, control: Control) -> R
         Control::Undo => {
             let event = app.state::<BrowserState>().undo_events.lock().unwrap().get(wv.label()).cloned().ok_or_else(|| format!("tab {tab} has no undo listener"))?;
             let name = serde_json::to_string(&event).map_err(|e| e.to_string())?;
-            wv.eval(format!("window.dispatchEvent(new CustomEvent({name}))"))
+            let ask = format!("window.dispatchEvent(new CustomEvent({name}))");
+            wv.with_cef_webview(move |w| {
+                use tauri_runtime_cef::cef::{CefString, ImplBrowser, ImplFrame};
+                let browser = w.browser();
+                match browser.focused_frame() {
+                    Some(frame) if frame.is_main() == 0 => frame.undo(),
+                    _ => {
+                        if let Some(top) = browser.main_frame() {
+                            top.execute_java_script(Some(&CefString::from(ask.as_str())), None, 0);
+                        }
+                    }
+                }
+            })
         }
     };
     r.map_err(|e| e.to_string())

@@ -12,7 +12,6 @@ export function status(scenario: Scenario): NasStatus {
   return {
     uptime_seconds: 11 * 86_400 + 4 * 3600,
     services: SERVICES.map((name) => ({ name, healthy: !down.includes(name) })),
-    disk: { free_bytes: 211 * GB, total_bytes: 248 * GB, used_percent: 14.9 },
     disks: [
       { name: "nvme0n1", model: "KINGSTON RBUSNS8154P3256GJ3", transport: "nvme", mount: "/sysroot", free_bytes: 211 * GB, total_bytes: 248 * GB, used_percent: 14.9 },
       { name: "sda", model: "ST1000LM035-1RK172", transport: "sata", mount: "/var/home", free_bytes: 904 * GB, total_bytes: 983 * GB, used_percent: scenario === "many" ? 91.3 : 8.0 },

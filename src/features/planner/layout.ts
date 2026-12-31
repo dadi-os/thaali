@@ -1,13 +1,8 @@
-/** Pure planner logic: a day's plans as segments on a minute axis, their lanes, gaps, and what is now and next. */
+/** Pure planner logic: a day's plans as segments on a minute axis, their lanes and gaps. */
 
 import type { Plan } from "../../types/planner";
 import { addDays, startOfDay, wallMinutes } from "./dates";
 import { clockChange } from "./zones";
-
-
-/** Hours the axis shows on a day with no blocks. */
-const EMPTY_FROM_HOUR = 7;
-const EMPTY_TO_HOUR = 22;
 
 /** One block's part of one day, in minutes after local midnight, with its side-by-side lane. */
 export type Segment = {
@@ -112,30 +107,6 @@ export function gapsBetween(segments: Segment[], minMinutes: number): Gap[] {
   return gaps;
 }
 
-/** The whole hours the axis spans: the blocks' extent, or a default window when there are none. */
-export function axisRange(columns: Segment[][]): { from: number; to: number } {
-  const all = columns.flat();
-  if (all.length === 0) {
-    return { from: EMPTY_FROM_HOUR, to: EMPTY_TO_HOUR };
-  }
-  return {
-    from: Math.floor(Math.min(...all.map((s) => s.startMin)) / 60),
-    to: Math.ceil(Math.max(...all.map((s) => s.endMin)) / 60),
-  };
-}
-
-/** The segment happening at `nowMin` and the first one starting after it. */
-export function nowAndNext(
-  segments: Segment[],
-  nowMin: number,
-): { current: Segment | null; next: Segment | null } {
-  return {
-    current:
-      segments.find((s) => s.startMin <= nowMin && nowMin < s.endMin) ?? null,
-    next: segments.find((s) => s.startMin > nowMin) ?? null,
-  };
-}
-
 /** True once a plan's end has passed. */
 export function hasEnded(plan: Plan, now: Date): boolean {
   return plan.end_at !== null && new Date(plan.end_at).getTime() <= now.getTime();
@@ -177,4 +148,3 @@ export function formatRange(startMin: number, endMin: number): string {
 export function formatClockCompact(minutes: number): string {
   return formatMinuteOfDay(minutes).replace(/[\s\u202f\u00a0]+/g, "");
 }
-

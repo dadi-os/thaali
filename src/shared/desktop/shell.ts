@@ -33,11 +33,6 @@ export function updateStatus(): Promise<UpdatePhase> {
   return invokeShell("shell_update_status");
 }
 
-/** Reloads the app's own page. */
-export function reloadApp(): Promise<void> {
-  return invokeShell("shell_reload");
-}
-
 /** Listens for update progress. Returns the stop function. */
 export async function listenUpdate(listener: (phase: UpdatePhase) => void): Promise<() => void> {
   if (!isTauriRuntime()) {

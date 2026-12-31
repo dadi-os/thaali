@@ -21,7 +21,7 @@ import { homeOf, isAway, type Here } from "../pin";
 import type { NudgeWay } from "../actions";
 import { places } from "../file/places";
 import { tabName } from "../tree";
-import type { TipLines } from "../tips";
+import type { TipLines } from "./tips";
 import { dropKey, type DropKind, type DropTarget, type RowMark } from "./drag";
 import { useDarkGlyph } from "./iconTone";
 import { plainOf } from "../kinds";

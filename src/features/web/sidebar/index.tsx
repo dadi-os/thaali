@@ -26,7 +26,7 @@ import { webOutbox } from "../data/webOutbox";
 import { endsWork, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { tabCard, workspaceTip } from "../tips";
+import { tabCard, workspaceTip } from "./tips";
 import { TabCard } from "./tabCard";
 import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, tabTitle, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";

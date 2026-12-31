@@ -618,17 +618,248 @@ describe("the bar on an agent's tab", () => {
 });
 
 describe("finding tabs by typing", () => {
-  it("lists a pinned tab of another workspace, not an unpinned one, and Enter goes to it", async () => {
-    drawBlank();
-    type("Otterbank");
-    expect(rows()).toContain("Otterbank statements");
-    expect(rows()).not.toContain("Otterbank scratch");
-    for (let step = 0; step < rows().length && host.querySelector(".cmd-bar [aria-selected=true] .cmd-row__label")?.textContent !== "Otterbank statements"; step += 1) {
+  const cursorTo = async (label: string) => {
+    for (let step = 0; step < rows().length && host.querySelector(".cmd-bar [aria-selected=true] .cmd-row__label")?.textContent !== label; step += 1) {
       await press("ArrowDown");
     }
+  };
+  const trails = () => Object.fromEntries([...host.querySelectorAll(".cmd-bar [role=option]")].map((row) => [row.querySelector(".cmd-row__label")!.textContent, row.querySelector(".cmd-row__trail")?.textContent]));
+
+  it("lists the tabs of his other workspaces, each with its workspace's name, and Enter goes to the one chosen", async () => {
+    drawBlank();
+    type("Otterbank");
+    expect(rows()).toEqual(expect.arrayContaining(["Otterbank statements", "Otterbank scratch"]));
+    expect(trails()).toMatchObject({ "Otterbank statements": "Side", "Otterbank scratch": "Side" });
+    await cursorTo("Otterbank scratch");
+    expect(foot()).toContain("Switch to Otterbank scratch in Side");
     await press("Enter");
-    expect(getOpenTab()).toBe(pinnedAway.id);
+    expect(getOpenTab()).toBe(looseAway.id);
     for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+  });
+
+  it("never lists an agent's tab, and says Switch for a tab of the workspace on show", async () => {
+    drawBlank();
+    type("Helper");
+    expect(rows()).not.toContain("Helper page");
+    type("Fernway");
+    expect(trails()).toMatchObject({ "Fernway docs": "Switch" });
+  });
+
+  it("shows only what is at hand before anything is typed: this workspace's tabs and the pinned ones of the others", async () => {
+    drawBlank();
+    await focus();
+    await press("ArrowDown");
+    expect(rows()).toContain("Otterbank statements");
+    expect(rows()).not.toContain("Otterbank scratch");
+  });
+
+  it("lists a file that is open in a tab once, as the tab", async () => {
+    held.files = [at("Projects/lumen/src/App.tsx")];
+    box.answer = found({ entries: [{ path: at("Projects/lumen/src/App.tsx"), is_dir: false }] });
+    drawBlank();
+    type("App.t");
+    expect(rows().filter((label) => label === "App.tsx")).toHaveLength(1);
+    expect(foot()).toContain("Switch to App.tsx");
+  });
+});
+
+describe("Go to File", () => {
+  const newest = [{ path: at("Documents/Resumes/resume-2026.pdf"), is_dir: false }, { path: at("Projects/lumen/src/schedule.ts"), is_dir: false }, { path: at("Inbox/2026-12/scan.pdf"), is_dir: false }];
+  const groups = () => [...host.querySelectorAll(".cmd-bar .cmd-group")].map((group) => group.textContent);
+
+  it("opens a file tab's bar as an empty file bar: the files open in other tabs, the ones seen lately, then the box's newest", async () => {
+    const other: NasWebTab = fixtureTab("other", "w", 4, false, "notes.md", "", { kind: "file", path: `file://${at("Documents/notes.md")}` });
+    box.answer = found({ entries: newest });
+    act(() =>
+      root.render(
+        <TabStage tab={file} tree={{ ...tree, tabs: [...tree.tabs, other] }}>
+          <Surface address="~/Projects/lumen/src/App.tsx" />
+        </TabStage>,
+      ),
+    );
+    act(() => void runMenuAction("file.quickOpen", undefined, 20_000_000));
+    await settle();
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe("");
+    expect(bar().dataset.mode).toBe("file");
+    expect(box.asked).toEqual({ query: "", kind: "file" });
+    expect(rows()).toEqual(["notes.md", "schedule.ts", "resume-2026.pdf", "scan.pdf"]);
+    expect(groups()).toEqual(["Open tabs", "Recent", "Newest"]);
+    await press("ArrowDown");
+    await press("Enter");
+    expect(go).toHaveBeenCalledWith({ kind: "file", target: { path: at("Projects/lumen/src/schedule.ts"), folder: false } });
+  });
+
+  it("sets the blank page's bar to files and lists the same", async () => {
+    box.answer = found({ entries: newest });
+    drawBlank();
+    act(() => void runMenuAction("file.quickOpen", undefined, 30_000_000));
+    await settle();
+    expect(bar().dataset.mode).toBe("file");
+    expect(rows()).toEqual(["App.tsx", "schedule.ts", "resume-2026.pdf", "scan.pdf"]);
+  });
+
+  it("is not offered on a page, whose bar it would turn into a file", () => {
+    draw(page, "https://docs.fernway.example/guide");
+    expect(runMenuAction("file.quickOpen", undefined, 40_000_000)).toBe(false);
+  });
+});
+
+describe("Enter on the address as it stands", () => {
+  it("loads a page's address again and puts the bar back", async () => {
+    draw(page, "https://docs.fernway.example/guide");
+    await focus();
+    await press("Enter");
+    expect(go).toHaveBeenCalledExactlyOnceWith({ kind: "web", url: "https://docs.fernway.example/guide" });
+    expect(document.activeElement).not.toBe(field());
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a terminal", idle, "~/Projects/tidepool"],
+    ["a file", file, "~/Projects/lumen/src/App.tsx"],
+  ] as const)("only puts the bar back on %s, which is where it says already", async (_what, tab, address) => {
+    draw(tab, address);
+    await focus();
+    await press("Enter");
+    expect(go).not.toHaveBeenCalled();
+    expect(document.activeElement).not.toBe(field());
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+  });
+
+  it("does nothing with Cmd+Enter, which has nothing else to open", async () => {
+    draw(page, "https://docs.fernway.example/guide");
+    await focus();
+    await press("Enter", { metaKey: true });
+    expect(go).not.toHaveBeenCalled();
+    for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+  });
+});
+
+describe("making a file or folder", () => {
+  const missing = () => nas.statFile.mockRejectedValue(new ApiError("nothing there", "http://nas.dadi", "r1", 404));
+  beforeEach(() => {
+    nas.makeFolder.mockReset().mockResolvedValue(undefined);
+    nas.writeFile.mockReset().mockResolvedValue(undefined);
+  });
+
+  it("makes the file at a typed path once the box says nothing is there, and opens it", async () => {
+    missing();
+    drawBlank();
+    type("~/Projects/lumen/notes.md");
+    expect(foot()).toContain("Create ~/Projects/lumen/notes.md and open it");
+    await press("Enter");
+    await settle();
+    expect(nas.writeFile).toHaveBeenCalledExactlyOnceWith(at("Projects/lumen/notes.md"), "");
+    expect(web.createFileTab).toHaveBeenCalledWith("w", { path: at("Projects/lumen/notes.md"), folder: false }, { after: undefined, id: BLANK });
+  });
+
+  it("never writes over what is there: a path that turns out to exist is opened as it is", async () => {
+    nas.statFile.mockResolvedValue({ kind: "folder" });
+    drawBlank();
+    type("~/Projects/lumen/notes.md");
+    await press("Enter");
+    await settle();
+    expect(nas.writeFile).not.toHaveBeenCalled();
+    expect(nas.makeFolder).not.toHaveBeenCalled();
+    expect(web.createFileTab).toHaveBeenCalledWith("w", { path: at("Projects/lumen/notes.md"), folder: true }, { after: undefined, id: BLANK });
+  });
+
+  it("makes nothing and opens nothing when the box cannot say what is there", async () => {
+    nas.statFile.mockRejectedValue(new ApiError("the box is busy", "http://nas.dadi", "r2", 503));
+    drawBlank();
+    type("~/Projects/lumen/notes.md");
+    await press("Enter");
+    await settle();
+    expect(nas.writeFile).not.toHaveBeenCalled();
+    expect(web.createFileTab).not.toHaveBeenCalled();
+  });
+
+  it("makes one thing for Enter pressed twice, and says it is being made meanwhile", async () => {
+    let answer: (value: never) => void = () => undefined;
+    nas.statFile.mockReturnValue(new Promise((_resolve, reject) => (answer = reject as never)));
+    drawBlank();
+    type("~/Projects/fresh/");
+    await press("Enter");
+    expect(foot()).toContain("Creating ~/Projects/fresh/");
+    await press("Enter");
+    await act(async () => answer(new ApiError("nothing there", "http://nas.dadi", "r1", 404) as never));
+    await settle();
+    expect(nas.statFile).toHaveBeenCalledOnce();
+    expect(nas.makeFolder).toHaveBeenCalledExactlyOnceWith(at("Projects/fresh"));
+    expect(web.createFileTab).toHaveBeenCalledOnce();
+  });
+
+  it("offers a name alone in a file bar once nothing is found for it: `:mkdir fresh` makes ~/fresh", async () => {
+    missing();
+    drawBlank();
+    type(":mkdir fresh");
+    expect(rows()).toEqual(["fresh/", "fresh"]);
+    await press("Enter");
+    await settle();
+    expect(nas.makeFolder).toHaveBeenCalledExactlyOnceWith(at("fresh"));
+  });
+
+  it("offers no making for a name alone that finds something, or outside a file bar", async () => {
+    drawBlank();
+    type(":file sched");
+    expect(rows()).toEqual(["schedule.ts"]);
+    type("");
+    field().setSelectionRange(0, 0);
+    await press("Backspace");
+    type("fresh");
+    expect(foot()).not.toContain("Create");
+  });
+
+  it("makes the file in another tab beside with Cmd+Enter, and leaves this one alone", async () => {
+    missing();
+    draw(file, "~/Projects/lumen/src/App.tsx");
+    type("~/Projects/lumen/notes.md");
+    await press("Enter", { metaKey: true });
+    await settle();
+    expect(nas.writeFile).toHaveBeenCalledOnce();
+    expect(web.createFileTab).toHaveBeenCalledWith("w", { path: at("Projects/lumen/notes.md"), folder: false }, { after: file.id, id: undefined });
+    expect(go).not.toHaveBeenCalled();
+    expect(web.become).not.toHaveBeenCalled();
+  });
+});
+
+describe("Cmd+Enter where Enter would change the tab in place", () => {
+  it("opens a page beside a page", async () => {
+    draw(page, "https://docs.fernway.example/guide");
+    type("fernway.example/start");
+    await press("Enter", { metaKey: true });
+    expect(web.createTab).toHaveBeenCalledWith("w", "https://fernway.example/start", page.id, undefined);
+    expect(go).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBe("made");
+  });
+
+  it("opens a file beside a file tab, and goes to the tab that already shows it", async () => {
+    draw(file, "~/Projects/lumen/src/App.tsx");
+    type("sched");
+    await press("Enter", { metaKey: true });
+    expect(web.createFileTab).toHaveBeenCalledWith("w", { path: at("Projects/lumen/src/schedule.ts"), folder: false }, { after: file.id, id: undefined });
+    expect(go).not.toHaveBeenCalled();
+    expect(getOpenTab()).toBe("made");
+  });
+});
+
+describe("a long list", () => {
+  it("lists the first of what a folder holds, and more as its end is reached", async () => {
+    held.folders = [at("Projects"), ...Array.from({ length: 95 }, (_, index) => at(`Projects/job-${String(index).padStart(2, "0")}`))];
+    const answer = found();
+    box.answer = answer;
+    drawBlank();
+    type("~/Projects/");
+    expect(rows()).toHaveLength(41);
+    act(() => void host.querySelector(".cmd-bar .cmd-list")!.dispatchEvent(new Event("scroll")));
+    expect(rows()).toHaveLength(81);
+    expect(answer.loadMore).toHaveBeenCalled();
+    act(() => void host.querySelector(".cmd-bar .cmd-list")!.dispatchEvent(new Event("scroll")));
+    expect(rows()).toHaveLength(96);
+    // Another text starts from the first lot again, with what could be made there after it.
+    type("~/Projects/job-");
+    expect(rows()).toHaveLength(42);
   });
 });
 

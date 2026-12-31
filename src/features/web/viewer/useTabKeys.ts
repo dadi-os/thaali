@@ -1,13 +1,13 @@
-import { pushToast } from "../../contexts/toasts";
-import { openBlankPage, setOpenTab } from "../../contexts/webTab";
-import { useMenuAction } from "../../shared/desktop/menu";
-import type { NasWebTab, NasWebTree } from "../../types/nas";
-import { mintTabId } from "./data/newTab";
-import { failureWords, useWebActions } from "./data/useWebActions";
-import { places } from "./file/places";
-import { takeClosed } from "./local/store";
-import { placeAfterOpener, tabAtStep } from "./paging";
-import { isSystemOwned, visualTabs } from "./tree";
+import { pushToast } from "../../../contexts/toasts";
+import { openBlankPage, setOpenTab } from "../../../contexts/webTab";
+import { useMenuAction } from "../../../shared/desktop/menu";
+import type { NasWebTab, NasWebTree } from "../../../types/nas";
+import { mintTabId } from "../data/newTab";
+import { failureWords, useWebActions } from "../data/useWebActions";
+import { places } from "../file/places";
+import { takeClosed } from "../local/store";
+import { placeAfterOpener, tabAtStep } from "../paging";
+import { isSystemOwned, visualTabs } from "../tree";
 import { useTabSelect } from "./useTabSelect";
 
 /** The tab menu items that mean the same over a tab of any kind: Blank Tab goes to the blank page, whose tab is made right after `tab`, Next, Previous and Select walk its workspace's tabs, and Reopen brings back the last page closed. An agent's tab answers none. */

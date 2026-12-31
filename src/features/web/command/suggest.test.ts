@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 
 const fetched = vi.fn();
-vi.mock("../../shared/desktop/http", () => ({ getJson: (...a: unknown[]) => fetched(...a) }));
+vi.mock("../../../shared/desktop/http", () => ({ getJson: (...a: unknown[]) => fetched(...a) }));
 
-import { fixtureTab } from "../../dev/fixtures/web";
+import { fixtureTab } from "../../../dev/fixtures/web";
 import { fetchSuggestions, parseSuggestions, searchUrl, suggestionList, SUGGEST_URL } from "./suggest";
 
 describe("address suggestions", () => {

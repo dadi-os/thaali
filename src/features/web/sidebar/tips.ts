@@ -1,7 +1,7 @@
-import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../types/nas";
-import { homeOf, isAway, pinWords, type Here } from "./pin";
-import { leftWords, tabName } from "./tree";
-import { HELPER_WORD, helperOf } from "./terminal/helper";
+import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import { homeOf, isAway, pinWords, type Here } from "../pin";
+import { leftWords, tabName } from "../tree";
+import { HELPER_WORD, helperOf } from "../terminal/helper";
 
 /** The lines a tooltip shows: the first is the name, the rest are details in the order they matter. */
 export type TipLines = string[];

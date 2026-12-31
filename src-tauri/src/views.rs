@@ -1,8 +1,9 @@
-//! Native touches on page and overlay views that the runtime has no call for (macOS, `views.m`): a page view fading in over the picture that stood in for it,
-//! and an overlay view cut to the rounded cards it draws, with their shadow, so nothing square shows around a toast or a menu. Elsewhere both do nothing: a
-//! page appears at once and an overlay is the plain rectangle its page draws edge to edge.
+//! Native touches on views and windows that the runtime has no call for (macOS, `views.m`): a page view fading in over the picture that stood in for it,
+//! an overlay view cut to the rounded cards it draws, with their shadow, so nothing square shows around a toast or a menu, and text undo in a window that
+//! is not the app's. Elsewhere all do nothing: a page appears at once, an overlay is the plain rectangle its page draws edge to edge, and such a window
+//! hears Ctrl+Z itself.
 
-use tauri::Webview;
+use tauri::{AppHandle, Webview};
 
 #[cfg(target_os = "macos")]
 use std::ffi::c_void;
@@ -10,11 +11,33 @@ use std::ffi::c_void;
 #[cfg(target_os = "macos")]
 unsafe extern "C" {
     fn thaali_view_fade_in(view: *mut c_void, seconds: f64);
+    fn thaali_undo_outside(main_window: *mut c_void) -> bool;
     fn thaali_overlay_shape(view: *mut c_void, shapes: *const f64, count: usize, shadow_opacity: f64, shadow_blur: f64, shadow_y: f64);
 }
 
 /// One card of an overlay in its view's own coordinates (origin top left): x, y, width, height, corner radius, opacity.
 pub(crate) type Card = [f64; 6];
+
+/// When a window other than the main one is key (a sign-in popup, DevTools), sends it the standard `undo:` action and answers true. Main thread only.
+pub(crate) fn undo_outside_main(app: &AppHandle) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri::Manager;
+        match app.get_window("main").map(|w| w.ns_window()) {
+            Some(Ok(main)) => unsafe { thaali_undo_outside(main) },
+            Some(Err(e)) => {
+                crate::logutil::emit("warn", format!("undo: the main window has no native window: {e}"));
+                false
+            }
+            None => false,
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = app;
+        false
+    }
+}
 
 /// Fades `wv` in over `ms`, from see-through to solid. The caller holds the native-view lock and has checked the view is not closing.
 pub(crate) fn fade_in(wv: &Webview, ms: u32) {

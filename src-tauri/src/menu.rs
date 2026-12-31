@@ -5,6 +5,7 @@
 //! Native items (`"native": true`) run in Rust and are always enabled, so Check for Updates, Disconnect, Reload, Open Logs,
 //! Recovery Options and Quit work with a crashed or blank page. Every other item is a UI action: it is sent to the page as a
 //! `menu-action` event, and it is enabled only while the page reports it has a handler for it (`menu_state`), so no item is dead.
+//! Undo is one of those, except while a window other than the main one has the keyboard, which then undoes its own text.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -257,6 +258,8 @@ fn run(app: &AppHandle, id: &str) {
         "window.minimize" => window_op(app, |w| w.minimize()),
         "window.zoom" => window_op(app, |w| if w.is_maximized()? { w.unmaximize() } else { w.maximize() }),
         "view.fullscreen" => window_op(app, |w| w.set_fullscreen(!w.is_fullscreen()?)),
+        // A sign-in popup or DevTools has the keyboard: the text undo is that window's, and the page of the app has no part in it.
+        "edit.undo" if crate::views::undo_outside_main(app) => Ok(()),
         _ => {
             let (action, arg) = id.split_once('|').map_or((id, None), |(a, b)| (a, Some(b)));
             app.emit("menu-action", serde_json::json!({ "id": action, "arg": arg })).map_err(|e| e.to_string())

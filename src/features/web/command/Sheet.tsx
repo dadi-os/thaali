@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { motion } from "motion/react";
 import { CandidateMark } from "../../../shared/components/LinkMenu/CandidateMark";
+import { pressLink } from "../../../shared/interaction/linkDrag";
 import { UNROLL } from "../../../shared/motion";
 import { Icon } from "../../../shared/ui/Icon";
 import { ANY_PLACEHOLDER, BAR_KINDS, type BarMode } from "./grammar";
 import type { BarRow } from "./rows";
 
 /** What the sheet draws of a row: the bar's rows and the `@` menu's candidates both read as this. */
-export type SheetRow = Pick<BarRow, "key" | "group" | "mark" | "label" | "at" | "labelMono" | "detail" | "detailPath" | "trail">;
+export type SheetRow = Pick<BarRow, "key" | "group" | "mark" | "label" | "at" | "labelMono" | "detail" | "detailPath" | "trail" | "link">;
 
 /** Everything the sheet draws, as plain data: the same value is drawn under the bar and sent to the view above a running page. */
 export type SheetModel = {
@@ -69,7 +70,7 @@ function Marked({ text, at }: { text: string; at: readonly number[] }) {
 
 /**
  * The bar's list: rows under quiet headings, one cursor that slides between them, and a foot that says what Enter will do for the row it is on. It is one sheet with the bar it hangs from. The pointer
- * moves the cursor and a press chooses; the keyboard stays in the field, which is the caller's. It holds no state of its own, so the same sheet is drawn in the page and in the view above a running one.
+ * moves the cursor and a press chooses; a row that is a file, a folder or a tab can be dragged onto a composer, where it is a link; the keyboard stays in the field, which is the caller's. It holds no state of its own, so the same sheet is drawn in the page and in the view above a running one.
  */
 export function Sheet({ model: given, open, id, label = "Results", hang = "under", place = "hero", onHover, onChoose, onNearEnd }: SheetProps) {
   // A sheet that is closing rolls up with what it held: its rows do not leave before it does.
@@ -121,6 +122,7 @@ export function Sheet({ model: given, open, id, label = "Results", hang = "under
               data-new={fresh.has(entry.key) ? "" : undefined}
               className="cmd-row"
               onPointerMove={() => (index === model.active ? undefined : onHover(index))}
+              onPointerDown={entry.link === undefined ? undefined : (event) => pressLink(event, entry.link!)}
               onMouseDown={(event) => {
                 // The field keeps the keyboard. In a view of its own the press is the choice: the view may be put away before a click is made of it.
                 event.preventDefault();
