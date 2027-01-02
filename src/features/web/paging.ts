@@ -1,5 +1,5 @@
 import type { NasWebTab, NasWebTree } from "../../types/nas";
-import { getOpenTab, openBlankPage, setOpenTab, showPrevious } from "../../contexts/webTab";
+import { openBlankPage, setOpenTab, showPrevious } from "../../contexts/webTab";
 import { mintTabId } from "./data/newTab";
 import { places } from "./file/places";
 import { isSystemOwned, visualTabs, workspacesOf } from "./tree";
@@ -15,7 +15,7 @@ const stillShown = (tree: NasWebTree) => (id: string) => tree.tabs.some((tab) =>
 /**
  * Where the page region goes when the tab on show is hidden, closed or deleted, the same for all three and for every kind of tab: the tab that was on show before it, the most recent one
  * that is still there and has not been closed since (so nothing is loaded or brought back), else the blank page, in the tab's workspace or for an agent's tab in the first of the user's own.
- * The region is left empty only when there is no workspace to make a tab in. `after` places the tab the blank page would make right after the one left, which a hidden or closed tab can be and a deleted one cannot.
+ * The region is left empty here only when there is no workspace to make a tab in; the blank page is then left with {@link leaveBlank}. `after` places the tab the blank page would make right after the one left, which a hidden or closed tab can be and a deleted one cannot.
  */
 export function leaveTab(tab: NasWebTab, tree: NasWebTree | undefined, after = false): void {
   if (tree === undefined) {
@@ -35,24 +35,14 @@ export function leaveTab(tab: NasWebTab, tree: NasWebTree | undefined, after = f
   }
 }
 
-/** When a tab was last used, as the text its times are kept in (RFC 3339, which sorts as written): a page of this device by when it was last lit. */
-const usedAt = (tab: NasWebTab) => tab.last_opened_at ?? tab.last_used_at;
-
 /**
- * Closes the blank page (Hide Tab on it, Escape on its empty bar). It has nothing of its own to keep, so closing it always shows a tab when there is one: the tab that was on show before it,
- * even one closed since (a page is loaded again, a file or terminal parked here is brought back), else the tab of `workspace` used most recently. It stays only when that workspace has no tab.
- * This is the one place that loads a tab on the way out; leaving a tab never does ({@link leaveTab}).
+ * Leaves the blank page (Hide Tab on it, Escape once nothing else is left to escape, a press on its own row in the sidebar). It always goes: to the tab that was on show before it when that one
+ * is still loaded, else to nothing, the region empty and no row lit. Nothing is loaded or brought back on the way out, so it leaves as surely from a workspace with no tabs, or only unloaded
+ * ones, and just after a start, when no tab has been on show yet.
  */
-export function leaveBlank(tree: NasWebTree, workspace: string): void {
-  const known = (id: string) => tree.tabs.some((tab) => tab.id === id);
-  if (showPrevious(null, known)) {
-    places.show(getOpenTab()!);
-    return;
-  }
-  const recent = isSystemOwned(tree, workspace) ? undefined : visualTabs(tree, workspace).reduce<NasWebTab | undefined>((best, tab) => (best === undefined || usedAt(tab) > usedAt(best) ? tab : best), undefined);
-  if (recent !== undefined) {
-    places.show(recent.id);
-    setOpenTab(recent.id);
+export function leaveBlank(tree: NasWebTree): void {
+  if (!showPrevious(null, stillShown(tree), (id) => tree.tabs.some((tab) => tab.id === id))) {
+    setOpenTab(null);
   }
 }
 

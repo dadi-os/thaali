@@ -39,7 +39,7 @@ vi.mock("../../../contexts/toasts", () => ({ pushToast: vi.fn(), dismissToastKey
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { shortcutLabel } from "../../../shared/interaction/shortcuts";
-import { getBlankPage, getOpenTab, setOpenTab } from "../../../contexts/webTab";
+import { getBlankPage, getOpenTab, resetOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { runMenuAction } from "../../../shared/desktop/menu";
 import { WebSidebar } from "./index";
 
@@ -92,6 +92,21 @@ describe("the sidebar's Blank tab row", () => {
     expect(writes).toEqual([]);
     await act(async () => setOpenTab("t-here"));
     expect(row().getAttribute("aria-current")).toBeNull();
+  });
+
+  it("leaves the blank page when pressed while it is up: for nothing just after a start, with its own row unlit, and for the loaded tab that was on show before it", async () => {
+    resetOpenTab();
+    await act(async () => row().click());
+    expect(getBlankPage()).not.toBeNull();
+    await act(async () => row().click());
+    expect(getBlankPage()).toBeNull();
+    expect(getOpenTab()).toBeNull();
+    expect(row().getAttribute("aria-current")).toBeNull();
+    await act(async () => setOpenTab("t-here"));
+    await act(async () => row().click());
+    await act(async () => row().click());
+    expect(getOpenTab()).toBe("t-here");
+    expect(writes).toEqual([]);
   });
 
   it("answers Blank Tab while nothing is open", async () => {

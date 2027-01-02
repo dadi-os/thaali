@@ -9,7 +9,7 @@ type Listener = () => void;
 
 /**
  * The blank page: the bar alone over the leaves, where a tab is made by opening or searching something. It is a place to start from, not a tab: the box never hears of it. It is left by going to a tab,
- * and closed with Hide Tab or Escape on its empty bar, which go back to a tab (`leaveBlank` in `features/web/paging.ts`). `id` is the id the tab made from it will carry and `workspace` where that tab goes (after `after`, when it names a tab).
+ * and by Hide Tab, Escape or a press on its own row, which always leave it: for the tab on show before it when that is still loaded, else for nothing (`leaveBlank` in `features/web/paging.ts`). `id` is the id the tab made from it will carry and `workspace` where that tab goes (after `after`, when it names a tab).
  */
 export type BlankPage = { id: string; workspace: string; after?: string };
 

@@ -128,33 +128,49 @@ describe("the blank page in the page region", () => {
     expect(asked.filter((name) => /create|delete|close/i.test(name))).toEqual([]);
   });
 
-  it("with no tab on show before it closes for Hide Tab to the workspace's most recently used tab, unloaded as it is; the tabs stay and nothing behind it hears", async () => {
+  it("leaves for Hide Tab with no tab on show before it, loading none of the workspace's unloaded tabs; the tabs stay and nothing behind it hears", async () => {
     await blank();
     expect(await run("tab.hide")).toBe(true);
     expect(behind).not.toHaveBeenCalled();
     expect(getBlankPage()).toBeNull();
-    expect(["t-pinned", "t-file", "t-loose"]).toContain(getOpenTab());
+    expect(getOpenTab()).toBeNull();
+    expect(host.querySelector("[data-blank-page]")).toBeNull();
     expect(held.tree.tabs.map((tab) => tab.id)).toEqual(["t-pinned", "t-file", "t-loose"]);
+    expect(asked).toEqual([]);
   });
 
-  it("stays for Hide Tab only in a workspace with no tab", async () => {
+  it("leaves for Hide Tab in a workspace with no tab", async () => {
     await blank();
     held.tree = { ...held.tree, tabs: [] };
     await draw();
     expect(await run("tab.hide")).toBe(true);
-    expect(getBlankPage()).toMatchObject({ id: "t-blank", workspace: "w" });
-    expect(host.querySelector("[data-blank-page]")).not.toBeNull();
+    expect(getBlankPage()).toBeNull();
+    expect(getOpenTab()).toBeNull();
+    expect(host.querySelector("[data-blank-page]")).toBeNull();
     expect(asked).toEqual([]);
   });
 
-  it("goes to another tab of the workspace when the tab that was on show before it is gone since", async () => {
+  it("leaves for Escape with the keyboard on the page itself, not in the bar, in a workspace with no tab; Escape in a field is the field's", async () => {
+    await blank();
+    held.tree = { ...held.tree, tabs: [] };
+    await draw();
+    const field = host.querySelector<HTMLInputElement>(".cmd-bar input")!;
+    await act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    await act(async () => field.blur());
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(getBlankPage()).toBeNull();
+    expect(getOpenTab()).toBeNull();
+  });
+
+  it("leaves for nothing when the tab that was on show before it is gone since, loading no other", async () => {
     await act(async () => setOpenTab("t-loose"));
     expect(await run("tab.new")).toBe(true);
     held.tree = { ...held.tree, tabs: [pinned, file] };
     await draw();
     expect(await run("tab.hide")).toBe(true);
     expect(behind).not.toHaveBeenCalled();
-    expect(["t-pinned", "t-file"]).toContain(getOpenTab());
+    expect(getBlankPage()).toBeNull();
+    expect(getOpenTab()).toBeNull();
   });
 
   it("has nothing for Unload Tab or Delete Tab to act on", async () => {

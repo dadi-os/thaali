@@ -16,7 +16,9 @@ import { isSystemOwned, tabName, visualTabs } from "../tree";
 import { useTabSelect } from "./useTabSelect";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
-import { coversWindow } from "../local/fullscreen";
+import { coversWindow, getTabFullscreen } from "../local/fullscreen";
+import { leaveBlank } from "../paging";
+import { useChords } from "../../../shared/interaction/shortcuts";
 import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
@@ -24,6 +26,8 @@ import { TabStage } from "../command/stage";
 import { useBlankKeys, useTabKeys } from "./useTabKeys";
 import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { TerminalTab } from "../terminal";
+
+const ESCAPE = ["escape"];
 
 /** What the region shows: a tab, or the blank page (`tab` null), whose `id` is the one the tab made from it will carry. */
 type Page = { id: string; tab: NasWebTab | null; workspace: string; after?: string };
@@ -123,11 +127,12 @@ function TabKeys({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 }
 
 /**
- * The blank page has no surface of its own: the stage's bar over the leaves is the page. It is no tab, so Unload Tab and Delete Tab have nothing to act on and are dark; Hide Tab goes back to the
- * tab that was on show before it, and Select, Next, Previous and Reopen work in the workspace it would make one in (see {@link useBlankKeys}).
+ * The blank page has no surface of its own: the stage's bar over the leaves is the page. It is no tab, so Unload Tab and Delete Tab have nothing to act on and are dark; Hide Tab leaves it, and so
+ * does Escape wherever the keyboard is once nothing else has a use for the key (the bar with the keyboard peels its own layers first, then leaves it itself), and Select, Next, Previous and Reopen work in the workspace it would make one in (see {@link useBlankKeys}).
  */
 function BlankSurface({ page, tree }: { page: Page; tree: NasWebTree }) {
   useBlankKeys(page, tree);
+  useChords(ESCAPE, () => leaveBlank(tree), (_, event) => !event.defaultPrevented && !event.isComposing && !event.repeat && !getTabFullscreen() && !(event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]") !== null));
   useTabSelect(visualTabs(tree, page.workspace));
   return <h1 className="sr-only">Blank tab</h1>;
 }

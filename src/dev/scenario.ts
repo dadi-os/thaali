@@ -41,6 +41,7 @@ export const SCENARIOS = [
   "thinking",
   "web-empty",
   "web-fresh",
+  "web-sparse",
   "web-states",
   "web-many",
   "web-agents",

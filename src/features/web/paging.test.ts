@@ -73,34 +73,44 @@ describe("leaving the tab on show, hidden, closed or deleted alike", () => {
     expect(getBlankPage()).not.toBeNull();
   });
 
-  it("closes the blank page for the tab that was on show before it, even one closed since: the page is shown to load again and a parked file is brought back", () => {
+  it("leaves the blank page for the tab that was on show before it when that is still loaded, and never loads or brings back one that is not", () => {
     setOpenTab("b");
     setOpenTab("f");
     setOpenTab("a");
-    places.hide("f");
     const held = tree([page("a"), page("b", "frozen"), file]);
-    leaveTab(page("a"), held);
-    expect(getBlankPage()).not.toBeNull();
-    leaveBlank(held, "w");
-    expect(getOpenTab()).toBe("f");
-    expect(places.isHidden("f")).toBe(false);
     openBlankPage("t-1", "w");
+    leaveBlank(held);
+    expect(getOpenTab()).toBe("a");
+    expect(getBlankPage()).toBeNull();
+    // The ones before it are a file parked here and an unloaded page: it leaves for nothing rather than load either.
     places.hide("f");
-    leaveBlank(tree([page("a"), page("b", "frozen")]), "w");
-    expect(getOpenTab()).toBe("b");
+    openBlankPage("t-2", "w");
+    leaveBlank(tree([page("b", "frozen"), file]));
+    expect(getOpenTab()).toBeNull();
+    expect(getBlankPage()).toBeNull();
+    expect(places.isHidden("f")).toBe(true);
   });
 
-  it("closes the blank page for the workspace's most recently used tab when none was on show before it (a restart), and stays only in a workspace with no tab", () => {
-    const used = (id: string, at: string) => ({ ...page(id, "frozen"), last_used_at: at });
-    const held = tree([used("old", "2026-12-30T10:00:00Z"), used("new", "2026-12-31T10:00:00Z"), { ...used("lit", "2026-12-29T10:00:00Z"), last_opened_at: "2027-01-01T08:00:00Z" }, theirs]);
-    openBlankPage("t-1", "w");
-    leaveBlank(held, "w");
-    expect(getOpenTab()).toBe("lit");
+  it("always leaves the blank page: just after a start, in a workspace with only unloaded tabs, and in one with none", () => {
+    const unloaded = [page("old", "frozen"), page("new", "frozen"), theirs];
+    for (const tabs of [unloaded, [theirs], []]) {
+      resetOpenTab();
+      openBlankPage("t-1", "w");
+      leaveBlank(tree(tabs));
+      expect(getBlankPage()).toBeNull();
+      expect(getOpenTab()).toBeNull();
+    }
+  });
+
+  it("does not come back to the blank page after a tab was hidden onto it and it was left", () => {
     resetOpenTab();
-    openBlankPage("t-2", "w");
-    leaveBlank(tree([theirs]), "w");
+    setOpenTab("a");
+    const held = tree([page("a")]);
+    leaveTab(page("a"), held, true);
+    expect(getBlankPage()).not.toBeNull();
+    leaveBlank(held);
+    expect(getBlankPage()).toBeNull();
     expect(getOpenTab()).toBeNull();
-    expect(getBlankPage()).toMatchObject({ id: "t-2" });
   });
 
   it("leaves the region empty only when there is no workspace to make a tab in", () => {

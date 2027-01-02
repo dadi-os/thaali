@@ -251,6 +251,19 @@ export function webTree(scenario: Scenario): NasWebTree {
       return { rev: 1, workspaces: [], folders: [], tabs: [] };
     case "web-fresh":
       return { rev: 3, workspaces: [workspace("w1", "New workspace", 0)], folders: [], tabs: [] };
+    case "web-sparse":
+      // Many workspaces and next to nothing loaded: thirteen with no tab, one with unloaded pages of this device, one with an unloaded page and a shell that is gone.
+      return {
+        rev: 4,
+        folders: [],
+        workspaces: Array.from({ length: 15 }, (_, i) => workspace(`w-s${i}`, i === 0 ? "Pages" : i === 1 ? "Shells" : `Empty ${i - 1}`, i)),
+        tabs: [
+          fixtureTab("ts1", "w-s0", 0, true, "Site One", "http://127.0.0.1:8765/index.html", { where: "local", state: "frozen" }),
+          fixtureTab("ts2", "w-s0", 1, false, "Two", "http://127.0.0.1:8765/two.html", { where: "local", state: "frozen" }),
+          fixtureTab("ts3", "w-s1", 0, false, "Three", "http://127.0.0.1:8765/three.html", { where: "local", state: "frozen" }),
+          { ...fixtureTab("ts4", "w-s1", 1, false, "", "", { where: "box", state: "gone" }), kind: "terminal", terminal_id: "ts4-tmux", expires_at: undefined, terminal: { alive: false, busy: false, cwd: "/var/home/ankur" } },
+        ],
+      };
     case "web-no-agents": {
       const base = standard();
       return { ...base, workspaces: base.workspaces.map((w) => (w.owner === undefined ? w : { ...w, live: false })), tabs: base.tabs.filter((t) => t.workspace_id !== "w-appmgr" && t.workspace_id !== "w-finance") };

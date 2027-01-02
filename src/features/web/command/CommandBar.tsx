@@ -639,8 +639,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         setMode(null);
         setActive(0);
       } else if (hero) {
-        // Nothing is left to put back: Escape closes the blank page, as Hide Tab does at once.
-        leaveBlank(tree, workspace);
+        // Nothing is left to put back: Escape leaves the blank page, as Hide Tab does at once.
+        leaveBlank(tree);
       } else {
         rest(false);
       }

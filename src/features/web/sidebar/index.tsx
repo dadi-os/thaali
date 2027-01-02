@@ -5,7 +5,7 @@ import { places, usePlaces } from "../file/places";
 import { getBlankPage, getOpenTab, openBlankPage, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
 import { getTabFullscreen, subscribeFullscreen } from "../local/fullscreen";
 import { mintTabId } from "../data/newTab";
-import { leaveTab } from "../paging";
+import { leaveBlank, leaveTab } from "../paging";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { pushToast } from "../../../contexts/toasts";
 import { useWindowWidth } from "../../../shared/hooks/useWindowWidth";
@@ -282,6 +282,8 @@ export function WebSidebar() {
   const failed = (title: string) => (error: unknown) => pushToast({ key: `web:${title}`, tone: "error", title, body: failureWords(error) });
   /** Goes to the blank page, where whatever is opened or searched becomes a tab of `target`. */
   const blankTab = (target: NasWebWorkspace) => openBlankPage(mintTabId(), target.id);
+  /** A press on the Blank tab row: the blank page comes up, and a press while it is on show leaves it, as a press on the row of the tab on show hides that tab. */
+  const toggleBlank = (target: NasWebWorkspace) => (getBlankPage() !== null ? leaveBlank(tree) : blankTab(target));
   /** Makes an empty pinned folder at the end of the pinned tier and puts its name in the field, selected: Enter keeps what is typed, Escape keeps the name it came with. */
   const newFolder = (target: NasWebWorkspace) =>
     void web
@@ -489,7 +491,7 @@ export function WebSidebar() {
                       {zone("pinned", root.pinned)}
                       <motion.div {...BETWEEN} data-drop="zone:pinned" className="flex-none py-1.5"><div role="separator" aria-hidden className="mx-2 h-px bg-rule" /></motion.div>
                       {making === null ? null : (
-                        <motion.button {...BETWEEN} type="button" data-nav="" data-blank-tab="" data-drop="zone:first" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => blankTab(making)} title={`Blank tab (${shortcutLabel("mod+t")})`} className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
+                        <motion.button {...BETWEEN} type="button" data-nav="" data-blank-tab="" data-drop="zone:first" aria-current={blank !== null ? "true" : undefined} data-open={blank !== null ? "" : undefined} onClick={() => toggleBlank(making)} title={`Blank tab (${shortcutLabel("mod+t")})`} className={`web-row ui-trans ui-hover-fill outline-none ${blank !== null ? "hl-on text-ink" : "text-ink-muted"}`}>
                           <span className="flex size-4 flex-none items-center justify-center">
                             <Icon name="plus" size={15} />
                           </span>

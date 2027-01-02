@@ -365,7 +365,7 @@ describe("the bar on the blank page", () => {
     expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
   });
 
-  it("peels one layer for each Escape (the unfolded key, what was typed, the kind) and then closes the blank page for a tab of the workspace, making and deleting nothing", async () => {
+  it("peels one layer for each Escape (the unfolded key, what was typed, the kind) and then leaves the blank page, loading, making and deleting nothing", async () => {
     drawBlank();
     await focus();
     type(":web fern");
@@ -381,7 +381,7 @@ describe("the bar on the blank page", () => {
     expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
     await press("Escape");
     expect(getBlankPage()).toBeNull();
-    expect(tree.tabs.filter((tab) => tab.workspace_id === "w").map((tab) => tab.id)).toContain(getOpenTab());
+    expect(getOpenTab()).toBeNull();
     for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
   });
 
