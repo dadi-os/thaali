@@ -320,8 +320,6 @@ export async function multiViewProbe(ctx) {
       const line = `keyboard given to ${tab}: the engine names ${named}, focus events ${JSON.stringify(heard)}, documents with focus ${JSON.stringify(holding)}`;
       if (named === tab && heard.includes(tab) && holding.length === 1 && holding[0] === tab) note(`focus: ${line}`);
       // A page that holds the keyboard proves the window has it: then the engine must have named that page and said so.
-      // BRIDGE: on Linux a page keeps document focus after the keyboard moves to another; report it, do not fail, until the engine takes it back (before composed view ships).
-      else if (process.platform === "linux") note(`focus: ${line} (KNOWN BROKEN on Linux)`);
       else if (holding.length > 0) broken(`focus: ${line}`);
       else note(`focus: ${line} (NOT MEASURED: no page took the keyboard, so the window does not have it here)`);
     }
@@ -330,7 +328,7 @@ export async function multiViewProbe(ctx) {
     await call("browser_focus_app", {});
     await sleep(600);
     const after = { named: (await placed()).focused, holding: await holders() };
-    if (had && process.platform !== "linux" /* BRIDGE: as above */ && (after.named !== null || after.holding.length > 0)) broken(`focus: the keyboard was given back to the app, and the engine names ${after.named} with ${JSON.stringify(after.holding)} still holding it`);
+    if (had && (after.named !== null || after.holding.length > 0)) broken(`focus: the keyboard was given back to the app, and the engine names ${after.named} with ${JSON.stringify(after.holding)} still holding it`);
     else note(`focus: keyboard given back to the app: the engine names ${after.named}, documents with focus ${JSON.stringify(after.holding)}`);
     giveBack?.();
 
