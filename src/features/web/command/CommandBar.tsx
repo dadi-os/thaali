@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { openAgent } from "../../../contexts/chat";
 import { pushToast } from "../../../contexts/toasts";
@@ -25,10 +25,10 @@ import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { fetchSuggestions } from "./suggest";
 import { leaveBlank } from "../paging";
 import { isSystemOwned, visualTabs, workspacesOf } from "../tree";
-import { ANY_PLACEHOLDER, addressOf, barKind, blankHere, endWords, hereOf, planFor, takeVerb, type BarKind, type BarMode } from "./grammar";
+import { ANY_PLACEHOLDER, BAR_KINDS, addressOf, barKind, blankHere, endWords, hereOf, kindsBegun, planFor, takeVerb, type BarKind, type BarMode } from "./grammar";
 import { ROOM, askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
 import { ProgressLine, useProgress } from "./progress";
-import { KINDS_WIDTH, KindSheet, Sheet, type SheetModel } from "./Sheet";
+import { Sheet, type SheetModel } from "./Sheet";
 import type { CommandEvent, StageHost, StageMark } from "./stage";
 
 /** What the stage can ask of the bar. */
@@ -90,6 +90,12 @@ async function createAt(path: string, folder: boolean): Promise<FileTarget> {
   return { path, folder };
 }
 
+/** The key's four kinds in the order they unfold: anything, then each kind. */
+const KEY_KINDS: ReadonlyArray<{ mode: BarMode; icon: IconName; name: string; verb: string; takes: string }> = [
+  { mode: null, icon: "search", name: "Anything", verb: "", takes: "search, an address, a file or a folder" },
+  ...BAR_KINDS.map((info) => ({ mode: info.kind, icon: info.icon, name: info.name, verb: `:${info.verb}`, takes: info.says })),
+];
+
 /** The key's glyph, which turns over like a split-flap when the kind changes. */
 function Roll({ icon }: { icon: IconName }) {
   const [shown, setShown] = useState({ now: icon, before: null as IconName | null });
@@ -117,7 +123,7 @@ function Roll({ icon }: { icon: IconName }) {
 }
 
 /**
- * The one bar: the blank page's field and every tab's address. A kind selector sits at its left and typing `:web`, `:file` or `:shell` sets it; what is typed filters at once from what this device
+ * The one bar: the blank page's field and every tab's address. Its key, at the left, is the kind selector: a press unfolds it inside the bar into the four kinds (no menu, and the list under the bar stays as it is), Option+Down and Option+Up turn it folded, and typing `:web`, `:file` or `:shell` sets it; what is typed filters at once from what this device
  * holds (open tabs, agents, its copy of the box's folders, files seen before), and the box's own answer settles in under the cursor when it lands, never moving the row Enter is on. The first row is
  * what Enter does and the foot says it in words. On a tab, pressing the bar shows its address selected: typing replaces it and keeps the tab's kind. Enter follows one rule ({@link planFor}): the bar
  * acts on the tab it is in. The blank page makes a tab, the same kind changes in place and another kind turns the tab into it where it stands; a shell that is running something is ended only by a
@@ -140,7 +146,10 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const [focus, setFocus] = useState(false);
   const [text, setText] = useState("");
   const [mode, setMode] = useState<BarMode>(own);
-  const [menu, setMenu] = useState(false);
+  /** The key is unfolded into the four kinds, by a press on it. Typing a command (`:`, `:sh`) unfolds it too, for as long as the command is being typed. */
+  const [unfolded, setUnfolded] = useState(false);
+  /** The kind the pointer is over in the unfolded key. */
+  const [hot, setHot] = useState<BarMode | undefined>(undefined);
   const [active, setActive] = useState(0);
   const [peek, setPeek] = useState(false);
   /** How many places this device lists for the text: more each time the list's end is reached, and the first lot again for another text. */
@@ -173,7 +182,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setMode(own);
     setText("");
     setTouched(false);
-    setMenu(false);
+    setUnfolded(false);
     setArmed(null);
   }
 
@@ -279,11 +288,19 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const typed = text.trim() !== "";
   const none = rows.length === 0 && typed && (hero || touched) && !(listed === null && /^[:@?]$/.test(text.trim())) ? noneWords(listed, text, asking || indexing ? "asking" : unreachable ? "unreachable" : request === null ? "unused" : "answered") : null;
   const row = rows[at];
+  /** The command being typed at the start of the field, before its space: `:`, `:sh`. */
+  const command = focus ? (/^:(\S*)$/.exec(text.trimStart())?.[1] ?? null) : null;
+  const spread = unfolded || command !== null;
+  /** The kinds a command typed so far leaves out, which fade in the key. */
+  const dim: BarMode[] = command === null || command === "" ? [] : KEY_KINDS.map((one) => one.mode).filter((one) => one === null || !kindsBegun(command).includes(one));
+  const hovered = spread && hot !== undefined ? KEY_KINDS.find((one) => one.mode === hot) : undefined;
+  const says = hovered === undefined ? null : { name: hovered.name, takes: hovered.takes };
   const model: SheetModel = {
     rows,
     active: at,
     fresh: [...list.fresh],
     none,
+    ...(says === null ? {} : { says }),
     enter: creating !== null ? `Creating ${creating}…` : row !== undefined && armed === armKey(row.key) ? endWords(tab?.terminal?.command) : (row?.enter ?? null),
     hints: { complete: row?.complete !== undefined, beside: row !== undefined && row.action.kind !== "mode" && row.action.kind !== "agent" && row.action.kind !== "tab" },
     status:
@@ -297,9 +314,9 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   // A page the engine counts as all there has no more of the line to fill, though what it still fetches keeps it loading.
   const arriving = loading && (loaded ?? 0) < 1;
   const progress = useProgress(asking || indexing || arriving, indexing && !asking ? files.read : arriving && !asking ? loaded : null);
-  const open = focus && !menu && (rows.length > 0 || none !== null);
+  const open = focus && (rows.length > 0 || none !== null);
   // The bar rises to make room for its list when the keyboard asks for one (something typed, ArrowDown on the empty bar), and stays up until it is cleared with Escape or left empty.
-  // The kind selector is the same menu here as on any tab: it opens over whatever is under the bar and changes nothing else, so neither it nor a kind picked from it moves the bar.
+  // The kind selector is in the bar itself, here as on any tab: unfolding it and picking from it change nothing under the bar, so neither moves the bar or its list.
   const [risen, setRisen] = useState(false);
   const rising = hero && (typed || peek);
   if (rising ? !risen : risen && !focus && mode === null) {
@@ -326,7 +343,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const leave = () => {
     clearTimeout(pressed.current);
     setFocus(false);
-    setMenu(false);
+    setUnfolded(false);
     setPeek(false);
     setArmed(null);
     if (!hero) {
@@ -337,7 +354,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   };
   /** Puts the bar back as it was: a tab's shows its address again, the blank page's is emptied only by `clear`. */
   const rest = (clear: boolean) => {
-    setMenu(false);
+    setUnfolded(false);
     setPeek(false);
     setTouched(false);
     setActive(0);
@@ -536,7 +553,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setActive(0);
     setPeek(false);
     setTouched(true);
-    setMenu(false);
+    setUnfolded(false);
     setArmed(null);
   };
   const move = (by: 1 | -1) => {
@@ -564,13 +581,18 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     const field = event.currentTarget;
     const ctrl = event.ctrlKey && !event.metaKey && !event.altKey;
     const key = event.key;
-    if (key === "ArrowDown" || (ctrl && (key === "n" || key === "j"))) {
+    if (event.altKey && !event.ctrlKey && !event.metaKey && (key === "ArrowDown" || key === "ArrowUp")) {
+      // Option (Alt) with an arrow turns the key to the next kind without unfolding it.
+      event.preventDefault();
+      const order = KEY_KINDS.map((one) => one.mode);
+      turnTo(order[(order.indexOf(mode) + (key === "ArrowDown" ? 1 : order.length - 1)) % order.length]!);
+    } else if (key === "ArrowDown" || (ctrl && (key === "n" || key === "j"))) {
       event.preventDefault();
       move(1);
     } else if (key === "ArrowUp" || (ctrl && (key === "p" || key === "k"))) {
       event.preventDefault();
       move(-1);
-    } else if (key === "Tab" && !event.shiftKey && (open || menu)) {
+    } else if (key === "Tab" && !event.shiftKey && open) {
       event.preventDefault();
       complete();
     } else if (key === "Enter") {
@@ -604,8 +626,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       setActive(0);
     } else if (key === "Escape") {
       event.stopPropagation();
-      if (menu) {
-        setMenu(false);
+      if (unfolded) {
+        setUnfolded(false);
       } else if (armed !== null) {
         setArmed(null);
       } else if (hero && (typed || peek || risen)) {
@@ -631,15 +653,34 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       setArmed(null);
     }
   };
-  const pick = (picked: BarMode) => {
+  /** Sets the bar to `picked`, as its key shows at once; what is typed stays, and a command being typed is spent. */
+  const turnTo = (picked: BarMode) => {
     setArmed(null);
     setMode(picked);
-    setMenu(false);
     setActive(0);
     setTouched(true);
     if (!hero && picked === own && !touched) {
       setTouched(false);
     }
+    if (command !== null) {
+      setText("");
+    }
+  };
+  /** A press on one of the key's kinds: the folded key unfolds, the kind it is on folds it again, another kind is picked and it folds on that. */
+  const press = (pressed: BarMode) => {
+    if (!spread) {
+      setUnfolded(true);
+      if (!focus) {
+        take();
+      }
+      return;
+    }
+    if (pressed !== mode || command !== null) {
+      turnTo(pressed);
+    }
+    setArmed(null);
+    setUnfolded(false);
+    setHot(undefined);
     input.current?.focus();
   };
 
@@ -654,14 +695,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       hover(event.index);
     } else if (event.op === "choose") {
       choose(event.index, event.beside);
-    } else if (event.op === "more") {
-      more();
     } else {
-      pick(event.mode);
-      take();
+      more();
     }
   };
-  const view = JSON.stringify(menu ? { is: "kinds", mode } : open ? { is: "list", model, listId: "command-list" } : null);
+  const view = JSON.stringify(open ? { is: "list", model, listId: "command-list" } : null);
   useLayoutEffect(() => {
     if (over === null) {
       return undefined;
@@ -671,15 +709,13 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       over.hide();
       return undefined;
     }
-    // The view is as wide as what it draws: the list spans the bar, the kind menu is its own compact width.
-    over.show(JSON.parse(view), { left: Math.round(box.left), top: Math.round(box.bottom) - 1, width: menu ? KINDS_WIDTH : Math.round(box.width) }, (event) => onOver.current(event));
+    over.show(JSON.parse(view), { left: Math.round(box.left), top: Math.round(box.bottom) - 1, width: Math.round(box.width) }, (event) => onOver.current(event));
     return undefined;
   }, [over, view, frame.left, frame.width]);
   useEffect(() => () => overNow.current?.hide(), []);
 
   const turningTo = !hero && !focus && turning !== null && turning !== own ? turning : null;
   const info = turningTo !== null ? barKind(turningTo) : mode === null ? null : barKind(mode);
-  const verbShown = info !== null && (hero || focus);
   // A tab on its way to another kind shows that kind's glyph, not the mark of the page it is leaving.
   const resting = !hero && !focus && turningTo === null ? mark : null;
   return (
@@ -692,37 +728,41 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       data-still={still ? "" : undefined}
       data-focus={focus ? "" : undefined}
       data-mode={mode ?? undefined}
-      data-verb={verbShown ? "" : undefined}
-      data-menu={menu ? "" : undefined}
+      data-unfold={spread ? "" : undefined}
       data-sheet={open && over === null ? "" : undefined}
       data-off={blocked === null || loading ? undefined : ""}
       data-warn={resting?.warn === true ? "" : undefined}
       title={blocked ?? undefined}
       style={frame}
     >
-      <button
-        type="button"
-        className="cmd-key"
-        aria-haspopup="menu"
-        aria-expanded={menu}
-        aria-label={`Kind of tab: ${info?.name ?? "Anything"}`}
-        title={resting?.words}
-        disabled={blocked !== null}
-        tabIndex={-1}
-        onMouseDown={(event) => event.preventDefault()}
-        onClick={() => {
-          setMenu(!menu);
-          if (!focus) {
-            take();
-          }
-        }}
-      >
-        <Roll icon={resting?.icon ?? info?.icon ?? "search"} />
-        <span className="cmd-verb">{info === null ? "" : `:${info.verb}`}</span>
-        <span className="cmd-chev" aria-hidden>
-          <Icon name="chevDown" size={11} />
-        </span>
-      </button>
+      <div className="cmd-key" role="radiogroup" aria-label={`Kind of tab: ${info?.name ?? "Anything"}`} title={spread ? undefined : resting?.words} onPointerLeave={() => setHot(undefined)}>
+        {KEY_KINDS.map((one, i) => {
+          const current = one.mode === (turningTo ?? mode);
+          return (
+            <button
+              key={one.name}
+              type="button"
+              role="radio"
+              aria-checked={current}
+              aria-label={one.name}
+              aria-hidden={spread || current ? undefined : true}
+              title={spread ? `${one.name} ${one.verb}`.trim() : undefined}
+              className="cmd-seg"
+              style={{ "--i": i } as CSSProperties}
+              data-cur={current ? "" : undefined}
+              data-hot={spread && hot === one.mode ? "" : undefined}
+              data-dim={dim.includes(one.mode) ? "" : undefined}
+              disabled={blocked !== null}
+              tabIndex={-1}
+              onMouseDown={(event) => event.preventDefault()}
+              onPointerEnter={() => setHot(one.mode)}
+              onClick={() => press(one.mode)}
+            >
+              {current ? <Roll icon={(spread ? undefined : resting?.icon) ?? one.icon} /> : <Icon name={one.icon} size={18} />}
+            </button>
+          );
+        })}
+      </div>
       <div className="cmd-field" data-bare-field="">
         <div ref={setShown} className="cmd-disp" />
         <input
@@ -759,7 +799,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
           }}
           onBlur={() => {
             // The sheet's own view took the keyboard for a press on it: what was pressed arrives a moment later.
-            if (overNow.current !== null && (open || menu)) {
+            if (overNow.current !== null && open) {
               pressed.current = setTimeout(leave, OVER_PRESS_MS);
             } else {
               leave();
@@ -768,10 +808,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         />
       </div>
       {over !== null ? null : (
-        <>
-          <Sheet model={model} open={open} id="command-list" place={place} onHover={hover} onChoose={choose} onNearEnd={more} />
-          <KindSheet mode={mode} open={menu} onPick={pick} />
-        </>
+        <Sheet model={model} open={open} id="command-list" place={place} onHover={hover} onChoose={choose} onNearEnd={more} />
       )}
       <ProgressLine progress={progress} words={asking || indexing ? "Searching" : "Loading"} />
       {hero ? (

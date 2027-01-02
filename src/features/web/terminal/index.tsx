@@ -23,7 +23,7 @@ import { leaveTab } from "../paging";
 import { Loading, Notice } from "../file/Notice";
 import { useInterrupt } from "../viewer/interrupt";
 import { tilde } from "../../../shared/lib/content/fileLink";
-import { tabName, folderIdOf, isSystemOwned } from "../tree";
+import { tabName, isSystemOwned } from "../tree";
 import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
 import { HELPER_WORD, helperOf, helperTask } from "./helper";
@@ -91,15 +91,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       .deleteTab(tab)
       .then(() => leaveTab(tab, tree))
       .catch(failed("Couldn’t end the shell"));
-  const startAnother = () => {
-    void web
-      .createTerminal(tab.workspace_id, { folder: folderIdOf(tab) })
-      .then(async (made) => {
-        await web.deleteTab(tab);
-        setOpenTab(made.id);
-      })
-      .catch(failed("Couldn’t start a new terminal"));
-  };
   const asked = useRef(0);
   /** Loads the tab: the box starts a shell in the folder it was left in, with its history, and the screen attaches to it. */
   const load = () => {
@@ -168,7 +159,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       return { text: "dadi is unreachable", detail: "This terminal reattaches when the computer is back on the network.", action: null };
     }
     if (phase.phase === "ended") {
-      return { text: "This shell ended", detail: "Its last output is above.", action: mine ? { label: "Start a new one", run: startAnother } : { label: "Delete tab", run: close } };
+      return { text: "This shell ended", detail: "Its last output is above.", action: mine ? { label: "Load", run: load } : { label: "Delete tab", run: close } };
     }
     return null;
   })();

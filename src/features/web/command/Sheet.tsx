@@ -3,8 +3,7 @@ import { motion } from "motion/react";
 import { CandidateMark } from "../../../shared/components/LinkMenu/CandidateMark";
 import { pressDrag } from "../../../shared/interaction/drag";
 import { UNROLL } from "../../../shared/motion";
-import { Icon } from "../../../shared/ui/Icon";
-import { ANY_PLACEHOLDER, BAR_KINDS, type BarMode } from "./grammar";
+import { ANY_PLACEHOLDER } from "./grammar";
 import type { BarRow } from "./rows";
 
 /** What the sheet draws of a row: the bar's rows and the `@` menu's candidates both read as this. */
@@ -21,6 +20,8 @@ export type SheetModel = {
   none: string | null;
   /** What Enter does, in words; null when it does nothing. */
   enter: string | null;
+  /** A kind the pointer is over in the bar's key, said in place of what Enter does: its name and what it takes. */
+  says?: { name: string; takes: string };
   /** Tab completes the row, and Cmd+Enter opens it beside. */
   hints: { complete: boolean; beside: boolean };
   /** A word on where the list came from when that matters: dadi is being asked, is far, cannot be reached. */
@@ -154,7 +155,11 @@ export function Sheet({ model: given, open, id, label = "Results", hang = "under
       </div>
       <div className="cmd-foot" aria-live="polite">
         <span className="cmd-foot__enter">
-          {model.enter === null ? null : (
+          {model.says !== undefined ? (
+            <span>
+              <b>{model.says.name}</b> · {model.says.takes}
+            </span>
+          ) : model.enter === null ? null : (
             <>
               <Key>↵</Key>
               <span>{model.enter}</span>
@@ -164,7 +169,7 @@ export function Sheet({ model: given, open, id, label = "Results", hang = "under
         <span className="cmd-foot__hints">
           {model.status !== null ? (
             <span>{model.status}</span>
-          ) : row === undefined || (model.enter ?? "").length >= 46 ? null : (
+          ) : model.says !== undefined || row === undefined || (model.enter ?? "").length >= 46 ? null : (
             <>
               {model.hints.complete ? (
                 <span>
@@ -191,43 +196,6 @@ export function Sheet({ model: given, open, id, label = "Results", hang = "under
   }
   return (
     <div className="cmd-sheet" data-open={open ? "" : undefined} data-up={hang === "up" ? "" : undefined} data-place={place} aria-hidden={open ? undefined : true}>
-      {body}
-    </div>
-  );
-}
-
-/** Props of {@link KindSheet}. */
-export type KindSheetProps = {
-  mode: BarMode;
-  open: boolean;
-  /** Drawn as the whole of a view of its own above a running page. */
-  view?: boolean;
-  onPick: (mode: BarMode) => void;
-};
-
-/** How wide the kind menu is, in px: the same compact menu under every bar, and the width of the view it is drawn in above a running page. */
-export const KINDS_WIDTH = 236;
-
-/** The type selector's choices: anything, or one kind, each with the command that sets it from the keyboard. */
-export function KindSheet({ mode, open, view = false, onPick }: KindSheetProps) {
-  const options: Array<{ mode: BarMode; icon: "search" | (typeof BAR_KINDS)[number]["icon"]; name: string; verb: string }> = [{ mode: null, icon: "search", name: "Anything", verb: "" }, ...BAR_KINDS.map((info) => ({ mode: info.kind, icon: info.icon, name: info.name, verb: `:${info.verb}` }))];
-  const body = options.map((option) => (
-    <button key={option.name} type="button" role="menuitemradio" aria-checked={mode === option.mode} tabIndex={-1} data-on={mode === option.mode ? "" : undefined} className="cmd-kind" onMouseDown={(event) => (event.preventDefault(), view ? onPick(option.mode) : undefined)} onClick={view ? undefined : () => onPick(option.mode)}>
-      <Icon name={option.icon} size={16} />
-      <span>{option.name}</span>
-      <span className="cmd-kind__verb">{option.verb}</span>
-      <span className="cmd-kind__check">{mode === option.mode ? <Icon name="check" size={13} /> : null}</span>
-    </button>
-  ));
-  if (view) {
-    return (
-      <motion.div {...UNROLL} role="menu" aria-label="What kind of tab" className="cmd-sheet" data-view="" data-kinds="" style={{ width: KINDS_WIDTH }}>
-        {body}
-      </motion.div>
-    );
-  }
-  return (
-    <div role="menu" aria-label="What kind of tab" aria-hidden={open ? undefined : true} className="cmd-sheet" data-kinds="" data-open={open ? "" : undefined} style={{ width: KINDS_WIDTH }}>
       {body}
     </div>
   );

@@ -365,13 +365,13 @@ describe("the bar on the blank page", () => {
     expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
   });
 
-  it("peels one layer for each Escape (the menu, what was typed, the kind) and then closes the blank page for a tab of the workspace, making and deleting nothing", async () => {
+  it("peels one layer for each Escape (the unfolded key, what was typed, the kind) and then closes the blank page for a tab of the workspace, making and deleting nothing", async () => {
     drawBlank();
     await focus();
     type(":web fern");
-    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
     await press("Escape");
-    expect(bar().hasAttribute("data-menu")).toBe(false);
+    expect(bar().hasAttribute("data-unfold")).toBe(false);
     expect(field().value).toBe("fern");
     await press("Escape");
     expect(field().value).toBe("");
@@ -391,34 +391,96 @@ describe("the bar on the blank page", () => {
     await act(async () => void (await new Promise((resolve) => requestAnimationFrame(resolve))));
     const hints = () => host.querySelector<HTMLElement>(".cmd-teach")!;
     expect(hints().hasAttribute("data-shown")).toBe(true);
-    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
-    expect(bar().hasAttribute("data-menu")).toBe(true);
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    expect(bar().hasAttribute("data-unfold")).toBe(true);
     expect(hints().hasAttribute("data-shown")).toBe(true);
     expect(bar().hasAttribute("data-sheet")).toBe(false);
-    act(() => host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")[1]!.click());
+    act(() => host.querySelectorAll<HTMLElement>(".cmd-seg")[1]!.click());
     expect(bar().dataset.mode).toBe("web");
     expect(hints().hasAttribute("data-shown")).toBe(!bar().hasAttribute("data-sheet"));
     type("fern");
     expect(hints().hasAttribute("data-shown")).toBe(false);
   });
 
+  it("unfolds the key into the four kinds inside the bar, over a list that stays as it is, and folds on the kind pressed", async () => {
+    drawBlank();
+    await focus();
+    type("fern");
+    const list = () => [...host.querySelectorAll(".cmd-row")].map((row) => row.textContent);
+    const segs = () => [...host.querySelectorAll<HTMLElement>(".cmd-seg")];
+    const before = list();
+    expect(before.length).toBeGreaterThan(0);
+    expect(host.querySelector("[role=menu]")).toBeNull();
+    expect(segs().map((seg) => seg.getAttribute("aria-hidden"))).toEqual([null, "true", "true", "true"]);
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    expect(bar().hasAttribute("data-unfold")).toBe(true);
+    expect(bar().hasAttribute("data-sheet")).toBe(true);
+    expect(list()).toEqual(before);
+    expect(segs().map((seg) => seg.getAttribute("aria-hidden"))).toEqual([null, null, null, null]);
+    // The pointer over a kind: the foot says what it takes, and the list still has not changed.
+    act(() => void segs()[3]!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
+    expect(foot()).toContain("Shell · a folder to start a terminal in");
+    expect(list()).toEqual(before);
+    act(() => segs()[3]!.click());
+    expect(bar().hasAttribute("data-unfold")).toBe(false);
+    expect(bar().dataset.mode).toBe("shell");
+    expect(field().value).toBe("fern");
+    expect(foot()).not.toContain("a folder to start a terminal in");
+    // The kind it is on folds it again and changes nothing.
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    expect(bar().hasAttribute("data-unfold")).toBe(false);
+    expect(bar().dataset.mode).toBe("shell");
+  });
+
+  it("unfolds while a command is typed, fading the kinds it cannot become, and folds once the command is taken", async () => {
+    drawBlank();
+    await focus();
+    const dim = () => [...host.querySelectorAll<HTMLElement>(".cmd-seg")].map((seg) => seg.hasAttribute("data-dim"));
+    type(":");
+    expect(bar().hasAttribute("data-unfold")).toBe(true);
+    expect(dim()).toEqual([false, false, false, false]);
+    type(":s");
+    expect(dim()).toEqual([true, true, true, false]);
+    type(":s ");
+    expect(bar().hasAttribute("data-unfold")).toBe(false);
+    expect(bar().dataset.mode).toBe("shell");
+    expect(field().value).toBe("");
+  });
+
+  it("turns the key with Option and an arrow without unfolding it, keeping what is typed", async () => {
+    drawBlank();
+    await focus();
+    type("fern");
+    const turned: Array<string | undefined> = [];
+    for (let i = 0; i < 4; i++) {
+      await press("ArrowDown", { altKey: true });
+      turned.push(bar().dataset.mode);
+      expect(bar().hasAttribute("data-unfold")).toBe(false);
+    }
+    expect(turned).toEqual(["web", "file", "shell", undefined]);
+    await press("ArrowUp", { altKey: true });
+    expect(bar().dataset.mode).toBe("shell");
+    expect(field().value).toBe("fern");
+  });
+
   it("stands still through the kind selector: opening it, picking each kind with its list coming out, and Escape", async () => {
     drawBlank();
     await focus();
     const rest = bar().style.top;
-    const kinds = () => [...host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")];
-    expect(kinds().map((kind) => kind.textContent)).toEqual(["Anything", "Web:web", "File:file", "Shell:shell"]);
+    const kinds = () => [...host.querySelectorAll<HTMLElement>(".cmd-seg")];
+    expect(kinds().map((kind) => kind.getAttribute("aria-label"))).toEqual(["Anything", "Web", "File", "Shell"]);
     for (const [index, mode] of [undefined, "web", "file", "shell"].entries()) {
-      act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
-      expect(bar().hasAttribute("data-menu")).toBe(true);
+      act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+      expect(bar().hasAttribute("data-unfold")).toBe(true);
       expect(bar().style.top).toBe(rest);
       act(() => kinds()[index]!.click());
       expect(bar().dataset.mode).toBe(mode);
       expect(bar().style.top).toBe(rest);
     }
-    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
     await press("Escape");
-    expect(bar().hasAttribute("data-menu")).toBe(false);
+    expect(bar().hasAttribute("data-unfold")).toBe(false);
     expect(bar().style.top).toBe(rest);
     await press("Escape");
     expect(bar().dataset.mode).toBeUndefined();
@@ -433,10 +495,10 @@ describe("the bar on the blank page", () => {
     const up = bar().style.top;
     expect(up).not.toBe(rest);
     type("");
-    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
-    act(() => host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")[2]!.click());
-    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
-    act(() => host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")[0]!.click());
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    act(() => host.querySelectorAll<HTMLElement>(".cmd-seg")[2]!.click());
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    act(() => host.querySelectorAll<HTMLElement>(".cmd-seg")[0]!.click());
     expect(bar().dataset.mode).toBeUndefined();
     expect(bar().style.top).toBe(up);
     await press("Escape");
@@ -683,8 +745,8 @@ describe("turning a shell that is running something into another kind", () => {
 
   it("is disarmed by picking a kind", async () => {
     await arm();
-    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
-    const web_ = [...host.querySelectorAll<HTMLElement>(".cmd-bar [data-kinds] [role=menuitemradio]")].find((option) => option.textContent?.includes("web"))!;
+    act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
+    const web_ = host.querySelector<HTMLElement>(".cmd-seg[aria-label=Web]")!;
     await act(async () => web_.click());
     expect(foot()).not.toContain(ASK);
     await press("Enter");

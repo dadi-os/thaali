@@ -296,45 +296,109 @@
     outline: none !important;
   }
 
-  /* The key: what kind of tab the bar makes, which is also the `:verb`. */
+  /*
+   * The key: what kind of tab the bar makes. Folded it is one cell, the kind it is on. A press (or a command being typed) unfolds it sideways, inside the bar, into the four kinds:
+   * each cell slides out from under the first to its own place and the field gives up the room, so nothing under the bar is covered or moved. There is no menu.
+   */
   .cmd-key {
-    display: flex;
+    --seg: 46px;
+    position: relative;
+    width: calc(var(--seg) + 4px);
     height: 100%;
-    min-width: 36px;
     flex: none;
-    align-items: center;
-    padding: 0 16px;
+    overflow: hidden;
     border-right: 1px solid var(--rule);
     color: var(--ink-muted);
-    outline: none;
     transition:
       background-color var(--fast) var(--ease),
-      color var(--fast) var(--ease),
-      padding var(--travel) var(--mech),
-      min-width var(--travel) var(--mech);
+      width var(--cmd-move) var(--mech);
   }
 
   .cmd-bar[data-place="dock"] .cmd-key {
-    min-width: 26px;
-    padding: 0 10px;
+    --seg: 34px;
   }
 
-  .cmd-key:hover,
-  .cmd-key:focus-visible,
-  .cmd-bar[data-menu] .cmd-key {
+  .cmd-bar[data-unfold] .cmd-key {
+    width: calc(var(--seg) * 4 + 4px);
+  }
+
+  .cmd-seg {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 2px;
+    display: grid;
+    width: var(--seg);
+    place-items: center;
+    border-radius: 6px;
+    color: var(--ink-muted);
+    opacity: 0;
+    pointer-events: none;
+    transition:
+      transform var(--cmd-move) var(--mech),
+      opacity var(--cmd-fade) var(--ease),
+      background-color var(--fast) var(--ease),
+      color var(--fast) var(--ease);
+  }
+
+  .cmd-seg[data-cur] {
+    z-index: 1;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .cmd-bar[data-unfold] .cmd-seg {
+    transform: translateX(calc(var(--i) * var(--seg)));
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* The kind the bar is on is marked under its cell while the four are out. */
+  .cmd-seg[data-cur]::after {
+    position: absolute;
+    right: 28%;
+    bottom: 1px;
+    left: 28%;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--sage-deep);
+    content: "";
+    opacity: 0;
+    transition: opacity var(--cmd-fade) var(--ease);
+  }
+
+  .cmd-bar[data-unfold] .cmd-seg[data-cur] {
+    color: var(--sage-deep);
+  }
+
+  .cmd-bar[data-unfold] .cmd-seg[data-cur]::after {
+    opacity: 1;
+  }
+
+  .cmd-bar:not([data-unfold]) .cmd-key:hover,
+  .cmd-seg[data-hot] {
     background: var(--hl-press);
   }
 
-  .cmd-bar[data-mode] .cmd-key {
+  .cmd-seg[data-hot] {
+    color: var(--ink);
+  }
+
+  /* A command being typed fades the kinds it cannot become. */
+  .cmd-bar[data-unfold] .cmd-seg[data-dim] {
+    opacity: 0.28;
+  }
+
+  .cmd-bar[data-mode]:not([data-unfold]) .cmd-seg[data-cur] {
     color: var(--sage-text);
   }
 
-  .cmd-bar[data-warn]:not([data-focus]) .cmd-key {
+  .cmd-bar[data-warn]:not([data-focus]) .cmd-seg[data-cur] {
     color: var(--due-ink);
   }
 
-  .cmd-bar[data-place="hero"][data-mode] .cmd-key,
-  .cmd-bar[data-focus][data-mode] .cmd-key {
+  .cmd-bar[data-place="hero"][data-mode]:not([data-unfold]) .cmd-key,
+  .cmd-bar[data-focus][data-mode]:not([data-unfold]) .cmd-key {
     background: var(--sage-fill);
   }
 
@@ -387,49 +451,6 @@
       opacity: 0;
       transform: translateY(70%) rotateX(-80deg);
     }
-  }
-
-  .cmd-verb {
-    max-width: 0;
-    overflow: hidden;
-    font-family: var(--font-numeric);
-    font-size: 0.86em;
-    font-weight: 500;
-    letter-spacing: -0.01em;
-    opacity: 0;
-    /* Going, the word's room closes as fast as the word fades, so the key is never an empty box. */
-    transition:
-      max-width var(--cmd-fade) var(--ease),
-      opacity var(--cmd-fade) var(--ease),
-      margin var(--cmd-fade) var(--ease);
-  }
-
-  .cmd-bar[data-verb] .cmd-verb {
-    max-width: 78px;
-    margin-left: 7px;
-    opacity: 1;
-    transition:
-      max-width var(--cmd-move) var(--mech),
-      opacity var(--cmd-fade) var(--ease),
-      margin var(--cmd-move) var(--mech);
-  }
-
-  .cmd-chev {
-    display: flex;
-    width: 0;
-    overflow: hidden;
-    color: var(--ink-faint);
-    opacity: 0;
-    transition:
-      width var(--cmd-move) var(--mech),
-      opacity var(--cmd-fade) var(--ease);
-  }
-
-  .cmd-bar[data-verb] .cmd-chev,
-  .cmd-bar[data-place="hero"] .cmd-chev {
-    width: 11px;
-    margin-left: 3px;
-    opacity: 0.8;
   }
 
   .cmd-field {
@@ -736,12 +757,6 @@
     max-height: min(404px, calc(var(--cmd-win-height) * 0.56));
   }
 
-  /* The kind menu is as wide as its rows need (`KINDS_WIDTH`, set on it), wherever it is drawn. */
-  .cmd-sheet[data-kinds] {
-    right: auto;
-    padding: 5px;
-  }
-
   .cmd-list {
     position: relative;
     max-height: min(404px, 56vh);
@@ -904,42 +919,6 @@
     display: flex;
     align-items: center;
     gap: 5px;
-  }
-
-  .cmd-kind {
-    display: flex;
-    width: 100%;
-    height: 34px;
-    align-items: center;
-    gap: 10px;
-    padding: 0 9px;
-    border-radius: 8px;
-    font-size: 13.5px;
-    text-align: left;
-    outline: none;
-  }
-
-  .cmd-kind:hover,
-  .cmd-kind[data-on] {
-    background: var(--hl-on);
-  }
-
-  .cmd-kind svg {
-    color: var(--ink-muted);
-  }
-
-  .cmd-kind__verb {
-    margin-left: auto;
-    color: var(--ink-faint);
-    font-family: var(--font-numeric);
-    font-size: 12px;
-  }
-
-  .cmd-kind__check {
-    display: grid;
-    width: 14px;
-    place-items: center;
-    color: var(--sage-deep);
   }
 
   /* Reduced motion: every part is where it ends at once. The tokens carry it, so nothing here names a part. */

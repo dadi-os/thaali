@@ -11,15 +11,14 @@ import { hideChord } from "../actions";
 import { getTabFullscreen, sendFullscreen, subscribeFullscreen } from "../local/fullscreen";
 import { leaveTab } from "../paging";
 import { CommandBar, type BarHandle } from "./CommandBar";
-import type { BarMode } from "./grammar";
 import { identityMark } from "./identity";
 import type { SheetModel } from "./Sheet";
 
 /** What the bar's sheet shows when it is drawn in a view of its own above a running page. */
-export type CommandView = { is: "list"; model: SheetModel; listId: string } | { is: "kinds"; mode: BarMode };
+export type CommandView = { is: "list"; model: SheetModel; listId: string };
 
 /** What that view reports: the pointer came to a row, a row was pressed, a kind was picked, the list was scrolled near its end. */
-export type CommandEvent = { op: "hover"; index: number } | { op: "choose"; index: number; beside: boolean } | { op: "mode"; mode: BarMode } | { op: "more" };
+export type CommandEvent = { op: "hover"; index: number } | { op: "choose"; index: number; beside: boolean } | { op: "more" };
 
 /** Draws the bar's sheet above a running page, which the app's own drawing cannot cover. `at` is the sheet's top left corner and width in the window. */
 export type SheetOver = {

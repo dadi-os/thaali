@@ -14,7 +14,7 @@ import { ToastStack } from "../shared/overlay/ToastStack";
 import { PromptCard } from "../shared/overlay/PromptCard";
 import { detectDesktopOs } from "../shared/desktop/os";
 import { AnimatePresence } from "motion/react";
-import { KindSheet, Sheet } from "../features/web/command/Sheet";
+import { Sheet } from "../features/web/command/Sheet";
 import type { CommandEvent } from "../features/web/command/stage";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
@@ -286,18 +286,14 @@ export function Overlay({ id }: { id: string }) {
       body = (
         <div style={{ width: surface.width, "--cmd-win-height": `${loaded.frame.win.height}px` } as CSSProperties}>
           <AnimatePresence initial>
-            {view.is === "kinds" ? (
-              <KindSheet key="kinds" view mode={view.mode} open onPick={(mode) => say({ op: "mode", mode })} />
-            ) : (
-              <Sheet key="list" hang="view" place="dock" model={view.model} id={view.listId} open onHover={(index) => say({ op: "hover", index })} onChoose={(index, beside) => say({ op: "choose", index, beside })} onNearEnd={() => {
-                  const end = `${view.model.rows[0]?.key ?? ""} ${view.model.rows.length}`;
-                  if (endAt.current !== end) {
-                    endAt.current = end;
-                    say({ op: "more" });
-                  }
-                }}
-              />
-            )}
+            <Sheet key="list" hang="view" place="dock" model={view.model} id={view.listId} open onHover={(index) => say({ op: "hover", index })} onChoose={(index, beside) => say({ op: "choose", index, beside })} onNearEnd={() => {
+                const end = `${view.model.rows[0]?.key ?? ""} ${view.model.rows.length}`;
+                if (endAt.current !== end) {
+                  endAt.current = end;
+                  say({ op: "more" });
+                }
+              }}
+            />
           </AnimatePresence>
         </div>
       );
