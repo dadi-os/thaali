@@ -26,9 +26,9 @@ export type BarKindInfo = {
 
 /** The kinds, in the order the selector and `:` list them. */
 export const BAR_KINDS: readonly BarKindInfo[] = [
-  { kind: "web", verb: "web", icon: "globe", name: "Web", says: "words to search, or an address", placeholder: "search, or an address", aliases: ["w", "page", "browser", "site"] },
+  { kind: "web", verb: "web", icon: "globe", name: "Browser", says: "words to search, or an address", placeholder: "search, or an address", aliases: ["w", "page", "browser", "site"] },
   { kind: "file", verb: "file", icon: "doc", name: "File", says: "a file or folder, by words or path", placeholder: "a file or folder", aliases: ["f", "e", "edit", "touch", "folder", "dir", "mkdir", "md"] },
-  { kind: "shell", verb: "shell", icon: "terminal", name: "Shell", says: "a folder to start a terminal in", placeholder: "a folder", aliases: ["sh", "s", "term", "terminal", "t"] },
+  { kind: "shell", verb: "shell", icon: "terminal", name: "Terminal", says: "a folder to start a terminal in", placeholder: "a folder", aliases: ["sh", "s", "term", "terminal", "t"] },
 ];
 
 /** The placeholder of a bar set to nothing. */

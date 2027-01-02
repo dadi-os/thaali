@@ -419,7 +419,7 @@ describe("the bar on the blank page", () => {
     expect(segs().map((seg) => seg.getAttribute("aria-hidden"))).toEqual([null, null, null, null]);
     // The pointer over a kind: the foot says what it takes, and the list still has not changed.
     act(() => void segs()[3]!.dispatchEvent(new PointerEvent("pointerover", { bubbles: true })));
-    expect(foot()).toContain("Shell · a folder to start a terminal in");
+    expect(foot()).toContain("Terminal (:shell) · a folder to start a terminal in");
     expect(list()).toEqual(before);
     act(() => segs()[3]!.click());
     expect(bar().hasAttribute("data-unfold")).toBe(false);
@@ -469,7 +469,7 @@ describe("the bar on the blank page", () => {
     await focus();
     const rest = bar().style.top;
     const kinds = () => [...host.querySelectorAll<HTMLElement>(".cmd-seg")];
-    expect(kinds().map((kind) => kind.getAttribute("aria-label"))).toEqual(["Anything", "Web", "File", "Shell"]);
+    expect(kinds().map((kind) => kind.getAttribute("aria-label"))).toEqual(["Anything", "Browser", "File", "Terminal"]);
     for (const [index, mode] of [undefined, "web", "file", "shell"].entries()) {
       act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
       expect(bar().hasAttribute("data-unfold")).toBe(true);
@@ -588,7 +588,7 @@ describe("the bar on a terminal", () => {
     // The box has answered and the bar is at rest, but the tab in the tree is still the terminal.
     expect(bar().dataset.focus).toBeUndefined();
     expect(glyph()).toBe(page);
-    expect(key().getAttribute("aria-label")).toBe("Kind of tab: Web");
+    expect(key().getAttribute("aria-label")).toBe("Kind of tab: Browser");
     expect(key().querySelector('.cmd-roll [data-flap="out"]')).toBeNull();
   });
 
@@ -746,7 +746,7 @@ describe("turning a shell that is running something into another kind", () => {
   it("is disarmed by picking a kind", async () => {
     await arm();
     act(() => host.querySelector<HTMLElement>(".cmd-seg[data-cur]")!.click());
-    const web_ = host.querySelector<HTMLElement>(".cmd-seg[aria-label=Web]")!;
+    const web_ = host.querySelector<HTMLElement>(".cmd-seg[aria-label=Browser]")!;
     await act(async () => web_.click());
     expect(foot()).not.toContain(ASK);
     await press("Enter");

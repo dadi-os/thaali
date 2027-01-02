@@ -294,7 +294,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   /** The kinds a command typed so far leaves out, which fade in the key. */
   const dim: BarMode[] = command === null || command === "" ? [] : KEY_KINDS.map((one) => one.mode).filter((one) => one === null || !kindsBegun(command).includes(one));
   const hovered = spread && hot !== undefined ? KEY_KINDS.find((one) => one.mode === hot) : undefined;
-  const says = hovered === undefined ? null : { name: hovered.name, takes: hovered.takes };
+  const says = hovered === undefined ? null : { name: hovered.verb === "" ? hovered.name : `${hovered.name} (${hovered.verb})`, takes: hovered.takes };
   const model: SheetModel = {
     rows,
     active: at,
@@ -746,7 +746,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
               aria-checked={current}
               aria-label={one.name}
               aria-hidden={spread || current ? undefined : true}
-              title={spread ? `${one.name} ${one.verb}`.trim() : undefined}
+              title={spread ? (one.verb === "" ? one.name : `${one.name} (${one.verb})`) : undefined}
               className="cmd-seg"
               style={{ "--i": i } as CSSProperties}
               data-cur={current ? "" : undefined}
