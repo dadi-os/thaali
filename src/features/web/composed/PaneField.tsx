@@ -14,13 +14,17 @@ import { pageViews } from "../local/pageViews";
 import { isAway } from "../pin";
 import { TabMark } from "../sidebar";
 import { isSystemOwned, tabName } from "../tree";
-import { dividersOf, fits, hasLeaf, layoutFor, leavesOf, neighbour, rectsOf, resizedWithin, sameLayout, sharesAt, snapped, type Box, type Divider, type Layout, type Side } from "./layout";
+import { SEAM, dividersOf, fits, hasLeaf, layoutFor, leavesOf, neighbour, rectsOf, resizedWithin, sameLayout, sharesAt, snapped, type Box, type Divider, type Layout, type Side } from "./layout";
 import { isComposed, panesOf } from "./model";
 import { BED, focusedPane, getView, layoutOf, setFilled, setFocusedPane, setPending, spotOf, subscribeView } from "./view";
 import { useViewDrop } from "./drop";
 
 /** How tall a pane's cap is, in px. */
 export const CAP = 26;
+/** The radius of a pane's corners while it is an island, in px; a page's view has its bottom corners rounded by the same. */
+const ISLAND = 10;
+/** The height the pager takes at the foot of a view too small for its panes, in px. */
+const PAGER = 30;
 /** How far an arrow key moves a divider, in px; with Shift, {@link STEP_FAR}. */
 const STEP = 16;
 const STEP_FAR = 64;
@@ -96,9 +100,16 @@ export function PaneField({ host, tree, surface }: PaneFieldProps) {
   const resting = held !== null && held.host === host.id && sameLeaves(held.layout, base) ? held.layout : base;
   const pending = view.pending !== null && view.pending.host === host.id && hasLeaf(base, view.pending.beside) ? view.pending : null;
   const preview = view.preview !== null && view.preview.host === host.id ? view.preview : null;
-  const box: Box = { x: 0, y: 0, width: size.width, height: size.height };
-  const roomy = size.width === 0 || fits(resting, box);
+  /** Several panes, or one about to be joined, are islands: each set in from the view's edges and from the others by the seam's width. One tab alone has the whole view. */
+  const islands = composed || pending !== null || (preview !== null && preview.layout !== null && leavesOf(preview.layout).length > 1);
+  const inset: Box = { x: SEAM, y: SEAM, width: Math.max(0, size.width - 2 * SEAM), height: Math.max(0, size.height - 2 * SEAM) };
+  const field: Box = islands ? inset : { x: 0, y: 0, width: size.width, height: size.height };
+  const roomy = size.width === 0 || fits(resting, field);
   const filled = composed ? (view.filled.get(host.id) ?? null) : null;
+  /** The pager of a view too small for its panes has the foot of the view; the pane on show ends above it. */
+  const paged = composed && !roomy && filled === null && preview === null && pending === null;
+  const box: Box = paged ? { ...field, height: Math.max(0, field.height - PAGER) } : field;
+  const clips = useSyncExternalStore(pageViews.onClips, pageViews.clips);
   /** One pane has the view: asked for (Fill view), or because the view is too small for all of them. */
   const alone = preview === null && pending === null && composed ? (filled !== null && hasLeaf(base, filled) ? filled : roomy ? null : focused) : null;
   const drawn: Layout = preview?.layout ?? (pending !== null ? (layoutFor(resting, BED, spotOf(pending)) ?? resting) : alone !== null ? { pane: alone } : resting);
@@ -127,9 +138,9 @@ export function PaneField({ host, tree, surface }: PaneFieldProps) {
   const pages = shown.filter((pane) => pane.kind === "web" && pane.where === "local").map((pane) => pane.id);
   const pageKey = pages.join(" ");
   useLayoutEffect(() => {
-    pageViews.together(pages, focused);
+    pageViews.together(pages, focused, capped ? ISLAND : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pageKey, focused]);
+  }, [pageKey, focused, capped]);
   useEffect(() => () => pageViews.together([], null), []);
 
   // Panes gliding to a new arrangement move without being resized by anything their own observers are sure to see: the page views follow them frame by frame.
@@ -212,7 +223,8 @@ export function PaneField({ host, tree, surface }: PaneFieldProps) {
   useEffect(() => () => setFilled(host.id, null), [host.id]);
   useEffect(() => () => setPending(null), [host.id]);
 
-  useViewDrop({ host, tree, root, layout: resting, box, narrow: composed && !roomy });
+  // A drop is planned in the field the islands will have, whether or not they are islands yet.
+  useViewDrop({ host, tree, root, layout: resting, box: inset, narrow: composed && !roomy });
 
   const release = (layout: Layout) => {
     setHeld({ host: host.id, layout, snapped: false });
@@ -263,7 +275,7 @@ export function PaneField({ host, tree, surface }: PaneFieldProps) {
     }
   };
   return (
-    <div ref={root} className="panes" onKeyDown={cycle} onKeyDownCapture={() => (keyed.current = performance.now())} onTransitionEnd={pageViews.measure} role={composed ? "group" : undefined} aria-label={composed ? tabName(host) : undefined} data-drop={owned ? undefined : `view:${host.id}`} data-still={still ? "" : undefined} data-composed={capped ? "" : undefined} data-refuse={preview?.refuse !== undefined ? "" : undefined}>
+    <div ref={root} className="panes" onKeyDown={cycle} onKeyDownCapture={() => (keyed.current = performance.now())} onTransitionEnd={pageViews.measure} role={composed ? "group" : undefined} aria-label={composed ? tabName(host) : undefined} data-drop={owned ? undefined : `view:${host.id}`} data-still={still ? "" : undefined} data-composed={capped ? "" : undefined} style={{ "--island": `${ISLAND}px`, "--seam": `${SEAM}px` } as CSSProperties} data-refuse={preview?.refuse !== undefined ? "" : undefined}>
       {[...shown]
         .sort((a, b) => (keys.get(a.id) ?? "").localeCompare(keys.get(b.id) ?? ""))
         .map((pane) => {
@@ -275,6 +287,7 @@ export function PaneField({ host, tree, surface }: PaneFieldProps) {
                   className="pane"
                   data-pane={pane.id}
                   data-focused={capped && on ? "" : undefined}
+                  data-square={capped && !clips && pane.kind === "web" && pane.where === "local" ? "" : undefined}
                   role={capped ? "region" : undefined}
                   aria-label={capped ? tabName(pane) : undefined}
                   style={px(rects.get(pane.id)!)}
@@ -321,7 +334,7 @@ export function PaneField({ host, tree, surface }: PaneFieldProps) {
       {dividers.map((divider) => (
         <Seam key={`${divider.path.join(".")}:${divider.index}`} divider={divider} layout={resting} box={box} pinned={host.pinned_layout} snappedNow={held?.snapped === true} onMove={(layout, snap) => setHeld({ host: host.id, layout, snapped: snap })} onRelease={release} />
       ))}
-      {composed && alone !== null && filled === null ? (
+      {paged && alone !== null ? (
         <nav className="pane-pager" aria-label="Panes">
           <IconButton icon="back" label="Previous pane" shortcut="mod+alt+arrowleft" iconSize={14} onClick={() => step("left")} />
           <span>

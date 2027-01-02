@@ -370,6 +370,8 @@ pub struct BrowserState {
     /// The rect of each page placed beside others (`browser_place`, `browser_set_rects`), with the number of the request that carried it. A page with none
     /// goes in the page region; there are none while one page is shown alone.
     slots: Mutex<HashMap<String, (u64, PageRect)>>,
+    /// The radius each page's view has its bottom corners rounded by (`browser_round`); a page with none is a plain rectangle.
+    corners: Mutex<HashMap<String, f64>>,
     /// The page whose view last took the keyboard, until the app's own view takes it back.
     focused: Mutex<Option<String>>,
     /// (workspace, origin, permission name) -> allowed, kept in `permissions.json` beside the profiles. Absent means the person is asked (`permission.rs`).
@@ -1190,6 +1192,7 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
         }
         flash("prepare", tab);
         wv.show().map_err(|e| e.to_string())?;
+        crate::views::round(&wv, state.corners.lock().unwrap().get(tab).copied().unwrap_or(0.0));
         if let Some(rect) = rect {
             wv.set_bounds(bounds(parked(rect))).map_err(|e| e.to_string())?;
         }
@@ -1206,6 +1209,12 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
     let _op = native();
     let Some(wv) = webview(app, tab) else { return Ok(()) };
     if state.placed.lock().unwrap().contains_key(tab) {
+        // Another request put the page on screen while this one waited for it to paint: the keyboard asked for here is still given.
+        if focus {
+            wv.set_focus().map_err(|e| e.to_string())?;
+            note_focus(app, tab, false);
+        }
+        settle_focus(app);
         return Ok(());
     }
     if !state.wanted(tab) {
@@ -1375,6 +1384,26 @@ pub async fn browser_set_rects(app: AppHandle, state: State<'_, BrowserState>, v
     Ok(())
 }
 
+/// Rounds the bottom corners of a page's view by `radius` logical pixels, for a page that is a pane of a composed tab; 0 makes it a rectangle again. It
+/// holds until it is changed, through every move and resize, and is applied to a page not yet lit when that page is first shown. Answers whether this
+/// platform clips the view (macOS); where it does not, the view stays a rectangle and the caller draws the pane to suit.
+#[tauri::command]
+pub async fn browser_round(app: AppHandle, state: State<'_, BrowserState>, tab: String, radius: f64) -> Result<bool, String> {
+    if !radius.is_finite() || radius < 0.0 {
+        return Err("radius must be a number of pixels, 0 or more".into());
+    }
+    let _op = native();
+    if radius == 0.0 {
+        state.corners.lock().unwrap().remove(&tab);
+    } else {
+        state.corners.lock().unwrap().insert(tab.clone(), radius);
+    }
+    if let Some(wv) = webview(&app, &tab) {
+        crate::views::round(&wv, radius);
+    }
+    Ok(cfg!(target_os = "macos"))
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Control {
@@ -1476,6 +1505,7 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
     }
     state.placed.lock().unwrap().remove(tab);
     state.slots.lock().unwrap().remove(tab);
+    state.corners.lock().unwrap().remove(tab);
     {
         let mut focused = state.focused.lock().unwrap_or_else(|e| e.into_inner());
         if focused.as_deref() == Some(tab) {
@@ -1765,6 +1795,16 @@ pub async fn browser_debug_cdp(app: AppHandle, tab: String, method: String, para
     let wv = page(&app, &tab)?;
     let raw = crate::sync::cdp(&wv, &method, params).await?;
     Ok(String::from_utf8_lossy(&raw).to_string())
+}
+
+/// Development builds only: writes the window as it is composited on screen, page views included, to a PNG at `path`, for checking from a script what a
+/// person would see. `tab` is any lit page.
+#[cfg(debug_assertions)]
+#[tauri::command]
+pub async fn browser_debug_window_png(app: AppHandle, tab: String, path: String) -> Result<(), String> {
+    let _op = native();
+    let wv = page(&app, &tab)?;
+    crate::views::window_png(&wv, &path)
 }
 
 #[cfg(test)]

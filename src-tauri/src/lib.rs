@@ -192,6 +192,7 @@ pub fn run() {
             browser::browser_hide_all,
             browser::browser_set_rect,
             browser::browser_set_rects,
+            browser::browser_round,
             browser::browser_control,
             browser::browser_close,
             browser::browser_discard,
@@ -209,6 +210,8 @@ pub fn run() {
             overlay::overlay_close,
             #[cfg(debug_assertions)]
             browser::browser_debug_cdp,
+            #[cfg(debug_assertions)]
+            browser::browser_debug_window_png,
             browser::browser_eval,
             browser::browser_snapshot,
             browser::browser_set_warm_limit,

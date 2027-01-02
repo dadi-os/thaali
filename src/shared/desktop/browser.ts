@@ -147,6 +147,8 @@ export type BrowserEngine = {
   setRect(rect: PageRect): Promise<void>;
   /** Moves pages placed together (`place`) to their rects, all in one step. Each page keeps the newest rect sent for it, whatever order the calls land in. */
   setRects(views: PlacedView[]): Promise<void>;
+  /** Rounds the bottom corners of a page's view by `radius` px (0: square), until changed. Resolves false where the platform cannot clip a page's view, which then stays a rectangle. */
+  round(tab: string, radius: number): Promise<boolean>;
   /** Names the workspaces on screen so the engine warms each one in the background; answers with where each stands. */
   warm(workspaces: string[]): Promise<WarmStatus[]>;
   /** The pages that are lit now, for a UI that reloaded and lost track of them. */
@@ -203,6 +205,7 @@ const tauriEngine: BrowserEngine = {
   warm: (workspaces) => invoke("browser_warm", { workspaces }),
   setRect: (rect) => invoke("browser_set_rect", { rect, seq: ++order }),
   setRects: (views) => invoke("browser_set_rects", { views, seq: ++order }),
+  round: (tab, radius) => invoke("browser_round", { tab, radius }),
   control: (tab, control) => invoke("browser_control", { tab, control }),
   close: (tab) => invoke("browser_close", { tab }),
   discard: (tab) => invoke("browser_discard", { tab }),

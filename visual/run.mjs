@@ -24,7 +24,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 import { inPlaceJobs } from "./inplace.mjs";
 import { completionJobs, dragJobs, linkMenuJobs, tabRow } from "./links.mjs";
 import { commandJobs } from "./command.mjs";
-import { composedJobs } from "./composed.mjs";
+import { composedJobs, islandJobs } from "./composed.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -1880,7 +1880,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...commandJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs(), ...composedJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...commandJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs(), ...composedJobs(), ...islandJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

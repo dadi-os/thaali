@@ -11,6 +11,7 @@ const engine = {
   hideAll: async () => void calls.push("hideAll"),
   setRect: async (rect: { x: number }) => void calls.push(`rect ${rect.x}`),
   setRects: async (views: { tab: string }[]) => void calls.push(`rects ${named(views)}`),
+  round: async (tab: string, radius: number) => (calls.push(`round ${tab} ${radius}`), true),
 } as unknown as BrowserEngine;
 
 const rect = (x: number) => ({ x, y: 0, width: 400, height: 300 });
@@ -126,5 +127,16 @@ describe("a group that ends before it was placed", () => {
     pageViews.together(["a"], "a");
     await settled();
     expect(calls).toEqual(["open a beside", "open b beside", "show a true"]);
+  });
+});
+
+describe("pages in the panes of a composed tab", () => {
+  it("have their corners rounded while they are panes, and squared when they are not", async () => {
+    pageViews.together(["a", "b"], "a", 10);
+    pageViews.together(["a", "b"], "b", 10);
+    pageViews.together(["a"], "a", 0);
+    await settled();
+    expect(calls.filter((call) => call.startsWith("round"))).toEqual(["round a 10", "round b 10", "round a 0", "round b 0"]);
+    expect(pageViews.clips()).toBe(true);
   });
 });

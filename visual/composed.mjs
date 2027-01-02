@@ -79,3 +79,45 @@ export function composedJobs() {
     job("30-fullscreen", [...open("cw1"), { eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: navigator.platform.startsWith("Mac"), ctrlKey: !navigator.platform.startsWith("Mac"), shiftKey: true, bubbles: true, cancelable: true })); 0` }, { wait: 900 }]),
   ];
 }
+
+/**
+ * The islands (`--flow islands`): two, three and four panes with the focus on a page, a file and a shell, one pane filling the view, the view too small for all of them, and frames held part way through
+ * each motion (the focus moving, a split opening, a tab carried in, a pane carried out, a divider in the hand).
+ */
+export function islandJobs() {
+  const job = (name, steps, { width = 1440, height = 900, still = true } = {}) => ({
+    name: `flow-islands-${name}`,
+    url: `${ORIGIN}/?fixtures=web-composed`,
+    width,
+    height,
+    settleMs: 2500,
+    steps: [...steps, quiet, { wait: 500 }, ...(still ? [ended, { wait: 200 }] : []), { shot: `flow-islands-${name}.png` }, { wait: 300 }, { shot: `flow-islands-${name}.png` }, read],
+  });
+  /** Holds every motion under way at `part` of its length. */
+  const mid = (part) => ({ eval: `document.getAnimations().forEach((one) => { try { const timing = one.effect.getComputedTiming(); one.pause(); one.currentTime = (timing.delay || 0) + ${part} * Number(timing.duration); } catch { /* it has no length */ } }); 0` });
+  const focus = (id) => press(pane(id, 0.5, 0.6));
+  const seam = (index) => at(`document.querySelectorAll(".pane-seam")[${index}]`);
+  return [
+    job("01-two-page", open("cw2")),
+    job("02-two-second", [...open("cw2"), focus("cq2"), { wait: 400 }]),
+    job("03-three-page", open("cw1")),
+    job("04-three-file", [...open("cw1"), focus("cp2"), { wait: 400 }]),
+    job("05-three-shell", [...open("cw1"), focus("cp3"), { wait: 400 }]),
+    job("06-four-page", open("cw3")),
+    job("07-four-shell", [...open("cw3"), focus("cr2"), { wait: 400 }]),
+    job("08-four-file", [...open("cw3"), focus("cr3"), { wait: 400 }]),
+    job("09-filled", [...open("cw1"), { eval: `document.querySelector('.pane[data-pane="cp2"] .pane-cap__fill').click(); 0` }, { wait: 800 }]),
+    job("10-narrow", open("cw1"), { width: 760, height: 700 }),
+    job("11-split-open", [...open("k1"), type(":split "), { wait: 900 }]),
+    job("12-drop", [...open("k1"), carry(row("k2"), view(0.85, 0.5)), { wait: 700 }]),
+    job("13-seam-held", [...open("cw1"), { eval: `(() => { const p = ${seam(0)}; p.el.dispatchEvent(${pointer("pointerdown", "p.x", "p.y")}); p.el.dispatchEvent(${pointer("pointermove", "p.x - 140", "p.y")}); })(); 0` }, { wait: 500 }]),
+    job("20-mid-focus", [...open("cw1"), focus("cp3"), { wait: 40 }, mid(0.5)], { still: false }),
+    job("21-mid-split", [...open("k1"), type(":split "), { wait: 60 }, mid(0.45)], { still: false }),
+    job("22-mid-drop", [...open("k1"), carry(row("k2"), view(0.85, 0.5)), { wait: 60 }, mid(0.45)], { still: false }),
+    job("23-mid-drop-into-three", [...open("cw1"), carry(row("k2"), pane("cp1", 0.5, 0.85)), { wait: 60 }, mid(0.5)], { still: false }),
+    job("24-mid-pane-out", [...open("cw1"), carry(cap("cp3"), at(tabRow("k2"), 0.3, 0.9)), { wait: 60 }, mid(0.5)], { still: false }),
+    job("25-mid-fill", [...open("cw1"), { eval: `document.querySelector('.pane[data-pane="cp2"] .pane-cap__fill').click(); 0` }, { wait: 60 }, mid(0.5)], { still: false }),
+    job("26-mid-escape", [...open("k1"), type(":split "), { wait: 700 }, ended, key("Escape"), { wait: 60 }, mid(0.5)], { still: false }),
+  ];
+}
+

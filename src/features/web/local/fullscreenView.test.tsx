@@ -64,6 +64,7 @@ const engine: BrowserEngine = {
   place: async (views, focus) => void calls.push(`place ${views.map((view) => view.tab).join(",")} ${focus ?? "-"}`),
   placed: async () => ({ views: [], focused: null }),
   setRects: async (views) => void calls.push(`rects ${views.map((view) => view.tab).join(",")}`),
+  round: async () => true,
   hideAll: async () => void calls.push("hideAll"),
   setRect: async (rect) => void (calls.push("rect"), rects.push(rect)),
   lit: async () => [],

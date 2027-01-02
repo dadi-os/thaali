@@ -40,9 +40,10 @@ export function getView(): ViewState {
   return state;
 }
 
-/** The pane of `composed` with the focus: the one last pressed or moved to, else its first. */
+/** The pane of `composed` with the focus: the one last pressed or moved to, else its first. A pane being carried out of the view does not have it: the first of those that stay does. */
 export function focusedPane(composed: NasWebTab, view: ViewState = state): string | null {
-  const leaves = composed.layout === undefined ? [] : leavesOf(composed.layout);
+  const out = view.preview !== null && view.preview.host === composed.id && view.preview.layout !== null ? view.preview.layout : null;
+  const leaves = (composed.layout === undefined ? [] : leavesOf(composed.layout)).filter((id) => out === null || hasLeaf(out, id));
   const held = view.focused.get(composed.id);
   return held !== undefined && leaves.includes(held) ? held : (leaves[0] ?? null);
 }

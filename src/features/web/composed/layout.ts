@@ -13,8 +13,8 @@ export const MAX_PANES = 4;
 export const MIN_SHARE = 0.08;
 /** Least size of a pane in px, cap included. */
 export const MIN_PANE = { width: 280, height: 160 };
-/** The gap between panes in px: the divider's hit area. */
-export const SEAM = 9;
+/** The one spacing of a composed view in px: the gap between panes, which is the divider, and the inset of the panes from the view's edges. */
+export const SEAM = 6;
 /** Within this many px of the view's outer edge a drop lands beside the whole view. */
 export const EDGE_PX = 30;
 

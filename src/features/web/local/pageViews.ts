@@ -12,6 +12,11 @@ let focusedPane: string | null = null;
 let seated: string | null = null;
 let keyboard: string | null = null;
 let mode: "alone" | "together" = "alone";
+/** The pages whose views have their bottom corners rounded, and by how much. */
+const rounded = new Map<string, number>();
+/** Whether the engine clips a page's view to rounded corners; unknown until it has been asked once. */
+let clips: boolean | null = null;
+const clipListeners = new Set<() => void>();
 let queued: Promise<void> | null = null;
 /** The pages wanted on screen, each where its slot is. Shown alone there is at most one. */
 const wanted = new Map<string, PageRect>();
@@ -75,9 +80,27 @@ export const pageViews = {
    * Names the pages the view on show holds at once (none, or one, for a tab shown alone) and which of them may take the keyboard: only the pane with the focus does, so a page coming back from under a
    * menu never takes it from the pane being typed in.
    */
-  together(tabs: readonly string[], focused: string | null): void {
+  together(tabs: readonly string[], focused: string | null, radius = 0): void {
     const same = tabs.length === group.size && tabs.every((tab) => group.has(tab));
     group = new Set(tabs);
+    for (const tab of new Set([...rounded.keys(), ...tabs])) {
+      const want = group.has(tab) ? radius : 0;
+      if ((rounded.get(tab) ?? 0) !== want) {
+        if (want === 0) {
+          rounded.delete(tab);
+        } else {
+          rounded.set(tab, want);
+        }
+        void browserEngine()
+          .round(tab, want)
+          .then((clipped) => {
+            if (clips !== clipped) {
+              clips = clipped;
+              clipListeners.forEach((listener) => listener());
+            }
+          }, (error) => logLine("warn", `page views: ${String(error)}`));
+      }
+    }
     const seat = focused !== null && group.has(focused) ? focused : null;
     const moved = seat !== null && seat !== seated;
     seated = seat;
@@ -160,6 +183,13 @@ export const pageViews = {
     wanted.set(tab, rect);
     return browserEngine().setRects([{ tab, rect }]);
   },
+  /** Whether a page's view keeps a pane's rounded corners: false only once the engine has said it cannot clip one, and the pane is then drawn square where its page is. */
+  clips: (): boolean => clips !== false,
+  /** Tells `listener` when {@link pageViews.clips} changes. */
+  onClips(listener: () => void): () => void {
+    clipListeners.add(listener);
+    return () => clipListeners.delete(listener);
+  },
   /** Gives the keyboard to a pane's page, when it is on screen with others. */
   focus(tab: string): void {
     if (shared(tab) && wanted.has(tab)) {
@@ -186,6 +216,8 @@ export const pageViews = {
     focusedPane = null;
     seated = null;
     keyboard = null;
+    rounded.clear();
+    clips = null;
     mode = "alone";
     queued = null;
     unplaced.clear();

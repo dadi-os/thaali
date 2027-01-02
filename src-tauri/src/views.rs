@@ -14,6 +14,9 @@ unsafe extern "C" {
     fn thaali_undo_outside(main_window: *mut c_void) -> bool;
     fn thaali_watch_presses();
     fn thaali_presses() -> u64;
+    fn thaali_view_round(view: *mut c_void, radius: f64);
+    #[cfg(debug_assertions)]
+    fn thaali_window_png(view: *mut c_void, path: *const std::ffi::c_char) -> bool;
     fn thaali_overlay_shape(view: *mut c_void, shapes: *const f64, count: usize, shadow_opacity: f64, shadow_blur: f64, shadow_y: f64);
 }
 
@@ -81,6 +84,54 @@ pub(crate) fn fade_in(wv: &Webview, ms: u32) {
     #[cfg(not(target_os = "macos"))]
     {
         let _ = (wv, ms);
+    }
+}
+
+/// Development builds: writes the window `wv` is in, as composited on screen, to a PNG at `path` (macOS; elsewhere an error).
+#[cfg(debug_assertions)]
+pub(crate) fn window_png(wv: &Webview, path: &str) -> Result<(), String> {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_runtime_cef::WebviewCefExt;
+        let to = std::ffi::CString::new(path).map_err(|e| e.to_string())?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        wv.with_cef_webview(move |w| {
+            use tauri_runtime_cef::cef::{ImplBrowser, ImplBrowserHost};
+            let wrote = w.browser().host().is_some_and(|host| unsafe { thaali_window_png(host.window_handle().cast(), to.as_ptr()) });
+            let _ = tx.send(wrote);
+        })
+        .map_err(|e| e.to_string())?;
+        match rx.recv_timeout(std::time::Duration::from_secs(5)) {
+            Ok(true) => Ok(()),
+            _ => Err("the window could not be pictured".into()),
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (wv, path);
+        Err("window pictures are taken on macOS only".into())
+    }
+}
+
+/// Rounds the bottom corners of a page's view by `radius` (0: square again), where the platform can clip a native view (macOS); elsewhere the view stays a
+/// rectangle. The caller holds the native-view lock and has checked the view is not closing.
+pub(crate) fn round(wv: &Webview, radius: f64) {
+    #[cfg(target_os = "macos")]
+    {
+        use tauri_runtime_cef::WebviewCefExt;
+        let asked = wv.with_cef_webview(move |w| {
+            use tauri_runtime_cef::cef::{ImplBrowser, ImplBrowserHost};
+            if let Some(host) = w.browser().host() {
+                unsafe { thaali_view_round(host.window_handle().cast(), radius) };
+            }
+        });
+        if let Err(e) = asked {
+            crate::logutil::emit("warn", format!("round {}: {e}", wv.label()));
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = (wv, radius);
     }
 }
 

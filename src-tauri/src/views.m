@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
+#include <dlfcn.h>
 #include <stdatomic.h>
 #include <stddef.h>
 
@@ -40,6 +41,46 @@ static CGColorRef solid(void) {
     color = CGColorCreateGenericGray(0, 1);
   }
   return color;
+}
+
+/**
+ * Development builds: writes the window `webview` is in, as it is composited on screen (page views and overlays included), to a PNG at `path`. A window of
+ * the app itself needs no permission. The function is looked up at run time: the SDK marks it unavailable, the system still has it.
+ */
+bool thaali_window_png(void *webview, const char *path) {
+  NSView *view = (__bridge NSView *)webview;
+  typedef CGImageRef (*CaptureFn)(CGRect, uint32_t, uint32_t, uint32_t);
+  CaptureFn capture = (CaptureFn)dlsym(RTLD_DEFAULT, "CGWindowListCreateImage");
+  if (view.window == nil || capture == NULL || path == NULL) {
+    return false;
+  }
+  CGImageRef image = capture(CGRectNull, 1u << 3, (uint32_t)view.window.windowNumber, 1u << 0);
+  if (image == NULL) {
+    return false;
+  }
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithCGImage:image];
+  CGImageRelease(image);
+  NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+  return [png writeToFile:[NSString stringWithUTF8String:path] atomically:YES];
+}
+
+/**
+ * Rounds the two bottom corners of a page's view by `radius` points (0: a plain rectangle again), so a page in a pane keeps the pane's shape. The layer
+ * clips what is drawn in it, and the corners hold through every later move and resize of the view.
+ */
+void thaali_view_round(void *webview, double radius) {
+  NSView *view = (__bridge NSView *)webview;
+  if (view == nil) {
+    return;
+  }
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  view.wantsLayer = YES;
+  view.layer.cornerRadius = MAX(0, radius);
+  // A layer's own coordinates start at the bottom left unless its view is flipped.
+  view.layer.maskedCorners = view.isFlipped ? (kCALayerMinXMaxYCorner | kCALayerMaxXMaxYCorner) : (kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner);
+  view.layer.masksToBounds = radius > 0;
+  [CATransaction commit];
 }
 
 /**

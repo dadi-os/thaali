@@ -1,11 +1,15 @@
-/* A composed tab (features/web/composed): panes side by side under one header, each with a cap that names it, the seams between them that are the dividers, and the bed a new pane lies in before it is there. */
+/* A composed tab (features/web/composed): panes under one header, each an island set in from the view's edges and from the others, with a cap that names it; the one with the focus is outlined. The gaps between them are the dividers, and the bed is the island a new pane will be. */
 @layer components {
   .panes {
     position: relative;
     min-height: 0;
     flex: 1;
     overflow: hidden;
-    background: var(--rule);
+    --pane-ground: color-mix(in srgb, var(--rule) 46%, var(--bone));
+    --pane-edge: 0 0 0 1px color-mix(in srgb, var(--ink) 9%, transparent);
+    --pane-ring: 0 0 0 1.5px var(--sage-deep), 0 0 0 3.5px color-mix(in srgb, var(--sage) 22%, transparent);
+    background: var(--pane-ground);
+    transition: background-color var(--cmd-move) var(--ease);
   }
 
   /* One pane has the whole view (any tab that is no composed tab): its ground is the surface's own. */
@@ -24,13 +28,35 @@
       left var(--cmd-move) var(--mech),
       top var(--cmd-move) var(--mech),
       width var(--cmd-move) var(--mech),
-      height var(--cmd-move) var(--mech);
+      height var(--cmd-move) var(--mech),
+      border-radius var(--cmd-move) var(--mech),
+      box-shadow var(--cmd-fade) var(--ease);
   }
 
-  /* A resize of the window, and a divider in the hand, are followed at once. */
+  /* An island: rounded, cut to its shape, a hairline around it. The outline of the one with the focus is drawn outside it, in the gap, so nothing inside (a page's own view least of all) is ever over it. */
+  .panes[data-composed] > .pane,
+  .pane-bed {
+    overflow: hidden;
+    border-radius: var(--island);
+    box-shadow: var(--pane-edge);
+  }
+
+  .panes[data-composed] > .pane[data-focused],
+  .pane-bed {
+    z-index: 1;
+    box-shadow: var(--pane-ring);
+  }
+
+  /* Where a page's own view cannot be cut to the corners, the island is square where the page is. */
+  .panes[data-composed] > .pane[data-square] {
+    border-bottom-right-radius: 0;
+    border-bottom-left-radius: 0;
+  }
+
+  /* A resize of the window, and a divider in the hand, are followed at once; the outline still fades. */
   .panes[data-still] > .pane,
   .panes[data-still] > .pane-bed {
-    transition: none;
+    transition: box-shadow var(--cmd-fade) var(--ease);
   }
 
   .pane__body {
@@ -56,25 +82,12 @@
     user-select: none;
     touch-action: none;
     outline: none;
+    transition: color var(--cmd-fade) var(--ease);
   }
 
-  /* The pane with the focus: its name in ink and a line over its cap. */
-  .pane-cap::before {
-    position: absolute;
-    inset: 0 0 auto;
-    height: 2px;
-    background: var(--sage-deep);
-    content: "";
-    opacity: 0;
-    transition: opacity var(--cmd-fade) var(--ease);
-  }
-
+  /* The pane with the focus: its name in ink, under the outline its island has. */
   .pane-cap[data-focused] {
     color: var(--ink);
-  }
-
-  .pane-cap[data-focused]::before {
-    opacity: 1;
   }
 
   .pane-cap:focus-visible {
@@ -136,6 +149,13 @@
     touch-action: none;
   }
 
+  /* The gap is narrow: the divider is taken from a little either side of it. */
+  .pane-seam::before {
+    position: absolute;
+    inset: -3px;
+    content: "";
+  }
+
   .pane-seam[data-dir="row"] {
     cursor: col-resize;
   }
@@ -145,20 +165,20 @@
   }
 
   .pane-seam > i {
-    border-radius: 1px;
+    border-radius: 2px;
     background: var(--sage-deep);
     opacity: 0;
     transition: opacity var(--cmd-fade) var(--ease);
   }
 
   .pane-seam[data-dir="row"] > i {
-    width: 2px;
+    width: 3px;
     height: 36px;
   }
 
   .pane-seam[data-dir="column"] > i {
     width: 36px;
-    height: 2px;
+    height: 3px;
   }
 
   .pane-seam:hover > i,
@@ -167,16 +187,16 @@
     opacity: 1;
   }
 
-  /* Caught at the half, a third or the pinned ratio: the handle runs the length of the seam. */
+  /* Caught at the half, a third or the pinned ratio: the handle runs the length of the seam, short of the islands' corners. */
   .pane-seam[data-snapped][data-dir="row"] > i {
-    height: 100%;
+    height: calc(100% - 2 * var(--island));
   }
 
   .pane-seam[data-snapped][data-dir="column"] > i {
-    width: 100%;
+    width: calc(100% - 2 * var(--island));
   }
 
-  /* Where a pane is about to be: the ground washed sage, and a stem with a leaf along the edge it shares with what is there. */
+  /* Where a pane is about to be: the island it will be, outlined as the one that takes the focus. */
   .pane-bed {
     position: absolute;
     display: flex;
@@ -199,15 +219,20 @@
   @keyframes pane-bed-in {
     from {
       opacity: 0;
+      transform: scale(0.985);
     }
   }
 
   /* The view marks a drop itself, with the bed: the mark a target that takes a thing whole would get is not drawn over its first cap. */
   .panes[data-drop-hot],
-  .panes[data-drop-refuse],
-  .pane-bed[data-drop-hot] {
-    background: var(--rule);
+  .panes[data-drop-refuse] {
+    background: var(--pane-ground);
     box-shadow: none;
+  }
+
+  .pane-bed[data-drop-hot] {
+    background: var(--paper);
+    box-shadow: var(--pane-ring);
   }
 
   body:has(.panes[data-drop-hot]) .drag-layer > .drag-target {
@@ -217,21 +242,15 @@
   /* One pane at a time: which one, and the way to the others. */
   .pane-pager {
     position: absolute;
-    inset: auto 0 0;
+    inset: auto var(--seam) calc(var(--seam) / 2);
     z-index: 2;
     display: flex;
-    height: 28px;
+    height: 30px;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border-top: 1px solid var(--rule);
-    background: var(--bone);
     color: var(--ink-muted);
     font-size: 12px;
-  }
-
-  .panes:has(> .pane-pager) > .pane {
-    padding-bottom: 28px;
   }
 
   /* The layout key: a small picture of the arrangement. */
@@ -280,8 +299,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .panes,
     .pane,
-    .pane-bed {
+    .pane-bed,
+    .pane-cap {
       transition: none;
       animation: none;
     }

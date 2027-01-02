@@ -45,7 +45,7 @@ const box = { x: 0, y: 0, width: 1000, height: 600 };
 
 describe("constants", () => {
   it("holds the shared limits", () => {
-    expect([MAX_PANES, MIN_SHARE, SEAM, EDGE_PX]).toEqual([4, 0.08, 9, 30]);
+    expect([MAX_PANES, MIN_SHARE, SEAM, EDGE_PX]).toEqual([4, 0.08, 6, 30]);
     expect(MIN_PANE).toEqual({ width: 280, height: 160 });
   });
 });
@@ -177,7 +177,7 @@ describe("geometry", () => {
     const file = rects.get("file")!;
     const docs = rects.get("docs")!;
     const term = rects.get("term")!;
-    expect(file.width).toBeCloseTo(991 * 0.58);
+    expect(file.width).toBeCloseTo((1000 - SEAM) * 0.58);
     expect(file.width + SEAM + docs.width).toBe(1000);
     expect(docs.height + SEAM + term.height).toBe(600);
     expect(term.y + term.height).toBe(600);
@@ -185,10 +185,10 @@ describe("geometry", () => {
 
   it("describes each divider", () => {
     const [outer, inner] = dividersOf(example, box).sort((a, b) => a.path.length - b.path.length);
-    expect(outer).toMatchObject({ path: [], index: 0, direction: "row", span: 991, from: 0 });
-    expect(outer!.rect).toEqual({ x: 991 * 0.58, y: 0, width: 9, height: 600 });
-    expect(inner).toMatchObject({ path: [1], index: 0, direction: "column", span: 591, from: 0 });
-    expect(inner!.rect.y).toBeCloseTo(295.5);
+    expect(outer).toMatchObject({ path: [], index: 0, direction: "row", span: 1000 - SEAM, from: 0 });
+    expect(outer!.rect).toEqual({ x: (1000 - SEAM) * 0.58, y: 0, width: SEAM, height: 600 });
+    expect(inner).toMatchObject({ path: [1], index: 0, direction: "column", span: 600 - SEAM, from: 0 });
+    expect(inner!.rect.y).toBeCloseTo((600 - SEAM) / 2);
   });
 
   it("knows whether every pane gets its least size", () => {

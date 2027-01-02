@@ -1,5 +1,5 @@
 // Composed tabs in the real app, against a development build (debug port, the visual dev server's UI on 5174 with the `web-local` fixtures, loopback pages).
-//   node scripts/smoke/composed.mjs --app <path to the app binary>
+//   node scripts/smoke/composed.mjs --app <path to the app binary> [--shots <dir>]
 // Without --app it joins an app already running with THAALI_DEBUG_PORT (as `tauri dev` started under a fresh HOME), and leaves it running.
 // Fresh HOME, then through the UI itself: a page is opened, `:split` opens a new area and an open tab is chosen for it, and the engine is asked what it has on
 // screen: two page views, each where its pane's body is, the keyboard in the pane with the focus. The divider is dragged and both views follow; a pane is
@@ -14,6 +14,7 @@ const arg = (name, fallback) => { const i = process.argv.indexOf(`--${name}`); r
 const APP = arg("app");
 const PORT = Number(arg("port", "9333"));
 const UI = arg("ui", "http://127.0.0.1:5174");
+const SHOTS = arg("shots");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const broken = [];
 const fail = (line) => (broken.push(line), console.log(`composed: BROKEN: ${line}`));
@@ -65,6 +66,13 @@ try {
   await until("the sidebar", () => ui.ev(`!!${row("tl1")}`), 60000);
   const placed = async () => JSON.parse(await ui.ev(`window.__TAURI_INTERNALS__.invoke("browser_placed", {}).then((v) => JSON.stringify(v))`));
   const bodies = async () => JSON.parse(await ui.ev(`JSON.stringify(Object.fromEntries([...document.querySelectorAll(".pane[data-pane]")].map((el) => { const r = (el.querySelector("[data-local-page]") ?? el.querySelector(".pane__body")).getBoundingClientRect(); return [el.dataset.pane, { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) }]; })))`));
+  /** With --shots <dir>: the window as it is on screen, page views included, written there by the app itself (development builds, macOS). */
+  const shot = async (name) => {
+    if (SHOTS === undefined) return;
+    fs.mkdirSync(SHOTS, { recursive: true });
+    await sleep(700);
+    await ui.ev(`window.__TAURI_INTERNALS__.invoke("browser_debug_window_png", { tab: "tl1", path: ${JSON.stringify(path.join(SHOTS, "NAME.png"))}.replace("NAME", ${JSON.stringify(name)}) }).then(() => 1)`).then(() => note(`pictured ${name}`), (error) => fail(`no picture of ${name}: ${error.message}`));
+  };
   const close = (a, b) => ["x", "y", "width", "height"].every((key) => Math.abs(a[key] - b[key]) <= 2);
   const say = (rect) => `${Math.round(rect.width)}x${Math.round(rect.height)} at ${Math.round(rect.x)},${Math.round(rect.y)}`;
   /** Every page view the engine has on screen is where its pane's body is, and there are `count` of them. */
@@ -100,6 +108,7 @@ try {
   await until("two panes", () => ui.ev(`document.querySelectorAll(".pane[data-pane]").length === 2 && !document.querySelector(".pane-bed")`), 10000);
   await until("the second page", async () => (await targets()).some((t) => t.type === "page" && t.url.includes("8765/login.html")));
   const two = await agree("two panes", 2);
+  await shot("two-pages-second-focused");
   const rows = await ui.ev(`[...document.querySelectorAll(".web-side [role=listitem]")].map((el) => el.textContent.trim().slice(0, 20)).join(" | ")`);
   note(`the sidebar lists ${rows}`);
   const focusedPane = await ui.ev(`document.querySelector(".pane[data-focused]")?.dataset.pane ?? null`);
@@ -116,13 +125,19 @@ try {
   await mouse("mouseReleased", seam.x - 120);
   await sleep(600);
   const moved = await agree("after the divider moved 120 px", 2);
+  await shot("divider-moved");
+  await ui.ev(`document.querySelector(".pane:not([data-focused]) .pane-cap").click(), 1`);
+  await shot("first-focused");
+  await ui.ev(`document.querySelector(".pane:not([data-focused]) .pane-cap").click(), 1`);
+  await sleep(300);
   if (moved.engine.views.map((view) => view.rect.width).join("/") === before) fail(`the page views kept their widths (${before}) when the divider moved`);
 
   // One pane given the whole view: the other page goes, and comes back.
   await ui.ev(`document.querySelector(".pane[data-focused] .pane-cap__fill").click(), 1`);
-  const field = JSON.parse(await ui.ev(`JSON.stringify(document.querySelector(".panes").getBoundingClientRect().width)`));
+  const field = JSON.parse(await ui.ev(`(() => { const panes = document.querySelector(".panes"); return JSON.stringify(panes.getBoundingClientRect().width - 2 * parseFloat(getComputedStyle(panes).getPropertyValue("--seam"))); })()`));
   await until("the pane at the view's width", async () => Object.values(await bodies()).some((rect) => Math.abs(rect.width - field) <= 2), 5000).catch(() => fail("the pane given the whole view did not reach its width"));
   await agree("one pane filling the view", 1);
+  await shot("one-pane-filling");
   await ui.ev(`document.querySelector(".pane[data-focused] .pane-cap__fill").click(), 1`);
   await agree("all panes again", 2);
 

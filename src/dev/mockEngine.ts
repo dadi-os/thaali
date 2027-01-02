@@ -88,6 +88,10 @@ export function installMockEngine(setEngine: (engine: BrowserEngine) => void): v
       place();
     },
     placed: async () => ({ views: shown.flatMap((tab) => (rects.has(tab) ? [{ tab, rect: rects.get(tab)! }] : [])), focused }),
+    round: async (tab, radius) => {
+      viewOf(tab).style.borderRadius = `0 0 ${radius}px ${radius}px`;
+      return true;
+    },
     setRects: async (moved) => {
       moved.forEach((view) => rects.set(view.tab, view.rect));
       place();
