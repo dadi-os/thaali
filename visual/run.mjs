@@ -1056,7 +1056,6 @@ function fileTabJobs() {
     job("hover", [...inSrc, go("/src/App.tsx"), wait, hoverWord("load("), { wait: 1500 }]),
     job("hover-short", [...inSrc, go("/src/App.tsx"), wait, hoverWord("sessions ="), { wait: 1500 }]),
     job("hover-same-file", [...inSrc, go("/src/App.tsx"), wait, hoverWord("sessions.map"), { wait: 1500 }]),
-    job("definition-other-file", [...inSrc, go("/src/App.tsx"), wait, hoverWord("load("), { wait: 1500 }, { eval: `document.querySelector(".cm-code-hover button.menu-item")?.click(); 0` }, { wait: 2500 }]),
     job("definition-click", [...inSrc, go("/src/App.tsx"), wait, commandClick("load("), { wait: 2500 }]),
     job("language-starting", [...inSrc, go("/src/App.tsx"), wait, languageSays("starting"), { wait: 600 }]),
     job("language-failed", [...inSrc, go("/src/App.tsx"), wait, languageSays("failed", "it ended; it starts again when next asked"), { wait: 600 }, { hover: "[data-language-server]" }, { wait: 900 }]),

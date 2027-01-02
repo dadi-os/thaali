@@ -813,13 +813,6 @@
     color: inherit;
   }
 
-  /* Where the symbol is defined, as a row of the menu under what is said of it. */
-  .code-hover__go {
-    margin-top: 5px;
-    padding-top: 5px;
-    border-top: 1px solid var(--rule);
-  }
-
   .code-hover__say {
     padding: 3px 12px;
     color: var(--ink-faint);

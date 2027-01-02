@@ -358,7 +358,7 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
       <div ref={host} className="min-h-0 flex-1" data-selectable data-testid="file-editor" />
       {card === null
         ? null
-        : createPortal(<HoverCardView contents={card.contents} ext={ext} trouble={card.trouble} path={path} definition={onDefine === null ? null : card.definition} onGo={(target) => onDefine?.(target.range.start, target)} />, card.dom)}
+        : createPortal(<HoverCardView contents={card.contents} ext={ext} trouble={card.trouble} />, card.dom)}
       <footer className="@container flex h-7 flex-none items-center gap-4 overflow-hidden whitespace-nowrap border-t border-rule px-4 text-[11.5px] text-ink-faint">
         <button type="button" onClick={() => view.current !== null && (view.current.focus(), gotoLine(view.current))} className="ui-trans flex-none font-numeric hover:text-ink-muted focus-visible:text-ink-muted" aria-label="Go to line">
           {place === null ? "" : `Ln ${place.line}, Col ${place.col}`}

@@ -2,8 +2,8 @@ import { EditorView, hoverTooltip } from "@codemirror/view";
 import { Prec, type Extension, type Text } from "@codemirror/state";
 import type { NasCodeHover, NasCodeTarget } from "../../../../types/nas";
 
-/** What a hover shows: the language server's Markdown and where the symbol is defined, or a quiet line saying why there is none. */
-export type HoverCard = { dom: HTMLElement; contents: string; trouble: boolean; definition: NasCodeTarget | null };
+/** What a hover shows: the language server's Markdown, or a quiet line saying why there is none. */
+export type HoverCard = { dom: HTMLElement; contents: string; trouble: boolean };
 
 /** What the editor's owner answers a hover with: the box's answer, words for a failure worth saying, or null for nothing. */
 export type HoverAnswer = NasCodeHover | { trouble: string } | null;
@@ -103,7 +103,7 @@ export function codeHover(ask: (line: number, character: number) => Promise<Hove
         create: () => {
           const dom = document.createElement("div");
           dom.className = "cm-code-hover";
-          show({ dom, contents, trouble, definition: trouble ? null : (answer.definition ?? null) });
+          show({ dom, contents, trouble });
           return { dom, destroy: () => show(null) };
         },
       };
