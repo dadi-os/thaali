@@ -56,6 +56,24 @@ export function installMockEngine(setEngine: (engine: BrowserEngine) => void): v
       }
     },
     show: async (tab, _focus, next) => put(tab, next),
+    // The visual loop draws one page: of several placed together it shows the one given the keyboard, or the first.
+    place: async (views, focus) => {
+      const view = views.find((candidate) => candidate.tab === focus) ?? views[0];
+      if (view === undefined) {
+        visible = null;
+        place();
+      } else {
+        put(view.tab, view.rect);
+      }
+    },
+    placed: async () => ({ views: visible === null || rect === null ? [] : [{ tab: visible, rect }], focused: visible }),
+    setRects: async (views) => {
+      const moved = views.find((view) => view.tab === visible);
+      if (moved !== undefined) {
+        rect = moved.rect;
+        place();
+      }
+    },
     hideAll: async () => {
       visible = null;
       place();

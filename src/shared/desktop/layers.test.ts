@@ -6,17 +6,17 @@ const page = { x: 240, y: 90, width: 800, height: 600 };
 
 describe("layer routing", () => {
   it("draws a layer over the page in an overlay view", () => {
-    expect(routeLayer({ x: 700, y: 100, width: 340, height: 60 }, page, true)).toBe("overlay");
+    expect(routeLayer({ x: 700, y: 100, width: 340, height: 60 }, [page], true)).toBe("overlay");
   });
 
   it("keeps a layer clear of the page in the DOM", () => {
-    expect(routeLayer({ x: 20, y: 100, width: 200, height: 60 }, page, true)).toBe("dom");
-    expect(routeLayer({ x: 300, y: 10, width: 200, height: 60 }, page, true)).toBe("dom");
+    expect(routeLayer({ x: 20, y: 100, width: 200, height: 60 }, [page], true)).toBe("dom");
+    expect(routeLayer({ x: 300, y: 10, width: 200, height: 60 }, [page], true)).toBe("dom");
   });
 
   it("keeps everything in the DOM while no page is shown or no overlay can be drawn", () => {
-    expect(routeLayer({ x: 700, y: 100, width: 340, height: 60 }, null, true)).toBe("dom");
-    expect(routeLayer({ x: 700, y: 100, width: 340, height: 60 }, page, false)).toBe("dom");
+    expect(routeLayer({ x: 700, y: 100, width: 340, height: 60 }, [], true)).toBe("dom");
+    expect(routeLayer({ x: 700, y: 100, width: 340, height: 60 }, [page], false)).toBe("dom");
   });
 
   it("treats touching edges as not overlapping", () => {
@@ -80,14 +80,113 @@ describe("a steady page does not flip", () => {
     document.getElementById("root")!.append(layer);
     const heard = vi.fn();
     const stop = subscribeCovered(heard);
-    setPageLayer(page);
+    setPageLayer("t-one", page);
     checkCovered();
     checkCovered();
-    setPageLayer({ ...page });
+    setPageLayer("t-one", { ...page });
     checkCovered();
     expect(heard).toHaveBeenCalledTimes(1);
     stop();
-    setPageLayer(null);
+    setPageLayer("t-one", null);
+    checkCovered();
+  });
+});
+
+import { coversPages, getPageLayer, getPageLayers, isPageCovered, subscribePageLayer } from "./layers";
+
+describe("several pages on screen", () => {
+  // Four panes of a composed view: two columns, two rows, 9 px of the app between them.
+  const panes = {
+    "t-nw": { x: 240, y: 90, width: 400, height: 300 },
+    "t-ne": { x: 649, y: 90, width: 400, height: 300 },
+    "t-sw": { x: 240, y: 399, width: 400, height: 300 },
+    "t-se": { x: 649, y: 399, width: 400, height: 300 },
+  };
+  const layer = (rect: { left: number; top: number; width: number; height: number }, role = "menu") => {
+    const el = document.createElement("div");
+    el.setAttribute("role", role);
+    el.getBoundingClientRect = () => ({ ...rect, right: rect.left + rect.width, bottom: rect.top + rect.height, x: rect.left, y: rect.top, toJSON: () => ({}) });
+    document.getElementById("root")!.append(el);
+    return el;
+  };
+  const place = () => Object.entries(panes).forEach(([tab, rect]) => setPageLayer(tab, rect));
+  const clear = () => {
+    Object.keys(panes).forEach((tab) => setPageLayer(tab, null));
+    checkCovered();
+  };
+
+  it("holds one layer a page, and the room they take together", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    const heard = vi.fn();
+    const stop = subscribePageLayer(heard);
+    place();
+    expect(getPageLayers().map((held) => held.tab)).toEqual(["t-nw", "t-ne", "t-sw", "t-se"]);
+    expect(getPageLayer()).toEqual({ x: 240, y: 90, width: 809, height: 609 });
+    expect(heard).toHaveBeenCalledTimes(4);
+    const before = getPageLayers();
+    setPageLayer("t-ne", { ...panes["t-ne"] });
+    expect(getPageLayers()).toBe(before);
+    expect(heard).toHaveBeenCalledTimes(4);
+    // A divider moved: the two panes beside it report, the others are as they were.
+    setPageLayer("t-nw", { ...panes["t-nw"], width: 300 });
+    setPageLayer("t-ne", { ...panes["t-ne"], x: 549, width: 500 });
+    expect(getPageLayers().find((held) => held.tab === "t-ne")).toEqual({ tab: "t-ne", x: 549, y: 90, width: 500, height: 300 });
+    expect(getPageLayers().find((held) => held.tab === "t-sw")).toEqual({ tab: "t-sw", ...panes["t-sw"] });
+    setPageLayer("t-se", null);
+    expect(getPageLayers().map((held) => held.tab)).toEqual(["t-sw", "t-nw", "t-ne"]);
+    stop();
+    clear();
+    expect(getPageLayer()).toBeNull();
+  });
+
+  it("covers only the page a layer is over", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    place();
+    const heard = vi.fn();
+    const stop = subscribeCovered(heard);
+    const menu = layer({ left: 260, top: 110, width: 200, height: 160 });
+    checkCovered();
+    expect(Object.keys(panes).filter((tab) => isPageCovered(tab))).toEqual(["t-nw"]);
+    expect(isPageCovered()).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    // The menu grows across the seam into the pane beside it: that one is covered too, and the first is not told again by a change of its own.
+    menu.getBoundingClientRect = () => ({ left: 560, top: 110, width: 200, height: 160, right: 760, bottom: 270, x: 560, y: 110, toJSON: () => ({}) });
+    checkCovered();
+    expect(Object.keys(panes).filter((tab) => isPageCovered(tab))).toEqual(["t-nw", "t-ne"]);
+    menu.remove();
+    checkCovered();
+    expect(isPageCovered()).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(3);
+    stop();
+    clear();
+  });
+
+  it("covers every page under a modal, and none under a layer in the seam between them", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    place();
+    const seam = layer({ left: 640, top: 90, width: 9, height: 609 }, "tooltip");
+    checkCovered();
+    expect(isPageCovered()).toBe(false);
+    seam.remove();
+    const scrim = layer({ left: 0, top: 0, width: 1400, height: 900 }, "dialog");
+    checkCovered();
+    expect(Object.keys(panes).filter((tab) => isPageCovered(tab))).toEqual(Object.keys(panes));
+    scrim.remove();
+    clear();
+  });
+
+  it("answers for each rectangle in one walk of the document", () => {
+    document.body.innerHTML = '<div id="root"></div>';
+    layer({ left: 700, top: 450, width: 100, height: 100 });
+    expect(coversPages(document, document.body, Object.values(panes))).toEqual([false, false, false, true]);
+    expect(coversPages(document, document.body, [])).toEqual([]);
+  });
+
+  it("routes a layer over any of the pages to the overlay view", () => {
+    const rects = Object.values(panes);
+    expect(routeLayer({ x: 900, y: 600, width: 300, height: 80 }, rects, true)).toBe("overlay");
+    expect(routeLayer({ x: 640, y: 90, width: 9, height: 609 }, rects, true)).toBe("dom");
+    expect(routeLayer({ x: 20, y: 100, width: 200, height: 60 }, rects, true)).toBe("dom");
   });
 });
 

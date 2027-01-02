@@ -6,6 +6,15 @@ import { isTauriRuntime } from "./runtime";
 /** The page region in logical pixels, relative to the window. */
 export type PageRect = { x: number; y: number; width: number; height: number };
 
+/** One page and the rect its view goes in, for several pages on screen at once. */
+export type PlacedView = { tab: string; rect: PageRect };
+
+/** What the engine has on screen, and which page has the keyboard (null when none has had it since the app's own view took it). */
+export type Placement = { views: PlacedView[]; focused: string | null };
+
+/** The most pages the engine puts on screen at once (`MAX_PLACED` in `browser.rs`). */
+export const MAX_PLACED = 4;
+
 /** What the engine tells React; `tab` is the id React gave `open`. */
 export type BrowserEvent =
   | { kind: "progress"; tab: string; value: number }
@@ -41,7 +50,9 @@ export type BrowserEvent =
   | { kind: "open_failed"; tab: string; message: string }
   | { kind: "discarded"; tab: string; reason: string }
   /** The page entered or left the HTML full screen of one of its elements (a video); the runtime has already put the window full screen, or will give it back. */
-  | { kind: "page_fullscreen"; tab: string; on: boolean };
+  | { kind: "page_fullscreen"; tab: string; on: boolean }
+  /** The tab's page view took the keyboard: it was pressed, or given it. With several pages on screen, this is the one the keys and the header belong to. */
+  | { kind: "focus"; tab: string };
 
 /** Whether a workspace's spare page (and so its request context, DevTools plumbing and login capture) is up. */
 export type EngineState = { state: "warming" } | { state: "ready" } | { state: "failed"; code: string; message: string };
@@ -104,16 +115,30 @@ export type BrowserEngine = {
   /**
    * Lights `tab` at `url` in the page region `rect`. Resolves once the page is on screen: after its first paint, or after a few seconds for a site slow to answer.
    * The page that was on screen is hidden at once, so the app's own drawing of the slot shows until then.
+   * With `beside`, the page is lit for a placement of several (`place`): nothing on screen is touched, and the page is put in `rect` only if the newest
+   * placement holds the tab.
    */
-  open(tab: string, workspace: string, url: string, rect: PageRect): Promise<void>;
+  open(tab: string, workspace: string, url: string, rect: PageRect, beside?: boolean): Promise<void>;
   /**
    * Puts a lit tab's page on screen, in `rect` when given, and resolves once it is there. The page that was on screen is taken off at once, so the app's own drawing
    * of the slot (the arriving tab's kept picture, or its waiting state) shows until the arriving page has drawn a frame. It takes the keyboard unless `focus` is
    * false (something of the app has it, such as the address bar).
    */
   show(tab: string, focus?: boolean, rect?: PageRect): Promise<void>;
+  /**
+   * Puts several pages on screen at once (at most {@link MAX_PLACED}), each in its own rect, and takes every other page off in the same step: `views` is
+   * the whole of what is on screen afterwards, so a page covered by a layer of the app is left out and one uncovered is put back. `focus` names the page
+   * that takes the keyboard; without it the keyboard stays where it is. A tab that is not lit yet is put on screen by its `open` (with `beside`) when
+   * that finishes. Resolves once every lit page named is on screen. `show` is the same for one page alone in the page region.
+   */
+  place(views: PlacedView[], focus?: string): Promise<void>;
+  /** What is on screen now and which page has the keyboard. */
+  placed(): Promise<Placement>;
   hideAll(): Promise<void>;
+  /** Moves the page shown alone (`show`, `open`) to `rect`. */
   setRect(rect: PageRect): Promise<void>;
+  /** Moves pages placed together (`place`) to their rects, all in one step. Each page keeps the newest rect sent for it, whatever order the calls land in. */
+  setRects(views: PlacedView[]): Promise<void>;
   /** Names the workspaces on screen so the engine warms each one in the background; answers with where each stands. */
   warm(workspaces: string[]): Promise<WarmStatus[]>;
   /** The pages that are lit now, for a UI that reloaded and lost track of them. */
@@ -155,12 +180,15 @@ export type BrowserEngine = {
 };
 
 const tauriEngine: BrowserEngine = {
-  open: (tab, workspace, url, rect) => invoke("browser_open", { tab, workspace, url, rect, seq: ++order }),
+  open: (tab, workspace, url, rect, beside) => invoke("browser_open", { tab, workspace, url, rect, seq: ++order, beside: beside ?? false }),
   show: (tab, focus, rect) => invoke("browser_show", { tab, seq: ++order, focus, rect }),
+  place: (views, focus) => invoke("browser_place", { views, focus: focus ?? null, seq: ++order }),
+  placed: () => invoke("browser_placed", {}),
   hideAll: () => invoke("browser_hide_all", { seq: ++order }),
   lit: () => invoke("browser_lit", {}),
   warm: (workspaces) => invoke("browser_warm", { workspaces }),
   setRect: (rect) => invoke("browser_set_rect", { rect, seq: ++order }),
+  setRects: (views) => invoke("browser_set_rects", { views, seq: ++order }),
   control: (tab, control) => invoke("browser_control", { tab, control }),
   close: (tab) => invoke("browser_close", { tab }),
   discard: (tab) => invoke("browser_discard", { tab }),

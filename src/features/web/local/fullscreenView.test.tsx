@@ -61,6 +61,9 @@ const evaluated: string[] = [];
 const engine: BrowserEngine = {
   open: async (tab) => void calls.push(`open ${tab}`),
   show: async (tab, focus, rect) => void calls.push(`show ${tab} focus=${String(focus)} rect=${rect === undefined ? "none" : "given"}`),
+  place: async (views, focus) => void calls.push(`place ${views.map((view) => view.tab).join(",")} ${focus ?? "-"}`),
+  placed: async () => ({ views: [], focused: null }),
+  setRects: async (views) => void calls.push(`rects ${views.map((view) => view.tab).join(",")}`),
   hideAll: async () => void calls.push("hideAll"),
   setRect: async (rect) => void (calls.push("rect"), rects.push(rect)),
   lit: async () => [],

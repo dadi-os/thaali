@@ -170,8 +170,11 @@ pub fn run() {
             warm::browser_warm,
             warm::browser_warm_status,
             browser::browser_show,
+            browser::browser_place,
+            browser::browser_placed,
             browser::browser_hide_all,
             browser::browser_set_rect,
+            browser::browser_set_rects,
             browser::browser_control,
             browser::browser_close,
             browser::browser_discard,
@@ -225,6 +228,7 @@ pub fn run() {
             default_browser::deliver(app.handle(), std::env::args().skip(1).collect());
             display::install(app.handle());
             page_menu::install(app.handle());
+            browser::watch_focus(app.handle());
             // Sign-in sync: push the workspaces that changed every few minutes.
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {

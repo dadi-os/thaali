@@ -38,7 +38,7 @@ export function PromptHost() {
   const prompts = useSyncExternalStore(subscribePrompts, getPrompts);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, getFullscreen);
   const page = useSyncExternalStore(subscribePageLayer, getPageLayer);
-  const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
+  const covered = useSyncExternalStore(subscribeCovered, () => isPageCovered());
   const prompt = prompts.filter((candidate) => !(candidate.heldInFullscreen === true && fullscreen.page !== null)).slice(-1)[0];
   const overlay = useOverlay("prompt");
   const native = page !== null && overlaysAvailable();

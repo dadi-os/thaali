@@ -81,8 +81,8 @@ export function decodePng(buf) {
 
 const run = (file, args) => new Promise((resolve, reject) => execFile(file, args, { timeout: 15000 }, (error) => (error ? reject(error) : resolve())));
 
-/** One screenshot of the whole screen, or of `region` (screenshot pixels), decoded. Rejects where this runner has no way to take one. */
-async function shot(dir, region, pointScale) {
+/** One screenshot of the whole screen, or of `region` (screenshot pixels), decoded; kept as the file `keep` when given. Rejects where this runner has no way to take one. */
+export async function shot(dir, region, pointScale, keep) {
   const file = path.join(dir, `shot-${Date.now()}-${Math.random().toString(36).slice(2)}.png`);
   if (process.platform === "darwin") {
     const r = region === null ? [] : ["-R", [region.x, region.y, region.width, region.height].map((n) => Math.round(n / pointScale)).join(",")];
@@ -94,11 +94,12 @@ async function shot(dir, region, pointScale) {
     throw new Error("no screenshot tool on this platform");
   }
   const image = decodePng(fs.readFileSync(file));
+  if (keep !== undefined) fs.copyFileSync(file, keep);
   fs.rmSync(file, { force: true });
   return image;
 }
 
-const near = (p, q, by = 10) => Math.abs(p[0] - q[0]) <= by && Math.abs(p[1] - q[1]) <= by && Math.abs(p[2] - q[2]) <= by;
+export const near = (p, q, by = 10) => Math.abs(p[0] - q[0]) <= by && Math.abs(p[1] - q[1]) <= by && Math.abs(p[2] - q[2]) <= by;
 const COLOURS = { A: [255, 0, 0], B: [0, 0, 255], C: [0, 160, 0] };
 /** What fills the slot at pixel `p`: one of the pages, the app's own drawing (`ui`, the colour the slot has with no page), or `blank` for anything else. */
 const classify = (p, ui) => (near(p, COLOURS.A, 40) ? "A" : near(p, COLOURS.B, 40) ? "B" : near(p, COLOURS.C, 40) ? "C" : ui !== null && near(p, ui) ? "ui" : "blank");

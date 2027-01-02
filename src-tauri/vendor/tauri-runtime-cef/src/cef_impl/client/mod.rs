@@ -18,6 +18,8 @@ pub(crate) mod context_menu;
 mod display;
 mod download;
 mod drag;
+// Thaali vendor change 12 (vendor/README.md): which webview has the keyboard.
+pub(crate) mod focus;
 mod frame;
 mod keyboard;
 mod life_span;
@@ -268,6 +270,14 @@ wrap_with_args! {
       // Thaali vendor change 9 (vendor/README.md): the application's own page menu.
       Some(TauriCefContextMenuHandler::new(
         self.devtools_enabled,
+        self.label.clone(),
+        self.frame_navigation_state.clone(),
+      ))
+    }
+
+    // Thaali vendor change 12 (vendor/README.md): which webview has the keyboard.
+    fn focus_handler(&self) -> Option<FocusHandler> {
+      Some(focus::TauriCefFocusHandler::new(
         self.label.clone(),
         self.frame_navigation_state.clone(),
       ))

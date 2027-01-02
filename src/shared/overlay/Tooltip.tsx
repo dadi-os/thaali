@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { createPortal } from "react-dom";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { TOOLTIP_IN, TOOLTIP_OUT } from "../motion";
-import { getPageLayer } from "../desktop/layers";
+import { getPageLayers } from "../desktop/layers";
 import { clearOf } from "./avoid";
 import { COLUMN_EDGE, placeInColumn } from "./columnPlacement";
 import { getTooltip, setTooltipContent, subscribeTooltip, tooltipContent } from "../interaction/tooltip";
@@ -96,13 +96,12 @@ export function TooltipHost() {
     const vertical = (isBelow: boolean) => ({ left: across, top: isBelow ? below : Math.max(EDGE, above), width: tip.width, height: tip.height, below: isBelow });
     const beside = (right: boolean) => ({ left: Math.max(EDGE, right ? box.right + OFFSET : box.left - OFFSET - tip.width), top: along, width: tip.width, height: tip.height, below: false });
     // Only while a page view is shown is there anything to keep off: the preferred side first, then the other, then beside.
-    const page = getPageLayer();
     // A side placement that would leave the window (beside a sidebar that is already at its edge) is no placement: it would dodge the page by being off screen.
     const inWindow = (at: { left: number; width: number }) => at.left >= EDGE - 0.5 && at.left + at.width <= window.innerWidth - EDGE + 0.5;
     // A row of a menu says its hint beside the menu, so the rows next to it stay readable; above or below only when neither side has room.
     const besides = target.getAttribute("data-tip-side") === "beside";
     const options = besides ? [beside(true), beside(false), vertical(goBelow), vertical(!goBelow)] : [vertical(goBelow), vertical(!goBelow), beside(true), beside(false)];
-    const placed = clearOf(options.filter(inWindow).length === 0 ? options : options.filter(inWindow), page === null ? [] : [page]);
+    const placed = clearOf(options.filter(inWindow).length === 0 ? options : options.filter(inWindow), [...getPageLayers()]);
     setPlace({ left: placed.left, top: placed.top, below: placed.below });
   }, [target, content]);
 

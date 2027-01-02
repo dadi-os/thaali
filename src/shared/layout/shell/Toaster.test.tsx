@@ -30,7 +30,7 @@ describe("toast layer", () => {
     act(() => roots.forEach((root) => root.unmount()));
     roots = [];
     resetToasts();
-    setPageLayer(null);
+    setPageLayer("t-page", null);
     open.mockClear();
     close.mockClear();
   });
@@ -52,7 +52,7 @@ describe("toast layer", () => {
     vi.useFakeTimers();
     try {
       mount();
-      act(() => setPageLayer({ x: 240, y: 90, width: 800, height: 600 }));
+      act(() => setPageLayer("t-page", { x: 240, y: 90, width: 800, height: 600 }));
       act(() => pushToast({ key: "a", tone: "info", title: "Hello" }));
       expect(open).toHaveBeenCalledTimes(1);
       act(() => dismissToastKey("a"));
@@ -78,17 +78,17 @@ describe("toast layer", () => {
     const host = mount();
     act(() => pushToast({ key: "a", tone: "info", title: "Hello" }));
     expect(host.querySelector('[aria-label="Notifications"]')).not.toBeNull();
-    act(() => setPageLayer({ x: 240, y: 90, width: 800, height: 600 }));
+    act(() => setPageLayer("t-page", { x: 240, y: 90, width: 800, height: 600 }));
     expect(host.querySelector('[aria-label="Notifications"]')).toBeNull();
     expect(open).toHaveBeenCalledTimes(1);
   });
 
   it("does not open the overlay again for a repeat that changes nothing it draws, or for the same page rect", () => {
     mount();
-    act(() => setPageLayer({ x: 240, y: 90, width: 800, height: 600 }));
+    act(() => setPageLayer("t-page", { x: 240, y: 90, width: 800, height: 600 }));
     act(() => pushToast({ key: "a", tone: "info", title: "Hello", visibleMs: 5000 }));
     expect(open).toHaveBeenCalledTimes(1);
-    act(() => setPageLayer({ x: 240, y: 90, width: 800, height: 600 }));
+    act(() => setPageLayer("t-page", { x: 240, y: 90, width: 800, height: 600 }));
     expect(open).toHaveBeenCalledTimes(1);
     act(() => pushToast({ key: "b", tone: "info", title: "Other" }));
     expect(open).toHaveBeenCalledTimes(2);

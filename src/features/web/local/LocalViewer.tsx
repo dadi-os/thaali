@@ -79,7 +79,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const overlay = useOverlay("page", true);
   /** Whether a surface that takes the keyboard is up, so the keyboard is handed back when it goes. */
   const surfaced = useRef(false);
-  const covered = useSyncExternalStore(subscribeCovered, isPageCovered);
+  const covered = useSyncExternalStore(subscribeCovered, () => isPageCovered(pointer.id));
   const [standIn, setStandIn] = useState<string | null>(null);
   // The page view is a native layer above the app's own drawing. On the way out a picture of it stands in while the view is hidden at once: it never pops off beside the fade.
   const [ready, setReady] = useState(false);
@@ -137,7 +137,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]")) {
       void focusApp().catch(() => undefined);
-    } else if (!isPageCovered() && litPage(pointer.id) !== undefined) {
+    } else if (!isPageCovered(pointer.id) && litPage(pointer.id) !== undefined) {
       void engine.show(pointer.id, true).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -201,7 +201,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     } else {
       light = engine.show(pointer.id, true, rect);
     }
-    setPageLayer(rect);
+    setPageLayer(pointer.id, rect);
     setReady(false);
     // Two frames on, the slot's drawing of this tab has been painted: that is the click to the new tab being seen.
     const pictured = snapshotOf(pointer.id) !== undefined;
@@ -242,7 +242,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         }
         sent = next;
         flash("page_rect", `${next.width}x${next.height} at ${next.x},${next.y}`);
-        setPageLayer(next);
+        setPageLayer(pointer.id, next);
         void engine.setRect(next).catch(() => undefined);
       });
     };
@@ -257,7 +257,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       observer.disconnect();
       window.removeEventListener("resize", report);
       reportNow.current = () => undefined;
-      setPageLayer(null);
+      setPageLayer(pointer.id, null);
     };
     // The page is lit once per opening of this tab, and again when the tab changes workspace, which is another profile; later address changes arrive as engine events. Nothing is hidden here: the next tab's show takes this page off.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -338,7 +338,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     let current = true;
     flash("stand_in_on", pointer.id);
-    const requested = coveredSince();
+    const requested = coveredSince(pointer.id);
     const kept = snapshotOf(pointer.id);
     if (kept !== undefined) {
       // The picture kept while the page showed stands in at once, so the layer is never drawn under the page while the engine is asked for one.
@@ -565,7 +565,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
         if (typing) {
           void focusApp().catch(() => undefined);
-        } else if (!isPageCovered() && litPage(pointer.id) !== undefined) {
+        } else if (!isPageCovered(pointer.id) && litPage(pointer.id) !== undefined) {
           void engine.show(pointer.id, true).catch(() => undefined);
         }
       }

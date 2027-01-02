@@ -1,4 +1,4 @@
-import { getPageLayer } from "../desktop/layers";
+import { getPageLayers } from "../desktop/layers";
 import { clearOf } from "./avoid";
 import { useEffect, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -57,7 +57,7 @@ export function AnchoredMenu({ actions, anchor, onClose, header, width = 220 }: 
   }, [open, onClose]);
 
   const height = menuHeight(actions) + (header === undefined ? 0 : HEADER);
-  const { flip, left, top } = anchor === null ? { flip: false, left: 0, top: 0 } : menuPlacement(anchor, height, width, { width: window.innerWidth, height: window.innerHeight }, getPageLayer() === null ? [] : [getPageLayer()!]);
+  const { flip, left, top } = anchor === null ? { flip: false, left: 0, top: 0 } : menuPlacement(anchor, height, width, { width: window.innerWidth, height: window.innerHeight }, [...getPageLayers()]);
 
   return createPortal(
     <AnimatePresence>

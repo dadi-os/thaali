@@ -1,4 +1,4 @@
-import { getPageLayer } from "../../desktop/layers";
+import { getPageLayers } from "../../desktop/layers";
 import {
   useEffect,
   useLayoutEffect,
@@ -161,7 +161,7 @@ export function Popover({
         viewportW: window.innerWidth,
         viewportH: window.innerHeight,
         topInset: document.querySelector(".titlebar")?.getBoundingClientRect().bottom ?? 0,
-        avoid: getPageLayer() === null ? [] : [getPageLayer()!],
+        avoid: [...getPageLayers()],
       });
       setPos((prev) =>
         prev &&

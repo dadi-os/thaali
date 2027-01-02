@@ -56,6 +56,9 @@ const calls: string[] = [];
 const engine: BrowserEngine = {
   open: async (tab, workspace, url) => void calls.push(`open ${tab} ${workspace} ${url}`),
   show: async (tab) => void calls.push(`show ${tab}`),
+  place: async (views, focus) => void calls.push(`place ${views.map((view) => view.tab).join(",")} ${focus ?? "-"}`),
+  placed: async () => ({ views: [], focused: null }),
+  setRects: async (views) => void calls.push(`rects ${views.map((view) => view.tab).join(",")}`),
   hideAll: async () => void calls.push("hideAll"),
   setRect: async () => void calls.push("rect"),
   lit: async () => [],

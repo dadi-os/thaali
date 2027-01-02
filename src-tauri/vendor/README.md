@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with eleven changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all eleven.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with twelve changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all twelve.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -82,6 +82,14 @@
    new tab and reopen tab did nothing on Windows and Linux (the smoke of 04ea146c: the UI heard neither). A key the page leaves
    alone still reaches the accelerator table, where the command handler decides as before. macOS is untouched (its accelerators are
    the application's menu). `scripts/smoke/launch.mjs` fails off macOS when the UI or an overlay does not hear them. Report upstream.
+12. A webview says when it takes the keyboard (`cef_impl/client/focus.rs`, its hook in `cef_impl/client/mod.rs` and the export in
+   `lib.rs`, marked `Thaali vendor change 12`). `set_focus_handler` registers one callback, and the client's `FocusHandler` calls it
+   with the webview's label from `on_got_focus`, for the webview's own browser only (not a popup or DevTools it opened). The crate
+   exposes no focus event for a child webview, and Tauri's window focus event is the window's, so the app could not know which of
+   several pages on screen holds the keyboard. `browser::watch_focus` keeps the engine's focused page from it (`BrowserEvent::Focus`,
+   `browser_placed().focused`, `focusedPage()` in the UI), which is how undo and the chords of a composed tab find their page.
+   Without it the focused page is known only from the app's own requests and from a chord pressed in a page. Nothing of CEF's own
+   focus behaviour changes: the handler only reports. `scripts/smoke/multiview.mjs` prints what it hears. Report upstream.
 
 ## The CEF binary
 

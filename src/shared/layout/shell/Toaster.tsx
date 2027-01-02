@@ -5,7 +5,7 @@ import { ToastStack } from "../../overlay/ToastStack";
 import { openAgent } from "../../../contexts/chat";
 import { requestDock } from "../../../contexts/dock";
 import { closeToast, dismissToast, getToasts, pressToast, removeToast, subscribeToasts, type Toast as ToastData, type ToastTarget } from "../../../contexts/toasts";
-import { getPageLayer, routeLayer, subscribePageLayer } from "../../desktop/layers";
+import { getPageLayer, getPageLayers, routeLayer, subscribePageLayer } from "../../desktop/layers";
 import { overlaysAvailable, type OverlayToast } from "../../desktop/overlay";
 import { toastInsets, toastStack } from "./toastPlacement";
 import { focusedSince, subscribeFocus, windowFocused } from "../../desktop/focus";
@@ -87,7 +87,7 @@ export function Toaster() {
   const win = { width: window.innerWidth, height: window.innerHeight };
   const insets = toastInsets(page ?? contentBox(win), rectOf(document.querySelector("[data-dock]")), win);
   const stack = toastStack(insets, win, shown.length, WIDTH, ROW);
-  const route = shown.length === 0 ? "dom" : routeLayer(stack, page, overlaysAvailable());
+  const route = shown.length === 0 ? "dom" : routeLayer(stack, getPageLayers(), overlaysAvailable());
   const latest = useRef({ toasts, navigate });
   latest.current = { toasts, navigate };
   /** What the overlay shows now, without the time left (which only counts down): the view is opened again only when this changes. `leaving` while its last toast goes. */

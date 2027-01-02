@@ -47,6 +47,7 @@ async function boot(): Promise<void> {
   }
   if (import.meta.env.DEV) {
     (await import("./dev/webLatency")).installWebLatency();
+    (await import("./dev/multiView")).installMultiView();
   }
   const { default: App } = await import("./App");
   root.render(

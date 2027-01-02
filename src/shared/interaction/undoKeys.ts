@@ -1,8 +1,9 @@
 import { useEffect } from "react";
 import { actedSinceTyping, markTyped, undoLast } from "../../contexts/undo";
 import { getOpenTab } from "../../contexts/webTab";
-import { litPage } from "../../features/web/local/store";
+import { focusedPage, litPage } from "../../features/web/local/store";
 import { browserEngine } from "../desktop/browser";
+import { getPageLayers } from "../desktop/layers";
 import { useMenuAction } from "../desktop/menu";
 import { logLine } from "../lib/log";
 
@@ -18,6 +19,12 @@ async function undoInEditor(content: HTMLElement): Promise<void> {
   }
 }
 
+/** The page the keyboard is in while the app's own document is without it: of the pages on screen the one whose view last took it, else the tab on show. */
+function pageWithKeyboard(): string | null {
+  const held = focusedPage();
+  return held !== null && getPageLayers().some((layer) => layer.tab === held) ? held : getOpenTab();
+}
+
 /**
  * Edit ▸ Undo (Cmd+Z). On a Mac the menu owns the chord, so no document hears the key and this decides where it goes:
  * - a web page view holds the keyboard: the page is asked, and hands the key back when it has no use for it;
@@ -27,7 +34,7 @@ async function undoInEditor(content: HTMLElement): Promise<void> {
  */
 function runUndo(): void {
   if (!document.hasFocus()) {
-    const tab = getOpenTab();
+    const tab = pageWithKeyboard();
     if (tab !== null && litPage(tab) !== undefined) {
       void browserEngine()
         .control(tab, { op: "undo" })

@@ -179,6 +179,16 @@ export function clearDisplay(): void {
   publish(new Map(lit));
 }
 
+let focused: string | null = null;
+
+/**
+ * The tab whose page view last took the keyboard (a press in it, or the engine giving it), or null when no page has since the app started or that page went.
+ * With several pages on screen it is the one the header, the keys and the menus act on. It says nothing of whether the app's own window has the keyboard now.
+ */
+export function focusedPage(): string | null {
+  return focused;
+}
+
 let lit = new Map<string, LocalPage>();
 let version = 0;
 const listeners = new Set<Listener>();
@@ -234,7 +244,15 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     publish(new Map(lit));
     return;
   }
+  if (event.kind === "focus") {
+    if (focused !== event.tab) {
+      focused = event.tab;
+      publish(new Map(lit));
+    }
+    return;
+  }
   if (event.kind === "discarded") {
+    focused = focused === event.tab ? null : focused;
     const next = new Map(lit);
     next.delete(event.tab);
     publish(next);
@@ -322,6 +340,7 @@ export function markDim(tab: string): void {
     const next = new Map(lit);
     next.delete(tab);
     filledFrom.delete(tab);
+    focused = focused === tab ? null : focused;
     publish(next);
   }
 }
@@ -345,6 +364,7 @@ export function resetLocal(): void {
   filledFrom.clear();
   passkeyAsks = new Map();
   pageMenu = null;
+  focused = null;
   publish(new Map());
 }
 

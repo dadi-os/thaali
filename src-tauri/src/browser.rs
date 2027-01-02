@@ -2,6 +2,9 @@
 //! request context per workspace (its profile folder under the app's CEF root), positioned in the
 //! page region React reports. React drives it through the `browser_*` commands and hears back on
 //! the `browser-event` event. A tab is only a record until `browser_open` lights it.
+//!
+//! Several pages can be on screen at once, each in a rect of its own (`browser_place`, up to [`MAX_PLACED`]). One page shown alone in the page region
+//! (`browser_show`, `browser_open`, `browser_set_rect`) is the one-entry case of the same set, and is what every plain tab uses.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -163,6 +166,16 @@ impl Painted {
             notified.await;
         }
     }
+}
+
+/// The most pages on screen at once: a composed tab has at most four panes.
+pub(crate) const MAX_PLACED: usize = 4;
+
+/// One page and where its view goes, as `browser_place` and `browser_set_rects` take them and `browser_placed` gives them.
+#[derive(Clone, Deserialize, Serialize, Debug, PartialEq)]
+pub struct PlacedView {
+    pub tab: String,
+    pub rect: PageRect,
 }
 
 /// Where a page view is kept while it is not the one on screen: at the page region's size, wholly to the left of the window. Every view that is hidden is here, and a
@@ -338,11 +351,27 @@ struct Lit {
     last_shown: Instant,
 }
 
+/// What the newest show, hide, open or placement asked to have on screen.
+#[derive(Default)]
+struct Want {
+    seq: u64,
+    tabs: Vec<String>,
+    /// The tab that request gave the keyboard to, if it gave it to one.
+    focus: Option<String>,
+}
+
 #[derive(Default)]
 pub struct BrowserState {
     lit: Mutex<HashMap<String, Lit>>,
-    visible: Mutex<Option<String>>,
+    /// The pages on screen, and where each view was last put (none for a page shown before any region was reported).
+    placed: Mutex<HashMap<String, Option<PageRect>>>,
+    /// The page region: where a page shown alone goes.
     rect: Mutex<Option<PageRect>>,
+    /// The rect of each page placed beside others (`browser_place`, `browser_set_rects`), with the number of the request that carried it. A page with none
+    /// goes in the page region; there are none while one page is shown alone.
+    slots: Mutex<HashMap<String, (u64, PageRect)>>,
+    /// The page whose view last took the keyboard, until the app's own view takes it back.
+    focused: Mutex<Option<String>>,
     /// (workspace, origin, permission name) -> allowed, kept in `permissions.json` beside the profiles. Absent means the page is refused and React is told.
     permissions: Mutex<HashMap<(String, String, String), bool>>,
     /// The address each lit tab is on, for the origin a permission request is about.
@@ -353,9 +382,9 @@ pub struct BrowserState {
     seq: Mutex<u64>,
     /// The newest page region React reported, with the request number that carried it; an older report that arrives later is ignored.
     rect_seq: Mutex<u64>,
-    /// The tab the newest show, hide or open asked to have on screen (none for a hide), with that request's number. Commands run concurrently
-    /// and arrive in any order; this is what the newest of them wanted, whether or not its tab is lit yet.
-    want: Mutex<(u64, Option<String>)>,
+    /// The tabs the newest show, hide, open or placement asked to have on screen (none for a hide), with that request's number. Commands run concurrently
+    /// and arrive in any order; this is what the newest of them wanted, whether or not its tabs are lit yet.
+    want: Mutex<Want>,
     /// Tabs whose open is in flight; a show for one of them waits on that open instead of failing.
     opening: Mutex<std::collections::HashSet<String>>,
     /// tab -> the label of the view that shows it (a spare view keeps its own label when a tab claims it).
@@ -378,23 +407,64 @@ impl BrowserState {
         true
     }
 
-    /// Notes what request `seq` asked for, unless a newer request has already said.
-    fn intend(&self, seq: u64, tab: Option<&str>) {
+    /// Notes what request `seq` asked to have on screen, and which of those it gave the keyboard to, unless a newer request has already said. True when it
+    /// was noted.
+    fn intend(&self, seq: u64, tabs: &[&str], focus: Option<&str>) -> bool {
         let mut want = self.want.lock().unwrap();
-        if seq >= want.0 {
-            *want = (seq, tab.map(str::to_string));
+        if seq < want.seq {
+            return false;
+        }
+        *want = Want { seq, tabs: tabs.iter().map(|tab| tab.to_string()).collect(), focus: focus.map(str::to_string) };
+        true
+    }
+
+    /// Notes that request `seq` asked for one page alone in the page region (or for none): pages placed beside others lose their rects.
+    fn intend_alone(&self, seq: u64, tab: Option<&str>, focus: bool) {
+        if self.intend(seq, tab.as_slice(), tab.filter(|_| focus)) {
+            self.slots.lock().unwrap().clear();
         }
     }
 
     fn wanted(&self, tab: &str) -> bool {
-        self.want.lock().unwrap().1.as_deref() == Some(tab)
+        self.want.lock().unwrap().tabs.iter().any(|wanted| wanted == tab)
+    }
+
+    /// Whether the newest request gave `tab` the keyboard.
+    fn wants_focus(&self, tab: &str) -> bool {
+        self.want.lock().unwrap().focus.as_deref() == Some(tab)
     }
 
     /// Forgets the request numbers seen so far: whoever asks next is the newest.
     fn forget_requests(&self) {
         *self.seq.lock().unwrap() = 0;
         *self.rect_seq.lock().unwrap() = 0;
-        *self.want.lock().unwrap() = (0, None);
+        *self.want.lock().unwrap() = Want::default();
+        self.slots.lock().unwrap().clear();
+    }
+
+    /// Keeps `rect` as `tab`'s own rect unless a newer request (`seq`) has already given it one. True when it was kept.
+    fn set_slot(&self, seq: u64, tab: &str, rect: PageRect) -> bool {
+        let mut slots = self.slots.lock().unwrap();
+        if slots.get(tab).is_some_and(|(last, _)| seq < *last) {
+            return false;
+        }
+        slots.insert(tab.to_string(), (seq, rect));
+        true
+    }
+
+    /// Makes `views` the pages with a rect of their own, as request `seq` placed them: a rect a newer request gave one of them stays, and the rect of a
+    /// page that is not among them goes.
+    fn set_slots(&self, seq: u64, views: &[PlacedView]) {
+        self.slots.lock().unwrap().retain(|tab, _| views.iter().any(|view| view.tab == *tab));
+        for view in views {
+            self.set_slot(seq, &view.tab, view.rect);
+        }
+    }
+
+    /// Where `tab`'s view goes: its own rect when it is placed beside others, else the page region.
+    fn rect_of(&self, tab: &str) -> Option<PageRect> {
+        let own = self.slots.lock().unwrap().get(tab).map(|(_, rect)| *rect);
+        own.or(*self.rect.lock().unwrap())
     }
 
     /// Keeps `rect` as the page region unless a newer report (`seq`) has already been kept.
@@ -481,6 +551,9 @@ pub enum BrowserEvent {
     Discarded { tab: String, reason: String },
     /// The page entered or left the HTML full screen of one of its elements (a video). The runtime puts the window full screen itself; React gives the page the whole window.
     PageFullscreen { tab: String, on: bool },
+    /// The tab's page view took the keyboard: it was pressed, or given it (`browser_show`, `browser_place`). With several pages on screen this is the one
+    /// the keys, the header and the menus belong to.
+    Focus { tab: String },
 }
 
 pub(crate) fn label(tab: &str) -> String {
@@ -788,19 +861,28 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
 /// The page is the workspace's warm spare when there is one (created at start, hidden, blank), so this is a claim and a navigation, never a cold engine.
 /// The page opens once the workspace's sign-ins have settled, or after 400 ms if they have not: a slow or dead Nas never holds a tab back.
 /// A tab that is already lit is shown instead, which is what a reloaded UI asks for.
+///
+/// `beside` (false when absent) lights the page for a placement of several (`browser_place`): nothing on screen is touched, `rect` is the tab's own
+/// unless a newer request gave it one, and the page is put on screen only if the newest placement holds the tab, with the keyboard only if that gave it.
 #[tauri::command]
-pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect, seq: u64) -> Result<(), String> {
+pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: String, workspace: String, url: String, rect: PageRect, seq: u64, beside: Option<bool>) -> Result<(), String> {
     let parsed = url.parse::<tauri::Url>().map_err(|e| format!("bad url {url}: {e}"))?;
     if !matches!(parsed.scheme(), "http" | "https" | "about") {
         return Err(format!("scheme {} is not allowed in a tab", parsed.scheme()));
     }
-    state.admit(seq);
-    state.intend(seq, Some(&tab));
-    state.set_rect(seq, rect);
-    if page(&app, &tab).is_ok() {
-        return if state.wanted(&tab) { present(&app, &state, &tab, true).await } else { Ok(()) };
+    let alone = !beside.unwrap_or(false);
+    if alone {
+        state.admit(seq);
+        state.intend_alone(seq, Some(&tab), true);
+        state.set_rect(seq, rect);
+    } else {
+        state.set_slot(seq, &tab, rect);
     }
-    if state.wanted(&tab) {
+    let focus = |state: &BrowserState| alone || state.wants_focus(&tab);
+    if page(&app, &tab).is_ok() {
+        return if state.wanted(&tab) { present(&app, &state, &tab, focus(&state)).await } else { Ok(()) };
+    }
+    if alone && state.wanted(&tab) {
         hide_visible(&app, &state, "hide");
     }
     struct Opening<'a>(&'a BrowserState, String);
@@ -814,9 +896,9 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
     let lock = crate::warm::workspace_lock(&app, &workspace);
     let guard = lock.lock().await;
     if page(&app, &tab).is_ok() {
-        return if state.wanted(&tab) { present(&app, &state, &tab, true).await } else { Ok(()) };
+        return if state.wanted(&tab) { present(&app, &state, &tab, focus(&state)).await } else { Ok(()) };
     }
-    let rect = state.rect.lock().unwrap().unwrap_or(rect);
+    let rect = state.rect_of(&tab).unwrap_or(rect);
     let (created, tabid) = match crate::warm::take_spare(&app, &workspace) {
         Some(spare) => spare,
         None => {
@@ -850,7 +932,7 @@ pub async fn browser_open(app: AppHandle, state: State<'_, BrowserState>, tab: S
         crate::warm::replenish(&handle, &workspace_id);
     });
     if state.wanted(&tab) {
-        present(&app, &state, &tab, true).await
+        present(&app, &state, &tab, focus(&state)).await
     } else {
         Ok(())
     }
@@ -877,12 +959,13 @@ pub(crate) fn top_host(app: &AppHandle, tab: &str) -> Option<String> {
     urls.parse::<tauri::Url>().ok()?.host_str().map(str::to_string)
 }
 
-/// Hides every page and forgets which was on screen, when the UI that placed them goes away. The UI that loads next numbers its requests from the start again, so the
+/// Hides every page and forgets which were on screen, when the UI that placed them goes away. The UI that loads next numbers its requests from the start again, so the
 /// numbers kept from the one that went are forgotten with it: held, they would have every show, hide and page region of the new UI ignored as older until its count passed theirs.
 pub(crate) fn hide_everything(app: &AppHandle) {
     let state = app.state::<BrowserState>();
     hide_visible(app, &state, "hide");
     state.forget_requests();
+    *state.focused.lock().unwrap_or_else(|e| e.into_inner()) = None;
     // A page that was being readied is shown outside the window; it is hidden too.
     let tabs: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
     let _op = native();
@@ -924,8 +1007,9 @@ pub(crate) fn mark_painted(app: &AppHandle, tab: &str) {
 /// Takes `tab`'s view off screen: moved out of the window while it still shows, then hidden, so the next time it is shown it is not where it was.
 /// The caller holds the native-view lock.
 fn retire(app: &AppHandle, state: &BrowserState, tab: &str) {
+    let was = state.placed.lock().unwrap().remove(tab).flatten();
     let Some(wv) = webview(app, tab) else { return };
-    if let Some(rect) = *state.rect.lock().unwrap() {
+    if let Some(rect) = state.rect_of(tab).or(was) {
         if let Err(e) = wv.set_bounds(bounds(parked(rect))) {
             logutil::emit("warn", format!("park {tab}: {e}"));
         }
@@ -938,44 +1022,105 @@ fn retire(app: &AppHandle, state: &BrowserState, tab: &str) {
     }
 }
 
-/// Hides the page that is on screen, if any, and forgets it; `kind` names the operation in the log.
+/// Hides every page that is on screen and forgets them; `kind` names the operation in the log.
 fn hide_visible(app: &AppHandle, state: &BrowserState, kind: &str) {
     let _op = native();
-    let visible = state.visible.lock().unwrap().take();
-    match visible {
-        Some(tab) if webview(app, &tab).is_some() => {
+    let on_screen: Vec<String> = state.placed.lock().unwrap().drain().map(|(tab, _)| tab).collect();
+    let mut hidden = 0;
+    for tab in on_screen {
+        if webview(app, &tab).is_some() {
             flash(kind, &tab);
             retire(app, state, &tab);
+            hidden += 1;
         }
-        _ => flash(&format!("{kind}_noop"), ""),
+    }
+    if hidden == 0 {
+        flash(&format!("{kind}_noop"), "");
     }
 }
 
-/// Puts `tab`'s page in the page region. The page that was there is taken off at once, so from the request on the region is the app's own drawing of the
-/// arriving tab (its kept picture, or its waiting state), never the page that was left. The arriving view is shown outside the window at the region's size,
-/// where the engine draws it; once the page has painted (its first paint for a page still loading, at most [`PAINT_WAIT`]) and drawn a fresh frame (at most
-/// [`FRAME_WAIT`]) it is moved into the region, fading in over the picture where the platform can ([`crate::views::fade_in`]). A newer show or hide that
-/// arrived meanwhile wins: the view is hidden again where it is.
+/// Takes off screen every page the newest request did not ask for. The caller holds the native-view lock.
+fn retire_unwanted(app: &AppHandle, state: &BrowserState) {
+    let unwanted: Vec<String> = {
+        let want = state.want.lock().unwrap();
+        state.placed.lock().unwrap().keys().filter(|tab| !want.tabs.contains(tab)).cloned().collect()
+    };
+    for tab in unwanted {
+        flash("hide", &tab);
+        retire(app, state, &tab);
+    }
+}
+
+/// Pushes what changed in each workspace whose pages are all leaving the screen for `arriving`, without holding the switch up.
+fn flush_left(app: &AppHandle, state: &BrowserState, arriving: &[&str]) {
+    let left: Vec<String> = {
+        let lit = state.lit.lock().unwrap();
+        let workspace = |tab: &str| lit.get(tab).map(|l| l.workspace.clone());
+        let to: Vec<String> = arriving.iter().filter_map(|tab| workspace(tab)).collect();
+        let mut from: Vec<String> = state.placed.lock().unwrap().keys().filter_map(|tab| workspace(tab)).filter(|ws| !to.contains(ws)).collect();
+        from.sort();
+        from.dedup();
+        from
+    };
+    for from in left {
+        let handle = app.clone();
+        tauri::async_runtime::spawn(async move { crate::sync::flush_workspace(&handle, &from, std::time::Duration::from_secs(10)).await });
+    }
+}
+
+/// Notes that `tab`'s page view has the keyboard, and tells React. `always` is the engine saying so itself; a chord the page handed back (which carries
+/// the page's secret, so no script of the page can claim the keyboard) says it only when the engine had not.
+pub(crate) fn note_focus(app: &AppHandle, tab: &str, always: bool) {
+    let state = app.state::<BrowserState>();
+    let changed = {
+        let mut focused = state.focused.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = focused.as_deref() != Some(tab);
+        *focused = Some(tab.to_string());
+        changed
+    };
+    if always || changed {
+        emit(app, BrowserEvent::Focus { tab: tab.to_string() });
+    }
+}
+
+/// Hears from the runtime which view took the keyboard (vendor change 12): a page's is told to React, and the app's own ends the page's hold.
+pub fn watch_focus(app: &AppHandle) {
+    let handle = app.clone();
+    tauri_runtime_cef::set_focus_handler(move |view| {
+        let state = handle.state::<BrowserState>();
+        if view == "main" {
+            *state.focused.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            return;
+        }
+        let tab = tab_of_view(&state.pages.lock().unwrap_or_else(|e| e.into_inner()), view);
+        if let Some(tab) = tab {
+            note_focus(&handle, &tab, true);
+        }
+    });
+}
+
+/// Puts `tab`'s page on screen, in its own rect when it is placed beside others and in the page region otherwise. Every page the newest request did not ask
+/// for is taken off at once, so from the request on the place is the app's own drawing of the arriving tab (its kept picture, or its waiting state), never the
+/// page that was left. The arriving view is shown outside the window at its size, where the engine draws it; once the page has painted (its first paint for a
+/// page still loading, at most [`PAINT_WAIT`]) and drawn a fresh frame (at most [`FRAME_WAIT`]) it is moved into place, fading in over the picture where the
+/// platform can ([`crate::views::fade_in`]). A newer request that arrived meanwhile and does not hold the tab wins: the view is hidden again where it is.
 async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) -> Result<(), String> {
     let started = Instant::now();
     {
         let _op = native();
         let wv = page(app, tab)?;
-        let rect = *state.rect.lock().unwrap();
-        if state.visible.lock().unwrap().as_deref() == Some(tab) {
+        retire_unwanted(app, state);
+        let rect = state.rect_of(tab);
+        if state.placed.lock().unwrap().contains_key(tab) {
             flash("show_noop", tab);
             if let Some(rect) = rect {
                 wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+                state.placed.lock().unwrap().insert(tab.to_string(), Some(rect));
             }
             if focus {
                 wv.set_focus().map_err(|e| e.to_string())?;
             }
             return Ok(());
-        }
-        let left = state.visible.lock().unwrap().take();
-        if let Some(left) = left {
-            flash("hide", &left);
-            retire(app, state, &left);
         }
         flash("prepare", tab);
         wv.show().map_err(|e| e.to_string())?;
@@ -994,8 +1139,7 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
     let frame = tokio::time::timeout(FRAME_WAIT, crate::sync::cdp(&wv, "Runtime.evaluate", serde_json::json!({"expression": FRAME_SCRIPT, "awaitPromise": true}))).await.is_ok_and(|answer| answer.is_ok());
     let _op = native();
     let Some(wv) = webview(app, tab) else { return Ok(()) };
-    let previous = state.visible.lock().unwrap().clone();
-    if previous.as_deref() == Some(tab) {
+    if state.placed.lock().unwrap().contains_key(tab) {
         return Ok(());
     }
     if !state.wanted(tab) {
@@ -1007,16 +1151,14 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
     if let Some(ms) = appearance().map(|look| look.fade_ms).filter(|ms| *ms > 0) {
         crate::views::fade_in(&wv, ms);
     }
-    if let Some(rect) = *state.rect.lock().unwrap() {
+    let rect = state.rect_of(tab);
+    if let Some(rect) = rect {
         wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
     }
-    *state.visible.lock().unwrap() = Some(tab.to_string());
+    state.placed.lock().unwrap().insert(tab.to_string(), rect);
     // A view that is shown goes above its siblings: the toasts and any open surface are put back over the page.
     crate::overlay::raise_placed(app);
-    if let Some(previous) = previous {
-        flash("hide", &previous);
-        retire(app, state, &previous);
-    }
+    retire_unwanted(app, state);
     if focus {
         wv.set_focus().map_err(|e| e.to_string())?;
     }
@@ -1032,7 +1174,8 @@ pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: S
     if !state.admit(seq) {
         return Ok(());
     }
-    state.intend(seq, Some(&tab));
+    let focus = focus.unwrap_or(true);
+    state.intend_alone(seq, Some(&tab), focus);
     if let Some(rect) = rect {
         state.set_rect(seq, rect);
     }
@@ -1041,16 +1184,66 @@ pub async fn browser_show(app: AppHandle, state: State<'_, BrowserState>, tab: S
         return if state.opening.lock().unwrap().contains(&tab) { Ok(()) } else { Err(format!("tab {tab} is not lit")) };
     }
     // Leaving a workspace pushes what changed in it, without holding the switch up.
-    let (from, to) = {
-        let lit = state.lit.lock().unwrap();
-        let from = state.visible.lock().unwrap().as_ref().and_then(|t| lit.get(t).map(|l| l.workspace.clone()));
-        (from, lit.get(&tab).map(|l| l.workspace.clone()))
-    };
-    if let Some(from) = from.filter(|f| Some(f) != to.as_ref()) {
-        let handle = app.clone();
-        tauri::async_runtime::spawn(async move { crate::sync::flush_workspace(&handle, &from, std::time::Duration::from_secs(10)).await });
+    flush_left(&app, &state, &[&tab]);
+    present(&app, &state, &tab, focus).await
+}
+
+/// Puts several pages on screen at once, each in its own rect, and takes every other page off in the same step; `views` is the whole of what is on screen
+/// after it (none hides every page). Each arriving page goes through what a page shown alone does (readied outside the window, moved in once it has drawn),
+/// on its own, so a slow one does not hold the others; a page already on screen is moved to its rect. `focus` names the page that takes the keyboard, and
+/// none leaves the keyboard where it is. A tab that is not lit yet is put on screen by its open (`browser_open` with `beside`) when that finishes, if the
+/// newest placement still holds it. It answers once every lit page of `views` is on screen.
+///
+/// Covering one page (a layer of the app over it) is a placement without it; uncovering is a placement with it again.
+#[tauri::command]
+pub async fn browser_place(app: AppHandle, state: State<'_, BrowserState>, views: Vec<PlacedView>, focus: Option<String>, seq: u64) -> Result<(), String> {
+    check_placement(&views, focus.as_deref())?;
+    if !state.admit(seq) {
+        return Ok(());
     }
-    present(&app, &state, &tab, focus.unwrap_or(true)).await
+    let tabs: Vec<&str> = views.iter().map(|view| view.tab.as_str()).collect();
+    state.intend(seq, &tabs, focus.as_deref());
+    state.set_slots(seq, &views);
+    flush_left(&app, &state, &tabs);
+    if views.is_empty() {
+        hide_visible(&app, &state, "hide_all");
+        return Ok(());
+    }
+    {
+        let _op = native();
+        retire_unwanted(&app, &state);
+    }
+    let lit: Vec<&str> = tabs.iter().copied().filter(|tab| page(&app, tab).is_ok()).collect();
+    let shown = futures_util::future::join_all(lit.iter().map(|tab| present(&app, &state, tab, focus.as_deref() == Some(*tab)))).await;
+    shown.into_iter().collect::<Result<Vec<()>, String>>().map(|_| ())
+}
+
+/// Refuses a placement the engine cannot make: more than [`MAX_PLACED`] pages, one page twice, or the keyboard given to a page that is not among them.
+fn check_placement(views: &[PlacedView], focus: Option<&str>) -> Result<(), String> {
+    if views.len() > MAX_PLACED {
+        return Err(format!("invalid_request: at most {MAX_PLACED} pages are on screen at once, {} were asked for", views.len()));
+    }
+    if views.iter().enumerate().any(|(i, view)| views[..i].iter().any(|before| before.tab == view.tab)) {
+        return Err("invalid_request: a page is placed once".into());
+    }
+    if focus.is_some_and(|tab| !views.iter().any(|view| view.tab == tab)) {
+        return Err("invalid_request: the keyboard goes to a page that is placed".into());
+    }
+    Ok(())
+}
+
+/// What is on screen now and which page has the keyboard, for a UI that reloaded and for checking the engine from a script.
+#[derive(Serialize)]
+pub struct Placement {
+    views: Vec<PlacedView>,
+    focused: Option<String>,
+}
+
+#[tauri::command]
+pub fn browser_placed(state: State<'_, BrowserState>) -> Placement {
+    let mut views: Vec<PlacedView> = state.placed.lock().unwrap().iter().filter_map(|(tab, rect)| rect.map(|rect| PlacedView { tab: tab.clone(), rect })).collect();
+    views.sort_by(|a, b| a.tab.cmp(&b.tab));
+    Placement { views, focused: state.focused.lock().unwrap_or_else(|e| e.into_inner()).clone() }
 }
 
 /// Hides every page, for views that are not a page (the new-tab screen, settings).
@@ -1059,7 +1252,7 @@ pub async fn browser_hide_all(app: AppHandle, state: State<'_, BrowserState>, se
     if !state.admit(seq) {
         return Ok(());
     }
-    state.intend(seq, None);
+    state.intend_alone(seq, None, false);
     hide_visible(&app, &state, "hide_all");
     Ok(())
 }
@@ -1075,11 +1268,39 @@ pub async fn browser_set_rect(app: AppHandle, state: State<'_, BrowserState>, re
         return Ok(());
     }
     let _op = native();
-    let visible = state.visible.lock().unwrap().clone();
-    if let Some(tab) = visible {
+    // The region is where a page shown alone is: one placed beside others has a rect of its own.
+    let alone: Vec<String> = {
+        let slots = state.slots.lock().unwrap();
+        state.placed.lock().unwrap().keys().filter(|tab| !slots.contains_key(*tab)).cloned().collect()
+    };
+    for tab in alone {
         if let Some(wv) = webview(&app, &tab) {
             flash("set_bounds", &format!("{tab} {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y));
             wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+            state.placed.lock().unwrap().insert(tab, Some(rect));
+        }
+    }
+    Ok(())
+}
+
+/// React reports where pages placed beside others are, whenever their places move or resize (a divider, the sidebars, the window); one call carries every
+/// page that moved, so they move in the same step. Each page's rect is kept by the number of the request that carried it: an older report of one page that
+/// arrives after a newer one is ignored, whatever happened to the others. A page that is not on screen keeps the rect for when it is shown.
+#[tauri::command]
+pub async fn browser_set_rects(app: AppHandle, state: State<'_, BrowserState>, views: Vec<PlacedView>, seq: u64) -> Result<(), String> {
+    let _op = native();
+    for PlacedView { tab, rect } in views {
+        if !state.set_slot(seq, &tab, rect) {
+            continue;
+        }
+        let moved = state.placed.lock().unwrap().get(&tab).is_some_and(|at| *at != Some(rect));
+        if !moved {
+            continue;
+        }
+        if let Some(wv) = webview(&app, &tab) {
+            flash("set_bounds", &format!("{tab} {}x{} at {},{}", rect.width, rect.height, rect.x, rect.y));
+            wv.set_bounds(bounds(rect)).map_err(|e| e.to_string())?;
+            state.placed.lock().unwrap().insert(tab, Some(rect));
         }
     }
     Ok(())
@@ -1164,11 +1385,6 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
     state.lit.lock().unwrap().remove(&tab);
     let view = webview(&app, &tab);
     forget_tab(&app, &state, &tab);
-    let mut visible = state.visible.lock().unwrap();
-    if visible.as_deref() == Some(tab.as_str()) {
-        *visible = None;
-    }
-    drop(visible);
     let _op = native();
     match view.and_then(|wv| app.get_webview(wv.label())) {
         Some(wv) => {
@@ -1186,6 +1402,14 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
     if let Some(label) = state.pages.lock().unwrap().remove(tab) {
         crate::sync::forget_page(&label);
         state.undo_events.lock().unwrap().remove(&label);
+    }
+    state.placed.lock().unwrap().remove(tab);
+    state.slots.lock().unwrap().remove(tab);
+    {
+        let mut focused = state.focused.lock().unwrap_or_else(|e| e.into_inner());
+        if focused.as_deref() == Some(tab) {
+            *focused = None;
+        }
     }
     state.urls.lock().unwrap().remove(tab);
     state.painted.lock().unwrap().remove(tab);
@@ -1221,8 +1445,8 @@ pub(crate) async fn govern(app: &AppHandle) {
         let lit = state.lit.lock().unwrap();
         let budget = lit_budget(WARM_LIMIT.load(Ordering::SeqCst), memory.total);
         let Some(reason) = discard_reason(lit.len(), budget, memory) else { return };
-        let visible = state.visible.lock().unwrap().clone();
-        let wanted = state.want.lock().unwrap().1.clone();
+        let placed: Vec<String> = state.placed.lock().unwrap().keys().cloned().collect();
+        let wanted = state.want.lock().unwrap().tabs.clone();
         let opening = state.opening.lock().unwrap().clone();
         let playing = PLAYING.lock().unwrap_or_else(|e| e.into_inner()).clone();
         let openers = POPUP_OPENERS.lock().unwrap_or_else(|e| e.into_inner()).clone();
@@ -1235,8 +1459,8 @@ pub(crate) async fn govern(app: &AppHandle) {
                 tab: tab.clone(),
                 idle: now.duration_since(l.last_shown),
                 pinned: pinned.contains(tab),
-                protected: visible.as_ref() == Some(tab)
-                    || wanted.as_ref() == Some(tab)
+                protected: placed.contains(tab)
+                    || wanted.contains(tab)
                     || opening.contains(tab)
                     || playing.contains(tab)
                     || has_live_popup(&openers, tab, now)
@@ -1390,6 +1614,8 @@ pub(crate) const PAGE_CHORDS: [&str; 31] = [
 
 /// Tells React a browser chord was pressed in a page.
 pub(crate) fn emit_key(app: &AppHandle, tab: &str, key: &str) {
+    // A page that heard a key has the keyboard: said first, so the chord runs on that page.
+    note_focus(app, tab, false);
     emit(app, BrowserEvent::Key { tab: tab.to_string(), key: key.to_string() });
 }
 
@@ -1669,6 +1895,99 @@ mod tests {
             assert!(combo.starts_with("mod+") || combo.starts_with("ctrl+"), "{combo}");
             assert_eq!(PAGE_CHORDS.iter().filter(|c| **c == combo).count(), 1, "{combo}");
         }
+    }
+
+    fn rect(x: f64) -> PageRect {
+        PageRect { x, y: 52.0, width: 400.0, height: 300.0 }
+    }
+
+    fn view(tab: &str, x: f64) -> PlacedView {
+        PlacedView { tab: tab.to_string(), rect: rect(x) }
+    }
+
+    #[test]
+    fn one_page_shown_alone_goes_in_the_page_region() {
+        let state = BrowserState::default();
+        state.intend_alone(1, Some("t1"), true);
+        state.set_rect(1, rect(240.0));
+        assert!(state.wanted("t1") && state.wants_focus("t1"));
+        assert_eq!(state.rect_of("t1"), Some(rect(240.0)));
+        state.intend_alone(2, Some("t2"), false);
+        assert!(!state.wanted("t1") && state.wanted("t2") && !state.wants_focus("t2"));
+        assert_eq!(state.rect_of("t2"), Some(rect(240.0)), "the region is the place of whichever page is shown alone");
+        state.intend_alone(3, None, false);
+        assert!(!state.wanted("t2"));
+    }
+
+    #[test]
+    fn pages_placed_together_each_have_their_own_rect_and_one_has_the_keyboard() {
+        let state = BrowserState::default();
+        state.set_rect(1, rect(240.0));
+        let views = [view("a", 0.0), view("b", 409.0), view("c", 818.0), view("d", 1227.0)];
+        let tabs: Vec<&str> = views.iter().map(|v| v.tab.as_str()).collect();
+        assert!(state.intend(2, &tabs, Some("c")));
+        state.set_slots(2, &views);
+        for v in &views {
+            assert!(state.wanted(&v.tab));
+            assert_eq!(state.rect_of(&v.tab), Some(v.rect));
+        }
+        assert!(state.wants_focus("c") && !state.wants_focus("a"));
+        // One of them covered: the placement without it. Its rect goes with it, the others keep theirs.
+        assert!(state.intend(3, &["a", "c", "d"], None));
+        state.set_slots(3, &[view("a", 0.0), view("c", 818.0), view("d", 1227.0)]);
+        assert!(!state.wanted("b"));
+        assert_eq!(state.rect_of("b"), Some(rect(240.0)), "a page that is not placed has only the region");
+        assert_eq!(state.rect_of("d"), Some(rect(1227.0)));
+        // One page shown alone again: nothing keeps a rect of its own.
+        state.intend_alone(4, Some("a"), true);
+        assert_eq!(state.rect_of("a"), Some(rect(240.0)));
+        assert!(!state.wanted("c"));
+    }
+
+    #[test]
+    fn each_page_keeps_the_newest_rect_reported_for_it() {
+        let state = BrowserState::default();
+        state.set_slots(5, &[view("a", 0.0), view("b", 409.0)]);
+        assert!(state.set_slot(8, "a", rect(10.0)), "a divider moved");
+        assert!(!state.set_slot(7, "a", rect(5.0)), "an older report of the same page, arriving late");
+        assert!(state.set_slot(7, "b", rect(419.0)), "the other page has its own order");
+        assert_eq!((state.rect_of("a"), state.rect_of("b")), (Some(rect(10.0)), Some(rect(419.0))));
+        // A placement that was sent before the move and lands after it does not take the page back.
+        state.set_slots(6, &[view("a", 0.0), view("b", 409.0)]);
+        assert_eq!((state.rect_of("a"), state.rect_of("b")), (Some(rect(10.0)), Some(rect(419.0))));
+        // A report that lands before the placement it follows is kept for it.
+        assert!(state.set_slot(12, "c", rect(900.0)));
+        state.set_slots(11, &[view("a", 0.0), view("c", 818.0)]);
+        assert_eq!(state.rect_of("c"), Some(rect(900.0)));
+        assert_eq!(state.rect_of("b"), None, "b left the placement and no region was ever reported");
+    }
+
+    #[test]
+    fn an_older_placement_does_not_replace_a_newer_one() {
+        let state = BrowserState::default();
+        assert!(state.intend(9, &["a", "b"], Some("b")));
+        assert!(!state.intend(8, &["c"], Some("c")));
+        assert!(state.wanted("a") && state.wanted("b") && !state.wanted("c") && state.wants_focus("b"));
+        state.forget_requests();
+        assert!(state.intend(1, &["c"], None), "a reloaded UI counts from the start again");
+    }
+
+    #[test]
+    fn a_placement_is_at_most_four_different_pages_and_the_keyboard_goes_to_one_of_them() {
+        let four = [view("a", 0.0), view("b", 1.0), view("c", 2.0), view("d", 3.0)];
+        assert!(check_placement(&four, Some("d")).is_ok());
+        assert!(check_placement(&[], None).is_ok(), "no pages is every page hidden");
+        let five = [view("a", 0.0), view("b", 1.0), view("c", 2.0), view("d", 3.0), view("e", 4.0)];
+        assert!(check_placement(&five, None).unwrap_err().starts_with("invalid_request"));
+        assert!(check_placement(&[view("a", 0.0), view("a", 1.0)], None).unwrap_err().starts_with("invalid_request"));
+        assert!(check_placement(&four, Some("e")).unwrap_err().starts_with("invalid_request"));
+    }
+
+    #[test]
+    fn a_placement_arrives_from_react_as_json() {
+        let views: Vec<PlacedView> = serde_json::from_str(r#"[{"tab":"t1","rect":{"x":0,"y":52,"width":400,"height":300}}]"#).unwrap();
+        assert_eq!(views, vec![view("t1", 0.0)]);
+        assert_eq!(serde_json::to_value(BrowserEvent::Focus { tab: "t1".into() }).unwrap(), serde_json::json!({"kind": "focus", "tab": "t1"}));
     }
 
     #[test]

@@ -8,25 +8,52 @@ export type LayerRect = { x: number; y: number; width: number; height: number };
 /** How a layer that sits over the page region is drawn: in the app's own DOM, or in an overlay view above the native page. */
 export type LayerRoute = "dom" | "overlay";
 
-let page: LayerRect | null = null;
+/** One native page view on screen: the tab whose page it shows, and where it is. */
+export type PageLayer = LayerRect & { tab: string };
+
+let pages: readonly PageLayer[] = [];
+let bounds: LayerRect | null = null;
 const listeners = new Set<() => void>();
 
-/** Where the native page view is on screen right now, or null while none is shown. Whoever shows a local page reports it. */
-export function setPageLayer(next: LayerRect | null): void {
-  const same = page === next || (page !== null && next !== null && page.x === next.x && page.y === next.y && page.width === next.width && page.height === next.height);
-  if (same) {
+const sameRect = (a: LayerRect | null, b: LayerRect | null) => a === b || (a !== null && b !== null && a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height);
+
+/** The rectangle that holds every one of `rects`, or null for none. */
+function around(rects: readonly LayerRect[]): LayerRect | null {
+  if (rects.length === 0) {
+    return null;
+  }
+  const x = Math.min(...rects.map((rect) => rect.x));
+  const y = Math.min(...rects.map((rect) => rect.y));
+  return { x, y, width: Math.max(...rects.map((rect) => rect.x + rect.width)) - x, height: Math.max(...rects.map((rect) => rect.y + rect.height)) - y };
+}
+
+/**
+ * Where `tab`'s native page view is on screen right now, or null when it is not. Whoever shows a local page reports it, one call a page: several pages on
+ * screen at once are several layers, each covered and uncovered on its own.
+ */
+export function setPageLayer(tab: string, next: LayerRect | null): void {
+  const held = pages.find((layer) => layer.tab === tab);
+  if (sameRect(held ?? null, next)) {
     return;
   }
-  page = next;
+  const others = pages.filter((layer) => layer.tab !== tab);
+  pages = next === null ? others : [...others, { tab, x: next.x, y: next.y, width: next.width, height: next.height }];
+  const box = around(pages);
+  bounds = sameRect(bounds, box) ? bounds : box;
   listeners.forEach((listener) => listener());
 }
 
-/** The page view's rectangle, or null. */
-export function getPageLayer(): LayerRect | null {
-  return page;
+/** Every native page view on screen, in the order they were first reported. The same array until one appears, moves or goes. */
+export function getPageLayers(): readonly PageLayer[] {
+  return pages;
 }
 
-/** Listens for the page view appearing, moving or going; returns the unsubscribe function. */
+/** The rectangle the page views take up together (one page's own, for a page shown alone), or null while none is shown. */
+export function getPageLayer(): LayerRect | null {
+  return bounds;
+}
+
+/** Listens for a page view appearing, moving or going; returns the unsubscribe function. */
 export function subscribePageLayer(listener: () => void): () => void {
   listeners.add(listener);
   return () => void listeners.delete(listener);
@@ -38,11 +65,11 @@ export function overlaps(a: LayerRect, b: LayerRect): boolean {
 }
 
 /**
- * Where a layer is drawn. The native page view is always above the app's own DOM, so a layer whose rectangle meets the page view cannot be drawn
- * there: it goes to an overlay view above the page, which the desktop app has. Anything else stays in the DOM, where it belongs.
+ * Where a layer is drawn. A native page view is always above the app's own DOM, so a layer whose rectangle meets one of `pageRects` cannot be drawn
+ * there: it goes to an overlay view above the pages, which the desktop app has. Anything else stays in the DOM, where it belongs.
  */
-export function routeLayer(layer: LayerRect, pageRect: LayerRect | null, canOverlay: boolean): LayerRoute {
-  return canOverlay && pageRect !== null && overlaps(layer, pageRect) ? "overlay" : "dom";
+export function routeLayer(layer: LayerRect, pageRects: readonly LayerRect[], canOverlay: boolean): LayerRoute {
+  return canOverlay && pageRects.some((pageRect) => overlaps(layer, pageRect)) ? "overlay" : "dom";
 }
 
 /** What counts as a layer over the page besides whatever a portal adds to the body: the shared primitives mark themselves by role or class. */
@@ -62,53 +89,81 @@ function isDrawn(el: Element): boolean {
   return style.display !== "none" && style.visibility !== "hidden" && (style.pointerEvents !== "none" || el.hasAttribute("data-page-cover")) && (style.opacity === "" || Number(style.opacity) > 0);
 }
 
-/**
- * Whether any popover, menu, tooltip or modal of the app is drawn over the page view `pageRect`. A layer is anything the app portals into the body (every
- * primitive does) or marks by role, so nothing has to register: a new primitive is covered the day it is written. Elements with no size are not drawn.
- */
-export function coversPage(root: ParentNode, body: HTMLElement, pageRect: LayerRect | null): boolean {
-  if (pageRect === null) {
-    return false;
-  }
+/** Every element that may be a layer of the app: whatever is portalled into the body, and what marks itself by role or class. */
+function layerElements(root: ParentNode, body: HTMLElement): Element[] {
   const portals = [...body.children].filter((el) => el.id !== "root" && !["SCRIPT", "STYLE", "LINK"].includes(el.tagName));
-  const found = [...portals.flatMap((el) => [el, ...el.querySelectorAll("*")]), ...root.querySelectorAll(LAYER_SELECTOR)];
-  return found.slice(0, 600).some((el) => {
+  return [...portals.flatMap((el) => [el, ...el.querySelectorAll("*")]), ...root.querySelectorAll(LAYER_SELECTOR)].slice(0, 600);
+}
+
+/**
+ * For each of `pageRects`, whether any popover, menu, tooltip or modal of the app is drawn over it. A layer is anything the app portals into the body (every
+ * primitive does) or marks by role, so nothing has to register: a new primitive is covered the day it is written. Elements with no size are not drawn.
+ * The document is walked once, however many pages there are.
+ */
+export function coversPages(root: ParentNode, body: HTMLElement, pageRects: readonly LayerRect[]): boolean[] {
+  const covered = pageRects.map(() => false);
+  if (pageRects.length === 0) {
+    return covered;
+  }
+  for (const el of layerElements(root, body)) {
     const rect = rectOf(el);
-    return rect.width > 0 && rect.height > 0 && overlaps(rect, pageRect) && isDrawn(el);
-  });
-}
-
-let covered = false;
-let coveredAt = 0;
-
-/** When the page was last found covered, from `performance.now()`: the start of the time a layer takes to be drawn over the page. */
-export function coveredSince(): number {
-  return coveredAt;
-}
-const coverListeners = new Set<() => void>();
-
-/** Whether something of the app is drawn over the page view now; it changes as layers open, close and move. */
-export function isPageCovered(): boolean {
+    if (rect.width <= 0 || rect.height <= 0) {
+      continue;
+    }
+    const meets = pageRects.map((pageRect, index) => !covered[index] && overlaps(rect, pageRect));
+    if (meets.includes(true) && isDrawn(el)) {
+      meets.forEach((met, index) => (covered[index] ||= met));
+      if (!covered.includes(false)) {
+        break;
+      }
+    }
+  }
   return covered;
 }
 
-/** Listens for the page becoming covered or clear; returns the unsubscribe function. */
+/** Whether any layer of the app is drawn over the page view `pageRect` ({@link coversPages} for one page). */
+export function coversPage(root: ParentNode, body: HTMLElement, pageRect: LayerRect | null): boolean {
+  return pageRect !== null && coversPages(root, body, [pageRect])[0]!;
+}
+
+let covered: ReadonlySet<string> = new Set();
+const coveredAt = new Map<string, number>();
+
+/** When `tab`'s page was last found covered, from `performance.now()`: the start of the time a layer takes to be drawn over the page. */
+export function coveredSince(tab: string): number {
+  return coveredAt.get(tab) ?? 0;
+}
+const coverListeners = new Set<() => void>();
+
+/**
+ * Whether something of the app is drawn over `tab`'s page view now (over any page view, with no tab); it changes as layers open, close and move. Each page
+ * answers for itself: a menu over one of several pages covers that one and leaves the others live.
+ */
+export function isPageCovered(tab?: string): boolean {
+  return tab === undefined ? covered.size > 0 : covered.has(tab);
+}
+
+/** Listens for any page becoming covered or clear; returns the unsubscribe function. */
 export function subscribeCovered(listener: () => void): () => void {
   coverListeners.add(listener);
   return () => void coverListeners.delete(listener);
 }
 
-/** Looks again at what covers the page and tells listeners if the answer changed. */
+/** Looks again at what covers each page and tells listeners if the answer changed for any of them. */
 export function checkCovered(): void {
   if (layeredActive()) {
     return;
   }
-  const next = coversPage(document, document.body, page);
-  if (next !== covered) {
-    covered = next;
-    coveredAt = performance.now();
-    coverListeners.forEach((listener) => listener());
+  const found = coversPages(document, document.body, pages);
+  const next = new Set(pages.filter((_, index) => found[index]).map((layer) => layer.tab));
+  if (next.size === covered.size && [...next].every((tab) => covered.has(tab))) {
+    return;
   }
+  const now = performance.now();
+  next.forEach((tab) => (covered.has(tab) ? undefined : coveredAt.set(tab, now)));
+  [...coveredAt.keys()].forEach((tab) => (next.has(tab) ? undefined : coveredAt.delete(tab)));
+  covered = next;
+  coverListeners.forEach((listener) => listener());
 }
 
 /** A drawn element that may be part of a layer over the page, as the region reporter reads it from the DOM. */
@@ -154,12 +209,9 @@ export function alphaOf(color: string): number {
 
 const MEDIA = new Set(["IMG", "SVG", "CANVAS", "VIDEO", "INPUT", "TEXTAREA"]);
 
-/** Every drawn element that could be a layer over the page: what {@link coversPage} walks, with what each paints. */
+/** Every drawn element that could be a layer over the page: what {@link coversPages} walks, with what each paints. */
 function candidatesNow(): LayerCandidate[] {
-  const body = document.body;
-  const portals = [...body.children].filter((el) => el.id !== "root" && !["SCRIPT", "STYLE", "LINK"].includes(el.tagName));
-  const found = [...portals.flatMap((el) => [el, ...el.querySelectorAll("*")]), ...document.querySelectorAll(LAYER_SELECTOR)];
-  return found.slice(0, 600).flatMap((el) => {
+  return layerElements(document, document.body).flatMap((el) => {
     const rect = rectOf(el);
     if (rect.width <= 0 || rect.height <= 0 || !isDrawn(el)) {
       return [];
@@ -217,7 +269,8 @@ function watchRegions(): () => void {
       (error) => logLine("warn", `layered regions: ${error instanceof Error ? error.message : String(error)}`),
     );
   };
-  const measure = () => regionsFrom(layeredActive() ? candidatesNow() : [], page);
+  // The layered page has one slot: with several pages on screen it is the first one's.
+  const measure = () => regionsFrom(layeredActive() ? candidatesNow() : [], pages[0] ?? null);
   const later = () => {
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(() => {
