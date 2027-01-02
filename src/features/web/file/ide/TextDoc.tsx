@@ -8,7 +8,6 @@ import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import { formatAge } from "../../../../shared/lib/ux/time";
 import type { NasFileEntry, NasFileView, NasFsChanged, NasGitHunk } from "../../../../types/nas";
-import { Segmented } from "../../../../shared/ui/Segmented";
 import type { EditorHandle } from "../editor";
 import { byWords, comparisonOf, openDoc, type Change } from "../doc";
 import type { Surface } from "../dispatch";
@@ -372,7 +371,12 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
     ) : null;
 
   const extra: ActionList = [
-    ...(previews && !diffing ? [{ id: "doc.view", label: rendered ? "Show code" : "Show rendered", icon: rendered ? ("code" as const) : ("eye" as const), run: () => showView(rendered ? "edit" : "view") }] : []),
+    ...(previews && !diffing
+      ? [
+          { id: "doc.view.rendered", label: "Rendered", icon: "eye" as const, selected: rendered, run: () => showView("view") },
+          { id: "doc.view.code", label: "Code", icon: "code" as const, selected: !rendered, run: () => showView("edit") },
+        ]
+      : []),
     ...(rendered
       ? []
       : [
@@ -386,11 +390,10 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
   ];
   const stamp = useRef(0);
   const source = useMemo(() => textSource(entry, snapshot, (stamp.current += 1)), [entry, snapshot]);
-  const viewSwitch = previews && !diffing ? <Segmented size="sm" label="View" value={view} onChange={showView} options={[{ value: "view", label: "Rendered" }, { value: "edit", label: "Code" }]} /> : undefined;
 
   return (
     <>
-      <Header path={path} entry={entry} status={status} facts={bytesLabel(entry.size)} extra={extra} lead={viewSwitch} />
+      <Header path={path} entry={entry} status={status} facts={bytesLabel(entry.size)} extra={extra} />
       {banner}
       {diffing ? (
         <div className="flex flex-none items-center gap-3 border-b border-rule px-4 py-1.5 text-[12.5px] text-ink-muted">

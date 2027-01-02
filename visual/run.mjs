@@ -1019,7 +1019,8 @@ function fileTabJobs() {
   const twice = (role, suffix) => ({ eval: `(() => { const el = document.querySelector('[role=${role}][data-path$="${suffix}"]'); for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })); })(); 0` });
   const go = (suffix) => twice("treeitem", suffix);
   const look = (suffix) => twice("option", suffix);
-  const pressRadio = (label) => ({ eval: `[...document.querySelectorAll("[role=radio]")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
+  // Turns the shown file to its rendered form or its text, from the header's menu.
+  const pressRadio = (label) => ({ eval: `(async () => { document.querySelector('button[aria-label="File menu"]')?.click(); await new Promise((r) => setTimeout(r, 350)); [...document.querySelectorAll("[role=menu] button.menu-item")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); })(); 0` });
   const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
   const key = (k, mods = {}) => ({ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(mods)} })); 0` });
@@ -1055,6 +1056,9 @@ function fileTabJobs() {
     job("file-menu", [...inSrc, { eval: `document.querySelector("button[aria-label='File menu']").click(); 0` }, { wait: 500 }]),
     job("enter-folder", [...project, go("/src"), wait]),
     job("file-menu", [...inSrc, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
+    job("view-menu", [open("dadi-notes.md"), wait, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }]),
+    job("view-menu-narrow", [open("dadi-notes.md"), wait, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }], { width: 820, height: 700 }),
+    job("view-menu-wide", [open("dadi-notes.md"), wait, { eval: `document.querySelector('button[aria-label="File menu"]')?.click(); 0` }, { wait: 500 }], { width: 1920, height: 1200 }),
     job("look-around", [...project, look("/src"), wait, look("/src/components"), wait]),
     job("look-file", [...project, look("/src"), wait, look("/src/App.tsx"), wait]),
     job("return-home", [...project, go("/src"), wait, look("/src/App.tsx"), wait, { eval: `document.querySelector("[role=listitem][data-open]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })); 0` }, wait]),

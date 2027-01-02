@@ -29,8 +29,6 @@ export type HeaderProps = {
   facts?: ReactNode;
   /** The shown document's own entries of the ellipsis menu, above the common ones. */
   extra?: ActionList;
-  /** A control of the shown document that leads the right side and never gives way: the switch between a file's rendered form and its text. */
-  lead?: ReactNode;
 };
 
 /** The branch as the header says it, and the whole of it for its tooltip. */
@@ -53,7 +51,7 @@ export function branchWords(git: GitIndex): { short: string; tip: string } {
  * rest, where you are (each folder in it goes there; pressed anywhere else, or on ⌘⇧P, the bar is typed in and finds files and folders, those near this one first); at the right the switch between a file's two views where it has them, what the file is
  * doing or the quiet facts of what is shown, the branch (a press shows what it stands for, `git/BranchPanel.tsx`), the ellipsis menu and, last, the X that closes the tab. In a narrow tab the facts give way first, then the branch.
  */
-export function Header({ path, entry, status, facts, extra = [], lead }: HeaderProps) {
+export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) {
   const { session, actionsFor, naming, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const renaming = session.naming?.kind === "rename" && session.naming.at === "header" && session.naming.entry.path === path ? session.naming.entry : null;
@@ -152,7 +150,6 @@ export function Header({ path, entry, status, facts, extra = [], lead }: HeaderP
         )}
       </StageDisplay>
       <StageRight>
-        {lead === undefined ? null : <span className="flex flex-none items-center px-1">{lead}</span>}
         {status === undefined ? <span className="file-head__facts">{facts}</span> : <span className="file-head__status">{status}</span>}
         {branch === null ? null : (
           <button
