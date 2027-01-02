@@ -227,9 +227,212 @@ pub fn set_desktop_capture_handler(handler: impl Fn(DesktopCaptureRequest) + Sen
   let _ = DESKTOP_CAPTURE_HANDLER.set(Box::new(handler));
 }
 
+// Thaali vendor change 13 (vendor/README.md): a permission request the application answers later.
+
+/// What the application says to a held [`PermissionAsk`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PermissionAnswer {
+  /// The page gets what it asked for. Chromium keeps the answer for the origin.
+  Allow,
+  /// The page is refused. Chromium keeps the answer for the origin.
+  Deny,
+  /// The page is refused this once and nothing is kept (the person looked away, the page moved on).
+  Dismiss,
+}
+
+enum HeldAsk {
+  Media { callback: MediaAccessCallback, requested: u32, host: Option<BrowserHost>, origin: String },
+  Prompt { callback: PermissionPromptCallback },
+}
+
+impl HeldAsk {
+  /// Answers CEF. UI thread only.
+  fn resolve(self, answer: PermissionAnswer) {
+    match self {
+      HeldAsk::Media { callback, requested, host, origin } => {
+        if answer == PermissionAnswer::Allow {
+          allow_content_settings(host.as_ref(), Some(&CefString::from(origin.as_str())), &media_content_settings(requested));
+          callback.cont(requested);
+        } else {
+          callback.cont(0);
+        }
+      }
+      HeldAsk::Prompt { callback } => callback.cont(match answer {
+        PermissionAnswer::Allow => PermissionRequestResult::ACCEPT,
+        PermissionAnswer::Deny => PermissionRequestResult::DENY,
+        PermissionAnswer::Dismiss => PermissionRequestResult::DISMISS,
+      }),
+    }
+  }
+}
+
+/// A page's permission request, held open until the application answers it: the page's promise stays pending, and
+/// resolves in place when [`Self::answer`] is called. Dropped unanswered, it is dismissed.
+///
+/// BRIDGE: upstream's `on_permission_request` must answer at once, so an application that asks the person can only
+/// refuse and have the page ask again. The application registers one handler here. Delete with the vendor.
+pub struct PermissionAsk {
+  /// The label of the webview whose page asked.
+  pub label: String,
+  /// The origin that asked, as CEF names it (a frame's own origin when a frame asked).
+  pub origin: String,
+  /// What it asked for, one name per permission: the lower-cased `PermissionKind` (`microphone`, `camera`,
+  /// `geolocation`, `notifications`, `clipboardread`, `windowmanagement`, ...) and, for what Tauri has no kind for,
+  /// `keyboardlock`, `storageaccess`, `identityprovider`, `idledetection`, `localnetwork`, `protocolhandler`,
+  /// `webappinstall`, `xr`, `handtracking`, `diskquota`, else `other`.
+  pub permissions: Vec<String>,
+  /// CEF's id of the prompt, for the dismissal handler; none for a camera or microphone request, which CEF never dismisses itself.
+  pub prompt: Option<u64>,
+  held: Option<HeldAsk>,
+}
+
+// SAFETY: the callbacks are only used through `answer` and `drop`, which post the call to CEF's UI thread.
+unsafe impl Send for PermissionAsk {}
+
+wrap_task! {
+  struct AnswerAskTask {
+    held: Arc<std::sync::Mutex<Option<HeldAsk>>>,
+    answer: PermissionAnswer,
+  }
+
+  impl Task {
+    fn execute(&self) {
+      if let Some(held) = self.held.lock().unwrap_or_else(|e| e.into_inner()).take() {
+        held.resolve(self.answer);
+      }
+    }
+  }
+}
+
+impl PermissionAsk {
+  /// Answers the page. May be called from any thread.
+  pub fn answer(mut self, answer: PermissionAnswer) {
+    self.send(answer);
+  }
+
+  fn send(&mut self, answer: PermissionAnswer) {
+    if let Some(held) = self.held.take() {
+      let mut task = AnswerAskTask::new(Arc::new(std::sync::Mutex::new(Some(held))), answer);
+      cef::post_task(cef::sys::cef_thread_id_t::TID_UI.into(), Some(&mut task));
+    }
+  }
+}
+
+impl Drop for PermissionAsk {
+  fn drop(&mut self) {
+    self.send(PermissionAnswer::Dismiss);
+  }
+}
+
+struct PermissionAskHandlers {
+  owns: Box<dyn Fn(&str) -> bool + Send + Sync>,
+  ask: Box<dyn Fn(PermissionAsk) + Send + Sync>,
+  gone: Box<dyn Fn(&str, u64) + Send + Sync>,
+}
+
+static PERMISSION_ASK: std::sync::OnceLock<PermissionAskHandlers> = std::sync::OnceLock::new();
+
+/// Registers the application's handler for permission requests; later calls are ignored.
+///
+/// Every request made in a webview whose label `owns` accepts (its own browser, never a popup it opened) goes to `ask`
+/// as a [`PermissionAsk`] and to nothing else: the webview's `on_permission_request` handler is not consulted and
+/// Chrome's prompt is not shown. `gone` is told the label and prompt id of a held request CEF gave up on (the page
+/// navigated or closed) so the application can stop asking. Screen sharing still goes to
+/// [`set_desktop_capture_handler`]. Both run on CEF's UI thread and must return promptly.
+pub fn set_permission_ask_handler(
+  owns: impl Fn(&str) -> bool + Send + Sync + 'static,
+  ask: impl Fn(PermissionAsk) + Send + Sync + 'static,
+  gone: impl Fn(&str, u64) + Send + Sync + 'static,
+) {
+  let _ = PERMISSION_ASK.set(PermissionAskHandlers { owns: Box::new(owns), ask: Box::new(ask), gone: Box::new(gone) });
+}
+
+/// What [`PermissionAsk::permissions`] calls one `cef_permission_request_types_t` value.
+fn permission_name(permission: u32) -> String {
+  const EXTRA: &[(PermissionType, &str)] = &[
+    (PermissionType::CEF_PERMISSION_TYPE_KEYBOARD_LOCK, "keyboardlock"),
+    (PermissionType::CEF_PERMISSION_TYPE_STORAGE_ACCESS, "storageaccess"),
+    (PermissionType::CEF_PERMISSION_TYPE_TOP_LEVEL_STORAGE_ACCESS, "storageaccess"),
+    (PermissionType::CEF_PERMISSION_TYPE_IDENTITY_PROVIDER, "identityprovider"),
+    (PermissionType::CEF_PERMISSION_TYPE_IDLE_DETECTION, "idledetection"),
+    (PermissionType::CEF_PERMISSION_TYPE_LOCAL_NETWORK, "localnetwork"),
+    (PermissionType::CEF_PERMISSION_TYPE_LOCAL_NETWORK_ACCESS_DEPRECATED, "localnetwork"),
+    (PermissionType::CEF_PERMISSION_TYPE_LOOPBACK_NETWORK, "localnetwork"),
+    (PermissionType::CEF_PERMISSION_TYPE_REGISTER_PROTOCOL_HANDLER, "protocolhandler"),
+    (PermissionType::CEF_PERMISSION_TYPE_WEB_APP_INSTALLATION, "webappinstall"),
+    (PermissionType::CEF_PERMISSION_TYPE_AR_SESSION, "xr"),
+    (PermissionType::CEF_PERMISSION_TYPE_VR_SESSION, "xr"),
+    (PermissionType::CEF_PERMISSION_TYPE_HAND_TRACKING, "handtracking"),
+    (PermissionType::CEF_PERMISSION_TYPE_DISK_QUOTA, "diskquota"),
+  ];
+  match permission_kind(permission) {
+    PermissionKind::Other => EXTRA.iter().find(|(kind, _)| *kind as u32 == permission).map_or("other", |(_, name)| name).to_string(),
+    kind => kind_name(kind),
+  }
+}
+
+fn kind_name(kind: PermissionKind) -> String {
+  format!("{kind:?}").to_lowercase()
+}
+
+/// The names of the permissions set in `requested`, each once, in bit order.
+fn permission_names(requested: u32, name: impl Fn(u32) -> String) -> Vec<String> {
+  let mut names: Vec<String> = Vec::new();
+  for permission in requested_permissions(requested) {
+    let name = name(permission);
+    if !names.contains(&name) {
+      names.push(name);
+    }
+  }
+  names
+}
+
+/// The content settings behind a permission name of [`PermissionAsk::permissions`]; empty for one Chromium keeps no
+/// per-origin answer for.
+fn content_settings_of(name: &str) -> &'static [ContentSettingTypes] {
+  match name {
+    "microphone" => &[ContentSettingTypes::MEDIASTREAM_MIC],
+    "camera" => &[ContentSettingTypes::MEDIASTREAM_CAMERA, ContentSettingTypes::CAMERA_PAN_TILT_ZOOM],
+    "geolocation" => &[ContentSettingTypes::GEOLOCATION],
+    "notifications" => &[ContentSettingTypes::NOTIFICATIONS],
+    "clipboardread" => &[ContentSettingTypes::CLIPBOARD_READ_WRITE],
+    "midi" => &[ContentSettingTypes::MIDI_SYSEX],
+    "sensors" => &[ContentSettingTypes::SENSORS],
+    "localfonts" => &[ContentSettingTypes::LOCAL_FONTS],
+    "windowmanagement" => &[ContentSettingTypes::WINDOW_MANAGEMENT],
+    "automaticdownloads" => &[ContentSettingTypes::AUTOMATIC_DOWNLOADS],
+    "idledetection" => &[ContentSettingTypes::IDLE_DETECTION],
+    "keyboardlock" => &[ContentSettingTypes::KEYBOARD_LOCK],
+    "pointerlock" => &[ContentSettingTypes::POINTER_LOCK],
+    _ => &[],
+  }
+}
+
+/// Makes Chromium's stored answer for `origin` and the permission `name` the application's: allowed, blocked, or
+/// (`None`) forgotten, so the page is asked again. `browser` is any browser of the profile. Any thread.
+///
+/// Chromium keeps its own per-origin answer for a prompt it has once answered and never asks again, so an application
+/// that keeps the answers itself (and lets the person forget one) has to bring Chromium's copy in line.
+pub fn set_permission_setting(browser: &Browser, origin: &str, name: &str, allowed: Option<bool>) {
+  let Some(context) = browser.host().and_then(|host| host.request_context()) else {
+    return;
+  };
+  let url = CefString::from(origin);
+  let value = match allowed {
+    Some(true) => ContentSettingValues::ALLOW,
+    Some(false) => ContentSettingValues::BLOCK,
+    None => ContentSettingValues::DEFAULT,
+  };
+  for setting in content_settings_of(name) {
+    context.set_content_setting(Some(&url), Some(&url), *setting, value);
+  }
+}
+
 wrap_permission_handler! {
   pub struct TauriCefPermissionHandler {
     permission_request_handler: Option<Arc<PermissionRequestHandler>>,
+    // Thaali vendor change 13: the webview's label; none for a popup it opened.
+    label: Option<String>,
   }
 
   impl PermissionHandler {
@@ -250,6 +453,25 @@ wrap_permission_handler! {
             wants_audio: requested_permissions & DESKTOP_AUDIO_CAPTURE != 0,
             callback: (*callback).clone(),
             requested: requested_permissions,
+          });
+          return 1;
+        }
+      }
+
+      // Thaali vendor change 13: the application holds the request and answers when the person has.
+      if let (Some((handlers, label)), Some(callback)) = (self.asked(), callback.as_ref()) {
+        if !grants_desktop_capture(requested_permissions) {
+          (handlers.ask)(PermissionAsk {
+            label: label.to_string(),
+            origin: requesting_origin.map(|o| o.to_string()).unwrap_or_default(),
+            permissions: permission_names(requested_permissions, |p| kind_name(media_permission_kind(p))),
+            prompt: None,
+            held: Some(HeldAsk::Media {
+              callback: (*callback).clone(),
+              requested: requested_permissions,
+              host: host.clone(),
+              origin: requesting_origin.map(|o| o.to_string()).unwrap_or_default(),
+            }),
           });
           return 1;
         }
@@ -328,6 +550,18 @@ wrap_permission_handler! {
       requested_permissions: u32,
       callback: Option<&mut PermissionPromptCallback>,
     ) -> ::std::os::raw::c_int {
+      // Thaali vendor change 13: the application holds the request and answers when the person has.
+      if let (Some((handlers, label)), Some(callback)) = (self.asked(), callback.as_ref()) {
+        (handlers.ask)(PermissionAsk {
+          label: label.to_string(),
+          origin: _requesting_origin.map(|o| o.to_string()).unwrap_or_default(),
+          permissions: permission_names(requested_permissions, permission_name),
+          prompt: Some(_prompt_id),
+          held: Some(HeldAsk::Prompt { callback: (*callback).clone() }),
+        });
+        return 1;
+      }
+
       let host = browser_host(browser);
 
       match self.decide(requested_permissions, permission_kind) {
@@ -372,10 +606,26 @@ wrap_permission_handler! {
         }
       }
     }
+
+    // Thaali vendor change 13: CEF gave up on a held prompt (the page navigated or closed).
+    fn on_dismiss_permission_prompt(&self, _browser: Option<&mut Browser>, prompt_id: u64, result: PermissionRequestResult) {
+      if result == PermissionRequestResult::IGNORE {
+        if let Some((handlers, label)) = self.asked() {
+          (handlers.gone)(label, prompt_id);
+        }
+      }
+    }
   }
 }
 
 impl TauriCefPermissionHandler {
+  /// The application's ask handlers and this webview's label, when the application answers for this webview.
+  fn asked(&self) -> Option<(&'static PermissionAskHandlers, &str)> {
+    let handlers = PERMISSION_ASK.get()?;
+    let label = self.label.as_deref()?;
+    (handlers.owns)(label).then_some((handlers, label))
+  }
+
   /// Asks the application about every type set in `requested` and combines the
   /// answers, as [`AppDecision`] describes.
   ///

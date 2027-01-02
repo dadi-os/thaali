@@ -1,6 +1,8 @@
 mod browser;
 mod display;
+mod extensions;
 mod page_menu;
+mod permission;
 mod warm;
 mod overlay;
 mod snapshots;
@@ -104,6 +106,12 @@ fn ui_links<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
     tauri::plugin::Builder::<R>::new("ui-links").initialization_script(include_str!("ui_links.js")).build()
 }
 
+/// Sets the engine's own `Notification` aside in the pages of the browser before the notification plugin replaces it (see `page_native.js`). Registered
+/// before that plugin, so its script runs first.
+fn page_native<R: tauri::Runtime>() -> tauri::plugin::TauriPlugin<R> {
+    tauri::plugin::Builder::<R>::new("page-native").initialization_script(include_str!("page_native.js")).build()
+}
+
 /// Counts hide and show changes so a pending recycle can tell it is stale.
 #[derive(Default)]
 struct HideCycle(AtomicU64);
@@ -130,6 +138,7 @@ pub fn run() {
         .plugin(ui_links())
         .plugin(tauri_plugin_os::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(page_native())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
@@ -143,6 +152,7 @@ pub fn run() {
         .manage(overlay::OverlayState::default())
         .manage(display::DisplayState::default())
         .manage(page_menu::PageMenuState::default())
+        .manage(permission::PermissionState::default())
         .manage(default_browser::PendingLinks::default())
         .invoke_handler(tauri::generate_handler![
             net::mesh_start,
@@ -182,6 +192,9 @@ pub fn run() {
             browser::browser_permissions,
             browser::browser_set_muted,
             display::browser_display_answer,
+            permission::browser_permission_answer,
+            extensions::browser_extensions,
+            extensions::browser_extension_remove,
             page_menu::browser_page_menu_answer,
             overlay::overlay_open,
             overlay::overlay_surface,
@@ -228,6 +241,7 @@ pub fn run() {
             default_browser::deliver(app.handle(), std::env::args().skip(1).collect());
             display::install(app.handle());
             page_menu::install(app.handle());
+            permission::install(app.handle());
             browser::watch_focus(app.handle());
             // Sign-in sync: push the workspaces that changed every few minutes.
             let handle = app.handle().clone();

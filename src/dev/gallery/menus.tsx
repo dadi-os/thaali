@@ -148,6 +148,7 @@ const localPageRows: ActionList = [
   { id: "fill", label: "Fill from Chaavi", icon: "key", shortcut: "mod+\\", run: noop },
   { id: "print", label: "Print", icon: "download", run: noop },
   { id: "site-permissions", label: "Site permissions", icon: "shield", run: noop },
+  { id: "extensions", label: "Extensions", icon: "puzzle", run: noop },
 ];
 const defaultBrowser: ActionList = ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: noop }];
 

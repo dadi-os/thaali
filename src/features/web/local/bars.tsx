@@ -5,13 +5,40 @@ const WORDS: Record<string, string> = {
   microphone: "use your microphone",
   geolocation: "know your location",
   notifications: "show notifications",
-  clipboard: "read your clipboard",
+  clipboardread: "read your clipboard",
   displaycapture: "share your screen",
+  windowmanagement: "see all your screens",
+  keyboardlock: "take every key you press",
+  pointerlock: "hold your pointer",
+  midi: "use your MIDI devices",
+  sensors: "use motion sensors",
+  localfonts: "see your fonts",
+  automaticdownloads: "download several files",
+  filesystemaccess: "change files you choose",
+  mediakeysystemaccess: "play protected video",
+  idledetection: "know when you are away",
+  storageaccess: "use its cookies here",
+  identityprovider: "sign you in",
+  localnetwork: "reach devices on your network",
+  protocolhandler: "open its own kind of link",
 };
 
 /** What the page wants, in words. A permission this build has no wording for is named as it came. */
 export function permissionWords(permission: string): string {
   return WORDS[permission] ?? `use ${permission}`;
+}
+
+/** Everything one request asks for, as one phrase: "use your camera and microphone", "know your location and show notifications". */
+export function requestWords(permissions: string[]): string {
+  const call = permissions.includes("camera") && permissions.includes("microphone");
+  const words = [...(call ? ["use your camera and microphone"] : []), ...permissions.filter((name) => !call || (name !== "camera" && name !== "microphone")).map(permissionWords)];
+  return words.length <= 1 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words[words.length - 1]}`;
+}
+
+/** Where the operating system's own switch for a device is, for when it refuses the app what a page was allowed. */
+export function systemRefusal(permission: string): { title: string; body: string } {
+  const device = permission === "camera" ? "camera" : "microphone";
+  return { title: `Dadi may not use the ${device}`, body: `Allow Dadi under System Settings, Privacy & Security, ${device === "camera" ? "Camera" : "Microphone"}, then ask the page again.` };
 }
 
 /** A page script that counts the visible matches of `query`, ignoring case. The count is of text in the document, the same text `window.find` walks. */

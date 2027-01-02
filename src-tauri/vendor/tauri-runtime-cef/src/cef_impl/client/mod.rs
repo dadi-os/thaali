@@ -301,6 +301,8 @@ wrap_with_args! {
     fn permission_handler(&self) -> Option<PermissionHandler> {
       Some(TauriCefPermissionHandler::new(
         self.handlers.permission_request_handler.clone(),
+        // Thaali vendor change 13 (vendor/README.md): a popup's requests are not the webview's own.
+        self.opener.is_none().then(|| self.label.clone()),
       ))
     }
 

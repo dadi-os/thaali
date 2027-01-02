@@ -14,6 +14,7 @@ export type OverlaySurface =
   /** The Chaavi fill list: what the vault can fill this page with, searched in its own view. */
   | { kind: "fill"; state: FillState; host: string; now: number }
   | { kind: "permissions"; workspace: string }
+  | { kind: "extensions"; workspace: string }
   | { kind: "display"; origin: string }
   /** The stack of toasts, drawn above a running page. It never takes focus. An empty stack lets the last toast leave before the view is put away. */
   | { kind: "toasts"; toasts: OverlayToast[] }

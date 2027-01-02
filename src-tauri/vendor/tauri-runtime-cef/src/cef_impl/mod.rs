@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
+// Thaali vendor change 14 (vendor/README.md).
+pub(crate) mod chrome_page;
 pub(crate) mod client;
 pub(crate) mod cookie;
 pub(crate) mod ipc;

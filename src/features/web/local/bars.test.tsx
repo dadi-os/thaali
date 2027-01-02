@@ -15,7 +15,8 @@ function mount(node: React.ReactElement): HTMLElement {
 
 describe("page bars", () => {
   it("names a permission it has no wording for as it came", () => {
-    expect(permissionWords("midi")).toBe("use midi");
+    expect(permissionWords("other")).toBe("use other");
+    expect(permissionWords("clipboardread")).toBe("read your clipboard");
     expect(countWords(null, 0)).toBe("");
     expect(countWords(0, 0)).toBe("No matches");
   });

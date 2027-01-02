@@ -1,7 +1,7 @@
 # Vendored crates (BRIDGE, to be deleted)
 
-`tauri-runtime-cef` is the published 3.0.0-alpha.8 with twelve changes. Delete the directory and the
-`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all twelve.
+`tauri-runtime-cef` is the published 3.0.0-alpha.8 with fourteen changes. Delete the directory and the
+`[patch.crates-io]` block in `../Cargo.toml` when upstream carries all fourteen.
 
 1. `cef` and `cef-dll-sys` are pinned to `=156.7.0` (CEF 156.0.31) instead of `=156.6.1`. The codec CEF build
    (magnetite-cef 156.0.31-25) is newer than 156.0.30 and `cef-dll-sys` rejects a newer archive. Evidence:
@@ -90,6 +90,33 @@
    `browser_placed().focused`, `focusedPage()` in the UI), which is how undo and the chords of a composed tab find their page.
    Without it the focused page is known only from the app's own requests and from a chord pressed in a page. Nothing of CEF's own
    focus behaviour changes: the handler only reports. `scripts/smoke/multiview.mjs` prints what it hears. Report upstream.
+13. A permission request the application answers later (`cef_impl/client/permission.rs`, its hook in `cef_impl/client/mod.rs` and the
+   exports in `lib.rs`, marked `Thaali vendor change 13`). `set_permission_ask_handler(owns, ask, gone)` registers one handler. For a
+   webview whose label `owns` accepts (its own browser, never a popup it opened), every request of both CEF entry points
+   (`on_request_media_access_permission` for the camera and the microphone, `on_show_permission_prompt` for the rest) is handed to `ask`
+   as a `PermissionAsk` that holds CEF's callback: the page's promise stays pending until `PermissionAsk::answer` (`Allow`, `Deny`, or
+   `Dismiss`, which refuses once and stores nothing), posted to CEF's UI thread, and a dropped ask is dismissed. The webview's
+   `on_permission_request` handler is not consulted for such a webview and Chrome's prompt is never shown. The ask names each permission
+   (the lower-cased `PermissionKind`, and names of its own for what Tauri lumps into `Other`: `keyboardlock`, `storageaccess`,
+   `localnetwork`, ...). `gone` is told when CEF gives up on a held prompt (`on_dismiss_permission_prompt` with `IGNORE`: the page
+   navigated or closed); CEF says nothing of the kind for a camera or microphone request. `set_permission_setting(browser, origin, name,
+   allowed)` rewrites Chromium's own stored answer (its content setting), which Chromium otherwise keeps for good after one answer.
+   Upstream's handler has to answer at once, so an application that asks the person could only refuse and have the page ask again after
+   a reload; a refusal through the prompt path was also stored by Chromium as a block, so the later allow never took. Screen sharing is
+   untouched (change 3). Used by `src-tauri/src/permission.rs`. Removing this change means deleting that file (and its `.manage`,
+   `install`, command and permission entry), `BrowserEvent::Permission`, `PermissionEnded`, `PermissionRefused` and the React path
+   (`answerPermission`, the `asks` of `features/web/local/store.ts`). Verified on macOS (Alloy style views) only. Propose upstream.
+
+14. One question put to one of Chromium's own pages (`cef_impl/chrome_page.rs`, exported from `lib.rs`, marked `Thaali vendor change
+   14`). `chrome_page_eval(profile, url, script, done)` opens `url` in a Chrome style browser of its own in the profile of the browser
+   given, takes its window off screen in the turn that made it, evaluates `script` once the page has loaded (a promise is awaited, with
+   a user gesture), gives `done` the value as JSON text or the reason there is none (it threw, the page did not load, it closed first,
+   15 s passed), and closes the browser. CEF removed its extension API, and `chrome://extensions` (and an extension's own pages) open
+   only in a Chrome style browser, which no webview of this runtime is on macOS (a browser with a native parent is Alloy style there:
+   "Navigation to chrome://extensions/ is blocked in Alloy-style browser"). Used by `src-tauri/src/extensions.rs` to list a profile's
+   extensions and to have one remove itself. Verified on macOS: no window is on screen during or after a call. On Windows and Linux the
+   hiding is unverified and a Chromium window may show until the answer is in. Removing this change means deleting that file (its
+   commands and permission entries) and `ExtensionsPanel.tsx` with its overlay surface and menu entries.
 
 ## The CEF binary
 

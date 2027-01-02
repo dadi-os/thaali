@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
-use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, PermissionKind, PermissionResponse, WebviewBuilder};
+use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, WebviewBuilder};
 use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Rect, State, Webview, WebviewUrl};
 
 use crate::logutil;
@@ -372,8 +372,8 @@ pub struct BrowserState {
     slots: Mutex<HashMap<String, (u64, PageRect)>>,
     /// The page whose view last took the keyboard, until the app's own view takes it back.
     focused: Mutex<Option<String>>,
-    /// (workspace, origin, permission name) -> allowed, kept in `permissions.json` beside the profiles. Absent means the page is refused and React is told.
-    permissions: Mutex<HashMap<(String, String, String), bool>>,
+    /// (workspace, origin, permission name) -> allowed, kept in `permissions.json` beside the profiles. Absent means the person is asked (`permission.rs`).
+    pub(crate) permissions: Mutex<HashMap<(String, String, String), bool>>,
     /// The address each lit tab is on, for the origin a permission request is about.
     urls: Mutex<HashMap<String, String>>,
     /// Logins captured on submit and not yet saved, by tab. Never logged, never sent to React.
@@ -427,6 +427,21 @@ impl BrowserState {
 
     fn wanted(&self, tab: &str) -> bool {
         self.want.lock().unwrap().tabs.iter().any(|wanted| wanted == tab)
+    }
+
+    /// The tab shown by the view labelled `view`.
+    pub(crate) fn tab_of(&self, view: &str) -> Option<String> {
+        tab_of_view(&self.pages.lock().unwrap_or_else(|e| e.into_inner()), view)
+    }
+
+    /// The workspace whose profile `tab`'s page runs in, while the tab is lit.
+    pub(crate) fn workspace_of(&self, tab: &str) -> Option<String> {
+        self.lit.lock().unwrap().get(tab).map(|lit| lit.workspace.clone())
+    }
+
+    /// The address `tab`'s page is on.
+    pub(crate) fn url_of(&self, tab: &str) -> Option<String> {
+        self.urls.lock().unwrap().get(tab).cloned()
     }
 
     /// Whether the newest request gave `tab` the keyboard.
@@ -497,7 +512,13 @@ pub enum BrowserEvent {
     /// A page asked for a new window (window.open, target=_blank): React adopts it as a tab. `background`: no press asked for it, so the tab opens without being shown.
     Popup { opener: String, url: String, background: bool },
     Download { tab: String, url: String, state: String, path: Option<String> },
-    Permission { tab: String, workspace: String, origin: String, permission: String },
+    /// A page asked for `permissions` (`microphone`, `camera`, `geolocation`, `notifications`, `clipboardread`, ...) and is waiting; answered with
+    /// `browser_permission_answer`. `origin` is the site of the tab's page, which the answer is kept for.
+    Permission { id: u64, tab: String, workspace: String, origin: String, permissions: Vec<String> },
+    /// The page moved on from the permission request it was waiting on.
+    PermissionEnded { id: u64, tab: String },
+    /// The page was allowed `permission` (`microphone` or `camera`) but the operating system refuses it to the app, so the page was refused.
+    PermissionRefused { tab: String, permission: String },
     /// A page submitted a login and then moved on (it navigated to a page with no password field, or its form went away). Only the site, the username and whether
     /// it was a password change (`change`: the password is the new one) are told; React decides whether Chaavi holds it already. The password stays in this
     /// process until saved, compared or dropped.
@@ -571,10 +592,6 @@ fn emit(app: &AppHandle, event: BrowserEvent) {
     if let Err(e) = app.emit("browser-event", event) {
         logutil::emit("error", format!("browser event: {e}"));
     }
-}
-
-fn permission_name(kind: &PermissionKind) -> String {
-    format!("{kind:?}").to_lowercase()
 }
 
 /// One line of flash diagnostics (`view_flash`): every native view that is created, shown, hidden, moved or left alone, so a flicker can be matched to what caused it.
@@ -690,9 +707,9 @@ impl TabId {
 pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, rect: PageRect) -> Result<(Webview, TabId), String> {
     let window = app.get_window("main").ok_or("engine_failed: the main window is missing")?;
     let tabid = TabId::default();
-    let (a_state, a_title, a_load, a_new, a_dl, a_perm) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
-    let (t_nav, t_title, t_load, t_new, t_dl, t_perm) = (tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone());
-    let ws_perm = workspace.to_string();
+    let (a_state, a_title, a_load, a_new, a_dl) = (app.clone(), app.clone(), app.clone(), app.clone(), app.clone());
+    let (t_nav, t_title, t_load, t_new, t_dl) = (tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone(), tabid.clone());
+    let ws_nav = workspace.to_string();
     let ws_load = workspace.to_string();
     let blank = "about:blank".parse::<tauri::Url>().map_err(|e| e.to_string())?;
     let view = label.clone();
@@ -709,6 +726,10 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
             if let Some(tab) = t_nav.live() {
                 if let Some(from) = note_navigation(&mut NAVIGATING.lock().unwrap_or_else(|e| e.into_inner()), &tab, u.as_str()) {
                     logutil::emit_with("info", &format!("nav_redirect tab={tab} from={from} to={u}"), Some("nav_redirect"));
+                }
+                // Before the page runs: the engine's own permission answers for the site it is going to are the kept ones.
+                if let Ok(view) = page(&a_state, &tab) {
+                    crate::permission::sync_site(&a_state, &view, &ws_nav, u.as_str());
                 }
                 emit(&a_state, BrowserEvent::State { tab, url: Some(u.to_string()), title: None, loading: None, can_back: None, can_forward: None, favicon: None });
             }
@@ -740,6 +761,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
             }
             let Some(tab) = t_load.live() else { return };
             let loading = payload.event() == PageLoadEvent::Started;
+            if loading {
+                crate::permission::forget_tab(&a_load, &tab);
+            }
             if !loading {
                 NAVIGATING.lock().unwrap_or_else(|e| e.into_inner()).retain(|(t, _)| *t != tab);
                 // A page that finished loading without reporting a paint (an empty page, a document the paint observer cannot see) is as drawn as it will be.
@@ -817,20 +841,6 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
                 _ => {}
             }
             true
-        })
-        .on_permission_request(move |_, kind| {
-            let Some(tab) = t_perm.get() else { return PermissionResponse::Deny };
-            let name = permission_name(&kind);
-            let origin = a_perm.state::<BrowserState>().urls.lock().unwrap().get(&tab).and_then(|u| u.parse::<tauri::Url>().ok()).map(|u| u.origin().ascii_serialization()).unwrap_or_default();
-            let allowed = a_perm.state::<BrowserState>().permissions.lock().unwrap().get(&(ws_perm.clone(), origin.clone(), name.clone())).copied();
-            match allowed {
-                Some(true) => PermissionResponse::Allow,
-                Some(false) => PermissionResponse::Deny,
-                None => {
-                    emit(&a_perm, BrowserEvent::Permission { tab, workspace: ws_perm.clone(), origin, permission: name });
-                    PermissionResponse::Deny
-                }
-            }
         });
     // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
     let binding = format!("__dadi{}", &uuid_like());
@@ -842,8 +852,9 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
         .replace("__CHORDS__", &chords)
         .replace("__NONCE__", &serde_json::to_string(&nonce).map_err(|e| e.to_string())?)
         .replace("__UNDO__", &serde_json::to_string(&undo_event).map_err(|e| e.to_string())?);
-    let script = format!("{}\n{}\n{}\n{}\n{}", include_str!("login_capture.js"), include_str!("form_watch.js"), include_str!("links.js"), include_str!("paint.js"), keys).replace("__LOGIN_FORM__", crate::chaavi_fill::LOGIN_FORM);
+    let script = format!("{}\n{}\n{}\n{}\n{}\n{}", include_str!("page_native_restore.js"), include_str!("login_capture.js"), include_str!("form_watch.js"), include_str!("links.js"), include_str!("paint.js"), keys).replace("__LOGIN_FORM__", crate::chaavi_fill::LOGIN_FORM);
     builder = builder.initialization_script(script.replace("__BINDING__", &serde_json::to_string(&binding).map_err(|e| e.to_string())?));
+    builder = builder.initialization_script_for_all_frames(include_str!("page_media.js"));
     let created = window.add_child(builder).map_err(|e| format!("engine_failed: create a page for workspace {workspace}: {e}"))?;
     app.state::<BrowserState>().undo_events.lock().unwrap().insert(created.label().to_string(), undo_event);
     crate::chaavi_fill::watch_logins(app, &created, &tabid, &binding, &nonce).await;
@@ -1083,6 +1094,30 @@ pub(crate) fn note_focus(app: &AppHandle, tab: &str, always: bool) {
     }
 }
 
+/// Tells every page but `keep` that it no longer has the keyboard. On Linux a page's view is a window of its own and the engine does not tell its document
+/// when the keyboard goes to another view, so several pages (and a page left for the app's own UI) each went on believing they had focus: no `blur`, and
+/// `document.hasFocus()` true in all of them. Elsewhere the window system says so itself and this does nothing.
+#[cfg(target_os = "linux")]
+fn release_focus(app: &AppHandle, keep: Option<&str>) {
+    use tauri_runtime_cef::WebviewCefExt;
+    let others: Vec<String> = app.state::<BrowserState>().pages.lock().unwrap_or_else(|e| e.into_inner()).keys().filter(|tab| Some(tab.as_str()) != keep).cloned().collect();
+    for tab in others {
+        let Some(view) = webview(app, &tab) else { continue };
+        let sent = view.with_cef_webview(|w| {
+            use tauri_runtime_cef::cef::{ImplBrowser, ImplBrowserHost};
+            if let Some(host) = w.browser().host() {
+                host.set_focus(0);
+            }
+        });
+        if let Err(e) = sent {
+            logutil::emit("warn", format!("release the keyboard from tab {tab}: {e}"));
+        }
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn release_focus(_app: &AppHandle, _keep: Option<&str>) {}
+
 /// Hears from the runtime which view took the keyboard (vendor change 12): a page's is told to React, and the app's own ends the page's hold.
 pub fn watch_focus(app: &AppHandle) {
     let handle = app.clone();
@@ -1090,10 +1125,12 @@ pub fn watch_focus(app: &AppHandle) {
         let state = handle.state::<BrowserState>();
         if view == "main" {
             *state.focused.lock().unwrap_or_else(|e| e.into_inner()) = None;
+            release_focus(&handle, None);
             return;
         }
         let tab = tab_of_view(&state.pages.lock().unwrap_or_else(|e| e.into_inner()), view);
         if let Some(tab) = tab {
+            release_focus(&handle, Some(&tab));
             note_focus(&handle, &tab, true);
         }
     });
@@ -1412,6 +1449,7 @@ fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
         }
     }
     state.urls.lock().unwrap().remove(tab);
+    crate::permission::forget_tab(app, tab);
     state.painted.lock().unwrap().remove(tab);
     state.logins.lock().unwrap().remove(tab);
     crate::chaavi_fill::forget(tab);
@@ -1525,7 +1563,7 @@ pub fn load_permissions(app: &AppHandle) {
     }
 }
 
-fn save_permissions(app: &AppHandle, state: &BrowserState) -> Result<(), String> {
+pub(crate) fn save_permissions(app: &AppHandle, state: &BrowserState) -> Result<(), String> {
     let Some(path) = permissions_file(app) else { return Err("no data directory".into()) };
     let rows: Vec<(String, String, String, bool)> = state.permissions.lock().unwrap().iter().map(|((w, o, p), a)| (w.clone(), o.clone(), p.clone(), *a)).collect();
     let text = serde_json::to_string(&rows).map_err(|e| e.to_string())?;
@@ -1533,15 +1571,20 @@ fn save_permissions(app: &AppHandle, state: &BrowserState) -> Result<(), String>
     std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &path)).map_err(|e| format!("save permissions: {e}"))
 }
 
-/// Records the answer to a permission prompt for an origin in a workspace, or forgets it when `allowed` is absent. It applies to the next request.
+/// Records an answer for an origin in a workspace, or forgets it when `allowed` is absent (the site then asks again). It applies to the next request,
+/// in the pages that are open too.
 #[tauri::command]
 pub fn browser_set_permission(app: AppHandle, state: State<BrowserState>, workspace: String, origin: String, permission: String, allowed: Option<bool>) -> Result<(), String> {
     {
         let mut map = state.permissions.lock().unwrap();
         match allowed {
-            Some(a) => map.insert((workspace, origin, permission), a),
-            None => map.remove(&(workspace, origin, permission)),
+            Some(a) => map.insert((workspace.clone(), origin.clone(), permission), a),
+            None => map.remove(&(workspace.clone(), origin.clone(), permission)),
         };
+    }
+    // Any running page of the workspace reaches its profile; with none, the next navigation to the site applies it.
+    if let Some(view) = crate::warm::any_view(&app, &workspace) {
+        crate::permission::sync_site(&app, &view, &workspace, &origin);
     }
     save_permissions(&app, &state)
 }
@@ -1659,7 +1702,9 @@ pub(crate) fn emit_passkey_ended(app: &AppHandle, tab: &str) {
 #[tauri::command]
 pub async fn browser_focus_app(app: AppHandle) -> Result<(), String> {
     let _op = native();
-    app.get_webview("main").ok_or("no main webview")?.set_focus().map_err(|e| e.to_string())
+    app.get_webview("main").ok_or("no main webview")?.set_focus().map_err(|e| e.to_string())?;
+    release_focus(&app, None);
+    Ok(())
 }
 
 /// Mutes or unmutes everything a lit tab plays, at the browser rather than in the page.

@@ -16,9 +16,10 @@ export type LocalPage = {
 
 type Listener = () => void;
 
-/** A permission a page asked for that nothing has answered yet. */
-export type PermissionAsk = { workspace: string; origin: string; permission: string };
-let asks = new Map<string, PermissionAsk>();
+/** What a page asked for and is waiting on: the engine's id of the request, the site the answer is kept for, and each permission by name. */
+export type PermissionAsk = { id: number; workspace: string; origin: string; permissions: string[] };
+/** The requests each tab's page is waiting on, oldest first. */
+let asks = new Map<string, PermissionAsk[]>();
 
 /**
  * A passkey request a tab's page is waiting on, for the site `rpId`: a sign-in (`get`, with the credential ids the site accepts, none meaning any) or a new
@@ -97,15 +98,22 @@ export function clearOffer(tab: string): void {
   }
 }
 
-/** The question a tab's page is waiting on, if any. */
+/** The question a tab's page has waited on longest, if any: the one to ask now. */
 export function askOf(tab: string): PermissionAsk | undefined {
-  return asks.get(tab);
+  return asks.get(tab)?.[0];
 }
 
-/** Forgets a tab's question once it is answered or the page is gone. */
-export function clearAsk(tab: string): void {
-  if (asks.delete(tab)) {
+/** Forgets a tab's question once it is answered or the page has moved on; the next one it is waiting on, if any, is then the one to ask. */
+export function clearAsk(tab: string, id: number): void {
+  const waiting = asks.get(tab);
+  if (waiting?.some((ask) => ask.id === id)) {
+    const rest = waiting.filter((ask) => ask.id !== id);
     asks = new Map(asks);
+    if (rest.length === 0) {
+      asks.delete(tab);
+    } else {
+      asks.set(tab, rest);
+    }
     publish(new Map(lit));
   }
 }
@@ -301,8 +309,12 @@ export function applyBrowserEvent(event: BrowserEvent): void {
     return;
   }
   if (event.kind === "permission") {
-    asks = new Map(asks).set(event.tab, { workspace: event.workspace, origin: event.origin, permission: event.permission });
+    asks = new Map(asks).set(event.tab, [...(asks.get(event.tab) ?? []), { id: event.id, workspace: event.workspace, origin: event.origin, permissions: event.permissions }]);
     publish(new Map(lit));
+    return;
+  }
+  if (event.kind === "permission_ended") {
+    clearAsk(event.tab, event.id);
     return;
   }
   if (event.kind === "progress") {
@@ -362,6 +374,7 @@ export function shuttingOf(tab: string): Promise<unknown> | undefined {
 /** Empties the store (tests). */
 export function resetLocal(): void {
   filledFrom.clear();
+  asks = new Map();
   passkeyAsks = new Map();
   pageMenu = null;
   focused = null;

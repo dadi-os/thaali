@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { NasWebTab } from "../../../types/nas";
-import { applyBrowserEvent, litPage, markLit, resetLocal, withLocalState, withLocalTree } from "./store";
+import { applyBrowserEvent, askOf, clearAsk, litPage, markLit, resetLocal, withLocalState, withLocalTree } from "./store";
 
 const pointer = { id: "t1", workspace_id: "w", where: "local", state: "frozen", url: "https://a.test/", title: "A", loading: false, can_back: false, can_forward: false } as NasWebTab;
 const state = (patch: object) => ({ kind: "state", tab: "t1", url: null, title: null, loading: null, can_back: null, can_forward: null, favicon: null, ...patch }) as never;
@@ -43,4 +43,14 @@ describe("local tab store", () => {
     expect(second.tabs[0]).not.toBe(first.tabs[0]);
   });
 
+  it("asks what a page waits on one at a time, oldest first, and stops asking what the page moved on from", () => {
+    const ask = (id: number, permissions: string[]) => applyBrowserEvent({ kind: "permission", id, tab: "t1", workspace: "w", origin: "https://a.test", permissions });
+    ask(1, ["camera", "microphone"]);
+    ask(2, ["notifications"]);
+    expect(askOf("t1")).toMatchObject({ id: 1, permissions: ["camera", "microphone"] });
+    clearAsk("t1", 1);
+    expect(askOf("t1")?.id).toBe(2);
+    applyBrowserEvent({ kind: "permission_ended", id: 2, tab: "t1" });
+    expect(askOf("t1")).toBeUndefined();
+  });
 });

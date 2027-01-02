@@ -110,6 +110,7 @@
         { "id": "terminal.clear", "text": "Clear Terminal", "accel": "CmdOrCtrl+Alt+K" },
         { "id": "tab.fill", "text": "Fill from Chaavi…", "accel": "CmdOrCtrl+\\" },
         { "id": "site.permissions", "text": "Site Permissions…" },
+        { "id": "site.extensions", "text": "Extensions…" },
         {
           "id": "menu.searchEngine",
           "text": "Search Engine",

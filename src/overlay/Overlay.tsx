@@ -18,6 +18,7 @@ import { Sheet } from "../features/web/command/Sheet";
 import type { CommandEvent } from "../features/web/command/stage";
 import { DisplayPanel } from "../features/web/local/DisplayPanel";
 import { PermissionsPanel } from "../features/web/local/PermissionsPanel";
+import { ExtensionsPanel } from "../features/web/local/ExtensionsPanel";
 import { onOverlaySurface, placeOverlay, readOverlaySurface, sendOverlayEvent, type OverlayAction, type OverlayCard, type OverlayFrame, type OverlayRect, type OverlayShadow, type OverlaySurface } from "../shared/desktop/overlay";
 
 const asActions = (rows: OverlayAction[], id: string): ActionList =>
@@ -301,6 +302,9 @@ export function Overlay({ id }: { id: string }) {
     }
     case "permissions":
       body = <PermissionsPanel workspace={surface.workspace} />;
+      break;
+    case "extensions":
+      body = <ExtensionsPanel workspace={surface.workspace} />;
       break;
     case "idle":
       return null;

@@ -71,6 +71,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   const [failure, setFailure] = useState<string | null>(null);
   const owned = isSystemOwned(tree, tab.workspace_id);
   const [sitePermissions, setSitePermissions] = useState(false);
+  const [extensions, setExtensions] = useState(false);
   const fill = useFill(pointer.id, tab.url);
   const [isDefault, setIsDefault] = useState(true);
   const [finding, setFinding] = useState(false);
@@ -146,14 +147,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (ask === undefined) {
       return;
     }
-    engine
-      .setPermission(ask.workspace, ask.origin, ask.permission, allowed)
-      .then(() => {
-        clearAsk(pointer.id);
-        // The request already got its refusal; asking again with the answer in place is what lets the page use it.
-        return allowed ? engine.control(pointer.id, { op: "reload" }) : undefined;
-      })
-      .catch((error) => pushToast({ key: "web-permission", tone: "error", title: "Couldn’t save the answer", body: failureWords(error) }));
+    clearAsk(pointer.id, ask.id);
+    // The page is answered where it stands; only a failure to keep the answer is worth saying.
+    engine.answerPermission(ask.id, allowed).catch((error) => pushToast({ key: "web-permission", tone: "error", title: "Couldn’t save the answer", body: failureWords(error) }));
   };
   const closeFind = () => {
     setFinding(false);
@@ -393,6 +389,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     { id: "fill", label: "Fill from Chaavi", icon: "key", shortcut: "mod+\\", disabledReason: tab.state === "live" ? undefined : "The page is not open yet", run: fill.raise },
     { id: "print", label: "Print", icon: "download", run: () => void control({ op: "print" }) },
     { id: "site-permissions", label: "Site permissions", icon: "shield", run: () => setSitePermissions(true) },
+    { id: "extensions", label: "Extensions", icon: "puzzle", run: () => setExtensions(true) },
   ];
   const defaultBrowserActions: ActionList = isDefault ? [] : ["separator", { id: "default-browser", label: "Make Dadi your default browser", icon: "globe", run: makeDefault }];
   const control = (action: BrowserControl) =>
@@ -437,6 +434,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   useMenuAction("tab.forward", () => step("forward"), tab.can_forward);
   useMenuAction("tab.print", () => void control({ op: "print" }));
   useMenuAction("site.permissions", () => setSitePermissions(true));
+  useMenuAction("site.extensions", () => setExtensions(true));
   useMenuAction("tab.fill", fill.raise, tab.state === "live");
   useMenuAction("tab.updatePinned", () => void actions.updatePinned(tab), !owned && (pinUpdateCase(tab) === "update" || pinUpdateCase(tab) === "edit"));
   useMenuAction("tab.copyLink", () => void copyTabAddress(tab.url), tab.url !== "");
@@ -467,10 +465,18 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (ask === undefined) {
       closePrompt(permissionKey(pointer.id));
     } else {
-      showPrompt(permissionPrompt(ask, pointer.id, { answer, dropped: () => clearAsk(pointer.id) }));
+      showPrompt(
+        permissionPrompt(ask, pointer.id, {
+          answer,
+          dropped: () => {
+            clearAsk(pointer.id, ask.id);
+            void engine.answerPermission(ask.id, null).catch(() => undefined);
+          },
+        }),
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask?.origin, ask?.permission]);
+  }, [ask?.id]);
   useEffect(() => () => closePrompt(permissionKey(pointer.id)), [pointer.id]);
 
   const menuList: ActionList = [...menuActions(tab, deps), ...pageActions, ...defaultBrowserActions];
@@ -483,6 +489,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setMenu(null);
     setDownloadsAt(null);
     setSitePermissions(false);
+    setExtensions(false);
     if (fill.state !== null) {
       fill.dismiss();
     }
@@ -522,7 +529,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (asked !== null) {
       return;
     }
-    if (clicked !== null || menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions) {
+    if (clicked !== null || menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions || extensions) {
       surfaced.current = true;
     }
     if (clicked !== null) {
@@ -557,6 +564,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         .catch(failed);
     } else if (sitePermissions) {
       void overlay.open({ kind: "permissions", workspace: pointer.workspace_id }, null, { dismiss: () => setSitePermissions(false) }).catch(failed);
+    } else if (extensions) {
+      void overlay.open({ kind: "extensions", workspace: pointer.workspace_id }, null, { dismiss: () => setExtensions(false) }).catch(failed);
     } else {
       void overlay.close().catch(() => undefined);
       if (surfaced.current) {
@@ -572,7 +581,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // The surface is described once per opening; its own state lives in its view.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clicked?.id, menu, downloadsAt, fill.state, sitePermissions, asked === null]);
+  }, [clicked?.id, menu, downloadsAt, fill.state, sitePermissions, extensions, asked === null]);
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">

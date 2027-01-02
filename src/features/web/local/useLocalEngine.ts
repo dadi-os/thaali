@@ -17,6 +17,7 @@ import { useWebTree } from "../data/useWebTree";
 import { replayPageKey } from "./pageKeys";
 import { syncProblem, syncRecovered } from "./syncHealth";
 import { sendFullscreen } from "./fullscreen";
+import { systemRefusal } from "./bars";
 import { pendingReports, applyBrowserEvent, litPage, markLit, setWarm } from "./store";
 
 const REPORT_MS = 1500;
@@ -94,6 +95,9 @@ export function useLocalEngine(): void {
         }
         if (event.kind === "page_fullscreen") {
           sendFullscreen({ type: "page", tab: event.tab, on: event.on });
+        }
+        if (event.kind === "permission_refused") {
+          pushToast({ key: `web-system-${event.permission}`, tone: "error", ...systemRefusal(event.permission) });
         }
         if (event.kind === "sync_problem") {
           syncProblem(event.workspace, event.code);

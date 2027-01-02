@@ -93,6 +93,14 @@ fn main() {
             .flag("-fobjc-arc")
             .flag("-mmacosx-version-min=11.0")
             .compile("thaali_layering");
+        let media_access = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/media_access.m");
+        println!("cargo:rerun-if-changed={}", media_access.display());
+        cc::Build::new()
+            .file(&media_access)
+            .flag("-fobjc-arc")
+            .flag("-mmacosx-version-min=11.0")
+            .compile("thaali_media_access");
+        println!("cargo:rustc-link-lib=framework=AVFoundation");
         let views = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("src/views.m");
         println!("cargo:rerun-if-changed={}", views.display());
         cc::Build::new()

@@ -47,9 +47,9 @@ describe("page questions asked in place", () => {
 
   it("asks a permission until it is answered, full screen or not", () => {
     const answer = vi.fn();
-    showPrompt(permissionPrompt({ workspace: "w", origin: "https://meet.example", permission: "camera" }, "t1", { answer, dropped: vi.fn() }));
+    showPrompt(permissionPrompt({ id: 1, workspace: "w", origin: "https://meet.example", permissions: ["camera", "microphone"] }, "t1", { answer, dropped: vi.fn() }));
     const [prompt] = getPrompts();
-    expect(prompt!.title).toBe("meet.example wants to use your camera");
+    expect(prompt!.title).toBe("meet.example wants to use your camera and microphone");
     expect(prompt!.heldInFullscreen).toBeUndefined();
     expect(prompt!.visibleMs).toBeUndefined();
     pressPrompt(prompt!.id, 1);

@@ -22,7 +22,12 @@ export type BrowserEvent =
   /** A page asked for a new window; `background` when no press asked for it, so the tab opens without being shown. */
   | { kind: "popup"; opener: string; url: string; background: boolean }
   | { kind: "download"; tab: string; url: string; state: "started" | "done" | "failed"; path: string | null }
-  | { kind: "permission"; tab: string; workspace: string; origin: string; permission: string }
+  /** A page asked for `permissions` and is waiting; answered with `answerPermission`. `origin` is the site of the tab's page, which the answer is kept for. */
+  | { kind: "permission"; id: number; tab: string; workspace: string; origin: string; permissions: string[] }
+  /** The page moved on from the permission request it was waiting on. */
+  | { kind: "permission_ended"; id: number; tab: string }
+  /** The page was allowed the `microphone` or the `camera`, but the operating system refuses it to the app. */
+  | { kind: "permission_refused"; tab: string; permission: string }
   /** A page submitted a login and moved on from its form; `change` when it was a password change (the captured password is the new one). */
   | { kind: "login_submitted"; tab: string; host: string; username: string; change: boolean }
   | { kind: "key"; tab: string; key: string }
@@ -62,6 +67,9 @@ export type SyncState = { state: "pending" } | { state: "synced" } | { state: "u
 
 /** One workspace's readiness, as the engine reports it. */
 export type WarmStatus = { workspace: string; engine: EngineState; sync: SyncState };
+
+/** One extension installed in a workspace: `icon` is its own picture as a `data:` address (empty when it has none); `removable` is false for one the person cannot remove. */
+export type BrowserExtension = { id: string; name: string; version: string; description: string; enabled: boolean; icon: string; removable: boolean };
 
 /** One saved answer to a permission prompt. */
 export type SavedPermission = { workspace: string; origin: string; permission: string; allowed: boolean };
@@ -147,8 +155,14 @@ export type BrowserEngine = {
   close(tab: string): Promise<void>;
   discard(tab: string): Promise<void>;
   /** Saves the answer for an origin in a workspace (`null` forgets it); it applies to the page's next request. */
+  /** Answers a page's waiting permission request where it stands: allow or block (kept for the site in the workspace), or `null` to leave it unanswered, which refuses the page this once. */
+  answerPermission(id: number, allowed: boolean | null): Promise<void>;
   setPermission(workspace: string, origin: string, permission: string, allowed: boolean | null): Promise<void>;
   permissions(): Promise<SavedPermission[]>;
+  /** The extensions installed in a workspace. */
+  extensions(workspace: string): Promise<BrowserExtension[]>;
+  /** Removes an extension from a workspace and resolves with the ones left. */
+  removeExtension(workspace: string, id: string): Promise<BrowserExtension[]>;
   /**
    * Saves the login the page just submitted (the password goes from this device's process to Chaavi, never through the UI): a new item, or, given `item`, that
    * item's new password, with its username set too when `setUsername`. Rejects with Chaavi's error code; the capture is kept to try again.
@@ -192,8 +206,11 @@ const tauriEngine: BrowserEngine = {
   control: (tab, control) => invoke("browser_control", { tab, control }),
   close: (tab) => invoke("browser_close", { tab }),
   discard: (tab) => invoke("browser_discard", { tab }),
+  answerPermission: (id, allowed) => invoke("browser_permission_answer", { id, allowed }),
   setPermission: (workspace, origin, permission, allowed) => invoke("browser_set_permission", { workspace, origin, permission, allowed }),
   permissions: () => invoke("browser_permissions", {}),
+  extensions: (workspace) => invoke("browser_extensions", { workspace }),
+  removeExtension: (workspace, id) => invoke("browser_extension_remove", { workspace, id }),
   setMuted: (tab, muted) => invoke("browser_set_muted", { tab, muted }),
   answerDisplay: (id, share) => invoke("browser_display_answer", { id, share }),
   answerPageMenu: (id, answer) => invoke("browser_page_menu_answer", { id, answer }),

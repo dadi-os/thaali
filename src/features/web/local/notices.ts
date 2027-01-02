@@ -1,5 +1,5 @@
 import type { PromptInput } from "../../../contexts/prompts";
-import { permissionWords } from "./bars";
+import { requestWords } from "./bars";
 import type { PermissionAsk } from "./store";
 
 /** How long the offer to save a login stays up before it goes as Not now. */
@@ -39,11 +39,11 @@ export function loginPrompt(ask: LoginAsk, tab: string, answers: { save: () => v
   };
 }
 
-/** A page's permission request. It stays until answered: the page is waiting, and Allow reloads it so the request is made again with the answer in place. */
+/** A page's permission request. It stays until answered: the page is waiting, and gets its answer where it stands. Leaving it unanswered refuses the page this once. */
 export function permissionPrompt(ask: PermissionAsk, tab: string, answers: { answer: (allowed: boolean) => void; dropped: () => void }): PromptInput {
   return {
     key: permissionKey(tab),
-    title: `${ask.origin.replace(/^https?:\/\//, "")} wants to ${permissionWords(ask.permission)}`,
+    title: `${ask.origin.replace(/^https?:\/\//, "")} wants to ${requestWords(ask.permissions)}`,
     actions: [
       { label: "Allow", fill: true, run: () => answers.answer(true) },
       { label: "Block", run: () => answers.answer(false) },

@@ -71,8 +71,11 @@ const engine: BrowserEngine = {
   control: async () => undefined,
   close: async () => undefined,
   discard: async () => undefined,
+  answerPermission: async () => undefined,
   setPermission: async () => undefined,
   permissions: async () => [],
+  extensions: async () => [],
+  removeExtension: async () => [],
   saveLogin: async () => undefined,
   loginMatches: async () => null,
   setMuted: async () => undefined,
@@ -221,7 +224,7 @@ describe("full screen", () => {
     await toggle();
     await act(async () => {
       pushToast({ key: "web-tab-failed", tone: "error", title: "Couldn’t open the tab" });
-      applyBrowserEvent({ kind: "permission", tab: "t-a", workspace: "w", origin: "https://a.example", permission: "camera" });
+      applyBrowserEvent({ kind: "permission", id: 1, tab: "t-a", workspace: "w", origin: "https://a.example", permissions: ["camera"] });
     });
     await pass(50);
     expect(getToasts().map((toast) => toast.key)).toEqual(["web-tab-failed"]);

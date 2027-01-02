@@ -200,6 +200,7 @@ function PageMenuCase({ on }: { on: boolean }) {
     { id: "find", label: "Find in page", icon: "search", shortcut: "mod+f", run: noop },
     { id: "print", label: "Print", icon: "download", run: noop },
     { id: "site-permissions", label: "Site permissions", icon: "shield", run: noop },
+    { id: "extensions", label: "Extensions", icon: "puzzle", run: noop },
   ];
   return <MenuSurface actions={list} onChosen={noop} width={220} />;
 }

@@ -37,6 +37,10 @@ mod tauri_ext;
 mod webview;
 pub use devtools::{DevToolsMessageIdExhausted, allocate_devtools_message_id};
 pub use cef_impl::client::permission::{set_desktop_capture_handler, DesktopCaptureHandler, DesktopCaptureRequest};
+// Thaali vendor change 14 (vendor/README.md): one question put to one of Chromium's own pages.
+pub use cef_impl::chrome_page::chrome_page_eval;
+// Thaali vendor change 13 (vendor/README.md): permission requests the application answers later.
+pub use cef_impl::client::permission::{set_permission_ask_handler, set_permission_setting, PermissionAnswer, PermissionAsk};
 // Thaali vendor change 9 (vendor/README.md): the application's own page menu.
 pub use cef_impl::client::context_menu::{set_context_menu_handler, ContextMenuRequest, CopiedImage, PageEdit};
 // Thaali vendor change 12 (vendor/README.md): which webview has the keyboard.
