@@ -367,7 +367,7 @@ try {
 }
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the page-open probe`);
 
-// A tab in full screen: the page view moved over the bar, with and without the system full screen, and a page's own full screen inside it; reported, see fullscreen.mjs.
+// Full screen: the page view growing and shrinking as the sidebars slide, with and without the system full screen, and a page's own full screen inside it; reported, see fullscreen.mjs.
 await fullscreenProbe({ call, targets, connect, evaluate, siteOrigins, sleep });
 if (exited) fail(`the app exited (${JSON.stringify(exited)}) during the full-screen probe`);
 

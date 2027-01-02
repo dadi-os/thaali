@@ -54,6 +54,13 @@ describe("applyWebEvent", () => {
     expect(off.tree.tabs[0]!.title).toBe("Done");
   });
 
+  it("drops a file tab's view state when a tab_state carries none: it went home to its text", () => {
+    const on = applyWebEvent(tree, { type: "tab_state", tab: "t1", rev: 5, view_state: { mode: "view", scroll: { x: 0, y: 40 } } });
+    expect(on.tree.tabs[0]!.view_state).toEqual({ mode: "view", scroll: { x: 0, y: 40 } });
+    const home = applyWebEvent(on.tree, { type: "tab_state", tab: "t1", rev: 5, by: "khisso-1" });
+    expect(home.tree.tabs[0]).not.toHaveProperty("view_state");
+  });
+
   it("leaves the tree as it is for events that say what a tab already is, however many arrive", () => {
     const held = { ...tree, tabs: [{ ...tab("t1"), title: "Same", loading: false }, tab("t2")] } as NasWebTree;
     let current = held;

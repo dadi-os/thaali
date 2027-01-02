@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from "react";
+import type { NasFileView } from "../../../types/nas";
 
 const here = new Map<string, string>();
-const asked = new Map<string, string>();
+const asked = new Map<string, { link: string; view?: NasFileView }>();
 const hidden = new Set<string>();
 const closedOrder: string[] = [];
 const listeners = new Set<() => void>();
@@ -28,16 +29,16 @@ export const places = {
       changed();
     }
   },
-  /** Asks the IDE of `tab` to show `link`, such as a double-click on a pinned row going home. It is answered at once by an open IDE and on opening by a closed one. */
-  ask: (tab: string, link: string): void => {
-    asked.set(tab, link);
+  /** Asks the IDE of `tab` to show `link`, in `view` when one is named, such as a double-click on a pinned row going home. It is answered at once by an open IDE and on opening by a closed one. */
+  ask: (tab: string, link: string, view?: NasFileView): void => {
+    asked.set(tab, view === undefined ? { link } : { link, view });
     changed();
   },
   /** The request waiting for `tab`, taken. */
-  take: (tab: string): string | undefined => {
-    const link = asked.get(tab);
+  take: (tab: string): { link: string; view?: NasFileView } | undefined => {
+    const request = asked.get(tab);
     asked.delete(tab);
-    return link;
+    return request;
   },
   /** The tab was closed on this device: its row stays, parked, and nothing is sent to the box. */
   hide: (tab: string): void => {

@@ -1,11 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import leavesDark from "../../../assets/wallpaper/leaves-dark.png";
 import leavesLight from "../../../assets/wallpaper/leaves-light.png";
 import { ARRIVE_MS } from "../../../shared/motion";
+import { IconButton } from "../../../shared/ui/Button";
 import type { IconName } from "../../../shared/ui/Icon";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import type { FileTarget } from "../file/target";
+import { getTabFullscreen, sendFullscreen, subscribeFullscreen } from "../local/fullscreen";
 import { CommandBar, type BarHandle } from "./CommandBar";
 import type { BarMode } from "./grammar";
 import { identityMark } from "./identity";
@@ -47,8 +49,8 @@ export type StageHost = {
 /** What the bar's key shows at rest in place of the kind's glyph, with the words that explain it. */
 export type StageMark = { icon: IconName; words: string; warn?: boolean };
 
-/** How the surface wants the header itself held: a full-screen page tucks it away and brings it back under the pointer. */
-export type HeadHold = { hidden: boolean; shown: boolean; props: { onPointerEnter?: () => void; onPointerLeave?: () => void } };
+/** How the surface wants the header itself held: a page showing an element of its own full screen (a video) has the whole window, and the header is not drawn. Nothing else hides it. */
+export type HeadHold = { hidden: boolean };
 
 type Stage = {
   left: HTMLElement | null;
@@ -174,7 +176,6 @@ export function TabStage(props: TabStageProps) {
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState<number | null>(null);
   const [hold, setHoldState] = useState<HeadHold | null>(null);
-  const holdProps = useRef<HeadHold["props"]>({});
   const host = useRef<StageHost>({});
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [dock, setDock] = useState({ left: 0, top: 8, width: 0 });
@@ -260,26 +261,8 @@ export function TabStage(props: TabStageProps) {
   const frame = fresh ? { left: Math.round((size.width - heroWidth) / 2), top: heroTop, width: heroWidth, height: HERO.height } : { left: dock.left, top: dock.top, width: dock.width, height: 36 };
   const wall = wallBox(size.width, size.height);
 
-  const setHold = useCallback((next: HeadHold | null) => {
-    holdProps.current = next?.props ?? {};
-    setHoldState((held) => (held?.hidden === next?.hidden && held?.shown === next?.shown && (held === null) === (next === null) ? held : next));
-  }, []);
-  // The header's buttons and address are drawn by the tab's surface through portals, and React hands a portal's events to the surface: the pointer on a button would read as having left the header.
-  // So the header hears the pointer on its element, where everything drawn in it is inside it.
-  useEffect(() => {
-    const head = headEl.current;
-    if (head === null) {
-      return undefined;
-    }
-    const enter = () => holdProps.current.onPointerEnter?.();
-    const leave = () => holdProps.current.onPointerLeave?.();
-    head.addEventListener("pointerenter", enter);
-    head.addEventListener("pointerleave", leave);
-    return () => {
-      head.removeEventListener("pointerenter", enter);
-      head.removeEventListener("pointerleave", leave);
-    };
-  }, []);
+  const setHold = useCallback((next: HeadHold | null) => setHoldState((held) => (held?.hidden === next?.hidden ? held : next)), []);
+  const full = useSyncExternalStore(subscribeFullscreen, getTabFullscreen);
   const stage = useMemo<Stage>(
     () => ({
       left,
@@ -317,12 +300,13 @@ export function TabStage(props: TabStageProps) {
           ref={headEl}
           className="cmd-headwrap web-bar"
           hidden={hold?.hidden === true}
-          data-shown={hold?.shown === true ? "" : undefined}
         >
           <header className="cmd-head" data-web-toolbar="">
             <div ref={setLeft} className="cmd-side" />
             <div ref={slotEl} className="cmd-slot" />
             <div ref={setRight} className="cmd-side" data-end="" />
+            {/* The way back from full screen is the same button at the end of every tab's header, there only while the sidebars are away. */}
+            {full ? <IconButton icon="restore" label="Exit full screen" shortcut="mod+shift+f" iconSize={16} className="flex-none" onClick={() => sendFullscreen({ type: "exit" })} /> : null}
           </header>
           <CommandBar key={id} ref={bar} tab={tab} id={id} workspace={workspace} after={after} tree={tree} place={fresh ? "hero" : "dock"} frame={frame} still={still || size.width === 0} blocked={blocked} mark={fresh ? null : mark} loading={!fresh && loading} loaded={loaded} host={host} display={setDisplay} onLift={lift} />
           <div ref={setUnder} />

@@ -16,7 +16,7 @@ import { isSystemOwned, tabName, visualTabs } from "../tree";
 import { useTabSelect } from "./useTabSelect";
 import { LocalViewer } from "../local/LocalViewer";
 import { useLocalEngine } from "../local/useLocalEngine";
-import { coversTitleBar, takesWindow } from "../local/fullscreen";
+import { coversWindow } from "../local/fullscreen";
 import { useFullscreen } from "../local/useFullscreen";
 import { Viewer } from "./Viewer";
 import { FileTab } from "../file";
@@ -58,13 +58,13 @@ export function PageRegion() {
   const held = useRetained(tree);
   const shownTab = shown?.tab ?? null;
   const agent = shown !== null && held !== null && isSystemOwned(held, shown.workspace);
-  // A local page can have the whole window (tab full screen, or a video's own): the region then covers the app, which stays mounted under it.
-  const fullscreen = useFullscreen(id, tab !== null && tab.where === "local" && tab.state !== "unsupported");
-  const taken = shownTab !== null && shownTab.where === "local" && takesWindow(fullscreen, shownTab.id);
+  // Full screen is the region's, whatever it shows (`useFullscreen`); only a page showing an element of its own full screen covers the app, which stays mounted under it.
+  const fullscreen = useFullscreen(id, page !== null);
+  const taken = shownTab !== null && shownTab.where === "local" && coversWindow(fullscreen, shownTab.id);
   return (
     <AnimatePresence>
       {page === null || tree === null || shown === null || held === null ? null : (
-        <motion.div key="page" {...PAGE} initial={shownTab === null || shownTab.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? (coversTitleBar(fullscreen, shown.id) ? "page" : "tab") : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={shownTab === null ? "Blank tab" : `${regionWords(shownTab)}: ${tabName(shownTab)}`}>
+        <motion.div key="page" {...PAGE} initial={shownTab === null || shownTab.where === "local" ? false : PAGE.initial} data-region="page" className="web-region" data-fullscreen={taken ? "page" : undefined} data-agent={agent ? "" : undefined} role="region" aria-label={shownTab === null ? "Blank tab" : `${regionWords(shownTab)}: ${tabName(shownTab)}`}>
           <PageSurface page={shown} tree={held} />
         </motion.div>
       )}

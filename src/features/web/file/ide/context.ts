@@ -19,7 +19,7 @@ export type Ide = {
   /** Sends a failed upload again, or lets it go (see {@link Session.uploads}). */
   uploads: { retry: (id: string) => void; dismiss: (id: string) => void };
   /** Remembers where the tab's own file was left, once the view has been quiet for a moment. */
-  saveView: (change: Partial<NasWebViewState>) => void;
+  saveView: (change: Partial<NasWebViewState>, now?: boolean) => void;
   /** The tab's own view state, read when it opened. */
   initialView: NasWebViewState | undefined;
   /** What git says about the tree's folder; null when it is in no repository or not yet known. */

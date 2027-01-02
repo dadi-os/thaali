@@ -28,9 +28,15 @@ export type GitIndex = {
   root: string;
   branch: string;
   detached: boolean;
+  /** The commit the work sits on; empty before the first commit. */
+  head: string;
+  /** The branch this one follows on a remote, as git names it (`origin/main`); empty when it follows none. */
+  upstream: string;
   ahead: number;
   behind: number;
-  /** The mark of each changed file by absolute path. */
+  /** What git is in the middle of (`merge`, `rebase`, `cherry-pick`, `revert`, `bisect`), or `none`. */
+  state: string;
+  /** The mark of each changed file by absolute path, in git's order. */
   files: ReadonlyMap<string, GitMark>;
   /** The mark a folder shows for what is changed beneath it, by absolute path: the loudest of them. */
   folders: ReadonlyMap<string, GitMark>;
@@ -63,7 +69,37 @@ export function indexStatus(status: NasGitStatus): GitIndex {
       }
     }
   }
-  return { root: status.root, branch: status.branch, detached: status.detached, ahead: status.ahead, behind: status.behind, files, folders, ghosts, partial: status.truncated || status.watch_partial === true };
+  return { root: status.root, branch: status.branch, detached: status.detached, head: status.head ?? "", upstream: status.upstream ?? "", ahead: status.ahead, behind: status.behind, state: status.state, files, folders, ghosts, partial: status.truncated || status.watch_partial === true };
+}
+
+/** One changed file as a list names it: its name, and the folder it is in below the repository (empty at its top). */
+export type ChangedFile = { path: string; name: string; inside: string; mark: GitMark };
+
+/** The changed files of a repository in git's order, each with the folder it is in. */
+export function changedFiles(git: Pick<GitIndex, "root" | "files">): ChangedFile[] {
+  return [...git.files].map(([path, mark]) => ({ path, name: baseName(path), inside: parentOf(path).slice(git.root.length + 1), mark }));
+}
+
+/** Where the branch stands against the one it follows, in words: how many commits each way, or that it follows none. */
+export function upstreamWords(git: Pick<GitIndex, "upstream" | "ahead" | "behind">): string {
+  if (git.upstream === "") {
+    return "Follows no remote branch";
+  }
+  if (git.ahead === 0 && git.behind === 0) {
+    return `Level with ${git.upstream}`;
+  }
+  const commits = (count: number) => `${count} ${count === 1 ? "commit" : "commits"}`;
+  if (git.ahead > 0 && git.behind > 0) {
+    return `${git.ahead} ahead of and ${git.behind} behind ${git.upstream}`;
+  }
+  return git.ahead > 0 ? `${commits(git.ahead)} ahead of ${git.upstream}` : `${commits(git.behind)} behind ${git.upstream}`;
+}
+
+const STATE_WORD: Record<string, string> = { merge: "A merge is in progress", rebase: "A rebase is in progress", "cherry-pick": "A cherry-pick is in progress", revert: "A revert is in progress", bisect: "A bisect is in progress" };
+
+/** What git is in the middle of, as a sentence; null when it is at rest. */
+export function stateWords(state: string): string | null {
+  return STATE_WORD[state] ?? null;
 }
 
 /** `entries` with a row for each file deleted in their folder, in name order among them; `ghost` names the added paths. Files already listed are not doubled. */

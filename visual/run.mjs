@@ -1008,9 +1008,9 @@ function webJobs() {
 }
 
 /**
- * The file tab as an IDE (`--flow file-tab`) on the `web-files` scenario at 1440: a folder opened with its tree, a file opened with the tree of its folder, a project file with folders open, editing and the unsaved state,
+ * The file tab as an IDE (`--flow file-tab`) on the `web-files` scenario at 1440: a folder opened with its tree, a file opened with the tree of its folder, a project file with folders open, git (marks, the gutter, a bar's before and now, the branch's panel and a file opened from it), editing and the unsaved state,
  * a helper's change followed live and its diff, a helper's change under unsaved edits and the refused save, search across the root, go to file, a folder of fourteen hundred names, the states (empty, gone, too large, failing),
- * a viewer per kind, the narrow window, and a pinned tab that was navigated away from home.
+ * a viewer per kind, a file's two views (Markdown, HTML, SVG and a table rendered; a tab pinned rendered, and drifted to its code), the narrow window, and a pinned tab that was navigated away from home.
  */
 function fileTabJobs() {
   const open = (text) => ({ eval: `[...document.querySelectorAll("[role=listitem]")].find((el) => el.textContent.includes(${JSON.stringify(text)}))?.click(); 0` });
@@ -1019,6 +1019,7 @@ function fileTabJobs() {
   const twice = (role, suffix) => ({ eval: `(() => { const el = document.querySelector('[role=${role}][data-path$="${suffix}"]'); for (const detail of [1, 2]) el.dispatchEvent(new MouseEvent("click", { bubbles: true, detail })); el.dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })); })(); 0` });
   const go = (suffix) => twice("treeitem", suffix);
   const look = (suffix) => twice("option", suffix);
+  const pressRadio = (label) => ({ eval: `[...document.querySelectorAll("[role=radio]")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const pressText = (label) => ({ eval: `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(label)})?.click(); 0` });
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
   const key = (k, mods = {}) => ({ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(mods)} })); 0` });
@@ -1036,7 +1037,10 @@ function fileTabJobs() {
     job("git-folder", [...project, row("/src"), { wait: 800 }]),
     job("git-gutter", [...inSrc, go("/src/App.tsx"), wait]),
     job("git-peek", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 500 }]),
-    job("git-diff", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show changes"), { wait: 800 }]),
+    job("git-diff", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show all changes"), { wait: 800 }]),
+    job("git-peek-removed", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-deleted)"), { wait: 500 }]),
+    job("git-branch", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 600 }]),
+    job("git-branch-open", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 600 }, { eval: `[...document.querySelectorAll("[role=dialog] li button")].find((b) => b.textContent.includes("legacy.ts")).click(); 0` }, wait]),
     job("git-ghost", [...inSrc, go("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),
@@ -1047,8 +1051,13 @@ function fileTabJobs() {
     job("look-file", [...project, look("/src"), wait, look("/src/App.tsx"), wait]),
     job("return-home", [...project, go("/src"), wait, look("/src/App.tsx"), wait, { eval: `document.querySelector("[role=listitem][data-open]").dispatchEvent(new MouseEvent("dblclick", { bubbles: true, detail: 2 })); 0` }, wait]),
     job("folders-open", [...inSrc, row("/components"), { wait: 500 }, go("/src/components/Card.tsx"), wait]),
-    job("markdown", [open("dadi-notes.md"), wait]),
+    job("markdown", [open("dadi-notes.md"), wait, pressRadio("Rendered"), wait]),
     job("markdown-source", [open("dadi-notes.md"), wait]),
+    job("view-pinned-rendered", [open("notes.md"), wait]),
+    job("view-pinned-drifted", [open("notes.md"), wait, pressRadio("Code"), wait]),
+    job("view-html", [...project, look("/docs"), wait, look("/docs/page.html"), wait, pressRadio("Rendered"), wait]),
+    job("view-svg", [...project, look("/docs"), wait, look("/docs/diagram.svg"), wait, pressRadio("Rendered"), wait]),
+    job("view-table", [open("grades.csv"), wait, pressRadio("Rendered"), wait]),
     job("image", [open("receipt.png"), wait]),
     job("table", [open("grades.csv"), wait]),
     job("binary", [open("capture.bin"), wait]),

@@ -1,7 +1,7 @@
 import type { EditorState } from "@codemirror/state";
 import { stepDoc, type Doc, type DocEvent } from "../doc";
 import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
-import type { NasFileEntry, NasWebViewState } from "../../../../types/nas";
+import type { NasFileEntry, NasFileView, NasWebViewState } from "../../../../types/nas";
 import type { Undoable } from "../../../../contexts/undo";
 import { opensFor, rootOf, type GonePlace } from "./model";
 
@@ -46,6 +46,8 @@ export class Session {
   readonly docs = new Map<string, Doc>();
   readonly editors = new Map<string, EditorState>();
   readonly modes = new Map<string, "view" | "edit" | "diff">();
+  /** The view each file with a rendered form was last left in here; a file not in it shows its text. */
+  private readonly views = new Map<string, NasFileView>();
   reveal: Reveal | null = null;
   /** The name being typed in place, if one is. */
   naming: Naming | null = null;
@@ -288,18 +290,32 @@ export class Session {
     this.changed();
   }
 
+  /** Which of its two views `path` is shown in: rendered, or its text (where every file starts). */
+  viewOf(path: string): NasFileView {
+    return this.views.get(path) ?? "edit";
+  }
+
+  /** Shows `path` rendered or as its text from now on. */
+  setView(path: string, view: NasFileView): void {
+    if (this.viewOf(path) !== view) {
+      this.views.set(path, view);
+      this.changed();
+    }
+  }
+
   /** Forgets the document and editor state of `path`, such as a file that was closed clean or moved to the trash. */
   forget(path: string): void {
     this.docs.delete(path);
     this.editors.delete(path);
     this.modes.delete(path);
+    this.views.delete(path);
     this.changed();
   }
 
   /** Everything held for `from` now belongs to `to`: a renamed or moved file keeps its edits, its place on the trail and its open folders. */
   moved(from: string, to: string): void {
     const rebase = (path: string) => (path === from || path.startsWith(`${from}/`) ? `${to}${path.slice(from.length)}` : path);
-    for (const map of [this.docs, this.editors, this.modes] as Array<Map<string, unknown>>) {
+    for (const map of [this.docs, this.editors, this.modes, this.views] as Array<Map<string, unknown>>) {
       for (const [path, value] of [...map]) {
         if (rebase(path) !== path) {
           map.delete(path);
@@ -334,10 +350,11 @@ export class Session {
 const sessions = new Map<string, Session>();
 
 /** The session of a tab, made from where its link opens on first use. */
-export function sessionOf(tab: string, root: string, current: string): Session {
+export function sessionOf(tab: string, root: string, current: string, view: NasFileView = "edit"): Session {
   let held = sessions.get(tab);
   if (held === undefined) {
     held = new Session(root, current);
+    held.setView(current, view);
     sessions.set(tab, held);
   }
   return held;

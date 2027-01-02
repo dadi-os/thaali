@@ -300,9 +300,28 @@
     transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
   }
 
+  /*
+   * Full screen (`features/web/local/fullscreen.ts`): the two sidebars are drawers. Each slides out to its own side by its own width (the margin, set where the width is), and what is between
+   * them grows as they go, so the tab keeps its header and bar and only gains room. Once away a drawer is not drawn or reached; it is drawn again from the first frame of the way back.
+   */
+  [data-drawer] {
+    transition: margin var(--slow) var(--mech), visibility 0s;
+  }
+
+  .web-side[data-drawer] {
+    transition: margin var(--slow) var(--mech), visibility 0s, background-color var(--slow) var(--ease);
+  }
+
+  [data-drawer][data-tucked] {
+    visibility: hidden;
+    transition: margin var(--slow) var(--mech), visibility 0s linear var(--slow);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     .web-zone,
-    .web-side {
+    .web-side,
+    [data-drawer],
+    [data-drawer][data-tucked] {
       transition: none;
     }
   }
@@ -321,19 +340,14 @@
   }
 
   /*
-   * A tab that has the window (tab full screen, or a video's own): the same region over the whole app, which stays mounted under it. Its ground is
-   * solid, so nothing of the app shows through. The slot is as tall as the page view and hangs below the window while the bar is up, hence the clip.
+   * A page showing an element of its own full screen (a video) has the whole window: the same region over the whole app, title bar included, which stays mounted under it.
+   * Its ground is solid, so nothing of the app shows through. Full screen asked for in the app is not this: it only puts the sidebars away (`[data-tucked]`).
    */
   .web-region[data-fullscreen] {
     position: fixed;
     top: 0;
     z-index: calc(var(--z-titlebar) + 1);
     overflow: hidden;
-  }
-
-  /* His own tab full screen fills the window below the title bar, which stays (traffic lights, window controls, and where the pointer also brings the bar). */
-  .web-region[data-fullscreen="tab"] {
-    top: 40px;
   }
 
   /* The page frame of an agent's tab takes a gray tint, a little stronger than a workspace's, so a system-owned tab cannot be mistaken for his. */

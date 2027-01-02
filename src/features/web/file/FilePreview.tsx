@@ -76,6 +76,20 @@ export function boxSource(entry: NasFileEntry): FileSource {
   };
 }
 
+/** The text of a file as it stands in the editor, as a {@link FileSource}, so its rendered form shows edits that are not saved yet. `stamp` names this text: it changes when the text does. */
+export function textSource(entry: NasFileEntry, text: string, stamp: number): FileSource {
+  const mediaType = entry.name.toLowerCase().endsWith(".svg") ? "image/svg+xml" : entry.media_type;
+  return {
+    key: `text:${entry.path}:${stamp}`,
+    name: entry.name,
+    mediaType,
+    size: new Blob([text]).size,
+    url: () => `data:${mediaType || "text/plain"};charset=utf-8,${encodeURIComponent(text)}`,
+    loadText: () => Promise.resolve(text),
+    loadBlob: () => Promise.resolve(new Blob([text], { type: mediaType })),
+  };
+}
+
 /** The own value of `table` at `key`: a file named like an Object property (`constructor`, `toString`) has no entry. */
 function own<Value>(
   table: Record<string, Value>,

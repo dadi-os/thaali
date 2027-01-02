@@ -19,10 +19,8 @@ export type WebHeadProps = {
   onFill?: () => void;
   onDownloads: (anchor: DOMRect) => void;
   onMenu: (anchor: DOMRect) => void;
-  /** Leaves the page region for the app behind it; the tab stays open in the sidebar. In full screen it leaves full screen instead. */
+  /** Leaves the page region for the app behind it; the tab stays open in the sidebar. */
   onLeave: () => void;
-  /** The header is the one over a full-screen tab: its last button reads Exit full screen. */
-  fullscreen?: boolean;
 };
 
 /** The download glyph with the share of the one in flight. */
@@ -42,11 +40,10 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 }
 
 /**
- * A page's part of the tab header (`stage.tsx`): back, forward and reload (stop while loading) at the left; in the bar, at rest, the host the page is served from and the rest of its address, with a
- * warning when the connection is not encrypted; at the right the zoom (only while zoomed), the Chaavi key, downloads (once there are some), the page menu and, last, the X that returns to Dadi (over a
- * full-screen tab, the way out of full screen). A thin line under the header runs while the page loads.
+ * A page's part of the tab header (`stage.tsx`): back, forward and reload (stop while loading) at the left; in the bar, at rest, the page's whole address (the host it is served from standing out, ellipsed only where the bar has no room for it), with a
+ * warning when the connection is not encrypted; at the right the zoom (only while zoomed), the Chaavi key, downloads (once there are some), the page menu and, last, the X that returns to Dadi. A thin line under the header runs while the page loads.
  */
-export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFill, onDownloads, onMenu, onLeave, fullscreen = false }: WebHeadProps) {
+export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFill, onDownloads, onMenu, onLeave }: WebHeadProps) {
   const identity = identityOf(tab.url);
   const stage = useStage();
   // A blank page opens with its address ready to type.
@@ -69,6 +66,7 @@ export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFi
             <span className="cmd-disp__rest">{tab.url === "" || identity.host === "" ? "Search, or enter an address" : identity.host}</span>
           ) : (
             <>
+              <span className="cmd-disp__scheme">{identity.scheme}</span>
               <span className="cmd-disp__strong">{identity.host}</span>
               <span className="cmd-disp__rest">{identity.rest}</span>
             </>
@@ -85,7 +83,7 @@ export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFi
         {onFill === undefined ? null : <IconButton icon="key" label="Fill from Chaavi" shortcut={"mod+\\"} onClick={onFill} />}
         {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
         <IconButton icon="dots" label="Page menu" iconSize={20} className="more-btn" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
-        {fullscreen ? <IconButton icon="restore" label="Exit full screen" shortcut="mod+shift+f" iconSize={16} className="ml-1" onClick={onLeave} /> : <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />}
+        <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />
       </StageRight>
     </>
   );

@@ -19,7 +19,7 @@ function mount() {
   };
   const root = createRoot(document.createElement("div"));
   act(() => root.render(<Probe />));
-  return { save: (change: object) => act(() => save(change as never)), unmount: () => act(() => root.unmount()) };
+  return { save: (change: object, now?: boolean) => act(() => save(change as never, now)), unmount: () => act(() => root.unmount()) };
 }
 
 describe("view state saver", () => {
@@ -44,5 +44,15 @@ describe("view state saver", () => {
     view.save({ scroll: 5 });
     view.unmount();
     expect(setViewState).toHaveBeenCalledWith("f1", { mode: "view", scroll: 5 });
+  });
+
+  it("sends a view turned to at once, with what was waiting, and nothing again after the quiet moment", () => {
+    const view = mount();
+    view.save({ scroll: 12 });
+    view.save({ mode: "edit" }, true);
+    expect(setViewState).toHaveBeenCalledTimes(1);
+    expect(setViewState).toHaveBeenCalledWith("f1", { mode: "edit", scroll: 12 });
+    act(() => void vi.advanceTimersByTime(SAVE_AFTER_MS * 2));
+    expect(setViewState).toHaveBeenCalledTimes(1);
   });
 });

@@ -14,7 +14,6 @@ import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
 import { pinUpdateCase } from "../pin";
 import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import type { ActionList } from "../../../shared/interaction/actions";
-import { useDismiss } from "../../../shared/interaction/dismiss";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { persistSnapshot, REFRESH_MS, rememberSnapshot, restoreSnapshot, SENSITIVE_SCRIPT, snapshotOf, snapshotVersion, subscribeSnapshots } from "./snapshots";
@@ -35,8 +34,8 @@ import { contextMenuWidth } from "../../../shared/overlay/ContextMenuHost";
 import { pageMenuActions } from "./pageMenu";
 import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
-import { barAllowed, barShown, DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, pageRectFor, sendFullscreen, subscribeFullscreen, takesWindow, TITLEBAR_PX, visiblePart } from "./fullscreen";
-import { askOf, clearAsk, clearPageMenu, pageMenuAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, onPageDown, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
+import { coversWindow, getFullscreen, subscribeFullscreen } from "./fullscreen";
+import { askOf, clearAsk, clearPageMenu, pageMenuAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
 function measure(element: HTMLElement): PageRect {
@@ -59,9 +58,8 @@ const PAGE_MENU_SETTLE_MS = 200;
  * take the page that was there off at once. The page left is never on screen after the click. The arriving page is put over its picture once it has drawn,
  * fading in where the platform can. The slot's own drawing cross-fades from one tab to the next and waits on nothing.
  *
- * In full screen (`fullscreen.ts`) the region fills the window under the title bar and nothing here is laid out differently: the toolbar is still drawn at the top and the
- * native page lies over it from the edge row down. Bringing the bar up is one move of the page view down to its slot, tucking it the move back; the page is
- * never resized for it.
+ * Full screen (`fullscreen.ts`) changes nothing here: the sidebars go and the slot grows, which the page view follows as it follows any resize. Only a page showing an
+ * element of its own full screen (a video) is laid out differently: the header is not drawn and the slot is the whole window.
  */
 export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const tab = withLocalState(pointer);
@@ -98,42 +96,12 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   /** The right click the engine has been answered for, so closing its menu does not answer it again. */
   const answeredClick = useRef<number | null>(null);
   const fullscreen = useSyncExternalStore(subscribeFullscreen, getFullscreen);
-  const taken = takesWindow(fullscreen, pointer.id);
-  const allowed = barAllowed(fullscreen, pointer.id);
+  /** The page is showing an element of its own full screen (a video): it has the whole window, and the header is not drawn. */
+  const taken = coversWindow(fullscreen, pointer.id);
   const stage = useStage();
-  const bar = { get current() { return stage.head(); } };
-  const [hint, setHint] = useState(false);
-  const [hover, setHover] = useState(false);
   const [typing, setTyping] = useState(false);
-  const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  /** The pointer came to the bar (or its edge row), or left it: the bar follows after `wait`. */
-  const hoverSoon = (next: boolean, wait: number) => {
-    clearTimeout(hoverTimer.current);
-    hoverTimer.current = setTimeout(() => setHover(next), wait);
-  };
-  const putBarAway = () => {
-    clearTimeout(hoverTimer.current);
-    setHover(false);
-    setHint(false);
-  };
-  const shown = barShown(allowed, { hint, hover, typing, busy: finding || menu !== null || downloadsAt !== null || fill.state !== null || sitePermissions || shownFailure !== null, covered });
-  // Escape puts the bar away when it was only being looked at; an address being typed, and a menu open over it, answer Escape themselves first.
-  useDismiss({ open: allowed && (hover || hint) && !typing, onDismiss: putBarAway });
-  /** How the page view is placed now, read by the effect that reports it (which outlives a render). */
-  const placing = useRef({ taken, allowed, shown });
-  placing.current = { taken, allowed, shown };
-  const shownNow = useRef(shown);
-  shownNow.current = shown;
   const reportNow = useRef<() => void>(() => undefined);
-  // The header is the stage's: in full screen this viewer tucks it away and brings it back under the pointer.
-  useEffect(() => {
-    stage.setHold({
-      hidden: taken && !allowed,
-      shown: allowed && shown,
-      props: allowed ? { onPointerEnter: () => hoverSoon(true, shownNow.current ? 0 : DWELL_MS), onPointerLeave: () => hoverSoon(false, LINGER_MS) } : {},
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stage, taken, allowed, shown]);
+  useEffect(() => stage.setHold({ hidden: taken }), [stage, taken]);
   useEffect(() => () => stage.setHold(null), [stage]);
   // A tab that has just become this page rises into place under the bar; the page view is put there once it has arrived, never over the bar on its way.
   useEffect(() => stage.onArrived(() => reportNow.current()), [stage]);
@@ -173,44 +141,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typing]);
-  // Entering shows the bar for a moment (the first frame is the ordinary bar over the page, and it shows where the way back is), then the page covers it.
-  useEffect(() => {
-    if (!fullscreen.user) {
-      putBarAway();
-      return undefined;
-    }
-    setHint(true);
-    const timer = setTimeout(() => setHint(false), HINT_MS);
-    return () => clearTimeout(timer);
-  }, [fullscreen.user]);
-  // A press in the page, and the window losing focus, put the bar away at once.
-  useEffect(() => {
-    if (!allowed) {
-      return undefined;
-    }
-    const stop = onPageDown(putBarAway);
-    window.addEventListener("blur", putBarAway);
-    return () => {
-      stop();
-      window.removeEventListener("blur", putBarAway);
-      clearTimeout(hoverTimer.current);
-    };
-  }, [allowed]);
-  // The title bar stays in his own full screen, so the pointer resting in it brings the bar as the top edge of the page does (at the screen's top edge in system full screen the macOS menu bar slides over the title bar and the two come together).
-  useEffect(() => {
-    const titlebar = document.querySelector(".titlebar");
-    if (!allowed || titlebar === null) {
-      return undefined;
-    }
-    const enter = () => hoverSoon(true, shownNow.current ? 0 : DWELL_MS);
-    const out = () => hoverSoon(false, LINGER_MS);
-    titlebar.addEventListener("pointerenter", enter);
-    titlebar.addEventListener("pointerleave", out);
-    return () => {
-      titlebar.removeEventListener("pointerenter", enter);
-      titlebar.removeEventListener("pointerleave", out);
-    };
-  }, [allowed]);
   const answer = (allowed: boolean) => {
     if (ask === undefined) {
       return;
@@ -238,7 +168,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       return undefined;
     }
     let cancelled = false;
-    const place = () => pageRectFor(measure(element), placing.current.taken, placing.current.allowed, placing.current.shown, bar.current?.getBoundingClientRect().top ?? 0);
+    const place = () => measure(element);
     const rect = place();
     // A page belongs to the profile it was opened in: a tab that has changed workspace since (a move, or one taken back) has it shut, and opens again in the profile it is in now.
     if (litPage(pointer.id) !== undefined && (openedIn.get(pointer.id) ?? pointer.workspace_id) !== pointer.workspace_id) {
@@ -266,7 +196,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     } else {
       light = engine.show(pointer.id, true, rect);
     }
-    setPageLayer(visiblePart(rect, window.innerHeight));
+    setPageLayer(rect);
     setReady(false);
     // Two frames on, the slot's drawing of this tab has been painted: that is the click to the new tab being seen.
     const pictured = snapshotOf(pointer.id) !== undefined;
@@ -287,11 +217,19 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         });
       })
       .catch((error) => !cancelled && setFailure(failureWords(error)));
-    let frame = 0;
+    let queued = false;
     let sent = rect;
+    // Sent in the frame that laid the slot out, not the one after: the page view follows a slide of the sidebars (full screen) a frame sooner. One send a task, however many observers fired.
     const report = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
+      if (queued) {
+        return;
+      }
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        if (cancelled) {
+          return;
+        }
         const next = place();
         // An observer fires once as it starts and on every layout that leaves the region where it was; only a move or a resize is sent on.
         if (next.x === sent.x && next.y === sent.y && next.width === sent.width && next.height === sent.height) {
@@ -299,7 +237,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         }
         sent = next;
         flash("page_rect", `${next.width}x${next.height} at ${next.x},${next.y}`);
-        setPageLayer(visiblePart(next, window.innerHeight));
+        setPageLayer(next);
         void engine.setRect(next).catch(() => undefined);
       });
     };
@@ -310,7 +248,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     window.addEventListener("resize", report);
     return () => {
       cancelled = true;
-      cancelAnimationFrame(frame);
       cancelAnimationFrame(seen);
       observer.disconnect();
       window.removeEventListener("resize", report);
@@ -321,18 +258,10 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pointer.id, pointer.workspace_id]);
 
-  // Full screen coming or going, and the bar coming up or tucking, move the page view without the slot changing size, which no observer sees. A bar that
-  // tucks hands the keyboard back to the page (it may have been in the address).
-  const barWas = useRef(shown);
+  // A page taking the window, or giving it back, moves the page view without the slot's own box being resized by anything an observer of it is sure to see.
   useEffect(() => {
     reportNow.current();
-    const tucked = barWas.current && !shown;
-    barWas.current = shown;
-    if (tucked && allowed && !isPageCovered() && litPage(pointer.id) !== undefined) {
-      void engine.show(pointer.id, true).catch(() => undefined);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [taken, allowed, shown]);
+  }, [taken]);
 
   // When the viewer itself goes (a box tab or no tab takes the region), the page on screen goes with it.
   useEffect(() => () => void engine.hideAll().catch(() => undefined), [engine]);
@@ -485,7 +414,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     zoomIn: () => zoomBy(1),
     zoomOut: () => zoomBy(-1),
     fit: () => zoomBy(0),
-    fullScreen: { on: fullscreen.user, toggle: () => sendFullscreen({ type: "toggle" }) },
     ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
   useMenuAction("find.open", () => setFinding(true));
@@ -500,7 +428,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     setMenuLabel("tab.pin", tab.pinned ? "Unpin Tab" : null);
     return () => setMenuLabel("tab.pin", null);
   }, [tab.pinned]);
-  useMenuAction("tab.fullscreen", () => sendFullscreen({ type: "toggle" }));
   useMenuAction("tab.back", () => step("back"), tab.can_back);
   useMenuAction("tab.forward", () => step("forward"), tab.can_forward);
   useMenuAction("tab.print", () => void control({ op: "print" }));
@@ -654,16 +581,14 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onFill={tab.state === "live" ? fill.raise : undefined}
         onDownloads={setDownloadsAt}
         onMenu={setMenu}
-        fullscreen={allowed}
-        onLeave={() => (allowed ? sendFullscreen({ type: "toggle" }) : setOpenTab(null))}
+        onLeave={() => setOpenTab(null)}
       />
       {finding ? (
         <StageUnder>
           <FindBar onFind={(query, backwards) => void control({ op: "find", query, backwards })} onCount={async (query) => Number(JSON.parse(await engine.evaluate(pointer.id, countScript(query))))} onClose={closeFind} />
         </StageUnder>
       ) : null}
-      {/* In full screen the slot is as tall as the page view (the window, less the edge row under his own full screen) whether or not the bar is up, so the picture that stands in is never a different size from the page. */}
-      <div ref={region} className="relative min-h-0 flex-1" data-local-page="" style={taken ? { flex: "none", height: allowed ? `calc(100dvh - ${TITLEBAR_PX}px - ${EDGE_PX}px)` : "100dvh" } : undefined}>
+      <div ref={region} className="relative min-h-0 flex-1" data-local-page="">
         <PageSlot picture={standIn ?? snapshotOf(pointer.id)} ready={ready} tab={tab} />
         {shownFailure === null ? null : (
           <p role="alert" className="absolute inset-0 flex items-center justify-center p-8 text-center text-[14px] text-ink-muted">

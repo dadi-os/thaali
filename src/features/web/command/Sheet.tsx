@@ -205,6 +205,9 @@ export type KindSheetProps = {
   onPick: (mode: BarMode) => void;
 };
 
+/** How wide the kind menu is, in px: the same compact menu under every bar, and the width of the view it is drawn in above a running page. */
+export const KINDS_WIDTH = 236;
+
 /** The type selector's choices: anything, or one kind, each with the command that sets it from the keyboard. */
 export function KindSheet({ mode, open, view = false, onPick }: KindSheetProps) {
   const options: Array<{ mode: BarMode; icon: "search" | (typeof BAR_KINDS)[number]["icon"]; name: string; verb: string }> = [{ mode: null, icon: "search", name: "Anything", verb: "" }, ...BAR_KINDS.map((info) => ({ mode: info.kind, icon: info.icon, name: info.name, verb: `:${info.verb}` }))];
@@ -218,13 +221,13 @@ export function KindSheet({ mode, open, view = false, onPick }: KindSheetProps) 
   ));
   if (view) {
     return (
-      <motion.div {...UNROLL} role="menu" aria-label="What kind of tab" className="cmd-sheet" data-view="" data-kinds="">
+      <motion.div {...UNROLL} role="menu" aria-label="What kind of tab" className="cmd-sheet" data-view="" data-kinds="" style={{ width: KINDS_WIDTH }}>
         {body}
       </motion.div>
     );
   }
   return (
-    <div role="menu" aria-label="What kind of tab" aria-hidden={open ? undefined : true} className="cmd-sheet" data-kinds="" data-open={open ? "" : undefined}>
+    <div role="menu" aria-label="What kind of tab" aria-hidden={open ? undefined : true} className="cmd-sheet" data-kinds="" data-open={open ? "" : undefined} style={{ width: KINDS_WIDTH }}>
       {body}
     </div>
   );

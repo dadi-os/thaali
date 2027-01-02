@@ -1,7 +1,7 @@
 import { note } from "../../contexts/note";
 import { recordUndo } from "../../contexts/undo";
 import { showPrompt } from "../../contexts/prompts";
-import type { NasWebTab } from "../../types/nas";
+import type { NasFileView, NasWebTab } from "../../types/nas";
 import { classifyAddress, getSearchEngine } from "./address";
 
 /**
@@ -42,25 +42,45 @@ export function placeOf(tab: NasWebTab, here: Here = {}): string {
   return tab.kind === "file" ? (here.file ?? tab.path ?? "") : tab.kind === "terminal" ? (tab.terminal?.cwd ?? "") : tab.url;
 }
 
-/** Whether a pinned tab is somewhere other than its home. The lines a file link names are not another place. */
+/** The view a file tab's file is in now, as the box holds it: rendered, or its text (which is also what no word of it means). */
+export function viewNow(tab: NasWebTab): NasFileView {
+  return tab.view_state?.mode === "view" ? "view" : "edit";
+}
+
+/**
+ * The view a pinned file tab goes home to, which its home keeps with its path; undefined for any other tab and while the box keeps none (an older Nas sends no `pinned_view`; the home is then only a
+ * place, and no view is ever written from that).
+ */
+export function homeView(tab: NasWebTab): NasFileView | undefined {
+  return tab.pinned && tab.kind === "file" ? tab.pinned_view : undefined;
+}
+
+/** Whether a pinned tab is somewhere other than its home: at another place, or, for a file, at its home but turned to the other view. The lines a file link names are not another place. */
 export function isAway(tab: NasWebTab, here: Here = {}): boolean {
   const home = homeOf(tab);
   const at = (place: string) => (tab.kind === "file" ? place.replace(/#.*$/, "") : place);
-  return home !== "" && at(placeOf(tab, here)) !== at(home);
+  const view = homeView(tab);
+  return home !== "" && (at(placeOf(tab, here)) !== at(home) || (view !== undefined && viewNow(tab) !== view));
 }
 
-/** What Update pinned tab needs for a file or terminal tab: `putHome` shows the new home at once and sends it behind, and says so itself if the box refuses it. */
-export type HomeDeps = { putHome: (tab: NasWebTab, home: string) => Promise<unknown> };
+/** What Update pinned tab needs for a file or terminal tab: `putHome` shows the new home (and, for a file tab whose home keeps a view, that view) at once and sends it behind, and says so itself if the box refuses it. */
+export type HomeDeps = { putHome: (tab: NasWebTab, home: string, view?: NasFileView) => Promise<unknown> };
 
-/** Update pinned tab for a file or terminal tab: the place it is at becomes its home at once, a quiet note says so and Cmd+Z puts the old home back. Nothing happens at home or when the place is not known. */
+/**
+ * Update pinned tab for a file or terminal tab: the place it is at, in the view it is in, becomes its home at once, a quiet note says so and Cmd+Z puts the old home back as it was, view and all.
+ * Nothing happens at home or when the place is not known.
+ */
 export async function updatePinnedHome(tab: NasWebTab, here: Here, deps: HomeDeps): Promise<void> {
   const before = homeOf(tab);
   const now = placeOf(tab, here);
-  if (before === "" || now === "" || now === before) {
+  if (before === "" || now === "" || !isAway(tab, here)) {
     return;
   }
-  await deps.putHome(tab, now);
-  recordUndo({ label: "update the pinned tab", undo: () => deps.putHome(tab, before) });
+  // A home that keeps no view (an older box) is put as a place alone.
+  const view = homeView(tab);
+  const put = (home: string, kept: NasFileView) => (view === undefined ? deps.putHome(tab, home) : deps.putHome(tab, home, kept));
+  await put(now, viewNow(tab));
+  recordUndo({ label: "update the pinned tab", undo: () => put(before, view ?? "edit") });
   note("Pinned tab updated");
 }
 

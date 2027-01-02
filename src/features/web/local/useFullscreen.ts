@@ -1,19 +1,44 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { setToastQuiet } from "../../../contexts/toasts";
 import { browserEngine } from "../../../shared/desktop/browser";
-import { setMenuLabel } from "../../../shared/desktop/menu";
+import { setMenuLabel, useMenuAction } from "../../../shared/desktop/menu";
 import { setNotificationsQuiet } from "../../../shared/desktop/notify";
-import { getFullscreen, sendFullscreen, subscribeFullscreen, takesWindow, toastPasses, type Fullscreen } from "./fullscreen";
+import { useChords } from "../../../shared/interaction/shortcuts";
+import { coversWindow, getFullscreen, sendFullscreen, subscribeFullscreen, toastPasses, type Fullscreen } from "./fullscreen";
+
+const ESCAPE = ["escape"];
+
+/** Whether Escape pressed on `target` belongs to what has the keyboard there: a field, an editor, a terminal. */
+function typesInto(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest("input, textarea, select, [contenteditable], .xterm, .cm-editor") !== null;
+}
 
 /**
- * Runs full screen for the page region, once, where the region is mounted: keeps the app quiet over the page (toasts held, notifications not raised) while a page has the window, and ends the mode when there is no
- * local page left to show. It never touches the operating system's window: its full screen is his own and independent. `tab` is the open tab and `local` whether its page runs on this device. Returns the state.
+ * Runs full screen for the page region, once, where the region is mounted. `tab` is the tab on show (null for the blank page and for nothing) and `open` whether the region shows anything.
+ * Full screen is the region's, whatever it shows: the View menu's item and its chord toggle it, it ends when the region has nothing to show, and Escape ends it only when nothing else has a use
+ * for the key (a field, an editor or a terminal with the keyboard keeps it, an open menu closes first, and a page with the keyboard never sends it here).
+ * A page's own element full screen is kept apart: while it has the window the app stays quiet over it (toasts held, notifications not raised), and a page left behind gives it up.
+ * It never touches the operating system's window. Returns the state.
  */
-export function useFullscreen(tab: string | null, local: boolean): Fullscreen {
+export function useFullscreen(tab: string | null, open: boolean): Fullscreen {
   const state = useSyncExternalStore(subscribeFullscreen, getFullscreen);
-  const taken = local && takesWindow(state, tab);
+  const taken = coversWindow(state, tab);
 
-  // Nothing of the app is drawn over a page that has the window: toasts wait (the failure of something just done to the page excepted; a page's own permission request is a prompt, not a toast, and shows), and no notification is raised.
+  useMenuAction("tab.fullscreen", () => sendFullscreen({ type: "toggle" }), open);
+  useEffect(() => {
+    setMenuLabel("tab.fullscreen", state.user ? "Exit Tab Full Screen" : null);
+    return () => setMenuLabel("tab.fullscreen", null);
+  }, [state.user]);
+
+  useEffect(() => {
+    if (!open && state.user) {
+      sendFullscreen({ type: "exit" });
+    }
+  }, [open, state.user]);
+
+  useChords(ESCAPE, () => sendFullscreen({ type: "exit" }), (_, event) => state.user && !event.defaultPrevented && !event.isComposing && !typesInto(event.target));
+
+  // Nothing of the app is drawn over a page that has the whole window: toasts wait (the failure of something just done to the page excepted; a page's own permission request is a prompt, not a toast, and shows), and no notification is raised.
   useEffect(() => {
     if (!taken) {
       return undefined;
@@ -26,32 +51,15 @@ export function useFullscreen(tab: string | null, local: boolean): Fullscreen {
     };
   }, [taken]);
 
+  // A page left behind (another tab chosen) gives up its own element's full screen: the page is asked, and the store does not wait for its answer.
   useEffect(() => {
-    setMenuLabel("tab.fullscreen", state.user ? "Exit Tab Full Screen" : null);
-    return () => setMenuLabel("tab.fullscreen", null);
-  }, [state.user]);
-
-  // With no local page to show there is nothing to be full screen: the mode ends, and the window goes back to how it was.
-  useEffect(() => {
-    if (!local && state.user) {
-      sendFullscreen({ type: "exit" });
-    }
-  }, [local, state.user]);
-
-  // A page left behind (another tab chosen) or taken out of tab full screen gives up its own element's full screen: the page is asked, and the store does not wait for its answer.
-  const was = useRef(state.user);
-  useEffect(() => {
-    const leftByHim = was.current && !state.user;
-    was.current = state.user;
     const page = state.page;
-    if (page === null || (page === tab && !leftByHim)) {
+    if (page === null || page === tab) {
       return;
     }
     void browserEngine().evaluate(page, "void (document.fullscreenElement && document.exitFullscreen())").catch(() => undefined);
-    if (page !== tab) {
-      sendFullscreen({ type: "page", tab: page, on: false });
-    }
-  }, [state.page, state.user, tab]);
+    sendFullscreen({ type: "page", tab: page, on: false });
+  }, [state.page, tab]);
 
   return state;
 }

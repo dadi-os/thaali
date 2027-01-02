@@ -6,7 +6,7 @@ import { clearWarning } from "../../../contexts/health";
 import { recordUndo } from "../../../contexts/undo";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebViewState, NasWebWorkspace } from "../../../types/nas";
 import { afterOf, folderIdOf, sectionOf, siblingsOf, tabName, tierOf, workspacesOf, type Tier } from "../tree";
-import { homeOf, updatePinnedHome, updatePinnedTab } from "../pin";
+import { homeOf, homeView, updatePinnedHome, updatePinnedTab } from "../pin";
 import { places } from "../file/places";
 import { deviceId } from "../file/sync";
 import { findOpenTab } from "./resolveOpen";
@@ -229,12 +229,13 @@ export function useWebActions() {
           // Nas forgets a tab's home as it is unpinned and would take the place it is at now for a new one, so the undo names the home it had.
           const field = tab.kind === "file" ? "pinned_path" : tab.kind === "terminal" ? "pinned_cwd" : "pinned_url";
           const home = was === "pinned" && tier === "temporary" ? homeOf(tab) : "";
+          const view = homeView(tab);
           recordUndo({
             label,
             undo: async () => {
               await putTab(id, was, at, wasIn);
               if (home !== "") {
-                await queued("pin the tab", { kind: "patch", id, body: { [field]: home } });
+                await queued("pin the tab", { kind: "patch", id, body: { [field]: home, ...(view === undefined ? {} : { pinned_view: view }) } });
               }
             },
           });
@@ -279,7 +280,8 @@ export function useWebActions() {
     /** Double-clicking a pinned tab: the page running here goes back to the bookmark. A tab not running here is already at it when opened, so nothing is done. */
     goHome: async (tab: NasWebTab): Promise<void> => {
       if (tab.kind === "file") {
-        places.ask(tab.id, tab.pinned_path ?? tab.path ?? "");
+        // Home is a place and a view: a box that keeps no view sends the file home to its text.
+        places.ask(tab.id, tab.pinned_path ?? tab.path ?? "", homeView(tab) ?? "edit");
         await waited(() => nas.web.patchTab(tab.id, { home: true, device: deviceId() }));
         return;
       }
@@ -305,7 +307,7 @@ export function useWebActions() {
     /** Update pinned tab, in whichever of its cases the tab is in. */
     updatePinned: (tab: NasWebTab) =>
       tab.kind === "file" || tab.kind === "terminal"
-        ? updatePinnedHome(tab, { file: places.get(tab.id) }, { putHome: (one, home) => queued("update the pinned tab", { kind: "patch", id: one.id, body: one.kind === "file" ? { pinned_path: home } : { pinned_cwd: home } }) })
+        ? updatePinnedHome(tab, { file: places.get(tab.id) }, { putHome: (one, home, view) => queued("update the pinned tab", { kind: "patch", id: one.id, body: one.kind === "file" ? { pinned_path: home, ...(view === undefined ? {} : { pinned_view: view }) } : { pinned_cwd: home } }) })
         : updatePinnedTab(tab, { putPinnedUrl: (id, url) => queued("update the pinned tab", { kind: "patch", id, body: { pinned_url: url } }), setPinnedUrl: (id, url) => waited(() => nas.web.patchTab(id, { pinned_url: url })), failure: failureWords }),
     /**
      * Makes a workspace: the card is shown at once under a temporary id and the create goes to Nas through the retry queue. When the box answers, its workspace is put in the held

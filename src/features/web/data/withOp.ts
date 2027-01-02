@@ -73,7 +73,7 @@ export function withOp(tree: NasWebTree, op: OutboxOp): NasWebTree {
       const stays = after === undefined && pinned === held.pinned && folder === folderIdOf(held);
       const known = folder === null || tree.folders.some((other) => other.id === folder && other.workspace_id === held.workspace_id);
       const placed = stays || !known ? tree : withTabAfter(tree, held, pinned ? "pinned" : "temporary", folder, after);
-      const marks = Object.fromEntries((["pinned_url", "pinned_path", "pinned_cwd"] as const).flatMap((field) => (typeof body[field] === "string" && held[field] !== body[field] ? [[field, body[field]]] : [])));
+      const marks = Object.fromEntries((["pinned_url", "pinned_path", "pinned_cwd", "pinned_view"] as const).flatMap((field) => (typeof body[field] === "string" && held[field] !== body[field] ? [[field, body[field]]] : [])));
       return Object.keys(marks).length === 0 ? placed : { ...placed, tabs: placed.tabs.map((tab) => (tab.id === op.id ? { ...tab, ...marks } : tab)) };
     }
     case "move": {

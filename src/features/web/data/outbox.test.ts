@@ -160,6 +160,23 @@ describe("the web outbox", () => {
     ]);
   });
 
+  it("sends a home's view with its path as one bookmark, after the view state that was turned to before it", async () => {
+    const storage = memory();
+    const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
+    stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
+    stuck.enqueue({ kind: "patch", id: "t", body: { pinned_path: "file:///a.md" } }, "update the pinned tab");
+    stuck.enqueue({ kind: "patch", id: "t", body: { pinned_view: "view" } }, "update the pinned tab");
+    const sent: OutboxOp[] = [];
+    new Outbox({ send: async (op) => void sent.push(op), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    await flush();
+    expect(sent).toEqual([
+      { kind: "delete", id: "first" },
+      { kind: "patch", id: "t", body: { view_state: { mode: "view" } } },
+      { kind: "patch", id: "t", body: { pinned_path: "file:///a.md", pinned_view: "view" } },
+    ]);
+  });
+
   it("keeps a current path apart from a view state and from a pin", async () => {
     const storage = memory();
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });

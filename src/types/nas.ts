@@ -57,7 +57,8 @@ export type NasGitFile = { path: string; index: NasGitCode; worktree: NasGitCode
 export type NasGitStatus = {
   root: string;
   branch: string;
-  head: string;
+  /** Left out before the first commit. */
+  head?: string;
   upstream?: string;
   ahead: number;
   behind: number;
@@ -141,11 +142,15 @@ export type NasWebFolder = {
   order: number;
 };
 
+/** The two views of a file that has both: rendered (`view`) or its text (`edit`). */
+export type NasFileView = "view" | "edit";
+
 /** A file tab's view state, as the viewer last left it. */
 export type NasWebViewState = {
   scroll?: { x: number; y: number };
   cursor?: { line: number; col: number };
-  mode?: "view" | "edit" | "diff";
+  /** Which view the tab's file is in; absent reads as `edit`. `diff` is never written by this app. */
+  mode?: NasFileView | "diff";
   /** The files open in the tab (absolute paths or `file://` links). */
   open_files?: string[];
   /** The file on show among them. */
@@ -193,6 +198,8 @@ export type NasWebTab = {
   pinned_url?: string;
   /** A pinned file tab's home: the `file://` link it goes back to, while `path` stays where it was opened. Absent on an unpinned tab. */
   pinned_path?: string;
+  /** The view a pinned file tab goes home to with `pinned_path`: the file rendered (`view`) or its text (`edit`). Every pinned file tab has one from a box that keeps it; absent from an older box, which is how the app knows not to send one. */
+  pinned_view?: NasFileView;
   /** A pinned terminal tab's home: the directory its shell goes back to, while `terminal.cwd` is where it is now. Absent on an unpinned tab. */
   pinned_cwd?: string;
   /** Where the page runs: on the box, or in this device's own webview. */
@@ -280,6 +287,9 @@ export type NasWebTabPatch = {
   /** A file tab: where it is now, which another device may have changed. */
   path?: string;
   view_state?: NasWebViewState;
+  pinned_view?: NasFileView;
+  /** The device that wrote the place or view this event carries, when one did. */
+  by?: string;
 };
 
 /** Nas PATCH /web/tabs/:id: the tab after the change. With a `workspace_id` it was closed in its profile and reopened in the destination's under a new id (`reopened`, with the old id as `previous_id`). */

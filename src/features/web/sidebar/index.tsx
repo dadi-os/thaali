@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { getPaneWidth, setPaneWidth, subscribePanes } from "../../../contexts/panes";
 import { places, usePlaces } from "../file/places";
 import { getBlankPage, getOpenTab, openBlankPage, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
+import { getTabFullscreen, subscribeFullscreen } from "../local/fullscreen";
 import { mintTabId } from "../data/newTab";
 import { leaveTab } from "../paging";
 import { useMenuAction } from "../../../shared/desktop/menu";
@@ -101,6 +102,8 @@ export function WebSidebar() {
   const railWidth = useSyncExternalStore(subscribePanes, () => getPaneWidth("rail"));
   const room = windowWidth - railWidth;
   const split = useSplit({ storageKey: SIDEBAR_WIDTH_KEY, container: room, bounds: sidebarBounds, side: "end" });
+  // In full screen the sidebar is away, to the right, like a drawer.
+  const tucked = useSyncExternalStore(subscribeFullscreen, getTabFullscreen);
   const [bodyRef, body] = useSize<HTMLDivElement>();
   const [now, setNow] = useState(() => Date.now());
   const [agentsOpen, setAgentsOpen] = useState(false);
@@ -465,7 +468,7 @@ export function WebSidebar() {
   const making = workspace === null || agentMode || isPendingWorkspace(workspace.id) || content !== null ? null : workspace;
 
   return (
-    <aside className="web-side" data-region="sidebar" style={{ width: split.width }} aria-label="Workspace sidebar">
+    <aside className="web-side" data-region="sidebar" data-drawer="" data-tucked={tucked ? "" : undefined} inert={tucked} style={{ width: split.width, marginRight: tucked ? -split.width : 0 }} aria-label="Workspace sidebar">
       <Splitter split={split} label="Resize sidebar" />
       <Header title={workspace?.name ?? null} loading={state.kind === "loading"} onNewFolder={making === null ? undefined : () => newFolder(making)} />
       {state.kind === "ready" && state.stale !== null ? <div className="px-2 pb-2"><StaleBanner text={`Showing what Nas reported ${formatAge(new Date(state.stale.since).toISOString(), now)} ago`} onRetry={() => void query.refetch()} /></div> : null}

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { nas } from "../../../../shared/api";
 import { MarkdownBody } from "../../../../shared/components/Markdown";
@@ -7,12 +7,14 @@ import type { ActionList } from "../../../../shared/interaction/actions";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import { formatAge } from "../../../../shared/lib/ux/time";
-import type { NasFileEntry, NasFsChanged, NasGitHunk } from "../../../../types/nas";
+import type { NasFileEntry, NasFileView, NasFsChanged, NasGitHunk } from "../../../../types/nas";
+import { Segmented } from "../../../../shared/ui/Segmented";
 import type { EditorHandle } from "../editor";
 import { byWords, comparisonOf, openDoc, type Change } from "../doc";
 import type { Surface } from "../dispatch";
 import { fsChangeKey } from "../events";
-import { boxSource, RenderedBody } from "../FilePreview";
+import { RenderedBody, textSource } from "../FilePreview";
+import { pageDocument } from "../viewers/page";
 import { statKey } from "../explorer";
 import { Loading, Notice } from "../Notice";
 import { isFileConflict, readVersion } from "../read";
@@ -82,14 +84,15 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
   const path = entry.path;
   const doc = session.doc(path)!;
   const editor = useRef<EditorHandle>(null);
-  const [snapshot, setSnapshot] = useState(text);
+  // What the rendered view draws: the buffer as it stood when that view was last turned to, or was changed under it.
+  const [snapshot, setSnapshot] = useState(() => session.editors.get(path)?.doc.toString() ?? text);
   const [failure, setFailure] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [edits, setEdits] = useState(0);
   const following = useRef(false);
   const comparison = comparisonOf(doc, byWords);
   const [head, setHead] = useState<string | null>(null);
-  const [peek, setPeek] = useState<{ hunk: NasGitHunk; top: number; left: number } | null>(null);
+  const [peek, setPeek] = useState<{ hunk: NasGitHunk; now: string[]; top: number; left: number } | null>(null);
   const changed = git?.files.get(path);
   const hunks = useQuery({ queryKey: [...GIT_KEY, "hunks", path], queryFn: ({ signal }) => nas.gitHunks(path, signal), enabled: changed !== undefined && changed !== "deleted", staleTime: Infinity, retry: false });
   const diffing = head !== null || (session.modes.get(path) === "diff" && comparison !== null);
@@ -103,7 +106,45 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
       setFailure(failureFacts(error).message);
     }
   };
-  const [preview, setPreview] = useState(false);
+  const previews = surface.renders !== "none";
+  const view = previews ? session.viewOf(path) : "edit";
+  const rendered = view === "view" && !diffing;
+  const [everRendered, setEverRendered] = useState(rendered);
+  const codeBox = useRef<HTMLDivElement>(null);
+  const renderedBox = useRef<HTMLDivElement>(null);
+  const carried = useRef<number | null>(null);
+  const scrollerOf = (which: NasFileView) => (which === "edit" ? (codeBox.current?.querySelector<HTMLElement>(".cm-scroller") ?? null) : renderedBox.current);
+  /** Turns to the other view, which takes the whole stage; it opens as far down as the one left was. The buffer, its undo history and its unsaved edits stay as they are. */
+  const showView = (next: NasFileView) => {
+    const from = scrollerOf(view);
+    carried.current = from === null || from.scrollHeight <= from.clientHeight ? null : from.scrollTop / (from.scrollHeight - from.clientHeight);
+    session.setView(path, next);
+    if (next === "edit") {
+      setTimeout(() => editor.current?.focus());
+    }
+  };
+  useLayoutEffect(() => {
+    if (rendered) {
+      setSnapshot((held) => editor.current?.text() ?? held);
+      setEverRendered(true);
+    }
+  }, [rendered]);
+  useEffect(() => {
+    const share = carried.current;
+    carried.current = null;
+    if (share === null) {
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => {
+      const to = scrollerOf(rendered ? "view" : "edit");
+      if (to !== null) {
+        to.scrollTop = share * (to.scrollHeight - to.clientHeight);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only a turn made here carries the place across.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rendered]);
   const changeEvent = () => queryClient.getQueryData<NasFsChanged>(fsChangeKey(path));
   const showChanges = () => {
     setSnapshot(editor.current?.text() ?? snapshot);
@@ -252,21 +293,26 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
       </Bar>
     ) : null;
 
-  const previews = surface.renders !== "none";
   const extra: ActionList = [
-    { id: "doc.find", label: "Find and replace", icon: "search", quick: true, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
-    { id: "doc.goto", label: "Go to line…", icon: "target" as const, shortcut: "ctrl+g", run: () => editor.current?.goToLine() },
-    { id: "doc.wrap", label: "Soft wrap", icon: "wrap" as const, selected: editor.current?.wrapped() ?? false, keepOpen: true, run: () => editor.current?.toggleWrap() },
-    ...(previews ? [{ id: "doc.preview", label: "Preview beside the text", icon: "eye" as const, selected: preview, run: () => (setSnapshot(editor.current?.text() ?? snapshot), setPreview(!preview)) }] : []),
+    ...(previews && !diffing ? [{ id: "doc.view", label: rendered ? "Show code" : "Show rendered", icon: rendered ? ("code" as const) : ("eye" as const), run: () => showView(rendered ? "edit" : "view") }] : []),
+    ...(rendered
+      ? []
+      : [
+          { id: "doc.find", label: "Find and replace", icon: "search" as const, quick: true, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
+          { id: "doc.goto", label: "Go to line…", icon: "target" as const, shortcut: "ctrl+g", run: () => editor.current?.goToLine() },
+          { id: "doc.wrap", label: "Soft wrap", icon: "wrap" as const, selected: editor.current?.wrapped() ?? false, keepOpen: true, run: () => editor.current?.toggleWrap() },
+        ]),
     ...(doc.dirty ? [{ id: "doc.save", label: "Save now", icon: "check" as const, shortcut: "mod+s", run: () => void save() }] : []),
     ...(comparison !== null && !diffing ? [{ id: "doc.changes", label: "Show changes", icon: "list" as const, run: showChanges }] : []),
     ...(changed !== undefined && changed !== "deleted" && head === null ? [{ id: "doc.head", label: "Show uncommitted changes", icon: "pulse" as const, run: () => void showHead() }] : []),
   ];
-  const source = useMemo(() => boxSource({ ...entry, modified: String(doc.base.etag) }), [entry, doc.base.etag]);
+  const stamp = useRef(0);
+  const source = useMemo(() => textSource(entry, snapshot, (stamp.current += 1)), [entry, snapshot]);
+  const viewSwitch = previews && !diffing ? <Segmented size="sm" label="View" value={view} onChange={showView} options={[{ value: "view", label: "Rendered" }, { value: "edit", label: "Code" }]} /> : undefined;
 
   return (
     <>
-      <Header path={path} entry={entry} status={status} facts={bytesLabel(entry.size)} extra={extra} />
+      <Header path={path} entry={entry} status={status} facts={bytesLabel(entry.size)} extra={extra} lead={viewSwitch} />
       {banner}
       {diffing ? (
         <div className="flex flex-none items-center gap-3 border-b border-rule px-4 py-1.5 text-[12.5px] text-ink-muted">
@@ -274,8 +320,9 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
           {head !== null ? <Button tone="quiet" size="sm" onClick={keepEditing}>Back to editing</Button> : null}
         </div>
       ) : null}
-      <div className="flex min-h-0 flex-1">
-        <div className="min-h-0 min-w-0 flex-1">
+      {/* One view at a time, each the whole stage. The editor stays mounted under the rendered view, out of sight and out of reach, so the buffer, its saves and a helper's change carry on; each view keeps its own scroll. */}
+      <div className="relative min-h-0 flex-1">
+        <div ref={codeBox} inert={rendered} aria-hidden={rendered} className="absolute inset-0 flex flex-col" style={rendered ? { visibility: "hidden" } : undefined}>
           <Suspense fallback={<Loading label={`Loading ${entry.name}`} />}>
             <Editor
               handle={editor}
@@ -288,34 +335,31 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
               readOnly={diffing}
               compare={head !== null ? head : diffing ? comparison!.original : null}
               hunks={hunks.data ?? NONE}
-              onPeek={(hunk, at) => setPeek(at === null ? null : { hunk, top: at.bottom, left: at.left })}
+              onPeek={(hunk, at, now) => setPeek(at === null ? null : { hunk, now, top: at.bottom, left: at.left })}
               viewState={own ? initialView : undefined}
               reveal={session.reveal}
               onDirty={(dirty) => session.send(path, { type: "edited", dirty })}
-              onEdit={() => {
-                setEdits((count) => count + 1);
-                if (preview) {
-                  setSnapshot(editor.current?.text() ?? snapshot);
-                }
-              }}
+              onEdit={() => setEdits((count) => count + 1)}
               onBlur={() => void save()}
               onView={(change) => own && saveView(change)}
             />
           </Suspense>
         </div>
-        {peek === null ? null : <Peek hunk={peek.hunk} top={peek.top} left={peek.left} onShow={() => void showHead()} onClose={() => setPeek(null)} />}
-        {preview && previews ? (
-          <div className="scroll min-h-0 w-1/2 flex-none overflow-auto border-l border-rule">
+        {everRendered ? (
+          <div ref={renderedBox} inert={!rendered} aria-hidden={!rendered} data-rendered={surface.renders} className="scroll absolute inset-0 overflow-auto" style={rendered ? undefined : { visibility: "hidden" }}>
             {surface.renders === "markdown" ? (
               <div data-selectable className="mx-auto max-w-[760px] px-8 py-8 text-[15px] leading-[1.65] text-ink">
                 <MarkdownBody content={snapshot} />
               </div>
+            ) : surface.renders === "page" ? (
+              <iframe title={entry.name} sandbox="" srcDoc={pageDocument(snapshot)} className="block size-full border-0 bg-white" />
             ) : (
               <RenderedBody source={source} kind={surface.kind} />
             )}
           </div>
         ) : null}
       </div>
+      <Peek peek={peek} onShow={() => void showHead()} onClose={() => setPeek(null)} />
     </>
   );
 }

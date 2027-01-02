@@ -1,4 +1,4 @@
-import type { NasWebFolder, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebViewState, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
+import type { NasFileView, NasWebFolder, NasWebInputAck, NasWebPromptAnswer, NasWebRtcAnswer, NasWebRtcOffer, NasWebLocalPatch, NasWebTab, NasWebTabDetail, NasWebTabPatched, NasWebViewState, NasWebTree, NasWebWorkspace, NasWebWorkspaceCreated } from "../../../types/nas";
 import type { Transport } from "../transport";
 import { decodeWebTree } from "../decode";
 
@@ -28,6 +28,8 @@ export type NasWebTabChange = {
   pinned_url?: string;
   /** Sets only the home of a pinned file tab, a `file://` link. */
   pinned_path?: string;
+  /** The view a pinned file tab's home keeps, alone or with `pinned_path` or `pinned: true`. Only a box that sends `pinned_view` takes it; an older one refuses the key. */
+  pinned_view?: NasFileView;
   /** Sets only the home of a pinned terminal tab, a directory. */
   pinned_cwd?: string;
   /** The tab to sit after among the tabs with the same `pinned`; `""` puts it first. */

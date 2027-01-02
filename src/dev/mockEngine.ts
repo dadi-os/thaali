@@ -5,7 +5,7 @@ import { paintPage } from "./mockPage";
 /**
  * A stand-in for the local browser engine, for the visual loop (`?fixtures=web-local`): pages that run on this device are drawn by the dev mock's painter
  * on a canvas fixed over the window exactly where the engine would put the native page view, above everything the app draws, as the real view is. So a
- * capture shows what the page view covers (the full-screen bar tucked under it, the sidebars it steps over) and not only the slot behind it.
+ * capture shows what the page view covers (the sidebars it steps over) and not only the slot behind it.
  */
 export function installMockEngine(setEngine: (engine: BrowserEngine) => void): void {
   const view = document.createElement("canvas");

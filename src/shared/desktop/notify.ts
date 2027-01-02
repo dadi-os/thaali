@@ -10,7 +10,7 @@ const seen = new Set<string>();
 
 let quiet = false;
 
-/** Stops (or allows again) native notifications: while a tab is full screen, nothing of Dadi may appear on a shared screen. The message stays unread in its thread. */
+/** Stops (or allows again) native notifications: while a page has the whole window for a video of its own, nothing of Dadi may appear over it. The message stays unread in its thread. */
 export function setNotificationsQuiet(on: boolean): void {
   quiet = on;
 }

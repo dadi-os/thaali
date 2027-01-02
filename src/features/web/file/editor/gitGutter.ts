@@ -29,11 +29,18 @@ function hunkAt(list: readonly NasGitHunk[], line: number): NasGitHunk | undefin
   return list.find((hunk) => (hunk.kind === "deleted" ? line === Math.max(1, hunk.start) : line >= hunk.start && line < hunk.start + hunk.count));
 }
 
+/** The lines of a hunk as the buffer has them now; none for a deletion. */
+function linesNow(view: EditorView, hunk: NasGitHunk): string[] {
+  const last = Math.min(view.state.doc.lines, hunk.start + hunk.count - 1);
+  return hunk.count === 0 || hunk.start > last ? [] : view.state.sliceDoc(view.state.doc.line(hunk.start).from, view.state.doc.line(last).to).split("\n");
+}
+
 /**
- * A thin gutter of bars beside the line numbers: green for added lines, amber for changed ones, and a red notch where lines were removed. Pressing a bar calls `peek` with its hunk and where it is on screen.
+ * A thin gutter of bars beside the line numbers: green for added lines, amber for changed ones, and a red notch where lines were removed. A bar is a control (it thickens under the pointer, which
+ * becomes a hand only over a bar): pressing one calls `peek` with its hunk, where the pressed line is on screen and the hunk's lines as they are now. The rest of the gutter is inert.
  * It only draws what the host last sent with {@link setHunks}.
  */
-export function gitGutter(peek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null) => void): Extension {
+export function gitGutter(peek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[]) => void): Extension {
   return [
     hunks,
     gutter({
@@ -50,15 +57,18 @@ export function gitGutter(peek: (hunk: NasGitHunk, at: { top: number; left: numb
           if (found === undefined) {
             return false;
           }
-          peek(found, view.coordsAtPos(block.from));
+          peek(found, view.coordsAtPos(block.from), linesNow(view, found));
           return true;
         },
       },
     }),
     EditorView.baseTheme({
-      ".cm-git-gutter": { width: "7px", cursor: "pointer" },
+      ".cm-git-gutter": { width: "7px", cursor: "default" },
+      ".cm-git-gutter .cm-gutterElement:has(.cm-git-bar)": { cursor: "pointer" },
       ".cm-git-gutter .cm-gutterElement": { display: "flex", justifyContent: "center", alignItems: "stretch", padding: "0 !important" },
-      ".cm-git-bar": { width: "3px", borderRadius: "1.5px" },
+      ".cm-git-bar": { width: "3px", borderRadius: "1.5px", transition: "width var(--fast) var(--ease)" },
+      ".cm-git-gutter .cm-gutterElement:hover .cm-git-bar:not(.cm-git-deleted)": { width: "7px" },
+      ".cm-git-gutter .cm-gutterElement:hover .cm-git-deleted": { borderLeftWidth: "7px" },
       ".cm-git-added": { background: "var(--sage)" },
       ".cm-git-modified": { background: "var(--due-ink)" },
       ".cm-git-deleted": { width: "0", height: "0", alignSelf: "flex-end", borderLeft: "4px solid var(--error)", borderTop: "3px solid transparent", borderBottom: "3px solid transparent", borderRadius: "0" },

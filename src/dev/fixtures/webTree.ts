@@ -59,7 +59,11 @@ export class FixtureWeb {
     if (after !== undefined && after !== "" && !section.includes(after)) throw fail(400, "invalid_request", `after ${after} is not a sibling in the same workspace, folder and pinned tier`);
     const stays = input.after === undefined && pinned === tab.pinned && folder === folderIdOf(tab) && tree === this.tree;
     const there = stays ? tree : withTabIn(tree, tab.id, tier, after === undefined ? section.length : after === "" ? 0 : section.indexOf(after) + 1, folder);
-    return { ...there, tabs: there.tabs.map((x) => (x.id === tab.id ? { ...x, [field]: bookmark } : x)) };
+    // As Nas: a pinned file tab's home keeps a view, the one named, else the one the tab is in when it is pinned or its home is moved.
+    if (input.pinned_view !== undefined && (tab.kind !== "file" || (input.pinned_view !== "view" && input.pinned_view !== "edit"))) throw fail(400, "invalid_request", "pinned_view must be view or edit, on a file tab");
+    if (input.pinned_view !== undefined && !pinned) throw fail(409, "tab_not_pinned", `tab ${tab.id} is not pinned; pin it first`);
+    const view = !pinned || tab.kind !== "file" ? undefined : ((input.pinned_view as NasWebTab["pinned_view"]) ?? (!tab.pinned || input.pinned_path !== undefined || tab.pinned_view === undefined ? (tab.view_state?.mode === "view" ? "view" : "edit") : tab.pinned_view));
+    return { ...there, tabs: there.tabs.map((x) => (x.id === tab.id ? { ...x, [field]: bookmark, pinned_view: view } : x)) };
   }
 
   respond(route: string, body: unknown, scenario: Scenario): unknown {
@@ -201,6 +205,14 @@ export class FixtureWeb {
         if (tab.terminal?.busy === true) throw fail(409, "terminal_busy", "the shell is running a command");
         this.tree = { ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? { ...x, terminal: { alive: true, busy: false, ...x.terminal, cwd: String(input.cwd) } } : x)) };
         return { tab: this.tree.tabs.find((x) => x.id === tab.id), reopened: false };
+      }
+      if (input.home === true) {
+        // As Nas: a file tab goes back to its home in the view the home keeps, and the rest of its view state is dropped.
+        if (tab.kind !== "file" || !tab.pinned) throw fail(409, "tab_not_pinned", `tab ${tab.id} is not pinned; pin it first`);
+        const { view_state: _left, ...rest } = tab;
+        const back: NasWebTab = { ...rest, path: tab.pinned_path, ...(tab.pinned_view === "view" ? { view_state: { mode: "view" as const } } : {}) };
+        this.tree = { ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? back : x)) };
+        return { tab: back, reopened: false };
       }
       if ("title" in input) throw fail(400, "invalid_request", "unknown field title");
       if ("favorite" in input || "favorite_after" in input) throw fail(400, "invalid_request", "unknown field favorite");

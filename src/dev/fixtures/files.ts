@@ -111,6 +111,7 @@ const PROJECT: Array<[string, string, string]> = [
   ["projects/thaali/scripts/build.sh", "text/x-shellscript", "#!/usr/bin/env bash\nset -euo pipefail\n\nnpm run build\necho \"built\"\n"],
   ["projects/thaali/docs/diagram.svg", "image/svg+xml", '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="120"><rect width="240" height="120" rx="16" fill="#5c6b52"/><circle cx="60" cy="60" r="28" fill="#e9eee4"/></svg>\n'],
   ["projects/thaali/docs/notes.md", "text/markdown", "# Notes\n\nRooms are booked a week ahead.\n"],
+  ["projects/thaali/docs/page.html", "text/html", '<!doctype html>\n<html>\n  <head>\n    <title>Rooms</title>\n    <style>\n      body { font: 16px/1.5 system-ui; margin: 40px; color: #223; }\n      h1 { color: #5c6b52; }\n    </style>\n  </head>\n  <body>\n    <h1>Rooms</h1>\n    <p>B-204 seats 24. <a href="https://example.com/">Book one</a>.</p>\n    <script>document.body.append("a script ran");</script>\n  </body>\n</html>\n'],
 ];
 
 /** The newest-first big folder: a thousand and some names, so lists must window their rows. */

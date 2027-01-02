@@ -52,7 +52,7 @@ import { setBrowserEngine, type BrowserEngine, type PageRect } from "../../../sh
 import { runMenuAction } from "../../../shared/desktop/menu";
 import { flashCounts, resetFlashCounts } from "../../../shared/diagnostics/flash";
 import { PageRegion } from "../viewer";
-import { DWELL_MS, EDGE_PX, getFullscreen, HINT_MS, LINGER_MS, resetFullscreen, sendFullscreen } from "./fullscreen";
+import { getFullscreen, resetFullscreen, sendFullscreen } from "./fullscreen";
 import { applyBrowserEvent, markLit, resetLocal } from "./store";
 
 const calls: string[] = [];
@@ -98,7 +98,6 @@ const open = (id: string | null) => act(async () => setOpenTab(id));
 const toggle = () => act(async () => sendFullscreen({ type: "toggle" }));
 const region = () => host.querySelector<HTMLElement>("[data-region=page]");
 const bar = () => host.querySelector<HTMLElement>(".web-bar")!;
-const lastRect = () => rects[rects.length - 1];
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "requestAnimationFrame", "cancelAnimationFrame", "performance", "Date"] });
@@ -139,168 +138,96 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-describe("a tab in full screen", () => {
-  it("fills the window with the same region, never asks the system for full screen, and hides, opens or remounts nothing", async () => {
+const press = (target: Element | Window, init: KeyboardEventInit) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init })));
+
+describe("full screen", () => {
+  it("changes nothing of the tab: the same region, the header and bar drawn in full, nothing hidden, opened, moved or remounted, and the system is never asked", async () => {
     await toggle();
-    await pass(50);
-    expect(region()?.getAttribute("data-fullscreen")).toBe("tab");
-    expect(calls.filter((call) => call !== "rect")).toEqual([]);
-    expect(Object.keys(flashCounts()).filter((cause) => cause.startsWith("unmount:") || cause.startsWith("mount:"))).toEqual([]);
+    await pass(2000);
+    expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
+    expect(bar().hidden).toBe(false);
+    expect(bar().hasAttribute("data-shown")).toBe(false);
+    expect(bar().querySelector("[aria-label='Back to Dadi']")).not.toBeNull();
     expect(bar().querySelector("[aria-label='Exit full screen']")).not.toBeNull();
-    expect(bar().querySelector("[aria-label='Back to Dadi']")).toBeNull();
+    expect(host.querySelector<HTMLElement>("[data-local-page]")!.style.height).toBe("");
+    expect(calls).toEqual([]);
+    expect(Object.keys(flashCounts()).filter((cause) => cause.startsWith("unmount:") || cause.startsWith("mount:"))).toEqual([]);
   });
 
-  it("shows the bar on entering, then moves the page over it, and brings it back when the pointer rests on the edge", async () => {
+  it("holds through a switch to another tab and to the blank page, which have the same way out", async () => {
     await toggle();
-    await pass(50);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await pass(HINT_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    expect(lastRect()?.y).toBe(EDGE_PX);
-    // The keyboard goes back to the page as the bar tucks.
-    expect(calls).toContain("show t-a focus=true rect=none");
-    const before = rects.length;
-    await act(async () => bar().dispatchEvent(new MouseEvent("pointerenter")));
-    await pass(DWELL_MS - 60);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    await pass(100);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    expect(rects.length).toBe(before + 1);
-    expect(lastRect()?.y).toBe(0);
-    // Every placement is the same size: the page is moved, never resized.
-    expect(new Set(rects.map((rect) => `${rect.width}x${rect.height}`)).size).toBe(1);
-    // The pointer going from the header's ground onto one of its buttons has not left the header: the buttons are the page's, drawn into it.
-    const button = bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!;
-    await act(async () => {
-      bar().dispatchEvent(new MouseEvent("pointerout", { bubbles: true, relatedTarget: button }));
-      button.dispatchEvent(new MouseEvent("pointerover", { bubbles: true, relatedTarget: bar() }));
-    });
-    await pass(LINGER_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await act(async () => bar().dispatchEvent(new MouseEvent("pointerleave")));
-    await pass(LINGER_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    expect(lastRect()?.y).toBe(EDGE_PX);
-  });
-
-  it("Escape on one of the header's buttons puts the bar away", async () => {
-    await toggle();
-    await pass(50);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await act(async () => bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    await pass(20);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    expect(getFullscreen().user).toBe(true);
-  });
-
-  it("puts the bar away at once on a press in the page, and Escape never leaves full screen", async () => {
-    await toggle();
-    await pass(50);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await act(async () => applyBrowserEvent({ kind: "page_down", tab: "t-a" }));
-    await pass(20);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    await act(async () => bar().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-    expect(getFullscreen().user).toBe(true);
-  });
-
-  it("hands the keyboard back to the page when the address is left, in a window too", async () => {
-    await act(async () => void runMenuAction("tab.openLocation", undefined, -100_000));
-    await pass(50);
-    const field = bar().querySelector<HTMLInputElement>("input[aria-label=Address]")!;
-    expect(document.activeElement).toBe(field);
-    calls.length = 0;
-    await act(async () => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
-    await pass(50);
-    expect(document.activeElement).not.toBe(field);
-    expect(calls).toContain("show t-a focus=true rect=none");
-  });
-
-  it("keeps the bar up while an address is being typed (Open Location), and stays on through a tab switch", async () => {
-    await toggle();
-    await pass(HINT_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    await act(async () => void runMenuAction("tab.openLocation", undefined, 1));
-    await pass(50);
-    expect(bar().querySelector("input[aria-label=Address]")).not.toBeNull();
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await pass(HINT_MS + LINGER_MS);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
     await open("t-b");
     await pass(50);
     expect(getFullscreen().user).toBe(true);
-    expect(region()?.hasAttribute("data-fullscreen")).toBe(true);
-  });
-
-  it("leaves by the bar's button, the menu item or the chord's action", async () => {
-    await toggle();
-    await pass(50);
-    await act(async () => bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!.click());
-    await pass(50);
-    expect(getFullscreen().user).toBe(false);
-    expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
-    expect(bar().querySelector("[aria-label='Back to Dadi']")).not.toBeNull();
-    await act(async () => void runMenuAction("tab.fullscreen", undefined, 10_000));
-    expect(getFullscreen().user).toBe(true);
-    await act(async () => void runMenuAction("tab.fullscreen", undefined, 20_000));
-    expect(getFullscreen().user).toBe(false);
-  });
-
-  it("is not changed by the system's full screen (the window resizing), and ends when no local page is left to show", async () => {
-    await toggle();
-    await act(async () => void (window.innerHeight = 1117, window.dispatchEvent(new Event("resize"))));
-    await pass(50);
-    expect(getFullscreen().user).toBe(true);
-    await open(null);
-    await pass(50);
-    expect(getFullscreen().user).toBe(false);
-  });
-
-  it("brings the bar when the pointer rests in the title bar, which stays", async () => {
-    const titlebar = document.createElement("div");
-    titlebar.className = "titlebar";
-    document.body.append(titlebar);
-    await toggle();
-    await pass(HINT_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    await act(async () => titlebar.dispatchEvent(new MouseEvent("pointerenter")));
-    await pass(DWELL_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(true);
-    await act(async () => titlebar.dispatchEvent(new MouseEvent("pointerleave")));
-    await pass(LINGER_MS + 50);
-    expect(bar().hasAttribute("data-shown")).toBe(false);
-    titlebar.remove();
-  });
-
-  it("leaves full screen for the blank page, which is no page", async () => {
-    await toggle();
-    await pass(HINT_MS + 50);
+    expect(bar().querySelector("[aria-label='Exit full screen']")).not.toBeNull();
     await act(async () => openBlankPage("t-blank", "w"));
     await pass(50);
     expect(host.querySelector("[data-blank-page]")).not.toBeNull();
-    expect(region()!.dataset.fullscreen).toBeUndefined();
+    expect(getFullscreen().user).toBe(true);
+    await act(async () => bar().querySelector<HTMLElement>("[aria-label='Exit full screen']")!.click());
+    expect(getFullscreen().user).toBe(false);
+    expect(bar().querySelector("[aria-label='Exit full screen']")).toBeNull();
   });
 
-  it("holds the app's toasts back while a page's permission request is still asked; what asked something shows on the way out", async () => {
-    await toggle();
+  it("turns on and off by the menu item, whatever is on show, and ends when nothing is", async () => {
+    await act(async () => void runMenuAction("tab.fullscreen"));
+    expect(getFullscreen().user).toBe(true);
+    await pass(1000);
+    await act(async () => void runMenuAction("tab.fullscreen"));
+    expect(getFullscreen().user).toBe(false);
+    await act(async () => openBlankPage("t-blank", "w"));
+    await pass(1000);
+    await act(async () => void runMenuAction("tab.fullscreen"));
+    expect(getFullscreen().user).toBe(true);
+    await open(null);
+    await act(async () => setOpenTab(null));
     await pass(50);
+    expect(getFullscreen().user).toBe(false);
+  });
+
+  it("leaves on Escape only when nothing else has a use for it: not from a field, an editor or a terminal, and not when something already took the key", async () => {
+    await toggle();
+    const field = bar().querySelector("input")!;
+    await press(field, { key: "Escape" });
+    expect(getFullscreen().user).toBe(true);
+    for (const className of ["xterm", "cm-editor"]) {
+      const surface = document.createElement("div");
+      surface.className = className;
+      const inner = surface.appendChild(document.createElement("div"));
+      host.append(surface);
+      await press(inner, { key: "Escape" });
+      surface.remove();
+      expect(getFullscreen().user).toBe(true);
+    }
+    const taken = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    taken.preventDefault();
+    await act(async () => void document.body.dispatchEvent(taken));
+    expect(getFullscreen().user).toBe(true);
+    await press(document.body, { key: "Escape" });
+    expect(getFullscreen().user).toBe(false);
+  });
+
+  it("is not changed by the system's full screen (the window resizing)", async () => {
+    await toggle();
+    await act(async () => void window.dispatchEvent(new Event("resize")));
+    await pass(50);
+    expect(getFullscreen().user).toBe(true);
+  });
+
+  it("shows toasts and questions as ever", async () => {
+    await toggle();
     await act(async () => {
-      pushToast({ key: "ghar-lamp", tone: "info", title: "Lamp on" });
-      pushToast({ key: "web-login-t-a", tone: "info", title: "Save login to Chaavi?", actions: [{ label: "Save", run: () => undefined }] });
+      pushToast({ key: "web-tab-failed", tone: "error", title: "Couldn’t open the tab" });
       applyBrowserEvent({ kind: "permission", tab: "t-a", workspace: "w", origin: "https://a.example", permission: "camera" });
     });
     await pass(50);
-    expect(getToasts()).toEqual([]);
+    expect(getToasts().map((toast) => toast.key)).toEqual(["web-tab-failed"]);
     expect(getPrompts().map((prompt) => prompt.key)).toEqual(["web-permission-t-a"]);
-    await toggle();
-    await pass(50);
-    expect(getToasts().map((toast) => toast.key)).toEqual(["web-login-t-a"]);
   });
 });
 
 describe("a video's own full screen", () => {
-  it("gives its tab the whole window, title bar included, with no bar, and returns it", async () => {
+  it("gives its tab the whole window, title bar included, with no header, and returns it", async () => {
     await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: true }));
     await pass(50);
     expect(region()?.getAttribute("data-fullscreen")).toBe("page");
@@ -311,17 +238,22 @@ describe("a video's own full screen", () => {
     expect(bar().hidden).toBe(false);
   });
 
-  it("is given up when another tab is chosen, and when he leaves tab full screen over it", async () => {
+  it("holds the app's toasts back while it lasts, and is untouched by full screen going on or off under it", async () => {
+    await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: true }));
+    await toggle();
+    await act(async () => pushToast({ key: "ghar-lamp", tone: "info", title: "Lamp on" }));
+    await toggle();
+    await pass(50);
+    expect(getToasts()).toEqual([]);
+    expect(getFullscreen().page).toBe("t-a");
+    expect(evaluated).toEqual([]);
+  });
+
+  it("is given up when another tab is chosen", async () => {
     await act(async () => sendFullscreen({ type: "page", tab: "t-a", on: true }));
     await open("t-b");
     await pass(50);
     expect(evaluated.some((line) => line.startsWith("t-a ") && line.includes("exitFullscreen"))).toBe(true);
     expect(getFullscreen().page).toBeNull();
-    evaluated.length = 0;
-    await toggle();
-    await act(async () => sendFullscreen({ type: "page", tab: "t-b", on: true }));
-    await toggle();
-    await pass(50);
-    expect(evaluated.some((line) => line.startsWith("t-b ") && line.includes("exitFullscreen"))).toBe(true);
   });
 });

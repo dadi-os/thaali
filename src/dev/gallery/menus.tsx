@@ -89,7 +89,7 @@ const fileTab: ActionList = [
   { id: "doc.find", label: "Find and replace", icon: "search", quick: true, shortcut: "mod+f", run: noop },
   { id: "doc.goto", label: "Go to line…", icon: "target", shortcut: "ctrl+g", run: noop },
   { id: "doc.wrap", label: "Soft wrap", icon: "wrap", selected: true, keepOpen: true, run: noop },
-  { id: "doc.preview", label: "Preview beside the text", icon: "eye", selected: false, run: noop },
+  { id: "doc.view", label: "Show rendered", icon: "eye", run: noop },
   { id: "doc.save", label: "Save now", icon: "check", shortcut: "mod+s", run: noop },
   { id: "doc.head", label: "Show uncommitted changes", icon: "pulse", run: noop },
   "separator",
@@ -138,7 +138,7 @@ const handlers: WebActionHandlers = { rename: noop, remove: noop, closeTab: noop
 const viewed: NasWebTab = fixtureTab("t3", "w1", 1, false, "Interview", "https://meet.example.com/abc-defg-hij", { can_back: true });
 const local: NasWebTab = { ...viewed, where: "local" };
 const boxDeps: ViewerActionDeps = { blocked: null, navigate: noop, copyAddress: noop, zoomIn: noop, pin: noop, close: noop };
-const localDeps: ViewerActionDeps = { blocked: null, navigate: noop, copyAddress: noop, zoomIn: noop, zoomOut: noop, fit: noop, fullScreen: { on: false, toggle: noop }, pin: noop, close: noop };
+const localDeps: ViewerActionDeps = { blocked: null, navigate: noop, copyAddress: noop, zoomIn: noop, zoomOut: noop, fit: noop, pin: noop, close: noop };
 
 /** The local page's own toolbar rows, mirrored from src/features/web/local/LocalViewer.tsx (`pageActions`, `defaultBrowserActions`). */
 const localPageRows: ActionList = [

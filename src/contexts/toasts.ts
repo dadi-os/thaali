@@ -129,7 +129,7 @@ export function subscribeToasts(listener: Listener): () => void {
   };
 }
 
-/** While set, only toasts whose key it passes are shown (a tab is full screen: nothing of the app may be drawn over the page). */
+/** While set, only toasts whose key it passes are shown (a page has the whole window for a video of its own: nothing of the app may be drawn over it). */
 let quiet: ((key: string) => boolean) | null = null;
 /** Toasts that asked something while quiet was on, newest per key: shown when it goes off. */
 let held: ToastInput[] = [];

@@ -1,16 +1,18 @@
-// Tab full screen probe for the launch smoke: the native steps a tab in full screen rests on, exercised on the built app on each platform.
+// Full screen probe for the launch smoke: the native steps full screen rests on, exercised on the built app on each platform.
 //
 // Each finding is printed as a `fullscreen:` line and reported, not failed on: a headless runner's window manager may refuse full screen, and the caller
 // fails only if the app exits. What is checked:
-//   window   the window enters and leaves the system's full screen (his own, independent of tab full screen: the app no longer asks for it) and says so;
-//   bar      moving the page view between its tucked and revealed places changes where it is and not its size, in a windowed window (tab full screen alone,
-//            under the 40 px title bar) and in a full-screen one (both on);
+//   window   the window enters and leaves the system's full screen (his own, independent of the app's full screen, which never asks for it) and says so;
+//   drawers  the app's full screen only slides the sidebars away, so the page view grows step by step from between them to the region's width and back:
+//            the page's viewport is the size last asked for after each run of steps, in a windowed window and in a full-screen one;
 //   nesting  a page's own full screen is reported to the app on the way in and out, and leaves a window that was already full screen as it was.
 import http from "node:http";
 
 const BAR = 44;
-const EDGE = 1;
 const TITLEBAR = 40;
+/** The widths of the two sidebars the page view sits between, and how many moves the slide is sent in. */
+const SIDES = { left: 320, right: 260 };
+const STEPS = 12;
 
 export async function fullscreenProbe(ctx) {
   const { call, targets, connect, evaluate, siteOrigins, sleep } = ctx;
@@ -42,19 +44,25 @@ export async function fullscreenProbe(ctx) {
     }
     if (run === null) throw new Error("the probe page never appeared");
 
-    // Tab full screen alone: the window stays windowed, the region starts under the title bar and the page moves between TITLEBAR+EDGE and TITLEBAR+BAR.
-    const moveBar = async (label, width, height) => {
-      const view = { x: 0, width, height };
-      await call("browser_set_rect", { rect: { ...view, y: TITLEBAR + BAR }, seq: ++seq });
-      await sleep(400);
-      const revealed = await run("JSON.stringify([innerWidth, innerHeight])");
-      await call("browser_set_rect", { rect: { ...view, y: TITLEBAR + EDGE }, seq: ++seq });
-      await sleep(400);
-      const tucked = await run("JSON.stringify([innerWidth, innerHeight])");
-      note(`bar (${label}): page viewport with the bar up ${revealed}, tucked ${tucked}: ${revealed === tucked ? "moved, not resized" : "RESIZED"}`);
+    // The sidebars sliding away and back: the page view is resized once a frame, and ends the size of the last move.
+    const slide = async (label, width, height) => {
+      const at = (share) => ({ x: Math.round(SIDES.left * (1 - share)), y: TITLEBAR + BAR, width: Math.round(width - (SIDES.left + SIDES.right) * (1 - share)), height });
+      const run_ = async (from, to) => {
+        for (let i = 1; i <= STEPS; i++) {
+          await call("browser_set_rect", { rect: at(from + ((to - from) * i) / STEPS), seq: ++seq });
+          await sleep(16);
+        }
+        await sleep(400);
+        return JSON.parse(await run("JSON.stringify([innerWidth, innerHeight])"));
+      };
+      await call("browser_set_rect", { rect: at(0), seq: ++seq });
+      const grown = await run_(0, 1);
+      const back = await run_(1, 0);
+      const ok = grown[0] === at(1).width && back[0] === at(0).width && grown[1] === height && back[1] === height;
+      note(`drawers (${label}): page viewport ${grown} with the sidebars away (asked ${at(1).width}x${height}), ${back} with them back (asked ${at(0).width}x${height}): ${ok ? "followed" : "DID NOT FOLLOW"}`);
     };
     const before = await isFull();
-    await moveBar(`windowed ${before ? "(already full screen)" : ""}`.trim(), size.width, size.height - TITLEBAR - EDGE);
+    await slide(`windowed ${before ? "(already full screen)" : ""}`.trim(), size.width, size.height - TITLEBAR - BAR);
 
     const asked = Date.now();
     await call("plugin:window|set_fullscreen", { label: "main", value: true });
@@ -63,7 +71,7 @@ export async function fullscreenProbe(ctx) {
     await sleep(1500);
 
     const full = JSON.parse(await evaluate("JSON.stringify({ width: innerWidth, height: innerHeight })"));
-    await moveBar("with system full screen", full.width, full.height - TITLEBAR - EDGE);
+    await slide("with system full screen", full.width, full.height - TITLEBAR - BAR);
 
     await evaluate(`(() => { window.__fsSeen = []; return window.__TAURI_INTERNALS__.invoke("plugin:event|listen", { event: "browser-event", target: { kind: "Any" }, handler: window.__TAURI_INTERNALS__.transformCallback((e) => { if (e.payload.kind === "page_fullscreen") window.__fsSeen.push(e.payload.tab + ":" + e.payload.on); }) }).then(() => 0); })()`);
     const seen = () => evaluate("window.__fsSeen.join(' ')");

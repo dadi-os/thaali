@@ -128,4 +128,23 @@ describe("pinned file and terminal tabs as bookmarks", () => {
     await undoLast();
     expect(setHome).toHaveBeenLastCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/ankur/projects/thaali/");
   });
+
+  it("counts the view a home keeps as part of where it is: at home but turned over is away", () => {
+    const notes = (over: Partial<NasWebTab> = {}) => file({ path: "file:///var/home/ankur/notes.md", pinned_path: "file:///var/home/ankur/notes.md", pinned_view: "view", view_state: { mode: "view" }, ...over });
+    expect(isAway(notes())).toBe(false);
+    expect(isAway(notes({ view_state: { mode: "edit" } }))).toBe(true);
+    expect(isAway(notes({ view_state: undefined }))).toBe(true);
+    expect(isAway(notes({ pinned_view: "edit", view_state: undefined }))).toBe(false);
+    // A box that keeps no view: the home is a place alone, whatever view the file is in.
+    expect(isAway(notes({ pinned_view: undefined, view_state: { mode: "view" } }))).toBe(false);
+  });
+
+  it("makes the view the tab is in part of the new home, and Cmd-Z puts the old home back with the view it kept", async () => {
+    const setHome = vi.fn(async () => undefined);
+    const notes = file({ path: "file:///var/home/ankur/notes.md", pinned_path: "file:///var/home/ankur/notes.md", pinned_view: "view", view_state: { mode: "edit" } });
+    await updatePinnedHome(notes, {}, { putHome: setHome });
+    expect(setHome).toHaveBeenLastCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/ankur/notes.md", "edit");
+    await undoLast();
+    expect(setHome).toHaveBeenLastCalledWith(expect.objectContaining({ id: "f1" }), "file:///var/home/ankur/notes.md", "view");
+  });
 });

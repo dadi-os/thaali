@@ -10,6 +10,26 @@ describe("Session", () => {
     expect([...session.expanded]).toEqual(expect.arrayContaining([`${R}/src`, `${R}/src/lib`]));
   });
 
+  it("shows every file as its text until it is turned over, file by file, and tells its listeners only of a change", () => {
+    const session = new Session(R, `${R}/notes.md`);
+    const heard = vi.fn();
+    session.subscribe(heard);
+    expect(session.viewOf(`${R}/notes.md`)).toBe("edit");
+    session.setView(`${R}/notes.md`, "view");
+    session.setView(`${R}/notes.md`, "view");
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect([session.viewOf(`${R}/notes.md`), session.viewOf(`${R}/other.md`)]).toEqual(["view", "edit"]);
+  });
+
+  it("keeps a file's view through a rename and drops it with the file", () => {
+    const session = new Session(R, `${R}/notes.md`);
+    session.setView(`${R}/notes.md`, "view");
+    session.moved(`${R}/notes.md`, `${R}/plan.md`);
+    expect([session.viewOf(`${R}/notes.md`), session.viewOf(`${R}/plan.md`)]).toEqual(["edit", "view"]);
+    session.forget(`${R}/plan.md`);
+    expect(session.viewOf(`${R}/plan.md`)).toBe("edit");
+  });
+
   it("walks a trail back and forward, and a new place drops what was ahead", () => {
     const session = new Session(R, `${R}/a`);
     session.look(`${R}/b`);

@@ -610,11 +610,23 @@
     white-space: nowrap;
     font-size: 12.5px;
     color: var(--ink-muted);
-    cursor: default;
+    transition: background-color var(--fast) var(--ease), color var(--fast) var(--ease);
   }
 
-  .file-head__branch:hover {
+  /* The branch is a button: it opens what it stands for (git/BranchPanel.tsx), and looks it. */
+  .file-head__branch:hover,
+  .file-head__branch[aria-expanded="true"] {
     background: var(--hl-hover);
+    color: var(--ink);
+  }
+
+  .file-head__branch:active {
+    background: var(--hl-press);
+  }
+
+  .file-head__branch:focus-visible {
+    outline: 2px solid var(--sage-line);
+    outline-offset: -2px;
   }
 
   .file-head__dirty {

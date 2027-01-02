@@ -14,7 +14,7 @@ import { copyTabLink } from "../../actions";
 import { useWebActions } from "../../data/useWebActions";
 import { WEB_TREE_KEY } from "../../data/keys";
 import { leaveTab } from "../../paging";
-import { homeOf } from "../../pin";
+import { homeOf, viewNow } from "../../pin";
 import { targetOf } from "../target";
 import { useEntry } from "../useEntry";
 import { useOpenFile } from "../useOpenFile";
@@ -50,7 +50,8 @@ const PLACE_SYNC_MS = 400;
  */
 export default function IdeTab({ tab }: { tab: NasWebTab }) {
   const target = targetOf(tab);
-  const session = useMemo(() => sessionOf(tab.id, rootOf(target), target.path), [tab.id]);
+  // The session is made once per tab, in the view the box holds for it.
+  const session = useMemo(() => sessionOf(tab.id, rootOf(target), target.path, viewNow(tab)), [tab.id]);
   const queryClient = useQueryClient();
   const web = useWebActions();
   const openBox = useOpenFile();
@@ -75,10 +76,13 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     dropSessionsExcept(new Set((tree?.tabs ?? []).map((held) => held.id)));
   }, [queryClient, tab.id]);
   useEffect(() => {
-    const link = places.take(tab.id);
-    const asked = link === undefined ? null : parseFileHref(link);
+    const request = places.take(tab.id);
+    const asked = request === undefined ? null : parseFileHref(request.link);
     if (asked !== null) {
       session.visit(asked, asked.path === session.place ? session.root : rootOf(asked));
+      if (request?.view !== undefined && !asked.folder) {
+        session.setView(asked.path, request.view);
+      }
     }
   }, [tab.id, session, places.snapshot()]);
   useEffect(() => {
@@ -119,6 +123,22 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     // Only a new path from the box can be another device's move.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab.path]);
+  // The view of the file the tab is at is part of where the tab is: it is told to the box the moment it changes, so a pin made next keeps it and another device opens the same way.
+  const placeView = session.viewOf(session.place);
+  useEffect(() => {
+    if (viewNow(tab) !== placeView) {
+      saveView({ mode: placeView }, true);
+    }
+    // Only a view turned to here, or a place moved to here, is news for the box.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [placeView, session.place]);
+  useEffect(() => {
+    // Another device turned the file over: this one follows. This device's own writes come back named as its own and are left alone, like its moves.
+    if (tab.by !== undefined && tab.by !== deviceId()) {
+      session.setView(session.place, viewNow(tab));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tab.view_state?.mode]);
   useEffect(() => {
     saveView(session.viewState());
     // What the tab has open is sent with the rest of its view state, so another device opens the same files.

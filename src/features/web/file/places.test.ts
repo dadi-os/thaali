@@ -12,7 +12,7 @@ describe("places", () => {
   });
   it("hands a request to the tab once", () => {
     places.ask("t", "file:///home/");
-    expect(places.take("t")).toBe("file:///home/");
+    expect(places.take("t")).toEqual({ link: "file:///home/" });
     expect(places.take("t")).toBeUndefined();
   });
   it("remembers the order tabs were closed in, for reopening", () => {

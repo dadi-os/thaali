@@ -502,6 +502,11 @@
     font-weight: 500;
   }
 
+  .cmd-disp__scheme {
+    flex: none;
+    color: var(--ink-muted);
+  }
+
   .cmd-disp__rest {
     min-width: 0;
     overflow: hidden;
@@ -731,9 +736,9 @@
     max-height: min(404px, calc(var(--cmd-win-height) * 0.56));
   }
 
+  /* The kind menu is as wide as its rows need (`KINDS_WIDTH`, set on it), wherever it is drawn. */
   .cmd-sheet[data-kinds] {
     right: auto;
-    width: 236px;
     padding: 5px;
   }
 

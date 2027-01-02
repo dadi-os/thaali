@@ -1,10 +1,10 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from "react";
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import { defaultKeymap, history, historyField, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { bracketMatching, foldGutter, foldKeymap, getIndentUnit, indentOnInput } from "@codemirror/language";
 import { unifiedMergeView } from "@codemirror/merge";
 import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKeymap } from "@codemirror/search";
-import { Compartment, EditorState, Text, Transaction } from "@codemirror/state";
+import { Compartment, EditorState, Text, Transaction, type Extension } from "@codemirror/state";
 import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { useMenuAction } from "../../../../shared/desktop/menu";
 import type { NasGitHunk, NasWebViewState } from "../../../../types/nas";
@@ -61,8 +61,8 @@ export type EditorProps = {
   onView: (state: Pick<NasWebViewState, "scroll" | "cursor">) => void;
   /** The stretches of the file that differ from git's last commit, drawn as bars in the gutter. */
   hunks: readonly NasGitHunk[];
-  /** A bar was pressed: its hunk and where it is on screen. */
-  onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null) => void;
+  /** A bar was pressed: its hunk, where it is on screen, and the hunk's lines as they are now. */
+  onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[]) => void;
   handle: Ref<EditorHandle>;
 };
 
@@ -136,6 +136,12 @@ function placeOf(state: EditorState): Place {
  * It has find and replace (Cmd-F), go to line (Ctrl-G, or press the line and column in the status line), multiple cursors (Alt-click, Cmd-D for the next match, Alt-Cmd-arrows), bracket matching and closing, folding and indent guides.
  * Saving is the app's Save (Cmd-S). The status line under it names the cursor, the language and whether lines wrap.
  */
+/**
+ * Which editor made each held state. A state's extensions call back into the editor that made it, so one left behind by an editor that has gone (its file's view gave way to another kind of view)
+ * is adopted by the next editor instead of shown as it is: otherwise its gutter presses, dirty marks and language would go to nothing.
+ */
+const makers = new WeakMap<EditorState, object>();
+
 export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, hunks, onPeek, handle }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
@@ -158,63 +164,64 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
     wrapped: () => wrap,
   }));
 
-  const fresh = (doc: string): EditorState =>
-    EditorState.create({
-      doc,
-      extensions: [
-        editorTheme,
-        syntaxTheme,
-        foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
-        gitGutter((hunk, at) => latest.current.onPeek(hunk, at)),
-        lineNumbers(),
-        highlightActiveLineGutter(),
-        drawSelection(),
-        dropCursor(),
-        EditorState.allowMultipleSelections.of(true),
-        rectangularSelection(),
-        crosshairCursor(),
-        highlightActiveLine(),
-        highlightSelectionMatches(),
-        bracketMatching(),
-        closeBrackets(),
-        indentOnInput(),
-        indentGuides,
-        history(),
-        completion({ path, ext, others: () => [...held].filter(([other]) => other !== path).map(([, state]) => state), list: listFolder }),
-        selectionLink(path),
-        search({ top: true }),
-        keymap.of([
-          { key: "Ctrl-g", run: gotoLine },
-          indentWithTab,
-          ...closeBracketsKeymap,
-          ...defaultKeymap.filter((binding) => binding.key !== "Mod-[" && binding.key !== "Mod-]"),
-          ...historyKeymap,
-          ...searchKeymap,
-          ...foldKeymap,
-        ]),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged) {
-            latest.current.onDirty(!update.state.doc.eq(baseDoc.current));
-            if (update.transactions.some((transaction) => transaction.annotation(Transaction.userEvent) !== undefined)) {
-              latest.current.onEdit();
-            }
-          }
-          if (update.selectionSet || update.docChanged) {
-            setPlace(placeOf(update.state));
-          }
-          if (update.selectionSet) {
-            const head = update.state.selection.main.head;
-            const line = update.state.doc.lineAt(head);
-            latest.current.onView({ cursor: { line: line.number, col: head - line.from + 1 } });
-          }
-        }),
-        EditorView.domEventHandlers({ blur: () => (latest.current.onBlur(), false) }),
-        parts.current.language.of([]),
-        parts.current.editable.of([]),
-        parts.current.wrap.of([]),
-        parts.current.diff.of([]),
-      ],
-    });
+  const fresh = (doc: string): EditorState => EditorState.create({ doc, extensions: extensionsOf() });
+
+  const extensionsOf = (): Extension => [
+    editorTheme,
+    syntaxTheme,
+    foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
+    gitGutter((hunk, at, now) => latest.current.onPeek(hunk, at, now)),
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    drawSelection(),
+    dropCursor(),
+    EditorState.allowMultipleSelections.of(true),
+    rectangularSelection(),
+    crosshairCursor(),
+    highlightActiveLine(),
+    highlightSelectionMatches(),
+    bracketMatching(),
+    closeBrackets(),
+    indentOnInput(),
+    indentGuides,
+    history(),
+    completion({ path, ext, others: () => [...held].filter(([other]) => other !== path).map(([, state]) => state), list: listFolder }),
+    selectionLink(path),
+    search({ top: true }),
+    keymap.of([
+      { key: "Ctrl-g", run: gotoLine },
+      indentWithTab,
+      ...closeBracketsKeymap,
+      ...defaultKeymap.filter((binding) => binding.key !== "Mod-[" && binding.key !== "Mod-]"),
+      ...historyKeymap,
+      ...searchKeymap,
+      ...foldKeymap,
+    ]),
+    EditorView.updateListener.of((update) => {
+      if (update.docChanged) {
+        latest.current.onDirty(!update.state.doc.eq(baseDoc.current));
+        if (update.transactions.some((transaction) => transaction.annotation(Transaction.userEvent) !== undefined)) {
+          latest.current.onEdit();
+        }
+      }
+      if (update.selectionSet || update.docChanged) {
+        setPlace(placeOf(update.state));
+      }
+      if (update.selectionSet) {
+        const head = update.state.selection.main.head;
+        const line = update.state.doc.lineAt(head);
+        latest.current.onView({ cursor: { line: line.number, col: head - line.from + 1 } });
+      }
+    }),
+    EditorView.domEventHandlers({ blur: () => (latest.current.onBlur(), false) }),
+    parts.current.language.of([]),
+    parts.current.editable.of([]),
+    parts.current.wrap.of([]),
+    parts.current.diff.of([]),
+  ];
+
+  /** A held state made by an editor that has since gone, made this editor's: its text, selection and undo history under this editor's own extensions. */
+  const adopted = (kept: EditorState): EditorState => EditorState.fromJSON(kept.toJSON({ history: historyField }), { extensions: extensionsOf() }, { history: historyField });
 
   const settle = (view: EditorView) => {
     const live = view;
@@ -227,7 +234,8 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
 
   useLayoutEffect(() => {
     const keep = held.get(path);
-    const state = keep !== undefined && (unsaved || keep.doc.toString() === text) ? keep : fresh(text);
+    const kept = keep !== undefined && (unsaved || keep.doc.toString() === text) ? keep : undefined;
+    const state = kept === undefined ? fresh(text) : makers.get(kept) === latest ? kept : adopted(kept);
     const element = host.current!;
     const editor = new EditorView({ state, parent: element });
     view.current = editor;
@@ -248,6 +256,7 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
     return () => {
       editor.scrollDOM.removeEventListener("scroll", onScroll);
       held.set(path, editor.state);
+      makers.set(editor.state, latest);
       editor.destroy();
       view.current = null;
     };

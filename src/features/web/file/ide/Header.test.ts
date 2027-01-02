@@ -7,7 +7,7 @@ const { branchWords } = await import("./Header");
 const { crumbs } = await import("./model");
 
 const root = "/var/home/ankur/Projects/thaali";
-const git = (change: Partial<GitIndex>): GitIndex => ({ root, branch: "main", detached: false, ahead: 0, behind: 0, files: new Map(), folders: new Map(), ghosts: new Map(), partial: false, ...change });
+const git = (change: Partial<GitIndex>): GitIndex => ({ root, branch: "main", detached: false, head: "", upstream: "", state: "none", ahead: 0, behind: 0, files: new Map(), folders: new Map(), ghosts: new Map(), partial: false, ...change });
 
 describe("the file tab's address", () => {
   it("reads as the root's name and the way down from it, each folder a place to go", () => {

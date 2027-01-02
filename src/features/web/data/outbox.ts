@@ -7,7 +7,7 @@ import type { NasWebFolder, NasWebTab, NasWebWorkspace } from "../../../types/na
  * or a pinned tab's bookmark, which Nas refuses in one request with an unpin that was asked for after it.
  */
 function apartKey(op: OutboxOp): "view_state" | "path" | "bookmark" | null {
-  return op.kind !== "patch" ? null : "view_state" in op.body ? "view_state" : "path" in op.body ? "path" : "pinned_url" in op.body || "pinned_path" in op.body || "pinned_cwd" in op.body ? "bookmark" : null;
+  return op.kind !== "patch" ? null : "view_state" in op.body ? "view_state" : "path" in op.body ? "path" : "pinned_url" in op.body || "pinned_path" in op.body || "pinned_cwd" in op.body || "pinned_view" in op.body ? "bookmark" : null;
 }
 
 /** Whether a patch is the app's own note of where a file tab was left, which the next one replaces and nobody is told about. */

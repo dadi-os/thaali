@@ -4,8 +4,8 @@ import type { NasWebChanged, NasWebFolder, NasWebTab, NasWebTabPatch, NasWebTree
 /** The fields of a `tab_state` event that are not tab fields. */
 const ENVELOPE = ["type", "tab", "rev"];
 
-/** Fields whose absence from a `tab_state` event is itself the news: no `driving` means no helper is working. */
-const CLEARED_WHEN_ABSENT = ["driving"] as const;
+/** Fields whose absence from a `tab_state` event is itself the news: no `driving` means no helper is working, and no `view_state` that a file tab's was cleared (it went home to its text). */
+const CLEARED_WHEN_ABSENT = ["driving", "view_state"] as const;
 
 /** Whether two field values are the same, objects and lists by content. */
 function sameValue(a: unknown, b: unknown): boolean {

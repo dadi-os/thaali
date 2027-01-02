@@ -14,6 +14,7 @@ import { Expandable } from "../../shared/ui/Expandable";
 import { Camera } from "../../shared/components/Thread/Camera";
 import { StaleBanner, StateView } from "../../shared/states/ModuleState";
 import { Toast } from "../../shared/overlay/Toast";
+import { getTabFullscreen, sendFullscreen } from "../../features/web/local/fullscreen";
 import { menuActions } from "../../features/web/viewer/viewerActions";
 import { MenuSurface } from "../../shared/overlay/Menu";
 import type { ActionList } from "../../shared/interaction/actions";
@@ -187,11 +188,14 @@ CASES["toast.long.buttons"] = () => (
     <Toast kind="error" title="Couldn’t move the workspace" body="timed out" actions={[{ label: "Retry", fill: true, onRun: () => undefined }, { label: "Dismiss", fill: false, onRun: () => undefined }]} />
   </div>
 );
-/** The page menu of a tab that runs on this device, as its overlay view draws it: the viewer's own list, then the page's rows. `on` is tab full screen. */
+/** The page menu of a tab that runs on this device, as its overlay view draws it: the viewer's own list, then the page's rows. `on` is full screen. */
 function PageMenuCase({ on }: { on: boolean }) {
+  if (on !== getTabFullscreen()) {
+    sendFullscreen({ type: "toggle" });
+  }
   const tab = { ...fixtureTab("m", "w", 0, false, "Interview", "https://meet.example.com/abc-defg-hij"), where: "local" as const, state: "live" as const, can_back: true };
   const list: ActionList = [
-    ...menuActions(tab, { blocked: null, navigate: noop, copyAddress: noop, zoomIn: noop, zoomOut: noop, fullScreen: { on, toggle: noop }, pin: noop, close: noop }),
+    ...menuActions(tab, { blocked: null, navigate: noop, copyAddress: noop, zoomIn: noop, zoomOut: noop, pin: noop, close: noop }),
     "separator",
     { id: "find", label: "Find in page", icon: "search", shortcut: "mod+f", run: noop },
     { id: "print", label: "Print", icon: "download", run: noop },

@@ -28,7 +28,7 @@ import { isSystemOwned, visualTabs, workspacesOf } from "../tree";
 import { ANY_PLACEHOLDER, addressOf, barKind, blankHere, endWords, hereOf, planFor, takeVerb, type BarKind, type BarMode } from "./grammar";
 import { ROOM, askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
 import { ProgressLine, useProgress } from "./progress";
-import { KindSheet, Sheet, type SheetModel } from "./Sheet";
+import { KINDS_WIDTH, KindSheet, Sheet, type SheetModel } from "./Sheet";
 import type { CommandEvent, StageHost, StageMark } from "./stage";
 
 /** What the stage can ask of the bar. */
@@ -527,9 +527,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     }
   });
 
+  // A tab's bar rests on its own address, read as the tab's kind. Once the field is changed it is the blank page's bar: what is typed is read as anything, with the same rows, until a kind is typed or picked.
+  const atRest = !hero && !touched;
   const change = (value: string) => {
     const verb = takeVerb(value);
-    setMode(verb === null ? mode : verb.mode);
+    setMode(verb !== null ? verb.mode : atRest ? null : mode);
     setText(verb === null ? value : verb.rest);
     setActive(0);
     setPeek(false);
@@ -541,6 +543,9 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setArmed(null);
     if (rows.length === 0) {
       setPeek(true);
+      if (atRest) {
+        setMode(null);
+      }
       setTouched(true);
       return;
     }
@@ -666,7 +671,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       over.hide();
       return undefined;
     }
-    over.show(JSON.parse(view), { left: Math.round(box.left), top: Math.round(box.bottom) - 1, width: Math.round(box.width) }, (event) => onOver.current(event));
+    // The view is as wide as what it draws: the list spans the bar, the kind menu is its own compact width.
+    over.show(JSON.parse(view), { left: Math.round(box.left), top: Math.round(box.bottom) - 1, width: menu ? KINDS_WIDTH : Math.round(box.width) }, (event) => onOver.current(event));
     return undefined;
   }, [over, view, frame.left, frame.width]);
   useEffect(() => () => overNow.current?.hide(), []);

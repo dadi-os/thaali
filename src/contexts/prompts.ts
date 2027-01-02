@@ -19,7 +19,7 @@ export type PromptInput = {
   visibleMs?: number;
   /** Runs when the prompt goes without an answer: Escape, a press outside an edit, or its time ran out. */
   onDismiss?: () => void;
-  /** Waits while a tab is full screen (the window may be shared); a question the page itself is waiting on does not. */
+  /** Waits while a page has the whole window for an element of its own (a video); a question the page itself is waiting on does not. */
   heldInFullscreen?: boolean;
 };
 

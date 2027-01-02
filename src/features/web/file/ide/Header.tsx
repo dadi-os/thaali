@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { InlineName } from "../../../../shared/ui/InlineName";
 import { BOX_HOME, parentPath, tilde } from "../../../../shared/lib/content/fileLink";
 import { crumbs } from "./model";
@@ -10,6 +10,8 @@ import { shortcutLabel } from "../../../../shared/interaction/shortcuts";
 import { IconButton } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import type { GitIndex } from "../git/status";
+import { BranchPanel } from "../git/BranchPanel";
+import type { PopoverAnchor } from "../../../../shared/overlay/Popover";
 import { useIde } from "./context";
 import { StageDisplay, StageLeft, StageRight, useStageHost } from "../../command/stage";
 
@@ -25,6 +27,8 @@ export type HeaderProps = {
   facts?: ReactNode;
   /** The shown document's own entries of the ellipsis menu, above the common ones. */
   extra?: ActionList;
+  /** A control of the shown document that leads the right side and never gives way: the switch between a file's rendered form and its text. */
+  lead?: ReactNode;
 };
 
 /** The branch as the header says it, and the whole of it for its tooltip. */
@@ -44,14 +48,17 @@ export function branchWords(git: GitIndex): { short: string; tip: string } {
 
 /**
  * The file tab's part of the tab header (`command/stage.tsx`), the same in a folder and in a file so nothing moves between them: back and forward along the places shown at the left; in the bar, at
- * rest, where you are (each folder in it goes there; pressed anywhere else, or on ⌘⇧P, the bar is typed in and finds files and folders, those near this one first); at the right what the file is
- * doing or the quiet facts of what is shown, the branch, the ellipsis menu and, last, the X that closes the tab. In a narrow tab the facts give way first, then the branch.
+ * rest, where you are (each folder in it goes there; pressed anywhere else, or on ⌘⇧P, the bar is typed in and finds files and folders, those near this one first); at the right the switch between a file's two views where it has them, what the file is
+ * doing or the quiet facts of what is shown, the branch (a press shows what it stands for, `git/BranchPanel.tsx`), the ellipsis menu and, last, the X that closes the tab. In a narrow tab the facts give way first, then the branch.
  */
-export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) {
+export function Header({ path, entry, status, facts, extra = [], lead }: HeaderProps) {
   const { session, close: closeTab, actionsFor, naming, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const renaming = session.naming?.kind === "rename" && session.naming.at === "header" && session.naming.entry.path === path ? session.naming.entry : null;
   const [menu, setMenu] = useState<DOMRect | null>(null);
+  const [branchAt, setBranchAt] = useState<PopoverAnchor | null>(null);
+  // The press that closes the panel (a press outside it) is also a press on the branch: it must not open it again.
+  const branchWasOpen = useRef(false);
   const parts = crumbs(session.root, path);
   const folder = entry?.kind === "folder" || (entry === null && path === session.root);
   const scope = entry?.kind === "folder" || entry === null ? path : parentPath(path);
@@ -140,16 +147,30 @@ export function Header({ path, entry, status, facts, extra = [] }: HeaderProps) 
         )}
       </StageDisplay>
       <StageRight>
+        {lead === undefined ? null : <span className="flex flex-none items-center px-1">{lead}</span>}
         {status === undefined ? <span className="file-head__facts">{facts}</span> : <span className="file-head__status">{status}</span>}
         {branch === null ? null : (
-          <span className="file-head__branch" title={branch.tip}>
+          <button
+            type="button"
+            className="file-head__branch"
+            title={branchAt === null ? branch.tip : undefined}
+            aria-haspopup="dialog"
+            aria-expanded={branchAt !== null}
+            onPointerDown={() => (branchWasOpen.current = branchAt !== null)}
+            onClick={(event) => {
+              const box = event.currentTarget.getBoundingClientRect();
+              setBranchAt(branchWasOpen.current ? null : { x: box.left + box.width / 2, y: box.bottom, radius: 0 });
+              branchWasOpen.current = false;
+            }}
+          >
             {dirty ? <span aria-hidden className="file-head__dirty" /> : null}
-            {branch.short}
-          </span>
+            <span className="min-w-0 truncate">{branch.short}</span>
+          </button>
         )}
         <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
         <IconButton icon="close" label="Close tab" shortcut={CLOSE_TAB_CHORD} iconSize={16} className="ml-1" onClick={closeTab} />
       </StageRight>
+      {git === null ? null : <BranchPanel git={git} anchor={branchAt} onOpen={(to) => session.look(to)} onClose={() => setBranchAt(null)} />}
       <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
     </>
   );

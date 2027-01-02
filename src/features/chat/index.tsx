@@ -41,6 +41,7 @@ import { DADI_DRAFT_KEY, loadDraft, saveDraft } from "../../contexts/drafts";
 import { recordUndo } from "../../contexts/undo";
 import { insertAtCaret } from "../../shared/components/LinkMenu/trigger";
 import { useDragReorder } from "../../shared/interaction/useDragReorder";
+import { getTabFullscreen, sendFullscreen, subscribeFullscreen } from "../web/local/fullscreen";
 import { getDockRequests, subscribeDock } from "../../contexts/dock";
 import { getReplyRequest, getReplyRequests, subscribeReply } from "../../contexts/reply";
 import { quoteText, withQuote } from "../../shared/components/Thread/replyQuote";
@@ -612,6 +613,20 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   const showComposer = openAgentView?.kind === "ready" && openAgentView.agent.active;
 
   const dockRequests = useSyncExternalStore(subscribeDock, getDockRequests, getDockRequests);
+  // In full screen the rail is away, to the left, like a drawer; Talk to Dadi asked for brings it back for as long as the dock is open.
+  const tucked = useSyncExternalStore(subscribeFullscreen, getTabFullscreen) && !dockOpen;
+  // A thread asked for from outside the rail (a row of the bar, a toast, a link, a reply) is a wish to see the rail: full screen ends for it.
+  const askedAgent = useRef(openAgentId);
+  const askedReply = useRef(getReplyRequests());
+  const replyAsks = useSyncExternalStore(subscribeReply, getReplyRequests, getReplyRequests);
+  useEffect(() => {
+    const asked = (openAgentId !== null && openAgentId !== askedAgent.current) || replyAsks !== askedReply.current;
+    askedAgent.current = openAgentId;
+    askedReply.current = replyAsks;
+    if (asked) {
+      sendFullscreen({ type: "exit" });
+    }
+  }, [openAgentId, replyAsks]);
   const seenDockRequests = useRef(dockRequests);
   useEffect(() => {
     if (dockRequests === seenDockRequests.current) {
@@ -654,7 +669,10 @@ export function ChatSidebar({ className }: ChatSidebarProps) {
   return (
     <aside
       className={`rail ${className ?? ""}`}
-      style={{ width: rail.width, height: "100%" }}
+      style={{ width: rail.width, height: "100%", marginLeft: tucked ? -rail.width : 0 }}
+      data-drawer=""
+      data-tucked={tucked ? "" : undefined}
+      inert={tucked}
       data-agent-id={openAgentId ?? undefined}
     >
       <AnimatePresence initial={false} mode="popLayout">

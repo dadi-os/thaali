@@ -157,6 +157,15 @@ function placeRow(hit: PlaceHit, as: "shell" | "file", sources: BarSources): Bar
   };
 }
 
+/**
+ * A place as a row of the bar that reads anything: a file or folder to open. In a terminal's own bar a folder is where that shell goes instead (`cd`, or a terminal beside one that is running
+ * something), and its row says so; the row is otherwise the same one, and `:file` before the folder is what opens it in the terminal's place.
+ */
+function anyPlaceRow(hit: PlaceHit, sources: BarSources): BarRow & { rank: number } {
+  const row = placeRow(hit, "file", sources);
+  return hit.folder && sources.here.kind === "shell" ? { ...row, enter: enterWords("shell", tilde(hit.path), sources), action: { kind: "shell", cwd: hit.path } } : row;
+}
+
 /** The open tabs `text` names as rows that switch to them; `only` keeps one kind. Typed words reach the tabs of his other workspaces too, and such a row ends in its workspace's name. */
 function tabRows(text: string, sources: BarSources, only?: BarKind): Group<BarRow> {
   const kindOfTab = (tab: NasWebTab): BarKind | null => (tab.kind === "web" ? "web" : tab.kind === "terminal" ? "shell" : tab.kind === "file" ? "file" : null);
@@ -241,7 +250,8 @@ const plain = ({ rank: _rank, ...row }: BarRow & { rank: number }): BarRow => ro
 /**
  * The bar's list for what is typed, whose first row is what Enter does. Set to a kind it lists only that kind: a shell bar only folders, fuzzy-ranked, each a terminal to start there; a web bar the
  * address or search, open pages and suggestions; a file bar files and folders and what could be made. Set to nothing it reads the text: `:` lists the kinds, `@` the agents, `?` searches, a path lists what
- * is there, and plain words mix open tabs, folders, files and agents, best group first, with the web search last (an address goes first).
+ * is there, and plain words mix open tabs, folders, files and agents, best group first, with the web search last (an address goes first). The rows are the same in every bar; only a folder's in a
+ * terminal's own bar acts differently (see `anyPlaceRow`).
  */
 export function barRows(mode: BarMode, raw: string, sources: BarSources): BarRow[] {
   const text = raw.trim();
@@ -286,7 +296,7 @@ export function barRows(mode: BarMode, raw: string, sources: BarSources): BarRow
     return [...ordered, ...createRows(text, sources, found, true)];
   }
   if (text === "") {
-    return sources.peek === true ? [...tabRows("", sources).items, ...regroup(sources.folders.slice(0, 4).map((path) => plain(placeRow({ path, folder: true, rank: 0, at: [] }, "file", sources))), "Recent")] : [];
+    return sources.peek === true ? [...tabRows("", sources).items, ...regroup(sources.folders.slice(0, 4).map((path) => plain(anyPlaceRow({ path, folder: true, rank: 0, at: [] }, sources))), "Recent")] : [];
   }
   if (text[0] === ":") {
     return kindRows(text.slice(1).split(/\s/)[0]!);
@@ -303,14 +313,14 @@ export function barRows(mode: BarMode, raw: string, sources: BarSources): BarRow
   }
   if (isPath(text)) {
     const found = findPlaces(text, { folders: true, files: true }, sources);
-    return [...found.map((hit) => plain(placeRow(hit, "file", sources))), ...createRows(text, sources, found)];
+    return [...found.map((hit) => plain(anyPlaceRow(hit, sources))), ...createRows(text, sources, found)];
   }
   const web = webRow(text, sources);
   const open = tabRows(text, sources);
   const shown = open.items.slice(0, MIXED.tabs);
   // A file or folder open in a tab that is listed is that tab's row, once.
   const inTabs = new Set(shown.flatMap((row) => (row.mark.kind === "tab" && row.mark.tab.kind === "file" && row.mark.tab.path !== undefined ? [targetOf(row.mark.tab).path] : [])));
-  const places = findPlaces(text, { folders: true, files: true }, sources).filter((hit) => !inTabs.has(hit.path)).slice(0, MIXED.places).map((hit) => placeRow(hit, "file", sources));
+  const places = findPlaces(text, { folders: true, files: true }, sources).filter((hit) => !inTabs.has(hit.path)).slice(0, MIXED.places).map((hit) => anyPlaceRow(hit, sources));
   const agents = agentRows(text, sources);
   const ranked = (rows: Array<BarRow & { rank: number }>) => ({ rank: rows[0]?.rank ?? 9, items: rows.map(plain) });
   const groups = [

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { NasFileEntry, NasGitStatus } from "../../../../types/nas";
-import { indexStatus, markOf, withGhosts } from "./status";
+import { changedFiles, indexStatus, markOf, stateWords, upstreamWords, withGhosts } from "./status";
 
 const status: NasGitStatus = {
   root: "/home/dadi/app",
@@ -49,5 +49,37 @@ describe("git marks", () => {
     const rows = withGhosts([dir, file("a.go"), file("z.go")], ["/home/dadi/app/src/m.go", "/home/dadi/app/src/a.go"]);
     expect(rows.map((row) => row.name)).toEqual(["lib", "a.go", "m.go", "z.go"]);
     expect(withGhosts([file("a.go")], undefined)).toHaveLength(1);
+  });
+});
+
+describe("what the branch panel reads", () => {
+  it("lists the changed files in git's order, each with the folder it is in", () => {
+    expect(changedFiles(indexStatus(status))).toEqual([
+      { path: "/home/dadi/app/src/main.go", name: "main.go", inside: "src", mark: "modified" },
+      { path: "/home/dadi/app/docs/new.md", name: "new.md", inside: "docs", mark: "added" },
+      { path: "/home/dadi/app/src/old.go", name: "old.go", inside: "src", mark: "deleted" },
+      { path: "/home/dadi/app/scratch.txt", name: "scratch.txt", inside: "", mark: "added" },
+    ]);
+  });
+
+  it("says where the branch stands against the one it follows", () => {
+    const stands = (ahead: number, behind: number, upstream = "origin/main") => upstreamWords({ upstream, ahead, behind });
+    expect(stands(0, 0)).toBe("Level with origin/main");
+    expect(stands(1, 0)).toBe("1 commit ahead of origin/main");
+    expect(stands(0, 3)).toBe("3 commits behind origin/main");
+    expect(stands(2, 1)).toBe("2 ahead of and 1 behind origin/main");
+    expect(stands(0, 0, "")).toBe("Follows no remote branch");
+  });
+
+  it("keeps an older box's answer readable: no commit and no upstream are empty, not missing", () => {
+    const { head: _head, ...bare } = status;
+    const read = indexStatus(bare);
+    expect([read.head, read.upstream]).toEqual(["", ""]);
+  });
+
+  it("names what git is in the middle of, and nothing at rest or for a word it does not know", () => {
+    expect(stateWords("rebase")).toBe("A rebase is in progress");
+    expect(stateWords("none")).toBeNull();
+    expect(stateWords("something-new")).toBeNull();
   });
 });

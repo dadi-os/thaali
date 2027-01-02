@@ -133,6 +133,66 @@ const press = async (key: string, extra: KeyboardEventInit = {}) => {
 const rows = () => [...host.querySelectorAll(".cmd-bar .cmd-sheet:not([data-kinds]) [role=option]")].map((row) => row.querySelector(".cmd-row__label")!.textContent);
 const foot = () => host.querySelector(".cmd-bar .cmd-foot")?.textContent ?? "";
 
+describe("a tab's bar once it is typed in", () => {
+  const groups = () => [...host.querySelectorAll(".cmd-bar .cmd-sheet[data-open] .cmd-group")].map((group) => group.textContent);
+  const kinds = () => [...host.querySelectorAll(".cmd-bar .cmd-sheet[data-open] .cmd-row__label")].map((label) => label.textContent);
+
+  it.each([["a page", () => page, "https://docs.fernway.example/guide"], ["a terminal", () => idle, "~/Projects/tidepool"], ["a file", () => file, "~/Projects/lumen/src/App.tsx"]] as const)("is the blank page's bar on %s: what is typed is read as anything, with the same groups of rows and the same kinds for a colon", (_what, tab, address) => {
+    drawBlank();
+    type("lumen");
+    const onBlank = groups();
+    expect(onBlank.length).toBeGreaterThan(1);
+    type(":sh");
+    const kindsOnBlank = kinds();
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw(tab(), address);
+    type("lumen");
+    expect(bar().dataset.mode).toBeUndefined();
+    expect(groups().filter((group) => group !== "Open tabs")).toEqual(onBlank.filter((group) => group !== "Open tabs"));
+    type(":sh");
+    expect(bar().dataset.mode).toBeUndefined();
+    expect(kinds()).toEqual(kindsOnBlank);
+    type(":shell ");
+    expect(bar().dataset.mode).toBe("shell");
+    expect(field().value).toBe("");
+  });
+
+  it("rests as the tab's own kind until the field is changed, and is that kind again when left", async () => {
+    draw(page, "https://docs.fernway.example/guide");
+    await focus();
+    expect(bar().dataset.mode).toBe("web");
+    type("lumen");
+    expect(bar().dataset.mode).toBeUndefined();
+    await press("Escape");
+    expect(bar().dataset.mode).toBe("web");
+  });
+});
+
+describe("a folder in a terminal's own bar", () => {
+  it("opens in the terminal's place only when asked for as a file: :file before it turns the tab, and a file is always a file", async () => {
+    draw(idle, "~/Projects/tidepool");
+    type(":file lumen");
+    expect(rows()[0]).toBe("lumen/");
+    expect(foot()).not.toContain("cd to");
+    await press("Enter");
+    expect(go).not.toHaveBeenCalledWith(expect.objectContaining({ kind: "shell" }));
+    act(() => root.unmount());
+    root = createRoot(host);
+    draw(idle, "~/Projects/tidepool");
+    type("sched");
+    expect(rows()[0]).toBe("schedule.ts");
+    expect(foot()).not.toContain("cd to");
+  });
+
+  it("is a folder to open in every other bar", () => {
+    draw(page, "https://docs.fernway.example/guide");
+    type("lumen");
+    expect(rows()[0]).toBe("lumen/");
+    expect(foot()).toContain("Open ~/Projects/lumen");
+  });
+});
+
 describe("the resting address", () => {
   it("opens the bar on a press, though the tab's surface draws it; a press on a button in it is the button's", async () => {
     draw(page, "https://docs.fernway.example/guide");
@@ -417,9 +477,13 @@ describe("the bar on a terminal", () => {
     expect(rows()).toEqual([]);
   });
 
-  it("stays a terminal as he types, and sends cd to a shell at its prompt", async () => {
+  it("lists what the blank page lists as he types, and a folder there is still where the shell goes: cd at its prompt, typed plainly or after :shell", async () => {
     draw(idle, "~/Projects/tidepool");
     type("lumen");
+    expect(bar().dataset.mode).toBeUndefined();
+    expect(rows()[0]).toBe("lumen/");
+    expect(foot()).toContain("cd to ~/Projects/lumen in this shell");
+    type(":shell lumen");
     expect(rows()).toEqual(["lumen"]);
     expect(foot()).toContain("cd to ~/Projects/lumen in this shell");
     await press("Enter");
@@ -429,7 +493,8 @@ describe("the bar on a terminal", () => {
 
   it("never types into a shell that is running something: the folder opens in a new terminal beside it", async () => {
     draw(busy, "~/Projects/lumen");
-    type("tide");
+    type("~/Projects/tide");
+    expect(rows()[0]).toBe("tidepool/");
     expect(foot()).toContain("New terminal in ~/Projects/tidepool; npm run dev keeps running here");
     await press("Enter");
     expect(go).not.toHaveBeenCalled();
@@ -517,7 +582,7 @@ describe("the bar on a page and on a file", () => {
   it("opens another file in the same file tab", async () => {
     draw(file, "~/Projects/lumen/src/App.tsx");
     type("sched");
-    expect(rows()).toEqual(["schedule.ts"]);
+    expect(rows()[0]).toBe("schedule.ts");
     await press("Enter");
     expect(go).toHaveBeenCalledWith({ kind: "file", target: { path: at("Projects/lumen/src/schedule.ts"), folder: false } });
   });
@@ -640,7 +705,7 @@ describe("turning a shell that is running something into another kind", () => {
 
   it("opens a terminal beside at once when only given a folder", async () => {
     draw(busy, "~/Projects/lumen");
-    type("tide");
+    type("~/Projects/tide");
     await press("Enter");
     expect(web.createTerminal).toHaveBeenCalledWith("w", { after: busy.id, id: undefined }, at("Projects/tidepool"));
     expect(web.become).not.toHaveBeenCalled();

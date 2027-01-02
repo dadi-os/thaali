@@ -6,7 +6,9 @@ describe("surfaceOf", () => {
     expect(surfaceOf("text/plain", "solver.ts")).toMatchObject({ body: "text", editable: true, renders: "none" });
     expect(surfaceOf("application/json", "a.json")).toMatchObject({ body: "text", editable: true });
   });
-  it("gives Markdown, SVG and tables a rendered form beside their source", () => {
+  it("gives Markdown, SVG, tables and HTML pages a rendered form as well as their text", () => {
+    expect(surfaceOf("text/html", "index.html")).toMatchObject({ body: "text", editable: true, renders: "page" });
+    expect(surfaceOf("text/plain", "old.htm")).toMatchObject({ renders: "page" });
     expect(surfaceOf("text/markdown", "n.md")).toMatchObject({ renders: "markdown" });
     expect(surfaceOf("image/svg+xml", "a.svg")).toMatchObject({ body: "text", renders: "image" });
     expect(surfaceOf("text/csv", "a.csv")).toMatchObject({ renders: "sheet" });
