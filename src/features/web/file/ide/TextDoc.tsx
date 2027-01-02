@@ -20,6 +20,9 @@ import { Loading, Notice } from "../Notice";
 import { isFileConflict, readVersion } from "../read";
 import { GIT_KEY } from "../git/useGit";
 import { Peek, type Peeked } from "../git/Peek";
+import { hoverable, type HoverAnswer } from "../editor/hover";
+import { ApiError } from "../../../../shared/api/errors";
+import { logLine } from "../../../../shared/lib/log";
 import { chosenLines, hunkStaging, revertEdit } from "../git/patch";
 import { gitWords } from "../git/status";
 import { useIde } from "./context";
@@ -281,6 +284,29 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
 
+  /** What the box's language server says of a place in the file. It knows the file as it is saved, so edits are saved first and nothing is asked while they cannot be. */
+  const hover = async (line: number, character: number): Promise<HoverAnswer> => {
+    if (session.hoverless) {
+      return null;
+    }
+    if (session.doc(path)?.dirty) {
+      await save();
+      if (session.doc(path)?.dirty) {
+        return null;
+      }
+    }
+    try {
+      const answer = await nas.codeHover(path, line, character);
+      // A box from before hover has no such route: it is not asked again in this tab.
+      session.hoverless = answer === null;
+      return answer;
+    } catch (error) {
+      logLine("warn", `code hover ${path}: ${String(error)}`, "code_hover_failed");
+      // A server that did not start or answer is worth a quiet line where the answer would be; anything else (the file just went) is not.
+      return error instanceof ApiError && (error.status === 503 || error.status === 504) ? { trouble: failureFacts(error).message } : null;
+    }
+  };
+
   const review = async (target: string = path) => {
     try {
       const theirs = await readVersion(target);
@@ -387,6 +413,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
               readOnly={diffing}
               compare={head !== null ? head : diffing ? comparison!.original : null}
               hunks={hunks.data ?? NONE}
+              onHover={hoverable(surface.ext) && !diffing ? hover : null}
               onPeek={(hunk, at, now, selection) => (setRefusal(null), setPeek(at === null ? null : { hunk, now, top: at.bottom, left: at.left, chosen: chosenLines(hunk, selection) }))}
               viewState={own ? initialView : undefined}
               reveal={session.reveal}
@@ -414,6 +441,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
       <Peek
         peek={peek}
         actions={{
+          ext: surface.ext,
           // While edits wait to be saved the lines git knows are not the buffer's, so nothing is offered until they are.
           staging: peek === null || doc.dirty || staging.data == null ? null : hunkStaging(staging.data, peek.hunk, peek.chosen ?? undefined),
           onStage: (patch, reverse) => void stage(patch, reverse),

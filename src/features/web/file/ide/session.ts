@@ -260,6 +260,9 @@ export class Session {
     return this.docs.get(path);
   }
 
+  /** Set once the box answered that it has no code hover (an older box): nothing more is asked in this tab. */
+  hoverless = false;
+
   /** The read each held document was last opened from. */
   private readonly reads = new Map<string, Version>();
 

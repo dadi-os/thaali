@@ -13,6 +13,13 @@ describe("git routes a box may not have yet", () => {
     expect(await older.gitStaging("/home/dadi/app/a.ts")).toBeNull();
   });
 
+  it("answers null for a hover when the box has no language servers yet, and keeps a server that is down as a failure", async () => {
+    const older = failing(new ApiError("HTTP 404: 404 page not found", "http://nas.dadi", "r", 404));
+    expect(await older.codeHover("/home/dadi/app/a.ts", 0, 3)).toBeNull();
+    const down = failing(new ApiError('HTTP 503: {"error":{"type":"language_unavailable","message":"no server"}}', "http://nas.dadi", "r", 503));
+    await expect(down.codeHover("/home/dadi/app/a.ts", 0, 3)).rejects.toBeInstanceOf(ApiError);
+  });
+
   it("keeps the box's own refusals as failures", async () => {
     const notRepo = failing(new ApiError('HTTP 404: {"error":{"type":"not_a_repo","message":"not a git repository"}}', "http://nas.dadi", "r", 404));
     await expect(notRepo.gitBranches("/home/dadi/notes")).rejects.toBeInstanceOf(ApiError);

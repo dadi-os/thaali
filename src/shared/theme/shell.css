@@ -637,6 +637,189 @@
     background: var(--due-ink);
   }
 
+  /* The git panels of the file tab are menus (`.menu-panel`, `.menu-item`) with a little more in them. */
+  .git-menu {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    padding: 0 0 5px;
+  }
+
+  .git-menu > :first-child:not(.git-field) {
+    margin-top: 5px;
+  }
+
+  .git-menu__rows {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  /* The branch the work is on is marked, not pressed. */
+  .git-menu .menu-item[aria-current] {
+    cursor: default;
+    font-weight: 500;
+  }
+
+  .git-menu .menu-item[aria-current] > .menu-leaf {
+    opacity: 0;
+  }
+
+  /* The field a menu is searched from: the bar's own, words on the sheet with nothing drawn around them. */
+  .git-field {
+    display: flex;
+    height: 38px;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 5px;
+    padding: 0 12px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--ink-muted);
+  }
+
+  .git-field > input {
+    min-width: 0;
+    flex: 1;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font-size: 13.5px;
+    outline: none;
+  }
+
+  .git-field > input::placeholder {
+    color: var(--ink-faint);
+  }
+
+  /* A line of a menu that is said, not pressed. */
+  .git-say {
+    flex: none;
+    overflow: hidden;
+    padding: 4px 12px 4px 28px;
+    color: var(--ink-faint);
+    font-size: 12px;
+    line-height: 17px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .git-say[data-tone="due"] {
+    color: var(--due-ink);
+  }
+
+  .git-say[data-tone="error"] {
+    color: var(--error);
+  }
+
+  /* A row's second, quieter word: the folder a file is in. */
+  .git-row__where {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    margin-left: 8px;
+    color: var(--ink-faint);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* The mark of a changed file sits where a row's leaf does. */
+  .git-row__mark {
+    display: flex;
+    width: 19px;
+    flex: none;
+  }
+
+  /* A change, as the editor would draw it: its lines in the editor's face and colors, a bar down the side for what went and what came, no wrapping. */
+  .git-diff {
+    min-height: 0;
+    flex: 0 1 auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    margin: 0;
+    padding: 4px 0 6px;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 12.5px;
+    line-height: 1.7;
+    color: var(--ink);
+  }
+
+  .git-diff__line {
+    position: relative;
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    padding: 0 14px 0 28px;
+    white-space: pre;
+  }
+
+  .git-diff__line::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 12px;
+    width: 3px;
+    border-radius: 1.5px;
+  }
+
+  .git-diff__line[data-side="before"] {
+    background: var(--error-fill);
+    color: var(--ink-muted);
+  }
+
+  .git-diff__line[data-side="before"]::before {
+    background: var(--error);
+  }
+
+  .git-diff__line[data-side="now"]::before {
+    background: var(--sage);
+  }
+
+  .git-diff__line[data-dim] {
+    opacity: 0.45;
+  }
+
+  /* What a language server says of a symbol, in the editor's hover tooltip (`editor/HoverCard.tsx`): the signature in the editor's face, then the words about it, a hairline between. */
+  .code-hover__code {
+    margin: 0;
+    padding: 3px 12px;
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 12.5px;
+    line-height: 1.7;
+    white-space: pre;
+  }
+
+  .code-hover__words {
+    padding: 3px 12px;
+    color: var(--ink-muted);
+    font-size: 12.5px;
+    line-height: 18px;
+  }
+
+  .code-hover__code + .code-hover__words,
+  .code-hover__words + .code-hover__code {
+    margin-top: 5px;
+    padding-top: 7px;
+    border-top: 1px solid var(--rule);
+  }
+
+  .code-hover__words .chat-md {
+    font-size: inherit;
+    line-height: inherit;
+    color: inherit;
+  }
+
+  .code-hover__say {
+    padding: 3px 12px;
+    color: var(--ink-faint);
+    font-size: 12px;
+    line-height: 17px;
+  }
+
   /* A narrow tab gives way from the right of the bar inward (the header is the container, see `.cmd-head`): the facts, then the branch. */
   @container (max-width: 860px) {
     .file-head__facts {

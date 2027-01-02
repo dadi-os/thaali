@@ -426,6 +426,15 @@
   will-change: transform, opacity;
 }
 
+/* A popover that is a menu with more in it than actions (the file tab's branch and change panels): the menu's own sheet, see `.menu-panel`. */
+.popover-glass.popover-glass--menu {
+  border-radius: 10px;
+  background: var(--menu-ground);
+  box-shadow:
+    var(--shadow-card),
+    0 6px 18px -8px rgb(44 48 42 / 0.14);
+}
+
 .popover-glass__body {
   animation: popover-fade var(--slow) var(--ease) both;
 }

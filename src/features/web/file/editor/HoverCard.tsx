@@ -1,0 +1,76 @@
+import { useEffect, useState } from "react";
+import { MarkdownBody } from "../../../../shared/components/Markdown";
+import { highlightLines, plainLines, type CodeRun } from "./highlight";
+
+/** The grammar a fenced block of a hover is colored with, by the name the language server fenced it with; anything else by the file's own. */
+const FENCED: Record<string, string> = { typescript: "ts", typescriptreact: "tsx", javascript: "js", javascriptreact: "jsx", ts: "ts", tsx: "tsx", js: "js", jsx: "jsx", python: "py", py: "py", go: "go" };
+
+/** A hover's Markdown as it is drawn: code (a signature) apart from the words about it. */
+export type HoverPart = { kind: "code"; text: string; ext: string } | { kind: "words"; text: string };
+
+/** Splits a hover's Markdown at its fenced blocks. Rules a server draws between its parts (`---`) are dropped: the card spaces its parts itself. */
+export function hoverParts(contents: string, ext: string): HoverPart[] {
+  const parts: HoverPart[] = [];
+  const words = (text: string) => {
+    const kept = text.replace(/^\s*(-{3,}|\*{3,})\s*$/gm, "").trim();
+    if (kept !== "") {
+      parts.push({ kind: "words", text: kept });
+    }
+  };
+  const fence = /^```([\w-]*)[^\n]*\n([\s\S]*?)\n?```[ \t]*$/gm;
+  let from = 0;
+  for (let found = fence.exec(contents); found !== null; found = fence.exec(contents)) {
+    words(contents.slice(from, found.index));
+    if (found[2]!.trim() !== "") {
+      parts.push({ kind: "code", text: found[2]!, ext: FENCED[found[1]!.toLowerCase()] ?? ext });
+    }
+    from = found.index + found[0].length;
+  }
+  words(contents.slice(from));
+  return parts;
+}
+
+/** A signature, in the editor's face and colors. */
+function Code({ text, ext }: { text: string; ext: string }) {
+  const [colored, setColored] = useState<{ of: string; lines: CodeRun[][] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    void highlightLines(text, ext).then((lines) => (live ? setColored({ of: text, lines }) : undefined));
+    return () => {
+      live = false;
+    };
+  }, [text, ext]);
+  const lines = colored !== null && colored.of === text ? colored.lines : plainLines(text);
+  return (
+    <pre data-selectable className="code-hover__code">
+      {lines.map((runs, index) => (
+        <span key={index} className="block">
+          {runs.length === 0 ? " " : runs.map((run, at) => (run.classes === "" ? run.text : <span key={at} className={run.classes}>{run.text}</span>))}
+        </span>
+      ))}
+    </pre>
+  );
+}
+
+/**
+ * What the box's language server says of a symbol, in the editor's hover tooltip: its signature as the editor would draw it, then its documentation as the app draws Markdown. `trouble` is a quiet
+ * line in its place when the server could not be asked.
+ */
+export function HoverCardView({ contents, ext, trouble }: { contents: string; ext: string; trouble: boolean }) {
+  if (trouble) {
+    return <div className="code-hover__say">{contents}</div>;
+  }
+  return (
+    <>
+      {hoverParts(contents, ext).map((part, index) =>
+        part.kind === "code" ? (
+          <Code key={index} text={part.text} ext={part.ext} />
+        ) : (
+          <div key={index} data-selectable className="code-hover__words">
+            <MarkdownBody content={part.text} compact />
+          </div>
+        ),
+      )}
+    </>
+  );
+}

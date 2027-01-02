@@ -1,4 +1,4 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitBranches, NasGitHunk, NasGitStaging, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasCodeHover, NasFileWritten, NasGitBranches, NasGitHunk, NasGitStaging, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
 import { ApiError } from "../errors";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
@@ -306,6 +306,14 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     /** POST /git/stage — applies `patch` (hunks of the diff `rev` names) to the index, or takes it out with `reverse`. Rejects 409 `git_stale` when the file or the index has moved on. */
     async gitStage(path: string, rev: string, patch: string, reverse: boolean): Promise<NasGitStaging> {
       return transport.request({ baseUrl, path: "/git/stage", method: "POST", body: { path, rev, patch, ...(reverse ? { reverse } : {}) }, headers: { "X-Dadi-By": "user" } });
+    },
+
+    /**
+     * POST /code/hover — what the box's language server (TypeScript and JavaScript, Python, Go) says of the symbol at a place of a saved file. Null from a box that has no such route. Rejects 503
+     * `language_unavailable` or 504 `language_timeout` when the server did not start or answer.
+     */
+    codeHover(path: string, line: number, character: number, signal?: AbortSignal): Promise<NasCodeHover | null> {
+      return orMissingRoute(transport.request({ baseUrl, path: "/code/hover", method: "POST", body: { path, line, character }, headers: { "X-Dadi-By": "user" }, signal }));
     },
 
     /** GET /fs/stat — one entry; rejects with a 404 ApiError when the path does not exist. */

@@ -24,7 +24,7 @@ function EditorCase({ path, ext, text, line, col, endLine }: { path: string; ext
   const held = useMemo(() => new Map<string, EditorState>(), []);
   return (
     <div style={{ width: 760, height: 360, padding: 12, background: "var(--bone)" }}>
-      <Editor path={path} text={text} ext={ext} held={held} unsaved={false} base={text} readOnly={false} compare={null} viewState={undefined} reveal={{ path, line, col, nonce: 1, ...(endLine === undefined ? {} : { endLine }) }} onDirty={() => {}} onEdit={() => {}} onBlur={() => {}} onView={() => {}} hunks={[]} onPeek={() => {}} handle={null} />
+      <Editor path={path} text={text} ext={ext} held={held} unsaved={false} base={text} readOnly={false} compare={null} viewState={undefined} reveal={{ path, line, col, nonce: 1, ...(endLine === undefined ? {} : { endLine }) }} onDirty={() => {}} onEdit={() => {}} onBlur={() => {}} onView={() => {}} hunks={[]} onHover={null} onPeek={() => {}} handle={null} />
     </div>
   );
 }

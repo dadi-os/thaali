@@ -124,3 +124,19 @@ export function gitWords(error: unknown): string {
     return message;
   }
 }
+
+/** A switch git refused, as the branch panel says it: one line, the files in the way (as git named them, relative to the repository) and git's own words for whoever asks. */
+export type Refusal = { line: string; files: string[]; full: string };
+
+/** Reads git's refusal to switch to `branch`: the files it lists as in the way, and what kind of files they are. Anything else is said as git's first line. */
+export function readRefusal(full: string, branch: string): Refusal {
+  const lines = full.split("\n");
+  const files = lines.filter((line) => /^\s+\S/.test(line)).map((line) => line.trim());
+  if (files.length > 0 && /untracked working tree files would be overwritten/.test(full)) {
+    return { line: `Untracked here, and in ${branch} too`, files, full };
+  }
+  if (files.length > 0 && /local changes .* would be overwritten/.test(full)) {
+    return { line: `Changed here, and different in ${branch}`, files, full };
+  }
+  return { line: (lines.find((line) => line.trim() !== "") ?? full).replace(/^(error|fatal): /, ""), files: [], full };
+}

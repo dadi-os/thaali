@@ -84,6 +84,18 @@ export type NasGitBranches = { root: string; current: string; local: NasGitBranc
  */
 export type NasGitStaging = { path: string; rev: string; unstaged: string; staged: string };
 
+/** A place in a file as the Language Server Protocol counts it: line and character from 0, character in UTF-16 code units (an editor's own). */
+export type NasCodePosition = { line: number; character: number };
+
+/** Nas POST /code/hover: what the box's language server says of the symbol at a place. `contents` is Markdown (a signature, then its documentation), empty when there is nothing there. */
+export type NasCodeHover = {
+  /** The server that answered: typescript, python or go. */
+  language: string;
+  contents: string;
+  /** The stretch of the file the answer is about, when the server named one. */
+  range?: { start: NasCodePosition; end: NasCodePosition };
+};
+
 /** One line of Nas POST /fs/grep that matched. */
 export type NasGrepMatch = { path: string; line: number; text: string };
 

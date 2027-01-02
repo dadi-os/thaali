@@ -27,7 +27,7 @@ export function DeletedFile({ path }: { path: string }) {
       ) : (
         <div className="min-h-0 flex-1">
           <Suspense fallback={<Loading label="Opening" />}>
-            <Editor path={`git-head:${path}`} text="" ext={ext} held={held.current} unsaved={false} base="" readOnly compare={original.data} viewState={undefined} reveal={null} onDirty={() => undefined} onEdit={() => undefined} onBlur={() => undefined} onView={() => undefined} hunks={NONE} onPeek={() => undefined} handle={null} />
+            <Editor path={`git-head:${path}`} text="" ext={ext} held={held.current} unsaved={false} base="" readOnly compare={original.data} viewState={undefined} reveal={null} onDirty={() => undefined} onEdit={() => undefined} onBlur={() => undefined} onView={() => undefined} hunks={NONE} onHover={null} onPeek={() => undefined} handle={null} />
           </Suspense>
         </div>
       )}

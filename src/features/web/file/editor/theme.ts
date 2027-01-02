@@ -31,10 +31,14 @@ export const editorTheme = EditorView.theme({
   ".cm-insertedLine ins, .cm-deletedLine del, ins.cm-insertedLine, del.cm-deletedLine": { textDecoration: "none" },
   ".cm-chunkButtons": { display: "none" },
   ".cm-guided": { backgroundImage: "repeating-linear-gradient(to right, var(--rule) 0 1px, transparent 1px var(--guide))", backgroundSize: "var(--guides) 100%", backgroundRepeat: "no-repeat", backgroundPosition: "12px 0" },
+  // The hover card is the menu's sheet (`.menu-panel`); what is in it is `.code-hover__*` in shell.css.
+  ".cm-tooltip.cm-tooltip-hover": { backgroundColor: "var(--menu-ground)", border: "1px solid var(--glass-border)", borderRadius: "10px", boxShadow: "var(--shadow-card), 0 6px 18px -8px rgb(44 48 42 / 0.14)", overflow: "hidden" },
+  ".cm-code-hover": { maxWidth: "min(520px, 70vw)", maxHeight: "260px", overflow: "auto", overscrollBehavior: "contain", padding: "5px 0", fontFamily: "var(--font-sans)", color: "var(--ink)" },
   ".cm-matchingBracket": { backgroundColor: "var(--sage-fill)", outline: "1px solid var(--sage-line)" },
 });
 
-const highlight = HighlightStyle.define([
+/** The editor's syntax colors as classes, for code drawn outside an editor (see `highlight.ts`). */
+export const highlight = HighlightStyle.define([
   { tag: [tags.keyword, tags.operatorKeyword, tags.modifier], color: "var(--sage-deep)", fontWeight: "600" },
   { tag: [tags.string, tags.special(tags.string), tags.regexp], color: "var(--due-ink)" },
   { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--tide-ink)" },

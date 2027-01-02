@@ -220,6 +220,16 @@ export class Fixtures {
       const stage = body as { path: string; rev: string; patch: string; reverse?: boolean };
       return this.git.stage(stage.path, stage.rev, stage.patch, stage.reverse === true);
     }
+    if (route === "POST /code/hover") {
+      const { path, line, character } = body as { path: string; line: number; character: number };
+      const text = (this.files.raw(path, "text") as string).split("\n")[line] ?? "";
+      let from = character;
+      let to = character;
+      while (from > 0 && /\w/.test(text[from - 1]!)) from -= 1;
+      while (to < text.length && /\w/.test(text[to]!)) to += 1;
+      const contents = CODE_HOVERS[text.slice(from, to)];
+      return contents === undefined ? { language: "typescript", contents: "" } : { language: "typescript", contents, range: { start: { line, character: from }, end: { line, character: to } } };
+    }
     if (route === "GET /fs/list") return this.files.list(url.searchParams.get("path")!);
     if (route === "GET /fs/stat") return this.files.stat(url.searchParams.get("path")!);
     if (route === "GET /fs/raw") return this.files.raw(url.searchParams.get("path")!, responseType === "text" ? "text" : "blob");
@@ -416,6 +426,14 @@ export class Fixtures {
 
 
 /** The fixture repository: the project folder, with a changed, a new and a deleted file. */
+/** What the fixture's language server says of a few names of the fixture project, as the real ones say it: a fenced signature, then its documentation. */
+const CODE_HOVERS: Record<string, string> = {
+  load: "```typescript\nfunction load(name: string): Session[]\n```\nReads the sessions of a schedule file, in week order.\n\n*@param* `name` — the file, relative to the project's `data` folder",
+  Card: "```typescript\n(alias) function Card({ session }: { session: Session }): JSX.Element\nimport Card\n```\nOne session of the schedule as a card.",
+  sessions: "```typescript\nconst sessions: Session[]\n```",
+  App: "```typescript\nfunction App(): JSX.Element\n```",
+};
+
 function gitStatusOf(path: string, git: FixtureGit): unknown {
   if (path !== GIT_ROOT && !path.startsWith(`${GIT_ROOT}/`)) {
     return { repo: null };

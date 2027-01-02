@@ -1024,6 +1024,8 @@ function fileTabJobs() {
   const type = (text) => ({ eval: `(() => { const c = document.querySelector(".cm-content"); c.focus(); document.execCommand("insertText", false, ${JSON.stringify(text)}); })(); 0` });
   const key = (k, mods = {}) => ({ eval: `window.dispatchEvent(new KeyboardEvent("keydown", { key: ${JSON.stringify(k)}, bubbles: true, ...${JSON.stringify(mods)} })); 0` });
   const press = (selector) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: el.getBoundingClientRect().left + 3, clientY: el.getBoundingClientRect().top + 4 })); })(); 0` });
+  // Rests the pointer on the first place the editor shows `text`, as a hand does: the editor asks about the word there.
+  const hoverWord = (text) => ({ eval: `(() => { const line = [...document.querySelectorAll(".cm-content .cm-line")].find((l) => l.textContent.includes(${JSON.stringify(text)})); const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let at = line.textContent.indexOf(${JSON.stringify(text)}) + 1; let node = walker.nextNode(); while (node && at > node.textContent.length) { at -= node.textContent.length; node = walker.nextNode(); } const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at); const box = range.getBoundingClientRect(); for (const type of ["mousemove", "mousemove"]) document.querySelector(".cm-content").dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: box.left + 1, clientY: box.top + box.height / 2 })); })(); 0` });
   const save = key("s", { metaKey: true });
   const field = (selector, value) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
   const helper = (path, text) => ({ eval: `window.__fixtures.writeAs(${JSON.stringify(path)}, ${JSON.stringify(text)}, "helper:b-1"); 0` });
@@ -1036,12 +1038,17 @@ function fileTabJobs() {
     job("folder", project),
     job("git-folder", [...project, row("/src"), { wait: 800 }]),
     job("git-gutter", [...inSrc, go("/src/App.tsx"), wait]),
-    job("git-peek", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 500 }]),
-    job("git-diff", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show all changes"), { wait: 800 }]),
+    job("git-peek", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 900 }]),
+    job("git-diff", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, { eval: `[...document.querySelectorAll("[role=dialog] button.menu-item")].find((b) => b.textContent.includes("Show all changes")).click(); 0` }, { wait: 800 }]),
     job("git-peek-removed", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-deleted)"), { wait: 500 }]),
-    job("git-branch", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 600 }]),
-    job("git-branches", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 900 }, { eval: `[...document.querySelectorAll("[role=dialog] [role=radio]")].find((one) => one.textContent === "Branches").click(); 0` }, { wait: 600 }]),
-    job("git-branch-open", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 600 }, { eval: `[...document.querySelectorAll("[role=dialog] li button")].find((b) => b.textContent.includes("legacy.ts")).click(); 0` }, wait]),
+    job("git-branch", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 900 }]),
+    job("git-branch-find", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 900 }, field("[role=dialog] input", "rel"), { wait: 400 }]),
+    job("git-branch-refused", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 900 }, { eval: `[...document.querySelectorAll("[role=dialog] button.menu-item")].find((b) => b.textContent.includes("scratch")).click(); 0` }, { wait: 900 }]),
+    job("git-branch-open", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 900 }, { eval: `[...document.querySelectorAll("[role=dialog] button.menu-item")].find((b) => b.textContent.includes("legacy.ts")).click(); 0` }, wait]),
+    job("git-peek-staged", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 900 }, { eval: `[...document.querySelectorAll("[role=dialog] button.menu-item")].find((b) => b.textContent.includes("Stage")).click(); 0` }, { wait: 900 }]),
+    job("git-peek-added", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-added)"), { wait: 700 }]),
+    job("hover", [...inSrc, go("/src/App.tsx"), wait, hoverWord("load("), { wait: 1500 }]),
+    job("hover-short", [...inSrc, go("/src/App.tsx"), wait, hoverWord("sessions ="), { wait: 1500 }]),
     job("git-ghost", [...inSrc, go("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),

@@ -11,7 +11,10 @@ import type { NasGitHunk, NasWebViewState } from "../../../../types/nas";
 import type { Reveal } from "../ide/session";
 import { completion } from "../completion";
 import { listFolder } from "../completion/listing";
+import { createPortal } from "react-dom";
 import { gitGutter, setHunks } from "./gitGutter";
+import { codeHover, type HoverAnswer, type HoverCard } from "./hover";
+import { HoverCardView } from "./HoverCard";
 import { languageFor, languageLabel } from "./languages";
 import { selectionLink } from "./selectionLink";
 import { editorTheme, syntaxTheme } from "./theme";
@@ -65,6 +68,8 @@ export type EditorProps = {
   hunks: readonly NasGitHunk[];
   /** A bar was pressed: its hunk, where it is on screen, the hunk's lines as they are now and the lines the selection covers. */
   onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[], selection: { from: number; to: number } | null) => void;
+  /** Asked what the box's language server says of a place the pointer rests on (line and character from 0); null for a file nothing can be asked about. */
+  onHover: ((line: number, character: number) => Promise<HoverAnswer>) | null;
   handle: Ref<EditorHandle>;
 };
 
@@ -144,12 +149,14 @@ function placeOf(state: EditorState): Place {
  */
 const makers = new WeakMap<EditorState, object>();
 
-export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, hunks, onPeek, handle }: EditorProps) {
+export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, hunks, onPeek, onHover, handle }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const baseDoc = useRef(Text.of(base.split("\n")));
-  const latest = useRef({ onDirty, onEdit, onBlur, onView, onPeek });
-  latest.current = { onDirty, onEdit, onBlur, onView, onPeek };
+  const latest = useRef({ onDirty, onEdit, onBlur, onView, onPeek, onHover });
+  latest.current = { onDirty, onEdit, onBlur, onView, onPeek, onHover };
+  // The hover tooltip's element is the editor's; what is in it is drawn from here, inside the app's tree.
+  const [card, setCard] = useState<HoverCard | null>(null);
   const shown = useRef(path);
   const restore = useRef(viewState);
   const [place, setPlace] = useState<Place | null>(null);
@@ -192,6 +199,7 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
     syntaxTheme,
     foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
     gitGutter((hunk, at, now, selection) => latest.current.onPeek(hunk, at, now, selection)),
+    codeHover((line, character) => latest.current.onHover?.(line, character) ?? Promise.resolve(null), setCard),
     lineNumbers(),
     highlightActiveLineGutter(),
     drawSelection(),
@@ -334,6 +342,7 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={host} className="min-h-0 flex-1" data-selectable data-testid="file-editor" />
+      {card === null ? null : createPortal(<HoverCardView contents={card.contents} ext={ext} trouble={card.trouble} />, card.dom)}
       <footer className="flex h-7 flex-none items-center gap-4 border-t border-rule px-4 text-[11.5px] text-ink-faint">
         <button type="button" onClick={() => view.current !== null && (view.current.focus(), gotoLine(view.current))} className="ui-trans font-numeric hover:text-ink-muted focus-visible:text-ink-muted" aria-label="Go to line">
           {place === null ? "" : `Ln ${place.line}, Col ${place.col}`}
