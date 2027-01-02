@@ -282,6 +282,8 @@ describe("the bar on the blank page", () => {
     type(":file x");
     await press("Escape");
     expect(field().value).toBe("");
+    expect(bar().dataset.mode).toBe("file");
+    await press("Escape");
     expect(bar().dataset.mode).toBeUndefined();
   });
 
@@ -303,18 +305,41 @@ describe("the bar on the blank page", () => {
     expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
   });
 
-  it("only clears what was typed on Escape, and with nothing typed leaves the blank page up", async () => {
+  it("peels one layer for each Escape (the menu, what was typed, the kind) and then closes the blank page for a tab of the workspace, making and deleting nothing", async () => {
     drawBlank();
     await focus();
     type(":web fern");
+    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    await press("Escape");
+    expect(bar().hasAttribute("data-menu")).toBe(false);
+    expect(field().value).toBe("fern");
     await press("Escape");
     expect(field().value).toBe("");
-    expect(bar().dataset.mode).toBeUndefined();
-    expect(getBlankPage()).not.toBeNull();
+    expect(bar().dataset.mode).toBe("web");
     await press("Escape");
-    expect(document.activeElement).toBe(field());
+    expect(bar().dataset.mode).toBeUndefined();
     expect(getBlankPage()).toMatchObject({ id: BLANK, workspace: "w" });
+    await press("Escape");
+    expect(getBlankPage()).toBeNull();
+    expect(tree.tabs.filter((tab) => tab.workspace_id === "w").map((tab) => tab.id)).toContain(getOpenTab());
     for (const mock of Object.values(web)) expect(mock).not.toHaveBeenCalled();
+  });
+
+  it("keeps the line of hints under the idle bar while the kind selector is open over it, and changes nothing of the bar for the selector", async () => {
+    drawBlank();
+    await focus();
+    await act(async () => void (await new Promise((resolve) => requestAnimationFrame(resolve))));
+    const hints = () => host.querySelector<HTMLElement>(".cmd-teach")!;
+    expect(hints().hasAttribute("data-shown")).toBe(true);
+    act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
+    expect(bar().hasAttribute("data-menu")).toBe(true);
+    expect(hints().hasAttribute("data-shown")).toBe(true);
+    expect(bar().hasAttribute("data-sheet")).toBe(false);
+    act(() => host.querySelectorAll<HTMLElement>(".cmd-sheet[data-kinds] .cmd-kind")[1]!.click());
+    expect(bar().dataset.mode).toBe("web");
+    expect(hints().hasAttribute("data-shown")).toBe(!bar().hasAttribute("data-sheet"));
+    type("fern");
+    expect(hints().hasAttribute("data-shown")).toBe(false);
   });
 
   it("stands still through the kind selector: opening it, picking each kind with its list coming out, and Escape", async () => {
@@ -331,7 +356,6 @@ describe("the bar on the blank page", () => {
       expect(bar().dataset.mode).toBe(mode);
       expect(bar().style.top).toBe(rest);
     }
-    expect(bar().hasAttribute("data-sheet")).toBe(true);
     act(() => host.querySelector<HTMLElement>(".cmd-key")!.click());
     await press("Escape");
     expect(bar().hasAttribute("data-menu")).toBe(false);

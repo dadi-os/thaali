@@ -91,8 +91,8 @@ describe("planner segments", () => {
       expect([segment!.startMin, segment!.endMin]).toEqual([60, 120]);
     } else {
       expect([segment!.startMin, segment!.endMin]).toEqual([
-        start.getHours() * 60 + 50,
-        end.getHours() * 60 + 10,
+        start.getHours() * 60 + start.getMinutes(),
+        end.getHours() * 60 + end.getMinutes(),
       ]);
     }
   });

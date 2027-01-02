@@ -23,6 +23,7 @@ import type { FileTarget } from "../file/target";
 import { onPageDown } from "../local/store";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { fetchSuggestions } from "./suggest";
+import { leaveBlank } from "../paging";
 import { isSystemOwned, visualTabs, workspacesOf } from "../tree";
 import { ANY_PLACEHOLDER, addressOf, barKind, blankHere, endWords, hereOf, planFor, takeVerb, type BarKind, type BarMode } from "./grammar";
 import { ROOM, askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
@@ -298,7 +299,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const progress = useProgress(asking || indexing || arriving, indexing && !asking ? files.read : arriving && !asking ? loaded : null);
   const open = focus && !menu && (rows.length > 0 || none !== null);
   // The bar rises to make room for its list when the keyboard asks for one (something typed, ArrowDown on the empty bar), and stays up until it is cleared with Escape or left empty.
-  // The kind selector never moves it: the pointer is on the bar then, so the menu, and the list of a kind picked from it, come out where the bar stands.
+  // The kind selector is the same menu here as on any tab: it opens over whatever is under the bar and changes nothing else, so neither it nor a kind picked from it moves the bar.
   const [risen, setRisen] = useState(false);
   const rising = hero && (typed || peek);
   if (rising ? !risen : risen && !focus && mode === null) {
@@ -306,7 +307,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   }
   const lifted = rising || risen;
   useEffect(() => onLift(lifted), [lifted, onLift]);
-  const idle = hero && !typed && mode === null && !menu && !open;
+  const idle = hero && !typed && !open;
   // The grammar's line comes out from under the bar once the bar is up, on the blank page's first frame too: it is never simply there.
   const [up, setUp] = useState(false);
   useEffect(() => {
@@ -602,16 +603,20 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         setMenu(false);
       } else if (armed !== null) {
         setArmed(null);
-      } else if (hero && (typed || mode !== null || peek || risen)) {
+      } else if (hero && (typed || peek || risen)) {
         setText("");
-        setMode(null);
         setPeek(false);
         setRisen(false);
         setActive(0);
-      } else if (!hero) {
+      } else if (hero && mode !== null) {
+        setMode(null);
+        setActive(0);
+      } else if (hero) {
+        // Nothing is left to put back: Escape closes the blank page, as Hide Tab does at once.
+        leaveBlank(tree, workspace);
+      } else {
         rest(false);
       }
-      // On the blank page with nothing typed Escape has nothing to put back: the page is not closed, only left by going to a tab.
     }
   };
   /** The pointer on a row: the cursor follows it, and a row left is not asked about any more. */
@@ -683,7 +688,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       data-mode={mode ?? undefined}
       data-verb={verbShown ? "" : undefined}
       data-menu={menu ? "" : undefined}
-      data-sheet={(open || menu) && over === null ? "" : undefined}
+      data-sheet={open && over === null ? "" : undefined}
       data-off={blocked === null || loading ? undefined : ""}
       data-warn={resting?.warn === true ? "" : undefined}
       title={blocked ?? undefined}

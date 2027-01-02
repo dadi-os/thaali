@@ -128,25 +128,33 @@ describe("the blank page in the page region", () => {
     expect(asked.filter((name) => /create|delete|close/i.test(name))).toEqual([]);
   });
 
-  it("with no tab to go back to answers Hide Tab by doing nothing: the page stays, so do the tabs, and nothing behind it hears", async () => {
+  it("with no tab on show before it closes for Hide Tab to the workspace's most recently used tab, unloaded as it is; the tabs stay and nothing behind it hears", async () => {
     await blank();
     expect(await run("tab.hide")).toBe(true);
     expect(behind).not.toHaveBeenCalled();
+    expect(getBlankPage()).toBeNull();
+    expect(["t-pinned", "t-file", "t-loose"]).toContain(getOpenTab());
+    expect(held.tree.tabs.map((tab) => tab.id)).toEqual(["t-pinned", "t-file", "t-loose"]);
+  });
+
+  it("stays for Hide Tab only in a workspace with no tab", async () => {
+    await blank();
+    held.tree = { ...held.tree, tabs: [] };
+    await draw();
+    expect(await run("tab.hide")).toBe(true);
     expect(getBlankPage()).toMatchObject({ id: "t-blank", workspace: "w" });
     expect(host.querySelector("[data-blank-page]")).not.toBeNull();
-    expect(held.tree.tabs.map((tab) => tab.id)).toEqual(["t-pinned", "t-file", "t-loose"]);
     expect(asked).toEqual([]);
   });
 
-  it("stays when the tab that was on show before it is gone since", async () => {
+  it("goes to another tab of the workspace when the tab that was on show before it is gone since", async () => {
     await act(async () => setOpenTab("t-loose"));
     expect(await run("tab.new")).toBe(true);
     held.tree = { ...held.tree, tabs: [pinned, file] };
     await draw();
     expect(await run("tab.hide")).toBe(true);
     expect(behind).not.toHaveBeenCalled();
-    expect(getOpenTab()).toBeNull();
-    expect(host.querySelector("[data-blank-page]")).not.toBeNull();
+    expect(["t-pinned", "t-file"]).toContain(getOpenTab());
   });
 
   it("has nothing for Close Tab or Delete Tab to act on", async () => {

@@ -73,14 +73,33 @@ describe("leaving the tab on show, hidden, closed or deleted alike", () => {
     expect(getBlankPage()).not.toBeNull();
   });
 
-  it("goes back from the blank page the same way, and stays on it with no tab to go back to", () => {
+  it("closes the blank page for the tab that was on show before it, even one closed since: the page is shown to load again and a parked file is brought back", () => {
     setOpenTab("b");
+    setOpenTab("f");
+    setOpenTab("a");
+    places.hide("f");
+    const held = tree([page("a"), page("b", "frozen"), file]);
+    leaveTab(page("a"), held);
+    expect(getBlankPage()).not.toBeNull();
+    leaveBlank(held, "w");
+    expect(getOpenTab()).toBe("f");
+    expect(places.isHidden("f")).toBe(false);
     openBlankPage("t-1", "w");
-    leaveBlank(tree([page("b")]));
+    places.hide("f");
+    leaveBlank(tree([page("a"), page("b", "frozen")]), "w");
     expect(getOpenTab()).toBe("b");
+  });
+
+  it("closes the blank page for the workspace's most recently used tab when none was on show before it (a restart), and stays only in a workspace with no tab", () => {
+    const used = (id: string, at: string) => ({ ...page(id, "frozen"), last_used_at: at });
+    const held = tree([used("old", "2026-12-30T10:00:00Z"), used("new", "2026-12-31T10:00:00Z"), { ...used("lit", "2026-12-29T10:00:00Z"), last_opened_at: "2027-01-01T08:00:00Z" }, theirs]);
+    openBlankPage("t-1", "w");
+    leaveBlank(held, "w");
+    expect(getOpenTab()).toBe("lit");
     resetOpenTab();
     openBlankPage("t-2", "w");
-    leaveBlank(tree([page("b")]));
+    leaveBlank(tree([theirs]), "w");
+    expect(getOpenTab()).toBeNull();
     expect(getBlankPage()).toMatchObject({ id: "t-2" });
   });
 

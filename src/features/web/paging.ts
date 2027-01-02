@@ -1,5 +1,5 @@
 import type { NasWebTab, NasWebTree } from "../../types/nas";
-import { openBlankPage, setOpenTab, showPrevious } from "../../contexts/webTab";
+import { getOpenTab, openBlankPage, setOpenTab, showPrevious } from "../../contexts/webTab";
 import { mintTabId } from "./data/newTab";
 import { places } from "./file/places";
 import { isSystemOwned, visualTabs, workspacesOf } from "./tree";
@@ -22,7 +22,7 @@ export function leaveTab(tab: NasWebTab, tree: NasWebTree | undefined, after = f
     setOpenTab(null);
     return;
   }
-  if (showPrevious(tab.id, stillShown(tree))) {
+  if (showPrevious(tab.id, stillShown(tree), (id) => tree.tabs.some((held) => held.id === id))) {
     return;
   }
   const own = isSystemOwned(tree, tab.workspace_id) ? workspacesOf(tree)[0]?.id : tab.workspace_id;
@@ -35,9 +35,25 @@ export function leaveTab(tab: NasWebTab, tree: NasWebTree | undefined, after = f
   }
 }
 
-/** Leaves the blank page for the tab that was on show before it (see {@link leaveTab}); it stays when there is none. */
-export function leaveBlank(tree: NasWebTree): void {
-  showPrevious(null, stillShown(tree));
+/** When a tab was last used, as the text its times are kept in (RFC 3339, which sorts as written): a page of this device by when it was last lit. */
+const usedAt = (tab: NasWebTab) => tab.last_opened_at ?? tab.last_used_at;
+
+/**
+ * Closes the blank page (Hide Tab on it, Escape on its empty bar). It has nothing of its own to keep, so closing it always shows a tab when there is one: the tab that was on show before it,
+ * even one closed since (a page is loaded again, a file or terminal parked here is brought back), else the tab of `workspace` used most recently. It stays only when that workspace has no tab.
+ * This is the one place that loads a tab on the way out; leaving a tab never does ({@link leaveTab}).
+ */
+export function leaveBlank(tree: NasWebTree, workspace: string): void {
+  const known = (id: string) => tree.tabs.some((tab) => tab.id === id);
+  if (showPrevious(null, known)) {
+    places.show(getOpenTab()!);
+    return;
+  }
+  const recent = isSystemOwned(tree, workspace) ? undefined : visualTabs(tree, workspace).reduce<NasWebTab | undefined>((best, tab) => (best === undefined || usedAt(tab) > usedAt(best) ? tab : best), undefined);
+  if (recent !== undefined) {
+    places.show(recent.id);
+    setOpenTab(recent.id);
+  }
 }
 
 /** Where a tab opened from `opener` goes: right after it. A pinned opener has no temporary tab after it, so the new one is the first temporary tab (`""`). */

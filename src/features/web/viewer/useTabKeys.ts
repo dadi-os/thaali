@@ -89,7 +89,7 @@ export function useBlankKeys(blank: { id: string; workspace: string; after?: str
       setOpenTab(target);
     }
   };
-  useMenuAction("tab.hide", () => leaveBlank(tree));
+  useMenuAction("tab.hide", () => leaveBlank(tree, blank.workspace));
   useMenuAction("tab.next", () => step(1), siblings.length > 0);
   useMenuAction("tab.prev", () => step(-1), siblings.length > 0);
   useMenuAction(

@@ -8,8 +8,8 @@ import { startSwitch } from "../shared/diagnostics/flash";
 type Listener = () => void;
 
 /**
- * The blank page: the bar alone over the leaves, where a tab is made by opening or searching something. It is a place to start from, not a tab: the box never hears of it, and it is neither
- * opened nor closed, only left by going to a tab (Hide Tab goes back to the one that was on show). `id` is the id the tab made from it will carry and `workspace` where that tab goes (after `after`, when it names a tab).
+ * The blank page: the bar alone over the leaves, where a tab is made by opening or searching something. It is a place to start from, not a tab: the box never hears of it. It is left by going to a tab,
+ * and closed with Hide Tab or Escape on its empty bar, which go back to a tab (`leaveBlank` in `features/web/paging.ts`). `id` is the id the tab made from it will carry and `workspace` where that tab goes (after `after`, when it names a tab).
  */
 export type BlankPage = { id: string; workspace: string; after?: string };
 
@@ -55,12 +55,13 @@ export function setOpenTab(tab: string | null): void {
 }
 
 /**
- * Hides `tab`, the one on show, or with null leaves the blank page: the tab that was on show before it comes back, the most recent one `known` still holds. Nothing is closed or unloaded.
+ * Hides `tab`, the one on show, or with null leaves the blank page: the tab that was on show before it comes back, the most recent one that `may` be gone back to. Nothing is closed or unloaded.
+ * A tab that is not `known` any more (deleted) is forgotten; one that is known and may not be gone back to now is only passed over, and is still there for a caller that may.
  * Returns whether there was one to go back to; with none, nothing changes, and what the caller shows instead is its own choice.
  */
-export function showPrevious(tab: string | null, known: (id: string) => boolean): boolean {
+export function showPrevious(tab: string | null, may: (id: string) => boolean, known: (id: string) => boolean = may): boolean {
   shown = shown.filter((id) => id !== tab && known(id));
-  const back = shown[shown.length - 1];
+  const back = [...shown].reverse().find(may);
   if (back === undefined) {
     return false;
   }
