@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { nas } from "../../../../shared/api";
 import { InlineName } from "../../../../shared/ui/InlineName";
 import { BOX_HOME, parentPath, tilde } from "../../../../shared/lib/content/fileLink";
 import { crumbs } from "./model";
@@ -10,6 +12,7 @@ import { IconButton } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
 import type { GitIndex } from "../git/status";
 import { BranchPanel } from "../git/BranchPanel";
+import { GIT_KEY } from "../git/useGit";
 import type { PopoverAnchor } from "../../../../shared/overlay/Popover";
 import { useIde } from "./context";
 import { StageDisplay, StageLeft, StageRight, useStageHost } from "../../command/stage";
@@ -58,6 +61,9 @@ export function Header({ path, entry, status, facts, extra = [], lead }: HeaderP
   const [branchAt, setBranchAt] = useState<PopoverAnchor | null>(null);
   // The press that closes the panel (a press outside it) is also a press on the branch: it must not open it again.
   const branchWasOpen = useRef(false);
+  const queryClient = useQueryClient();
+  // The branches are read when the panel opens; git_changed reads them again. Null from a box that cannot switch, so the panel does not offer it.
+  const branches = useQuery({ queryKey: [...GIT_KEY, "branches", git?.root], queryFn: ({ signal }) => nas.gitBranches(git!.root, signal), enabled: git !== null && branchAt !== null, staleTime: Infinity, retry: false });
   const parts = crumbs(session.root, path);
   const folder = entry?.kind === "folder" || (entry === null && path === session.root);
   const scope = entry?.kind === "folder" || entry === null ? path : parentPath(path);
@@ -168,7 +174,20 @@ export function Header({ path, entry, status, facts, extra = [], lead }: HeaderP
         )}
         <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
       </StageRight>
-      {git === null ? null : <BranchPanel git={git} anchor={branchAt} onOpen={(to) => session.look(to)} onClose={() => setBranchAt(null)} />}
+      {git === null ? null : (
+        <BranchPanel
+          git={git}
+          anchor={branchAt}
+          onOpen={(to) => session.look(to)}
+          branches={branches.data}
+          onSwitch={async (branch, remote) => {
+            await nas.gitSwitch(git.root, branch, remote);
+            // The box says so too (git_changed); this is for the moment before it does.
+            await queryClient.invalidateQueries({ queryKey: GIT_KEY });
+          }}
+          onClose={() => setBranchAt(null)}
+        />
+      )}
       <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />
     </>
   );

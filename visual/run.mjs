@@ -1040,6 +1040,7 @@ function fileTabJobs() {
     job("git-diff", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-modified)"), { wait: 400 }, pressText("Show all changes"), { wait: 800 }]),
     job("git-peek-removed", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-deleted)"), { wait: 500 }]),
     job("git-branch", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 600 }]),
+    job("git-branches", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 900 }, { eval: `[...document.querySelectorAll("[role=dialog] [role=radio]")].find((one) => one.textContent === "Branches").click(); 0` }, { wait: 600 }]),
     job("git-branch-open", [...inSrc, { eval: `document.querySelector("button.file-head__branch").click(); 0` }, { wait: 600 }, { eval: `[...document.querySelectorAll("[role=dialog] li button")].find((b) => b.textContent.includes("legacy.ts")).click(); 0` }, wait]),
     job("git-ghost", [...inSrc, go("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),

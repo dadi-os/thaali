@@ -72,6 +72,18 @@ export type NasGitStatus = {
 /** One changed stretch of a file against HEAD (Nas GET /git/hunks): lines `start` for `count` now, replacing the `removed` lines that were `old_count` long. */
 export type NasGitHunk = { kind: "added" | "deleted" | "modified"; start: number; count: number; old_start: number; old_count?: number; removed?: string[] };
 
+/** One branch of Nas GET /git/branches; `upstream`, `ahead` and `behind` are a local branch's, `at` the time of its last commit in Unix seconds. */
+export type NasGitBranch = { name: string; head: string; upstream?: string; ahead?: number; behind?: number; at: number };
+
+/** Nas GET /git/branches: the local and remote-tracking branches, newest commit first. `current` is empty while HEAD is detached. */
+export type NasGitBranches = { root: string; current: string; local: NasGitBranch[]; remote: NasGitBranch[]; truncated: boolean };
+
+/**
+ * Nas GET /git/staging and the answer of POST /git/stage: a file's two unified diffs, each empty when there is nothing. `unstaged` is the index against the working file and `staged` is HEAD against
+ * the index; `rev` names the pair and goes back with a patch made from them.
+ */
+export type NasGitStaging = { path: string; rev: string; unstaged: string; staged: string };
+
 /** One line of Nas POST /fs/grep that matched. */
 export type NasGrepMatch = { path: string; line: number; text: string };
 

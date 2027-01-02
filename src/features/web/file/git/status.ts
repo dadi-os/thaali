@@ -1,5 +1,6 @@
 import type { NasFileEntry, NasGitCode, NasGitFile, NasGitStatus } from "../../../../types/nas";
 import { baseName } from "../../../../shared/lib/content/fileLink";
+import { failureFacts } from "../../../../shared/states/failure";
 
 /** What a mark says about a file or, rolled up, about what is under a folder. */
 export type GitMark = "modified" | "added" | "deleted" | "conflict";
@@ -112,4 +113,14 @@ export function withGhosts(entries: readonly NasFileEntry[], deleted: readonly s
   const folders = entries.filter((entry) => entry.kind === "folder");
   const files = [...entries.filter((entry) => entry.kind !== "folder"), ...ghosts].sort((a, b) => a.name.localeCompare(b.name));
   return [...folders, ...files];
+}
+
+/** Why a git action was not done, in the box's own words: git's refusal reads as git wrote it, line breaks and all. */
+export function gitWords(error: unknown): string {
+  const { message } = failureFacts(error);
+  try {
+    return (JSON.parse(`"${message.replace(/(?<!\\)"/g, '\\"')}"`) as string).replace(/\t/g, "  ").trim();
+  } catch {
+    return message;
+  }
 }

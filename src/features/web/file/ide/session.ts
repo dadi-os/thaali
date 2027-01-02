@@ -1,5 +1,5 @@
 import type { EditorState } from "@codemirror/state";
-import { stepDoc, type Doc, type DocEvent } from "../doc";
+import { stepDoc, type Doc, type DocEvent, type Version } from "../doc";
 import { BOX_HOME, parentPath } from "../../../../shared/lib/content/fileLink";
 import type { NasFileEntry, NasFileView, NasWebViewState } from "../../../../types/nas";
 import type { Undoable } from "../../../../contexts/undo";
@@ -260,12 +260,19 @@ export class Session {
     return this.docs.get(path);
   }
 
-  /** Opens a document from what was just read, unless one is held: unsaved edits are never replaced by a read. */
+  /** The read each held document was last opened from. */
+  private readonly reads = new Map<string, Version>();
+
+  /**
+   * Opens a document from what was just read, unless one is held: unsaved edits are never replaced by a read, and neither is a document by the read it was opened from (asked again at every render),
+   * which a save has since moved past.
+   */
   adopt(path: string, doc: Doc): Doc {
     const held = this.docs.get(path);
-    if (held !== undefined && held.dirty) {
+    if (held !== undefined && (held.dirty || this.reads.get(path) === doc.base)) {
       return held;
     }
+    this.reads.set(path, doc.base);
     this.docs.set(path, doc);
     return doc;
   }

@@ -10,6 +10,7 @@ import type { Scenario } from "../scenario";
 import * as chaavi from "./chaavi";
 import type { ChaaviFolder } from "../../types/chaavi";
 import { COMMAND_PLACES, FixtureFiles } from "./files";
+import { FixtureGit, GIT_ROOT } from "./git";
 import * as ghar from "./ghar";
 import * as hath from "./hath";
 import * as nas from "./nas";
@@ -59,6 +60,7 @@ export class Fixtures {
   private readonly tasks: NasTask[];
   private readonly web: FixtureWeb;
   private readonly files: FixtureFiles;
+  private readonly git: FixtureGit;
   /** Folders the `find-indexing` box says it has read so far; it grows with each ask. */
   private indexRead = 0;
   private readonly reminders = new Map<string, ReminderList>();
@@ -71,6 +73,7 @@ export class Fixtures {
     this.tasks = nasTasks(scenario);
     this.web = new FixtureWeb(webTree(scenario));
     this.files = scenario.startsWith("web-command") ? new FixtureFiles(COMMAND_PLACES) : new FixtureFiles();
+    this.git = new FixtureGit((path) => this.files.raw(path, "text") as string);
   }
 
   /** The body of the response to `request`. */
@@ -200,10 +203,23 @@ export class Fixtures {
     if (this.filesFailing !== null && /^(GET|POST) \/fs\//.test(route)) {
       throw new ApiError(`HTTP ${this.filesFailing}: {"error":{"type":"internal_error","message":"the disk did not answer"}}`, "http://nas.dadi", "7be0c2d4-1f9a-4a68-b5c3-2a84e0d91c57", this.filesFailing);
     }
-    if (route === "GET /git/status") return gitStatusOf(url.searchParams.get("path")!);
-    if (route === "GET /git/hunks") return { path: url.searchParams.get("path"), hunks: GIT_HUNKS };
+    if (route === "GET /git/status") return gitStatusOf(url.searchParams.get("path")!, this.git);
+    if (route === "GET /git/hunks") return { path: url.searchParams.get("path"), hunks: this.git.hunks(url.searchParams.get("path")!) };
     if (route === "GET /git/diff") return { path: url.searchParams.get("path"), against: "head", diff: "" };
-    if (route === "GET /git/show") return { path: url.searchParams.get("path"), rev: "HEAD", content: GIT_HEAD, size: GIT_HEAD.length };
+    if (route === "GET /git/show") {
+      const content = this.git.show(url.searchParams.get("path")!);
+      return { path: url.searchParams.get("path"), rev: "HEAD", content, size: content.length };
+    }
+    if (route === "GET /git/branches") return this.git.branches();
+    if (route === "POST /git/switch") {
+      const to = body as { branch: string; remote?: boolean };
+      return this.git.switch(to.branch, to.remote === true);
+    }
+    if (route === "GET /git/staging") return this.git.staging(url.searchParams.get("path")!);
+    if (route === "POST /git/stage") {
+      const stage = body as { path: string; rev: string; patch: string; reverse?: boolean };
+      return this.git.stage(stage.path, stage.rev, stage.patch, stage.reverse === true);
+    }
     if (route === "GET /fs/list") return this.files.list(url.searchParams.get("path")!);
     if (route === "GET /fs/stat") return this.files.stat(url.searchParams.get("path")!);
     if (route === "GET /fs/raw") return this.files.raw(url.searchParams.get("path")!, responseType === "text" ? "text" : "blob");
@@ -399,35 +415,27 @@ export class Fixtures {
 }
 
 
-const GIT_ROOT = "/var/home/ankur/projects/thaali";
-
 /** The fixture repository: the project folder, with a changed, a new and a deleted file. */
-function gitStatusOf(path: string): unknown {
+function gitStatusOf(path: string, git: FixtureGit): unknown {
   if (path !== GIT_ROOT && !path.startsWith(`${GIT_ROOT}/`)) {
     return { repo: null };
   }
+  const app = git.sides();
+  const branch = git.current();
   return {
     root: GIT_ROOT,
-    branch: "main",
+    branch,
     head: "3f2a9c1d4e5b6a7988c0d1e2f3a4b5c6d7e8f901",
-    upstream: "origin/main",
+    upstream: `origin/${branch}`,
     ahead: 1,
     behind: 0,
     detached: false,
     state: "none",
     truncated: false,
     files: [
-      { path: "src/App.tsx", index: ".", worktree: "M" },
+      ...(app.index === "." && app.worktree === "." ? [] : [{ path: "src/App.tsx", ...app }]),
       { path: "src/components/Card.tsx", index: "A", worktree: "." },
       { path: "src/legacy.ts", index: ".", worktree: "D" },
     ],
   };
 }
-
-const GIT_HUNKS = [
-  { kind: "added", start: 3, count: 2, old_start: 2, old_count: 0 },
-  { kind: "modified", start: 8, count: 2, old_start: 7, old_count: 1, removed: ["const slot = 30;"] },
-  { kind: "deleted", start: 14, count: 0, old_start: 13, old_count: 2, removed: ["// retired", "export const legacy = 1;"] },
-];
-
-const GIT_HEAD = "// the schedule\nexport const slot = 30;\nexport const legacy = 1;\n";

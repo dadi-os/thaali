@@ -37,10 +37,10 @@ function linesNow(view: EditorView, hunk: NasGitHunk): string[] {
 
 /**
  * A thin gutter of bars beside the line numbers: green for added lines, amber for changed ones, and a red notch where lines were removed. A bar is a control (it thickens under the pointer, which
- * becomes a hand only over a bar): pressing one calls `peek` with its hunk, where the pressed line is on screen and the hunk's lines as they are now. The rest of the gutter is inert.
+ * becomes a hand only over a bar): pressing one calls `peek` with its hunk, where the pressed line is on screen, the hunk's lines as they are now and the lines the selection covers (null when nothing is selected). The rest of the gutter is inert.
  * It only draws what the host last sent with {@link setHunks}.
  */
-export function gitGutter(peek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[]) => void): Extension {
+export function gitGutter(peek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[], selection: { from: number; to: number } | null) => void): Extension {
   return [
     hunks,
     gutter({
@@ -57,7 +57,11 @@ export function gitGutter(peek: (hunk: NasGitHunk, at: { top: number; left: numb
           if (found === undefined) {
             return false;
           }
-          peek(found, view.coordsAtPos(block.from), linesNow(view, found));
+          const chosen = view.state.selection.main;
+          // A selection counts the lines it reaches into; one that ends at the very start of a line does not take that line.
+          const last = view.state.doc.lineAt(chosen.to);
+          const selection = chosen.empty ? null : { from: view.state.doc.lineAt(chosen.from).number, to: last.from === chosen.to && last.number > 1 ? last.number - 1 : last.number };
+          peek(found, view.coordsAtPos(block.from), linesNow(view, found), selection);
           return true;
         },
       },

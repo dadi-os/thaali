@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { BOX_HOME } from "../../../../shared/lib/content/fileLink";
+import { openDoc } from "../doc";
 import { Session } from "./session";
 
 const R = `${BOX_HOME}/projects/app`;
@@ -84,6 +85,17 @@ describe("Session", () => {
     session.look(`${R}/a.md`);
     expect(session.viewState().open_files).toHaveLength(50);
     expect(session.viewState().open_files).toContain(`${R}/a.md`);
+  });
+
+  it("keeps a saved document when the read it was opened from is offered again, and takes a newer read", () => {
+    const session = new Session(R, `${R}/a.md`);
+    const read = { text: "one", etag: "1" };
+    session.adopt(`${R}/a.md`, openDoc(read));
+    session.send(`${R}/a.md`, { type: "edited", dirty: true });
+    session.send(`${R}/a.md`, { type: "saved", version: { text: "two", etag: "2" } });
+    // Every render offers the first read again: the document stays at what was saved, so nothing follows the disk back over the buffer.
+    expect(session.adopt(`${R}/a.md`, openDoc(read)).base.etag).toBe("2");
+    expect(session.adopt(`${R}/a.md`, openDoc({ text: "three", etag: "3" })).base.etag).toBe("3");
   });
 
   it("moves with the tree: a folder becomes the root and the place, a file becomes the place, and the stage follows both", () => {

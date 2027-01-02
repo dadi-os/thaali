@@ -1,4 +1,5 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitHunk, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasFileWritten, NasGitBranches, NasGitHunk, NasGitStaging, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
+import { ApiError } from "../errors";
 import type { Transport } from "../transport";
 import { createWebClient } from "./web";
 
@@ -101,6 +102,21 @@ export type NasLogsParams = {
   to?: string;
   limit?: number;
 };
+
+/**
+ * Resolves to null when Nas has no such route: a 404 or 405 whose body is not one of Nas's typed errors, which is what a box older than the route answers. The feature is then not offered.
+ * Every other failure is thrown as it came.
+ */
+async function orMissingRoute<T>(answer: Promise<T>): Promise<T | null> {
+  try {
+    return await answer;
+  } catch (error) {
+    if (error instanceof ApiError && (error.status === 404 || error.status === 405) && !error.message.includes('"type"')) {
+      return null;
+    }
+    throw error;
+  }
+}
 
 /**
  * Nas HTTP client — status, logs, stack, provision.
@@ -270,6 +286,26 @@ export function createNasClient(transport: Transport, baseUrl: string) {
     async gitShow(path: string, signal?: AbortSignal): Promise<string> {
       const answer = await transport.request<{ content: string }>({ baseUrl, path: `/git/show?path=${encodeURIComponent(path)}&rev=HEAD`, method: "GET", signal });
       return answer.content;
+    },
+
+    /** GET /git/branches — the branches of the repository `path` is in; null when this box has no such route (an older Nas), so nothing is offered. */
+    async gitBranches(path: string, signal?: AbortSignal): Promise<NasGitBranches | null> {
+      return orMissingRoute(transport.request<NasGitBranches>({ baseUrl, path: `/git/branches?path=${encodeURIComponent(path)}`, method: "GET", signal }));
+    },
+
+    /** POST /git/switch — checks a branch out as `git switch` does, never forced; `remote` for a remote-tracking one. Rejects 409 `git_refused` with git's own words when work would be overwritten. */
+    async gitSwitch(path: string, branch: string, remote: boolean): Promise<{ root: string; branch: string }> {
+      return transport.request({ baseUrl, path: "/git/switch", method: "POST", body: { path, branch, ...(remote ? { remote } : {}) }, headers: { "X-Dadi-By": "user" } });
+    },
+
+    /** GET /git/staging — what of a file is staged and what is not, as two diffs; null when this box has no such route (an older Nas). */
+    async gitStaging(path: string, signal?: AbortSignal): Promise<NasGitStaging | null> {
+      return orMissingRoute(transport.request<NasGitStaging>({ baseUrl, path: `/git/staging?path=${encodeURIComponent(path)}`, method: "GET", signal }));
+    },
+
+    /** POST /git/stage — applies `patch` (hunks of the diff `rev` names) to the index, or takes it out with `reverse`. Rejects 409 `git_stale` when the file or the index has moved on. */
+    async gitStage(path: string, rev: string, patch: string, reverse: boolean): Promise<NasGitStaging> {
+      return transport.request({ baseUrl, path: "/git/stage", method: "POST", body: { path, rev, patch, ...(reverse ? { reverse } : {}) }, headers: { "X-Dadi-By": "user" } });
     },
 
     /** GET /fs/stat — one entry; rejects with a 404 ApiError when the path does not exist. */

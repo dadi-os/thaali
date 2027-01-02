@@ -22,6 +22,8 @@ export type EditorHandle = {
   text: () => string;
   /** Replaces the whole buffer, keeping the scroll position. */
   replace: (text: string) => void;
+  /** Replaces `count` lines from line `from` (1-based; one past the last line appends) with `insert`, as one edit that undo takes back. */
+  replaceLines: (from: number, count: number, insert: readonly string[]) => void;
   focus: () => void;
   /** Opens the go-to-line prompt. */
   goToLine: () => void;
@@ -61,8 +63,8 @@ export type EditorProps = {
   onView: (state: Pick<NasWebViewState, "scroll" | "cursor">) => void;
   /** The stretches of the file that differ from git's last commit, drawn as bars in the gutter. */
   hunks: readonly NasGitHunk[];
-  /** A bar was pressed: its hunk, where it is on screen, and the hunk's lines as they are now. */
-  onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[]) => void;
+  /** A bar was pressed: its hunk, where it is on screen, the hunk's lines as they are now and the lines the selection covers. */
+  onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[], selection: { from: number; to: number } | null) => void;
   handle: Ref<EditorHandle>;
 };
 
@@ -158,6 +160,25 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
   useImperativeHandle(handle, () => ({
     text: () => view.current?.state.doc.toString() ?? text,
     replace: (next) => view.current?.dispatch({ changes: { from: 0, to: view.current.state.doc.length, insert: next } }),
+    replaceLines: (from, count, insert) => {
+      const editor = view.current;
+      if (editor === null) {
+        return;
+      }
+      const doc = editor.state.doc;
+      const text = insert.join("\n");
+      if (from > doc.lines) {
+        // Past the last line: the new lines follow it.
+        editor.dispatch({ changes: { from: doc.length, insert: `${doc.line(doc.lines).length === 0 ? "" : "\n"}${text}` }, userEvent: "input.revert" });
+        return;
+      }
+      const start = doc.line(from).from;
+      const last = count === 0 ? null : doc.line(Math.min(from + count - 1, doc.lines));
+      // Whole lines go with their line break: the one after them, or the one before when they end the file.
+      const end = last === null ? start : last.number < doc.lines ? last.to + 1 : last.to;
+      const tail = last !== null && last.number === doc.lines;
+      editor.dispatch({ changes: { from: tail && insert.length === 0 && start > 0 ? start - 1 : start, to: end, insert: insert.length === 0 ? "" : tail ? text : `${text}\n` }, userEvent: "input.revert" });
+    },
     focus: () => view.current?.focus(),
     goToLine: () => view.current !== null && (view.current.focus(), void gotoLine(view.current)),
     toggleWrap: () => setWrapped(!wrap),
@@ -170,7 +191,7 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
     editorTheme,
     syntaxTheme,
     foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
-    gitGutter((hunk, at, now) => latest.current.onPeek(hunk, at, now)),
+    gitGutter((hunk, at, now, selection) => latest.current.onPeek(hunk, at, now, selection)),
     lineNumbers(),
     highlightActiveLineGutter(),
     drawSelection(),

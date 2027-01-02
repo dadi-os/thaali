@@ -19,7 +19,9 @@ import { statKey } from "../explorer";
 import { Loading, Notice } from "../Notice";
 import { isFileConflict, readVersion } from "../read";
 import { GIT_KEY } from "../git/useGit";
-import { Peek } from "../git/Peek";
+import { Peek, type Peeked } from "../git/Peek";
+import { chosenLines, hunkStaging, revertEdit } from "../git/patch";
+import { gitWords } from "../git/status";
 import { useIde } from "./context";
 import { Header } from "./Header";
 import { bytesLabel } from "../viewers/useBytes";
@@ -92,15 +94,63 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
   const following = useRef(false);
   const comparison = comparisonOf(doc, byWords);
   const [head, setHead] = useState<string | null>(null);
-  const [peek, setPeek] = useState<{ hunk: NasGitHunk; now: string[]; top: number; left: number } | null>(null);
+  const [peek, setPeek] = useState<Peeked | null>(null);
+  const [acting, setActing] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const changed = git?.files.get(path);
   const hunks = useQuery({ queryKey: [...GIT_KEY, "hunks", path], queryFn: ({ signal }) => nas.gitHunks(path, signal), enabled: changed !== undefined && changed !== "deleted", staleTime: Infinity, retry: false });
+  // What of the file is staged is asked only while a change is being looked at; git_changed reads it again. Null from a box without staging.
+  const staging = useQuery({ queryKey: [...GIT_KEY, "staging", path], queryFn: ({ signal }) => nas.gitStaging(path, signal), enabled: peek !== null, staleTime: Infinity, retry: false });
   const diffing = head !== null || (session.modes.get(path) === "diff" && comparison !== null);
+  const closePeek = () => {
+    setPeek(null);
+    setRefusal(null);
+  };
+  /** Stages a patch of the looked-at change, or takes it back out of what is staged. The panel stays, now saying what is staged. */
+  const stage = async (patch: string, reverse: boolean) => {
+    const rev = staging.data?.rev;
+    if (rev === undefined) {
+      return;
+    }
+    setActing(true);
+    setRefusal(null);
+    try {
+      queryClient.setQueryData([...GIT_KEY, "staging", path], await nas.gitStage(path, rev, patch, reverse));
+      void queryClient.invalidateQueries({ queryKey: [...GIT_KEY, "status"] });
+    } catch (error) {
+      setRefusal(gitWords(error));
+      void queryClient.invalidateQueries({ queryKey: [...GIT_KEY, "staging", path] });
+    } finally {
+      setActing(false);
+    }
+  };
+  /** Puts the looked-at change (or its chosen lines) back as the last commit had it. It is an edit like any other: undo takes it back and it is saved as edits are. */
+  const revert = async () => {
+    if (peek === null) {
+      return;
+    }
+    const { hunk, chosen } = peek;
+    const count = hunk.old_count ?? hunk.removed?.length ?? 0;
+    setActing(true);
+    setRefusal(null);
+    try {
+      // A long stretch comes with only its first removed lines; the rest is read from the last commit.
+      const before = hunk.kind === "added" || hunk.removed?.length === count ? (hunk.removed ?? []) : (await nas.gitShow(path)).split("\n").slice(hunk.old_start - 1, hunk.old_start - 1 + count);
+      const edit = revertEdit(hunk, before, chosen ?? undefined);
+      editor.current?.replaceLines(edit.from, edit.count, edit.insert);
+      closePeek();
+      editor.current?.focus();
+    } catch (error) {
+      setRefusal(gitWords(error));
+    } finally {
+      setActing(false);
+    }
+  };
   const showHead = async () => {
     try {
       const original = changed === "added" ? "" : await nas.gitShow(path);
       setSnapshot(editor.current?.text() ?? snapshot);
-      setPeek(null);
+      closePeek();
       setHead(original);
     } catch (error) {
       setFailure(failureFacts(error).message);
@@ -195,6 +245,8 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
       }
       session.send(target, { type: "saved", version: { text: written, etag: result.etag } });
       setSavedAt(Date.now());
+      // The gutter's marks are of the saved file: they are read again now, ahead of the box's git_changed.
+      void queryClient.invalidateQueries({ queryKey: [...GIT_KEY, "hunks", target] });
     } catch (error) {
       if (isFileConflict(error)) {
         await review(target);
@@ -335,7 +387,7 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
               readOnly={diffing}
               compare={head !== null ? head : diffing ? comparison!.original : null}
               hunks={hunks.data ?? NONE}
-              onPeek={(hunk, at, now) => setPeek(at === null ? null : { hunk, now, top: at.bottom, left: at.left })}
+              onPeek={(hunk, at, now, selection) => (setRefusal(null), setPeek(at === null ? null : { hunk, now, top: at.bottom, left: at.left, chosen: chosenLines(hunk, selection) }))}
               viewState={own ? initialView : undefined}
               reveal={session.reveal}
               onDirty={(dirty) => session.send(path, { type: "edited", dirty })}
@@ -359,7 +411,19 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
           </div>
         ) : null}
       </div>
-      <Peek peek={peek} onShow={() => void showHead()} onClose={() => setPeek(null)} />
+      <Peek
+        peek={peek}
+        actions={{
+          // While edits wait to be saved the lines git knows are not the buffer's, so nothing is offered until they are.
+          staging: peek === null || doc.dirty || staging.data == null ? null : hunkStaging(staging.data, peek.hunk, peek.chosen ?? undefined),
+          onStage: (patch, reverse) => void stage(patch, reverse),
+          onRevert: () => void revert(),
+          busy: acting || doc.dirty,
+          failure: refusal,
+        }}
+        onShow={() => void showHead()}
+        onClose={closePeek}
+      />
     </>
   );
 }
