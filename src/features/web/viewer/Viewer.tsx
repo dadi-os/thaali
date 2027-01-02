@@ -3,7 +3,6 @@ import { copyAddress, copyTabAddress, copyTabLink } from "../actions";
 import { leaveTab } from "../paging";
 import { pinUpdateCase } from "../pin";
 import { AnimatePresence } from "motion/react";
-import { setOpenTab } from "../../../contexts/webTab";
 import { requestOpenFile } from "../../../contexts/files";
 import { pushToast } from "../../../contexts/toasts";
 import { isMeshOnline, nas } from "../../../shared/api";
@@ -78,7 +77,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
   const step = (action: "back" | "forward" | "reload" | "stop") => void navigate({ action });
   const closeTab = async () => {
     const closed = await actions.closeTab(tab.id).catch((error) => {
-      pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
+      pushToast({ key: "web-close", tone: "error", title: "Couldn’t unload the tab", body: failureWords(error) });
       return false;
     });
     if (closed) {
@@ -135,7 +134,7 @@ export function Viewer({ tab, tree }: { tab: NasWebTab; tree: NasWebTree }) {
 
   return (
     <div className="web-page flex min-h-0 flex-1 flex-col">
-      <WebHead tab={tab} downloads={downloads} blocked={blocked} zoom={view.zoom} onNavigate={step} onFit={fit} onDownloads={setList} onMenu={setMenu} onLeave={() => setOpenTab(null)} />
+      <WebHead tab={tab} downloads={downloads} blocked={blocked} zoom={view.zoom} onNavigate={step} onFit={fit} onDownloads={setList} onMenu={setMenu} />
       <Viewport
         tab={tab}
         session={session}

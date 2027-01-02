@@ -68,7 +68,7 @@ let scheduled = false;
 const lastRun = new Map<string, { at: number; from: MenuSource }>();
 
 /**
- * The items a held key never repeats: Hide Tab, Close Tab and Delete Tab act on the tab on show, and each press of them is one tab's, so a key held down is one press however long it is held.
+ * The items a held key never repeats: Hide Tab, Unload Tab and Delete Tab act on the tab on show, and each press of them is one tab's, so a key held down is one press however long it is held.
  * It is also why a second press that confirms something (cancelling what a shell runs, ending a shell) is always a press made after a release, whatever the key-repeat delay.
  */
 const ONCE_A_PRESS: ReadonlySet<string> = new Set(["tab.hide", "tab.close", "tab.delete"]);

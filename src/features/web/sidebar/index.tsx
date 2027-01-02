@@ -24,13 +24,12 @@ import { Splitter, useSplit } from "../../../shared/ui/Splitter";
 import type { NasWebFolder, NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 import { isPendingWorkspace, mintPendingWorkspaceId } from "../data/newWorkspace";
 import { tabFirst, webOutbox } from "../data/webOutbox";
-import { cancelsWork, endsWork, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
+import { unloadAsks, deleteAsks, folderActions, nudgeFolder, nudgeTab, nudgeWorkspace, tabActions, workspaceActions, type WebActionHandlers } from "../actions";
 import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { cancelCommand } from "../terminal/link";
 import { tabCard, workspaceTip } from "./tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, isSystemOwned, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
 import { dropKey, parseDrop, planDrop, type DropPlan, type DropTarget, type Held, type Shown } from "./drag";
@@ -305,11 +304,11 @@ export function WebSidebar() {
     remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
     closeTab: (tab) =>
       tab.kind !== "web"
-        ? (cancelsWork(tab) === undefined ? undefined : void cancelCommand(tab.id).catch(failed("Couldn’t cancel what is running")), places.hide(tab.id), leave(tab))
+        ? (tab.kind === "terminal" && !isSystemOwned(tree, tab.workspace_id) ? void web.unloadTerminal(tab.id).catch(failed("Couldn’t unload the terminal")) : undefined, places.hide(tab.id), leave(tab))
         : (leave(tab), void web
         .closeTab(tab.id)
         .then((closed) => (closed ? undefined : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
-        .catch(failed("Couldn’t close the tab"))),
+        .catch(failed("Couldn’t unload the tab"))),
     deleteTab: (tab) =>
       (leave(tab, false), void web
         .deleteTab(tab)
@@ -384,7 +383,7 @@ export function WebSidebar() {
 
   const tabRow = (tab: NasWebTab) => {
     const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) }, tab.id === openId);
-    return <TabRow key={tabFirst(tab.id)} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} closeAsks={cancelsWork(tab)} deleteAsks={endsWork(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
+    return <TabRow key={tabFirst(tab.id)} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} closeAsks={unloadAsks(tab)} deleteAsks={deleteAsks(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
   };
   const keepRoom = carrying ? 32 : undefined;
   const folderContext = useContextActions((target) => {

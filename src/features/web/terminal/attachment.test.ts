@@ -121,6 +121,18 @@ describe("endings", () => {
     expect(h.attachment.getState()).toEqual({ phase: "gone" });
   });
 
+  it("attaches again when the box has started the shell of a tab that was gone", async () => {
+    const h = harness();
+    h.attachment.start();
+    await vi.advanceTimersByTimeAsync(0);
+    h.attachment.markGone();
+    expect(h.attachment.getState().phase).toBe("gone");
+    h.attachment.restart();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(h.opens.length).toBe(2);
+    expect(h.attachment.getState().phase).toBe("live");
+  });
+
   it("an old box is unsupported and a refusal is failed with its code", async () => {
     const old = harness([new PtyRefusal("pty_http_501", "x")]);
     old.attachment.start();

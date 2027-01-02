@@ -390,6 +390,13 @@ impl BrowserState {
         self.want.lock().unwrap().1.as_deref() == Some(tab)
     }
 
+    /// Forgets the request numbers seen so far: whoever asks next is the newest.
+    fn forget_requests(&self) {
+        *self.seq.lock().unwrap() = 0;
+        *self.rect_seq.lock().unwrap() = 0;
+        *self.want.lock().unwrap() = (0, None);
+    }
+
     /// Keeps `rect` as the page region unless a newer report (`seq`) has already been kept.
     pub(crate) fn set_rect(&self, seq: u64, rect: PageRect) -> bool {
         let mut last = self.rect_seq.lock().unwrap();
@@ -870,10 +877,12 @@ pub(crate) fn top_host(app: &AppHandle, tab: &str) -> Option<String> {
     urls.parse::<tauri::Url>().ok()?.host_str().map(str::to_string)
 }
 
-/// Hides every page and forgets which was on screen, when the UI that placed them goes away.
+/// Hides every page and forgets which was on screen, when the UI that placed them goes away. The UI that loads next numbers its requests from the start again, so the
+/// numbers kept from the one that went are forgotten with it: held, they would have every show, hide and page region of the new UI ignored as older until its count passed theirs.
 pub(crate) fn hide_everything(app: &AppHandle) {
     let state = app.state::<BrowserState>();
     hide_visible(app, &state, "hide");
+    state.forget_requests();
     // A page that was being readied is shown outside the window; it is hidden too.
     let tabs: Vec<String> = state.lit.lock().unwrap().keys().cloned().collect();
     let _op = native();

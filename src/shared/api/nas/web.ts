@@ -224,9 +224,14 @@ export function createWebClient(transport: Transport, baseUrl: string) {
       return call("PATCH", `/web/tabs/${encodeURIComponent(id)}/local`, change);
     },
 
-    /** POST /web/tabs/:id/opened — a device lit the pointer: restarts the 36 hours of an unpinned tab. */
+    /** POST /web/tabs/:id/opened — a device lit the pointer: restarts the 36 hours of an unpinned tab, and starts the shell of an unloaded terminal tab in the folder it was left in, with its history. */
     opened(id: string): Promise<NasWebTab> {
       return call("POST", `/web/tabs/${encodeURIComponent(id)}/opened`);
+    },
+
+    /** POST /web/tabs/:id/freeze on a terminal tab — unloads it: its shell ends with everything running in it and the tab stays, `gone`, where it was with its history; {@link opened} starts a shell there again. A box older than this answers `tab_not_web`. */
+    unloadTerminal(id: string): Promise<NasWebTab> {
+      return call("POST", `/web/tabs/${encodeURIComponent(id)}/freeze`);
     },
 
     /** DELETE /web/tabs/:id — removes a local tab's record. A box tab is closed with {@link closeTab}; a local one answers `tab_not_on_box` to that. */

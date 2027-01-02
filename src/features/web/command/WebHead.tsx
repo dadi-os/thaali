@@ -19,8 +19,6 @@ export type WebHeadProps = {
   onFill?: () => void;
   onDownloads: (anchor: DOMRect) => void;
   onMenu: (anchor: DOMRect) => void;
-  /** Leaves the page region for the app behind it; the tab stays open in the sidebar. */
-  onLeave: () => void;
 };
 
 /** The download glyph with the share of the one in flight. */
@@ -41,9 +39,9 @@ function DownloadButton({ downloads, onOpen }: { downloads: NasWebDownload[]; on
 
 /**
  * A page's part of the tab header (`stage.tsx`): back, forward and reload (stop while loading) at the left; in the bar, at rest, the page's whole address (the host it is served from standing out, ellipsed only where the bar has no room for it), with a
- * warning when the connection is not encrypted; at the right the zoom (only while zoomed), the Chaavi key, downloads (once there are some), the page menu and, last, the X that returns to Dadi. A thin line under the header runs while the page loads.
+ * warning when the connection is not encrypted; at the right the zoom (only while zoomed), the Chaavi key, downloads (once there are some), and the page menu. A thin line under the header runs while the page loads.
  */
-export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFill, onDownloads, onMenu, onLeave }: WebHeadProps) {
+export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFill, onDownloads, onMenu }: WebHeadProps) {
   const identity = identityOf(tab.url);
   const stage = useStage();
   // A blank page opens with its address ready to type.
@@ -83,7 +81,6 @@ export function WebHead({ tab, downloads, blocked, zoom, onNavigate, onFit, onFi
         {onFill === undefined ? null : <IconButton icon="key" label="Fill from Chaavi" shortcut={"mod+\\"} onClick={onFill} />}
         {downloads.length === 0 ? null : <DownloadButton downloads={downloads} onOpen={onDownloads} />}
         <IconButton icon="dots" label="Page menu" iconSize={20} className="more-btn" onClick={(event) => onMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Back to Dadi" iconSize={16} className="ml-1" onClick={onLeave} />
       </StageRight>
     </>
   );

@@ -19,7 +19,7 @@ import { InlineName } from "../../../shared/ui/InlineName";
 import { onPageDown } from "../local/store";
 import type { NasWebTab, NasWebWorkspace } from "../../../types/nas";
 import { homeOf, isAway, type Here } from "../pin";
-import { CLOSE_TAB_CHORD, DELETE_TAB_CHORD, type NudgeWay } from "../actions";
+import { UNLOAD_TAB_CHORD, DELETE_TAB_CHORD, type NudgeWay } from "../actions";
 import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import { places } from "../file/places";
 import { tabName, tabTitle } from "../tree";
@@ -137,7 +137,7 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeA
   const unloaded = tab.state === "frozen";
   const live = tab.state === "live";
   const page = tab.kind === "web";
-  const parked = page ? unloaded : places.isHidden(tab.id);
+  const parked = page ? unloaded : tab.kind === "terminal" ? tab.state === "gone" : places.isHidden(tab.id);
   const closes = !parked;
   /** What the row's control asks before it acts, when what it does cannot be taken back. */
   const asks = closes ? closeAsks : deleteAsks;
@@ -207,8 +207,8 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeA
           type="button"
           className="web-close ui-trans ui-hover-fill"
           data-danger={parked ? "" : undefined}
-          aria-label={armed !== null ? `${asks}: ${name}` : parked ? `Delete ${name}` : `Close ${name}`}
-          title={armed !== null ? undefined : `${parked ? "Delete tab" : "Close tab"}${open ? ` (${shortcutLabel(parked ? DELETE_TAB_CHORD : CLOSE_TAB_CHORD)})` : ""}`}
+          aria-label={armed !== null ? `${asks}: ${name}` : parked ? `Delete ${name}` : `Unload ${name}`}
+          title={armed !== null ? undefined : `${parked ? "Delete tab" : "Unload tab"}${open ? ` (${shortcutLabel(parked ? DELETE_TAB_CHORD : UNLOAD_TAB_CHORD)})` : ""}`}
           data-armed={armed === null ? undefined : ""}
           onClick={(event) => {
             event.stopPropagation();

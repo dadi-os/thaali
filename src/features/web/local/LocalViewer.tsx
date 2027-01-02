@@ -35,6 +35,7 @@ import { pageMenuActions } from "./pageMenu";
 import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
 import { coversWindow, getFullscreen, subscribeFullscreen } from "./fullscreen";
+import { restoreScript } from "./scroll";
 import { askOf, clearAsk, clearPageMenu, pageMenuAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
@@ -179,16 +180,20 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     // The tab is marked lit before the page is created: the engine reports its load as it goes, and a report for a tab not yet marked would be dropped.
     let light: Promise<unknown>;
     if (litPage(pointer.id) === undefined) {
-      // A pinned tab opens at its bookmark, whatever page it was left on.
-      const start = pointer.pinned && pointer.pinned_url !== undefined && pointer.pinned_url !== "" ? pointer.pinned_url : pointer.url;
+      // A tab opens where it was left, on this device or the last one to report it, a pinned one too: only a double-click takes it to its bookmark.
+      const start = pointer.url;
+      const scrolled = pointer.scroll !== undefined && (pointer.scroll.x > 0 || pointer.scroll.y > 0) ? pointer.scroll : null;
       // The engine puts the view on screen once the page has painted, over the picture the slot holds; it is never seen blank.
       const open = () => {
         markLit(pointer.id, start);
         openedIn.set(pointer.id, pointer.workspace_id);
-        return engine.open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect).catch((error) => {
-          markDim(pointer.id);
-          throw error;
-        });
+        return engine
+          .open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect)
+          .then(() => (scrolled === null ? undefined : void engine.evaluate(pointer.id, restoreScript(start, scrolled)).catch(() => undefined)))
+          .catch((error) => {
+            markDim(pointer.id);
+            throw error;
+          });
       };
       // A tab moved to another workspace has its page shut in the profile it left; it opens in this one once the engine has let go of that page.
       const leaving = shuttingOf(pointer.id);
@@ -402,7 +407,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       await actions.closeTab(tab.id);
       leaveTab(tab, tree, true);
     } catch (error) {
-      pushToast({ key: "web-close", tone: "error", title: "Couldn’t close the tab", body: failureWords(error) });
+      pushToast({ key: "web-close", tone: "error", title: "Couldn’t unload the tab", body: failureWords(error) });
     }
   };
   const zoomBy = (direction: 1 | 0 | -1) => void control({ op: "zoom", scale: stepZoom(pointer.id, direction) });
@@ -581,7 +586,6 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         onFill={tab.state === "live" ? fill.raise : undefined}
         onDownloads={setDownloadsAt}
         onMenu={setMenu}
-        onLeave={() => setOpenTab(null)}
       />
       {finding ? (
         <StageUnder>

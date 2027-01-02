@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { CHORDS, noteKeyReleased, runChord, runMenuAction, useMenuAction } from "./menu";
 
-describe("a held key over Hide Tab, Close Tab and Delete Tab", () => {
+describe("a held key over Hide Tab, Unload Tab and Delete Tab", () => {
   /** Registers a handler for `id` and answers how many times it has run. The clock is the test's own and moves well past the double-source window at every step, so only the hold decides. */
   const bound = (id: string) => {
     const ran = vi.fn();

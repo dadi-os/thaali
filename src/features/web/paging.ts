@@ -10,7 +10,7 @@ export function tabOrder(tree: NasWebTree, workspace: string): NasWebTab[] {
 }
 
 /** Whether a tab may be gone back to: one the tree still has that has not been closed since it was on show. Going back never loads a page or brings back a tab parked here. */
-const stillShown = (tree: NasWebTree) => (id: string) => tree.tabs.some((tab) => tab.id === id && (tab.kind === "web" ? tab.state !== "frozen" : !places.isHidden(id)));
+const stillShown = (tree: NasWebTree) => (id: string) => tree.tabs.some((tab) => tab.id === id && (tab.kind === "web" ? tab.state !== "frozen" : tab.state !== "gone" && !places.isHidden(id)));
 
 /**
  * Where the page region goes when the tab on show is hidden, closed or deleted, the same for all three and for every kind of tab: the tab that was on show before it, the most recent one

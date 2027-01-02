@@ -53,7 +53,7 @@ describe("action lists", () => {
     expect(find(workspaceActions(tree, workspace, handlers), "delete")).toMatchObject({ confirm: "Press again to delete", detail: `Erases ${count} tabs and sign-ins` });
     const shell = { ...tree.tabs.find((t) => t.id === "t3")!, kind: "terminal" as const, url: "" };
     expect(find(tabActions(tree, shell, handlers), "delete").confirm).toBeUndefined();
-    expect(find(tabActions(tree, { ...shell, terminal: { busy: true } } as typeof shell, handlers), "delete").confirm).toBe("Press again to end it");
+    expect(find(tabActions(tree, { ...shell, terminal: { busy: true } } as typeof shell, handlers), "delete").confirm).toBe("Press again to delete");
     expect(find(tabActions(tree, tree.tabs.find((t) => t.id === "t3")!, handlers), "delete").confirm).toBeUndefined();
   });
   it("never leaves a separator at an end of a menu or doubled", () => {
@@ -88,13 +88,15 @@ describe("action lists", () => {
     it("offers a terminal its own actions, and the page-only actions to pages only", () => {
       const terminal = tabActions(withKinds, withKinds.tabs.find((t) => t.id === "k1")!, handlers);
       expect(ids(terminal)).toEqual(["update-pinned", "close", "delete"]);
-      expect(find(terminal, "close")).toMatchObject({ label: "Close tab", detail: "Hides it here; the shell stays", quick: true });
-      // One that is running something says what closing costs, and asks first: closing cancels it.
+      expect(find(terminal, "close")).toMatchObject({ label: "Unload tab", quick: true });
+      // Rows say the keyword and its key, never what it does.
+      expect([find(terminal, "close"), find(terminal, "delete")].map((row) => row?.detail)).toEqual([undefined, undefined]);
+      // One that is running something asks first: closing cancels it.
       const running = tabActions(withKinds, { ...withKinds.tabs.find((t) => t.id === "k1")!, terminal: { alive: true, busy: true, cwd: "/var/home/ankur", command: "npm run dev" } }, handlers, {}, true);
-      expect(find(running, "close")).toMatchObject({ detail: "Cancels what it is running and hides it here; the shell stays", confirm: "Press again to cancel it", quick: false, shortcut: "mod+shift+w" });
-      expect(find(running, "delete")).toMatchObject({ confirm: "Press again to end it", shortcut: "mod+alt+w" });
+      expect(find(running, "close")).toMatchObject({ confirm: "Press again to unload", quick: false, shortcut: "mod+shift+w" });
+      expect(find(running, "delete")).toMatchObject({ confirm: "Press again to delete", shortcut: "mod+alt+w" });
       expect(find(terminal, "delete")?.shortcut).toBeUndefined();
-      expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", detail: "Ends its shell", destructive: true });
+      expect(find(terminal, "delete")).toMatchObject({ label: "Delete tab", destructive: true });
       expect(ids(tabActions(withKinds, withKinds.tabs.find((t) => t.id === "t3")!, handlers))).toEqual(["copy-url", "close", "delete"]);
     });
     it("lists a folder's own actions, with delete destructive", () => {

@@ -5,7 +5,7 @@ import { openBlankPage, setOpenTab } from "../../../contexts/webTab";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { DELETE_TAB_CHORD, endsWork } from "../actions";
+import { DELETE_TAB_CHORD, deleteAsks } from "../actions";
 import { mintTabId } from "../data/newTab";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { places } from "../file/places";
@@ -19,8 +19,8 @@ const isMac = navigator.platform.startsWith("Mac");
 
 /**
  * The tab menu items that mean the same over a tab of any kind. Blank Tab goes to the blank page, whose tab is made right after `tab`; Next, Previous and Select walk its workspace's tabs; Reopen
- * brings back the last page closed. Hide Tab leaves the tab as it is, loaded and running; where the region goes then, and after a close or a delete, is {@link leaveTab}'s one rule: the tab on show before, else the blank page. Close Tab is each
- * surface's own (a page unloads, a file tab is parked, a terminal's command is cancelled); here it only hides, for a tab with nothing of its own to close and for an agent's, whose work is never
+ * brings back the last page closed. Hide Tab leaves the tab as it is, loaded and running; where the region goes then, and after an unload or a delete, is {@link leaveTab}'s one rule: the tab on show before, else the blank page. Unload Tab is each
+ * surface's own (a page unloads, a file tab is unloaded here, a terminal's shell is ended); here it only hides, for a tab with nothing of its own to unload and for an agent's, whose work is never
  * stopped from a key. Delete Tab deletes the tab as its row's menu does; a terminal that is running something is deleted only by a second press while the note that
  * asks for it stands, and an agent's tab is never deleted.
  */
@@ -46,7 +46,7 @@ export function useTabKeys(tab: NasWebTab, tree: NasWebTree): void {
     "tab.delete",
     () => {
       const now = Date.now();
-      if (endsWork(tab) !== undefined && !(asked.current?.tab === tab.id && now - asked.current.at < NOTE_MS)) {
+      if (deleteAsks(tab) !== undefined && !(asked.current?.tab === tab.id && now - asked.current.at < NOTE_MS)) {
         asked.current = { tab: tab.id, at: now };
         note(`${shortcutLabel(DELETE_TAB_CHORD)} again to end ${tab.terminal?.command ?? "what is running"}`);
         return;

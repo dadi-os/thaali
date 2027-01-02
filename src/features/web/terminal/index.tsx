@@ -15,7 +15,7 @@ import { setOpenTab } from "../../../contexts/webTab";
 import type { NasWebTab } from "../../../types/nas";
 import { webOutbox } from "../data/webOutbox";
 import { failureWords, useWebActions } from "../data/useWebActions";
-import { cancelsWork, CLOSE_TAB_CHORD, copyTabLink, DELETE_TAB_CHORD } from "../actions";
+import { copyTabLink, DELETE_TAB_CHORD, UNLOAD_TAB_CHORD, unloadAsks } from "../actions";
 import { StageDisplay, StageRight, useStageHost } from "../command/stage";
 import { webErrorType } from "../../../shared/api/nas/web";
 import { places } from "../file/places";
@@ -27,7 +27,7 @@ import { tabName, folderIdOf, isSystemOwned } from "../tree";
 import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
 import { HELPER_WORD, helperOf, helperTask } from "./helper";
-import { cancelCommand, offerInput, openPty } from "./link";
+import { openPty } from "./link";
 import type { ScreenControls } from "./Screen";
 import { useLinkOpener } from "./useLinkOpener";
 import type { NasWebTree } from "../../../types/nas";
@@ -53,7 +53,10 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const [attachment] = useState(() => new Attachment({ tab: tab.id, open: openPty, size: () => controls.current?.size() ?? { cols: 80, rows: 24 }, onOutput: (bytes, replay) => controls.current?.write(bytes, replay) }));
   const phase = useSyncExternalStore(attachment.subscribe, attachment.getState);
   useSyncExternalStore(webOutbox.subscribe.bind(webOutbox), webOutbox.snapshot.bind(webOutbox));
-  const starting = webOutbox.shown().some((op) => (op.kind === "create" || op.kind === "become") && op.id === tab.id);
+  const mine = !isSystemOwned(tree, tab.workspace_id);
+  /** An unloaded terminal that is opened is loaded: the box starts its shell again where it was left. */
+  const [loading, setLoading] = useState(tab.state === "gone" && mine);
+  const starting = loading || webOutbox.shown().some((op) => (op.kind === "create" || op.kind === "become") && op.id === tab.id);
   const { state: connection } = useConnection();
   const web = useWebActions();
   const openLink = useLinkOpener();
@@ -61,7 +64,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   const started = useRef(false);
   const [size, setSize] = useState<{ cols: number; rows: number } | null>(null);
   const [menu, setMenu] = useState<DOMRect | null>(null);
-  const mine = !isSystemOwned(tree, tab.workspace_id);
   const interrupt = useInterrupt(tab);
   const helper = helperOf(tab);
   const task = helperTask(tab);
@@ -77,10 +79,10 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
   useEffect(() => () => attachment.dispose(), [attachment]);
   useEffect(() => attachment.setOnline(isMeshOnline(connection)), [attachment, connection]);
   useEffect(() => {
-    if (tab.state === "gone") {
+    if (tab.state === "gone" && !loading) {
       attachment.markGone();
     }
-  }, [attachment, tab.state]);
+  }, [attachment, tab.state, loading]);
 
   const failed = (title: string) => (error: unknown) => pushToast({ key: `terminal:${title}`, tone: "error", title, body: failureWords(error) });
   /** Ends the shell and closes the tab. The menu row asks first in itself while the shell runs something; a gone shell just closes. */
@@ -98,23 +100,33 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       })
       .catch(failed("Couldn’t start a new terminal"));
   };
-  useEffect(() => offerInput(tab.id, (bytes) => attachment.input(bytes)), [attachment, tab.id]);
   const asked = useRef(0);
+  /** Loads the tab: the box starts a shell in the folder it was left in, with its history, and the screen attaches to it. */
+  const load = () => {
+    setLoading(true);
+    void web
+      .loadTerminal(tab.id)
+      .then(() => (started.current ? attachment.restart() : undefined))
+      .catch(failed("Couldn’t load the terminal"))
+      .finally(() => setLoading(false));
+  };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => (loading ? load() : undefined), []);
   /**
-   * Closes the tab: what the shell is running is cancelled, the tab is parked here and the shell stays. A running command is cancelled only by a second press while the note that asks for it stands.
-   * A helper's shell is never closed from here: Close Tab only hides it (see `useTabKeys`).
+   * Unloads the tab: its shell ends with everything running in it, and the tab stays where it was left, its history kept. One that is running something is unloaded only by a second press while the
+   * note that asks for it stands. A helper's shell is never unloaded from here: Unload Tab only hides it (see `useTabKeys`).
    */
-  const park = () => {
-    if (mine && cancelsWork(tab) !== undefined) {
+  const unload = () => {
+    if (unloadAsks(tab) !== undefined) {
       const now = Date.now();
       if (now - asked.current >= NOTE_MS) {
         asked.current = now;
-        note(`${shortcutLabel(CLOSE_TAB_CHORD)} again to cancel ${tab.terminal?.command ?? "what is running"}`);
+        note(`${shortcutLabel(UNLOAD_TAB_CHORD)} again to unload, ending ${tab.terminal?.command ?? "what is running"}`);
         return;
       }
-      void cancelCommand(tab.id).catch(failed("Couldn’t cancel what is running"));
     }
     asked.current = 0;
+    void web.unloadTerminal(tab.id).catch(failed("Couldn’t unload the terminal"));
     places.hide(tab.id);
     leaveTab(tab, tree, true);
   };
@@ -131,7 +143,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
     }
   };
   useStageHost({ go: (to) => (to.kind === "shell" ? changeDir(to.cwd) : undefined) });
-  useMenuAction("tab.close", park, mine);
+  useMenuAction("tab.close", unload, mine);
   useEffect(() => places.show(tab.id), [tab.id]);
   useMenuAction("tab.copyTabLink", () => void copyTabLink(tab.id));
   useMenuAction("terminal.clear", () => controls.current?.clear());
@@ -142,7 +154,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       { id: "clear", label: "Clear screen", icon: "eraser", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, quick: true, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
       "separator" as const,
-      { id: "end", label: "End shell", icon: "power", detail: helper === null ? "Closes the tab and everything running in it" : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? "Press again to end it" : undefined, ...(mine ? { shortcut: DELETE_TAB_CHORD } : {}), run: close },
+      { id: "end", label: mine ? "Delete tab" : "End shell", icon: mine ? "trash" : "power", detail: helper === null ? undefined : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? (mine ? "Press again to delete" : "Press again to end it") : undefined, ...(mine ? { shortcut: DELETE_TAB_CHORD } : {}), run: close },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [helper, task, tab.id, phase.phase],
@@ -156,7 +168,7 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       return { text: "dadi is unreachable", detail: "This terminal reattaches when the computer is back on the network.", action: null };
     }
     if (phase.phase === "ended") {
-      return { text: "This shell ended", detail: "Its last output is above.", action: mine ? { label: "Start a new one", run: startAnother } : { label: "Close tab", run: close } };
+      return { text: "This shell ended", detail: "Its last output is above.", action: mine ? { label: "Start a new one", run: startAnother } : { label: "Delete tab", run: close } };
     }
     return null;
   })();
@@ -202,7 +214,6 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
           </button>
         )}
         <IconButton icon="dots" label="Terminal menu" iconSize={20} className="more-btn" title={size === null || !live ? undefined : `Terminal menu · ${size.cols}×${size.rows}`} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Close tab" shortcut={CLOSE_TAB_CHORD} iconSize={16} className="ml-1" onClick={park} />
       </StageRight>
       <div className="relative flex min-h-0 flex-1 flex-col">
         {starting ? (
@@ -242,14 +253,14 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
         )}
         {phase.phase === "gone" ? (
           <div className="absolute inset-0 flex flex-col" style={{ background: "var(--term-bg)" }}>
-            <Notice title="This terminal’s session is gone" detail="Its shell no longer exists on the box: it was ended elsewhere or the box restarted. Nothing it ran can be shown again.">
+            <Notice title="This terminal is unloaded" detail="Its shell ended. Loading it starts one in the folder it was left in, with its history.">
               {mine ? (
-                <Button tone="sage" size="md" pill onClick={startAnother}>
-                  Start a new one
+                <Button tone="sage" size="md" pill onClick={load}>
+                  Load
                 </Button>
               ) : null}
               <Button tone="quiet" size="md" onClick={close}>
-                Close this tab
+                Delete tab
               </Button>
             </Notice>
           </div>

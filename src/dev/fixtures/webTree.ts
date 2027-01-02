@@ -171,11 +171,27 @@ export class FixtureWeb {
       // What a device running the page itself reports, which only the app's own engine sends.
       const tab = t.tabs.find((x) => x.id === (m![1] ?? m![2]));
       if (tab === undefined) throw fail(404, "not_found", "no such tab");
-      if (m[2] === undefined) return tab;
-      const { url, title, loading } = input as { url?: string; title?: string; loading?: boolean };
-      const told = { ...tab, ...(url === undefined ? {} : { url }), ...(title === undefined ? {} : { title }), ...(loading === undefined ? {} : { loading }) };
+      if (m[2] === undefined) {
+        if (tab.kind !== "terminal" || tab.state !== "gone") return tab;
+        // As Nas: opening an unloaded terminal starts a shell where it was left.
+        const loaded = { ...tab, state: "live" as const, terminal: { alive: true, busy: false, cwd: tab.terminal?.cwd } };
+        bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? loaded : x)) });
+        return loaded;
+      }
+      const { url, title, loading, scroll } = input as { url?: string; title?: string; loading?: boolean; scroll?: { x: number; y: number } };
+      const told = { ...tab, ...(url === undefined ? {} : { url }), ...(title === undefined ? {} : { title }), ...(loading === undefined ? {} : { loading }), ...(scroll === undefined ? {} : { scroll }) };
       this.tree = { ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? told : x)) };
       return told;
+    }
+    if ((m = /^POST \/web\/tabs\/([^/]+)\/freeze$/.exec(route))) {
+      const tab = t.tabs.find((x) => x.id === m![1]);
+      if (tab === undefined) throw fail(404, "not_found", "no such tab");
+      if (tab.kind !== "terminal") throw fail(409, "tab_not_web", "only a page or a terminal is unloaded on the box");
+      owned(tab.workspace_id);
+      // As Nas: the shell ends with what it runs, and the tab stays where it was.
+      const unloaded = { ...tab, state: "gone" as const, terminal: { alive: false, busy: false, cwd: tab.terminal?.cwd } };
+      bump({ ...t, tabs: t.tabs.map((x) => (x.id === tab.id ? unloaded : x)) });
+      return unloaded;
     }
     if ((m = /^(PATCH|DELETE) \/web\/tabs\/([^/]+)$/.exec(route))) {
       const tab = t.tabs.find((x) => x.id === m![2]);

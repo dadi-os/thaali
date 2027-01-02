@@ -57,7 +57,7 @@ CASES["web.fill.inplace"] = () => {
   return (
     <div className="web-page" style={{ position: "relative", display: "flex", flexDirection: "column", width: 960, height: 560, background: "var(--bone)" }}>
       <TabStage tab={tab} tree={{ rev: 1, workspaces: [], folders: [], tabs: [tab] }}>
-        <WebHead tab={tab} downloads={[]} blocked={null} zoom={1} onNavigate={noop} onFit={noop} onFill={noop} onDownloads={noop} onMenu={noop} onLeave={noop} />
+        <WebHead tab={tab} downloads={[]} blocked={null} zoom={1} onNavigate={noop} onFit={noop} onFill={noop} onDownloads={noop} onMenu={noop} />
       <div style={{ position: "relative", flex: 1, background: "var(--paper)" }}>
         <div style={{ position: "absolute", top: 6, right: 12 }}>
           <FillList state={list("https://github.com/login", ["login"])} host="github.com" now={NOW} onFill={noop} onUnlock={noop} />

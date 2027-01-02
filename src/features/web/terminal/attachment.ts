@@ -120,6 +120,12 @@ export class Attachment {
     }
   }
 
+  /** The box has started the tab's shell again: attaches to it, from the first wait. */
+  restart(): void {
+    this.attempts = 0;
+    this.attach();
+  }
+
   /** The box now says the session is gone (the tab's own state): there is nothing to reattach to. */
   markGone(): void {
     if (this.state.phase !== "gone" && this.state.phase !== "ended") {

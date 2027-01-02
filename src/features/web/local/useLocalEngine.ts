@@ -23,7 +23,11 @@ const REPORT_MS = 1500;
 
 function report(event: Extract<BrowserEvent, { kind: "state" }>): void {
   const change: NasWebLocalPatch = {};
-  if (event.url != null) change.url = event.url;
+  // A page gone to starts at its top: the scroll kept with the address it left is not its own.
+  if (event.url != null) {
+    change.url = event.url;
+    change.scroll = { x: 0, y: 0 };
+  }
   if (event.title != null) change.title = event.title;
   if (event.can_back != null) change.can_back = event.can_back;
   if (event.can_forward != null) change.can_forward = event.can_forward;

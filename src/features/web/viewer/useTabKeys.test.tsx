@@ -27,7 +27,7 @@ const session = fixtureTab("t-session", "w", 4, false, "Helper", "", { kind: "se
 const theirs = fixtureTab("t-theirs", "agents", 0, false, "Theirs", "https://their.fernway.example/");
 const tree: NasWebTree = { rev: 1, workspaces: [fixtureWorkspace("w", "W", 0), fixtureAgentWorkspace("agents", "scout", 1, true)], folders: [], tabs: [page, other, idle, busy, session, theirs, unloaded, file] };
 
-/** What the tab's own surface does for Close Tab, when it has something of its own to close. It is drawn after the keys, as in the page region, so its answer is the newer one. */
+/** What the tab's own surface does for Unload Tab, when it has something of its own to close. It is drawn after the keys, as in the page region, so its answer is the newer one. */
 const closed = vi.fn();
 function Keys({ tab }: { tab: NasWebTab }) {
   useTabKeys(tab, tree);
@@ -115,7 +115,7 @@ describe("Hide Tab over a tab", () => {
   });
 });
 
-describe("Close Tab over a tab", () => {
+describe("Unload Tab over a tab", () => {
   it("is the surface's own where it has something to close", async () => {
     await show(page, true);
     expect(await press("tab.close")).toBe(true);

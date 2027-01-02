@@ -13,6 +13,7 @@ import { findOpenTab } from "./resolveOpen";
 import { tabPathOf, type FileTarget } from "../file/target";
 import { BOX_HOME, baseName } from "../../../shared/lib/content/fileLink";
 import { browserEngine, localEngineAvailable } from "../../../shared/desktop/browser";
+import { scrollOf } from "../local/scroll";
 import { dropReport, litPage, markDim, markShutting, rememberClosed } from "../local/store";
 import { WEB_TREE_KEY } from "./keys";
 import { timed } from "../../../shared/diagnostics/flash";
@@ -277,7 +278,19 @@ export function useWebActions() {
     },
     /** Changes a pinned tab's bookmark; the page it is on is left alone. */
     setPinnedUrl: (id: string, url: string) => waited(() => nas.web.patchTab(id, { pinned_url: url })),
-    /** Double-clicking a pinned tab: the page running here goes back to the bookmark. A tab not running here is already at it when opened, so nothing is done. */
+    /** Unloads a terminal tab: its shell ends with everything running in it, and the tab stays where it was. Shown once the box has done it. */
+    unloadTerminal: async (id: string): Promise<void> => {
+      const unloaded = await nas.web.unloadTerminal(id);
+      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? unloaded : tab)) }));
+    },
+
+    /** Loads an unloaded terminal tab: the box starts a shell in the folder it was left in, with its history. */
+    loadTerminal: async (id: string): Promise<void> => {
+      const loaded = await nas.web.opened(id);
+      queryClient.setQueryData<NasWebTree>(WEB_TREE_KEY, (tree) => (tree === undefined ? tree : { ...tree, tabs: tree.tabs.map((tab) => (tab.id === id ? loaded : tab)) }));
+    },
+
+    /** Double-clicking a pinned tab, the one way it goes back to its bookmark: the page running here is sent there, and a tab not running here has its pointer put there, so it opens there here and on any other device. */
     goHome: async (tab: NasWebTab): Promise<void> => {
       if (tab.kind === "file") {
         // Home is a place and a view: a box that keeps no view sends the file home to its text.
@@ -289,7 +302,12 @@ export function useWebActions() {
         await waited(() => nas.web.patchTab(tab.id, { home: true, device: deviceId() }));
         return;
       }
-      if (tab.pinned_url !== undefined && tab.pinned_url !== "" && litPage(tab.id) !== undefined) {
+      if (tab.pinned_url === undefined || tab.pinned_url === "") {
+        return;
+      }
+      if (tab.where === "local" && litPage(tab.id) === undefined) {
+        await queued("go to the pinned page", { kind: "local", id: tab.id, body: { url: tab.pinned_url, scroll: { x: 0, y: 0 } } });
+      } else if (litPage(tab.id) !== undefined) {
         await browserEngine().control(tab.id, { op: "navigate", url: tab.pinned_url });
       }
     },
@@ -465,20 +483,23 @@ export function useWebActions() {
         }
         rememberClosed(local.workspace_id, page.url);
         dropReport(id);
+        // Where the page is scrolled is read before it goes: with its address it is where the tab was left, for this device and the next one to open it.
+        const scroll = await scrollOf(id);
         // The row dims at once; the engine reads the page's sign-ins and shuts it behind that.
         const closing = browserEngine().close(id).catch(() => undefined);
         markDim(id);
         // Undoing puts the pointer back on the page it showed and opens it again.
         recordUndo({
-          label: "close the tab",
+          label: "unload the tab",
           undo: async () => {
             await queued("reopen the tab", { kind: "local", id, body: { url: page.url, title: page.title } });
             setOpenTab(id);
           },
         });
         // Nas has no close route for a local tab, so the device reports the page it was on as the pointer's address. A pinned tab is not sent home: its drifted address, history and scroll stay the shared current place, and only the double-click returns it to the bookmark.
-        if (page.url !== "" && page.url !== local.url) {
-          await queued("close the tab", { kind: "local", id, body: { url: page.url, title: page.title } });
+        const left = { ...(page.url !== "" && page.url !== local.url ? { url: page.url, title: page.title } : {}), ...(scroll === undefined ? {} : { scroll }) };
+        if (Object.keys(left).length > 0) {
+          await queued("unload the tab", { kind: "local", id, body: left });
         } else {
           void settle();
         }

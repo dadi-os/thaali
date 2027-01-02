@@ -1,4 +1,5 @@
 import type { NasWebTab, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import { places } from "../file/places";
 import { homeOf, isAway, pinWords, type Here } from "../pin";
 import { leftWords, tabName } from "../tree";
 import { HELPER_WORD, helperOf } from "../terminal/helper";
@@ -62,10 +63,10 @@ export type CardLine = { label: string; value: string };
  * | line        | shown when                                    | label       | value                                         |
  * |-------------|-----------------------------------------------|-------------|-----------------------------------------------|
  * | page        | a page with a title                           | Page        | the page's title                              |
- * | state       | always                                        | State       | Loaded / Not loaded / Waking up / Crashed     |
+ * | state       | always                                        | State       | Loaded / Unloaded / Waking up / Crashed      |
  * | keeping     | pinned                                        | Pinned      | Stays open                                    |
  * |             | a helper is working in it                     | Helper      | Working                                       |
- * |             | it has a countdown (temporary: 36 h after its | Closes      | "in 18 h" / "in 1 h 30 min" / "now"           |
+ * |             | it has a countdown (temporary: 36 h after its | Deletes     | "in 18 h" / "in 1 h 30 min" / "now"           |
  * |             | last use, agent's: 1 h after)                 |             |                                               |
  * | home        | pinned and away from its bookmark             | Home        | the bookmark, as words                        |
  * | last        | the engine opened it on this machine          | Last opened | "5 min ago"                                   |
@@ -82,15 +83,18 @@ export function tabCard(tab: NasWebTab, context: { now: number; here?: Here }): 
     if (tab.title.trim() !== "" && tab.title.trim() !== tabName(tab)) {
       lines.push({ label: "Page", value: tab.title.trim() });
     }
-    lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Not loaded" });
+    lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.state === "live" ? "Loaded" : tab.state === "waking" ? "Waking up" : "Unloaded" });
   } else if (tab.kind === "terminal") {
-    lines.push({ label: "State", value: tab.state === "gone" ? "Session gone" : tab.terminal?.busy === true ? "Running a command" : "At a prompt" });
+    lines.push({ label: "State", value: tab.state === "gone" ? "Unloaded" : "Loaded" });
+    if (tab.state !== "gone" && tab.terminal?.busy === true) {
+      lines.push({ label: "Running", value: tab.terminal.command ?? "A command" });
+    }
     const helper = helperOf(tab);
     if (helper !== null) {
       lines.push({ label: "Helper", value: HELPER_WORD[helper] });
     }
   } else if (tab.state === "live" || tab.state === "crashed") {
-    lines.push({ label: "State", value: tab.state === "live" ? "Live" : "Crashed" });
+    lines.push({ label: "State", value: tab.state === "crashed" ? "Crashed" : tab.kind === "file" && places.isHidden(tab.id) ? "Unloaded" : "Loaded" });
   }
   const expiry = expiryOf(tab, context.now);
   if (tab.pinned) {
@@ -98,7 +102,7 @@ export function tabCard(tab: NasWebTab, context: { now: number; here?: Here }): 
   } else if (tab.driving !== undefined) {
     lines.push({ label: "Helper", value: "Working" });
   } else if (expiry !== null) {
-    lines.push({ label: "Closes", value: expiry.left === 0 ? "now" : `in ${leftWords(expiry.left)}` });
+    lines.push({ label: "Deletes", value: expiry.left === 0 ? "now" : `in ${leftWords(expiry.left)}` });
   }
   if (isAway(tab, context.here)) {
     lines.push({ label: "Home", value: tab.kind === "web" ? pinWords(tab.pinned_url!) : homeOf(tab).replace(/^file:\/\//, "") });

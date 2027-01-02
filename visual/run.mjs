@@ -1256,18 +1256,19 @@ function tabsJobs() {
 }
 
 /**
- * A tab in full screen (`--flow fullscreen`; `SNAP_DARK=1` for dark), on the `web-local` scenario, whose pages the dev mock draws where the engine would put
+ * Full screen (`--flow fullscreen`; `SNAP_DARK=1` for dark), on the `web-local` scenario, whose pages the dev mock draws where the engine would put
  * the native page view (above everything, so a frame shows what the page covers): the page menu's item (off and on, the gallery's copy of the overlay menu), the
- * tab in its slot, just after entering (the bar still up), at rest (the page over the whole window), the bar brought back from the top edge, an address being
- * typed, and after leaving. Each frame reads back the region, the bar and where the page view is; the last compares the page's place with the one it left.
- * The window is windowed in every frame: tab full screen fills it under the title bar, which stays. The system full screen is his own and is not asked for.
+ * tab between the sidebars, part of the way through the slide, at rest with both sidebars away (header and bar whole, the page the window's width), an address
+ * being typed there, another tab chosen with it still on, and after leaving. Each frame reads back the two sidebars, the header, the bar and where the page view is; the last
+ * compares the page's place with the one it left. The window is windowed in every frame: the system full screen is his own and is not asked for.
  */
 function fullscreenJobs() {
   const dark = process.env.SNAP_DARK === "1" ? "dark" : "light";
-  const read = `(() => { const box = (el) => { if (!el || getComputedStyle(el).display === "none") return null; const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(","); }; const region = document.querySelector("[data-region=page]"); const out = { fullscreen: region?.hasAttribute("data-fullscreen") ?? null, region: box(region), bar: document.querySelector(".web-bar")?.hasAttribute("data-shown") ?? null, page: box(document.querySelector("[data-mock-page-view]")), toasts: document.querySelectorAll("[role=status],[role=alert]").length }; window.__fs = window.__fs ?? {}; return JSON.stringify(out); })()`;
+  const read = `(() => { const box = (el) => { if (!el || getComputedStyle(el).display === "none") return null; const r = el.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)].join(","); }; const q = (s) => document.querySelector(s); const out = { rail: box(q(".rail")), sidebar: box(q(".web-side")), header: box(q(".cmd-head")), headerHidden: q(".cmd-headwrap")?.hidden ?? null, bar: box(q(".cmd-bar")), page: box(q("[data-mock-page-view]")), exit: !!q("[aria-label='Exit full screen']"), hide: !!q("[aria-label='Hide tab']") }; if (out.headerHidden) console.error("flow: the header is hidden in full screen"); return JSON.stringify(out); })()`;
   const chord = `window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", metaKey: navigator.platform.startsWith("Mac"), ctrlKey: !navigator.platform.startsWith("Mac"), shiftKey: true, bubbles: true, cancelable: true })); 0`;
   const frame = (name) => [{ shot: `flow-fullscreen-${name}-${dark}.png` }, { eval: read }];
   const menu = (name) => ({ name: `flow-fullscreen-menu-${name}`, url: `${ORIGIN}/?fixtures=normal&gallery=web.menu.${name}`, width: 320, height: 520, settleMs: 1200, steps: [{ shot: `flow-fullscreen-menu-${name}-${dark}.png` }, { eval: `[...document.querySelectorAll("[role=menuitem]")].map((r) => r.textContent.trim()).join(" | ")` }] });
+  const away = `(() => { const rail = document.querySelector(".rail").getBoundingClientRect(), side = document.querySelector(".web-side").getBoundingClientRect(), head = document.querySelector(".cmd-head").getBoundingClientRect(); const ok = rail.right <= 0 && side.left >= innerWidth && Math.round(head.width) === innerWidth; if (!ok) console.error("flow: the sidebars are not away in full screen"); return ok ? "sidebars away, header the window's width" : "SIDEBARS NOT AWAY"; })()`;
   return [
     menu("local"),
     menu("fullscreen"),
@@ -1284,18 +1285,20 @@ function fullscreenJobs() {
         { eval: `window.__fsBefore = (() => { const r = document.querySelector("[data-mock-page-view]").getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(","); })(); window.__fsBefore` },
         ...frame("windowed"),
         { eval: chord },
-        { wait: 250 },
-        ...frame("entering"),
-        { wait: 2200 },
+        { wait: 120 },
+        ...frame("sliding"),
+        { wait: 900 },
         ...frame("rest"),
-        { eval: `document.querySelector(".web-bar").dispatchEvent(new PointerEvent("pointerenter", { pointerType: "mouse" })); 0` },
-        { wait: 500 },
-        ...frame("reveal"),
-        { eval: `document.querySelector(".web-bar .cmd-disp").click(); 0` },
+        { eval: away },
+        { eval: `document.querySelector(".cmd-bar .cmd-disp").click(); 0` },
         { wait: 600 },
         ...frame("address"),
-        { eval: `document.querySelector(".web-bar [aria-label='Exit full screen']").click(); 0` },
-        { wait: 700 },
+        { eval: `document.activeElement?.blur?.(); window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", code: "Tab", ctrlKey: true, bubbles: true, cancelable: true })); 0` },
+        { wait: 1500 },
+        ...frame("other-tab"),
+        { eval: away },
+        { eval: `document.querySelector("[aria-label='Exit full screen']").click(); 0` },
+        { wait: 900 },
         ...frame("exit"),
         { eval: `(() => { const r = document.querySelector("[data-mock-page-view]").getBoundingClientRect(); const now = [r.left, r.top, r.width, r.height].map(Math.round).join(","); if (now !== window.__fsBefore) console.error("flow: the page did not return to its place: " + now + " was " + window.__fsBefore); return now === window.__fsBefore ? "page back where it was" : "PAGE MOVED"; })()` },
       ],

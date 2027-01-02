@@ -15,11 +15,15 @@ const become = vi.fn();
 const moveTab = vi.fn();
 const patchLocal = vi.fn();
 const deleteTab = vi.fn();
+const unloadTerminal = vi.fn();
+const opened = vi.fn();
 const engineClose = vi.fn(async () => undefined);
+const engineEvaluate = vi.fn(async (..._a: unknown[]): Promise<string> => "");
+const engineControl = vi.fn(async (..._a: unknown[]): Promise<void> => undefined);
 const toasts: unknown[] = [];
-vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), become: (...a: unknown[]) => become(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a) } } }));
+vi.mock("../../../shared/api", () => ({ nas: { web: { createTab: (...a: unknown[]) => createTab(...a), become: (...a: unknown[]) => become(...a), patchTab: (...a: unknown[]) => patchTab(...a), moveTab: (...a: unknown[]) => moveTab(...a), patchLocal: (...a: unknown[]) => patchLocal(...a), deleteTab: (...a: unknown[]) => deleteTab(...a), unloadTerminal: (...a: unknown[]) => unloadTerminal(...a), opened: (...a: unknown[]) => opened(...a) } } }));
 const localAvailable = vi.fn(() => false);
-vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose }), localEngineAvailable: () => localAvailable(), snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
+vi.mock("../../../shared/desktop/browser", () => ({ browserEngine: () => ({ close: engineClose, evaluate: (...a: unknown[]) => engineEvaluate(...a), control: (...a: unknown[]) => engineControl(...a) }), localEngineAvailable: () => localAvailable(), snapshotCache: { put: async () => undefined, get: async () => null, clear: async () => undefined } }));
 vi.mock("../../../contexts/toasts", () => ({ pushToast: (t: unknown) => toasts.push(t), dismissToastKey: () => undefined }));
 
 import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
@@ -58,7 +62,31 @@ describe("closing and deleting local tabs", () => {
     patchLocal.mockReset().mockResolvedValue({});
     deleteTab.mockReset().mockResolvedValue(undefined);
     engineClose.mockClear();
+    engineEvaluate.mockReset().mockRejectedValue(new Error("no page"));
+    engineControl.mockReset().mockResolvedValue(undefined);
     markDim("p");
+  });
+
+  it("closing writes where the page was scrolled before it is unloaded, with the address only when that changed", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local({})] });
+    markLit("p", "https://a.example/deep");
+    engineEvaluate.mockImplementation(async () => (expect(engineClose).not.toHaveBeenCalled(), JSON.stringify({ x: 0, y: 1840 })));
+    await actions.closeTab("p");
+    expect(engineClose).toHaveBeenCalledWith("p");
+    expect(patchLocal).toHaveBeenCalledWith("p", { scroll: { x: 0, y: 1840 } });
+    expect(client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs[0]).toMatchObject({ url: "https://a.example/deep", scroll: { x: 0, y: 1840 } });
+  });
+
+  it("going home sends a loaded page to the bookmark, and puts the pointer of an unloaded one there for every device", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [local({})] });
+    await actions.goHome(local({}));
+    expect(engineControl).not.toHaveBeenCalled();
+    expect(patchLocal).toHaveBeenCalledWith("p", { url: "https://a.example/home", scroll: { x: 0, y: 0 } });
+    patchLocal.mockClear();
+    markLit("p", "https://a.example/deep");
+    await actions.goHome(local({}));
+    expect(engineControl).toHaveBeenCalledWith("p", { op: "navigate", url: "https://a.example/home" });
+    expect(patchLocal).not.toHaveBeenCalled();
   });
 
   it("closing a loaded pinned tab unloads it and leaves it where it drifted, never back at the bookmark", async () => {
@@ -111,6 +139,30 @@ describe("closing and deleting local tabs", () => {
     await actions.deleteTab(shell);
     void undoLast();
     await vi.waitFor(() => expect(createTab).toHaveBeenCalledWith("w", expect.objectContaining({ kind: "terminal", cwd: "/var/home/ankur/projects" })));
+  });
+});
+
+describe("unloading and loading a terminal", () => {
+  const shell = (extra: Partial<NasWebTab>): NasWebTab => ({ ...tab("k", false, 0), kind: "terminal", state: "live", terminal: { alive: true, busy: true, command: "npm run dev", cwd: "/var/home/ankur/site" }, ...extra });
+  const held = () => client.getQueryData<NasWebTree>(WEB_TREE_KEY)!.tabs.find((t) => t.id === "k")!;
+
+  it("shows the tab unloaded once the box has ended its shell, where it was, and loaded again when the box has started one", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [shell({})] });
+    unloadTerminal.mockReset().mockResolvedValue(shell({ state: "gone", terminal: { alive: false, busy: false, cwd: "/var/home/ankur/site" } }));
+    await actions.unloadTerminal("k");
+    expect(unloadTerminal).toHaveBeenCalledWith("k");
+    expect(held()).toMatchObject({ state: "gone", terminal: { alive: false, busy: false, cwd: "/var/home/ankur/site" } });
+    opened.mockReset().mockResolvedValue(shell({ terminal: { alive: true, busy: false, cwd: "/var/home/ankur/site" } }));
+    await actions.loadTerminal("k");
+    expect(opened).toHaveBeenCalledWith("k");
+    expect(held()).toMatchObject({ state: "live", terminal: { alive: true, busy: false } });
+  });
+
+  it("leaves the tab as it was and says why when the box refuses (one older than this has no unload for a terminal)", async () => {
+    client.setQueryData(WEB_TREE_KEY, { ...tree, tabs: [shell({})] });
+    unloadTerminal.mockReset().mockRejectedValue(new Error("tab_not_web"));
+    await expect(actions.unloadTerminal("k")).rejects.toThrow("tab_not_web");
+    expect(held().state).toBe("live");
   });
 });
 

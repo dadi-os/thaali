@@ -46,6 +46,7 @@ import { fixtureTab, fixtureWorkspace } from "../../../dev/fixtures/web";
 import { setBrowserEngine, type BrowserEngine, type BrowserEvent } from "../../../shared/desktop/browser";
 
 vi.mock("../../../shared/desktop/browser", async (original) => ({ ...(await original<typeof import("../../../shared/desktop/browser")>()), defaultBrowserStatus: async () => true }));
+import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { LocalViewer } from "./LocalViewer";
 import { TabStage } from "../command/stage";
 import { applyBrowserEvent, litPage, pageMenuAsk, resetLocal } from "./store";
@@ -106,6 +107,26 @@ describe("LocalViewer", () => {
     await act(async () => root.unmount());
     expect(calls).toContain("hideAll");
     expect(calls).not.toContain("close t1");
+  });
+
+  it("opens a pinned pointer where it was left, scrolled as it was, not at its bookmark", async () => {
+    const left: NasWebTab = { ...pointer, url: "https://a.example/deep", pinned_url: "https://a.example/", scroll: { x: 0, y: 1840 } };
+    const scripts: string[] = [];
+    setBrowserEngine({ ...engine, evaluate: async (_tab, script) => (scripts.push(script), "") });
+    await act(async () => root.render(<QueryClientProvider client={new QueryClient()}><MemoryRouter><TabStage tab={left} tree={{ ...tree, tabs: [left] }}><LocalViewer tab={left} tree={{ ...tree, tabs: [left] }} /></TabStage></MemoryRouter></QueryClientProvider>));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 5)));
+    expect(calls[0]).toBe("open t1 w https://a.example/deep");
+    expect(scripts.some((script) => script.includes("scrollTo(0, 1840)") && script.includes('"https://a.example/deep"'))).toBe(true);
+  });
+
+  it("hides the tab from the header's X: the page is taken off and stays loaded", async () => {
+    await mount();
+    setOpenTab("t1");
+    calls.length = 0;
+    await act(async () => host.querySelector<HTMLElement>("[aria-label='Hide tab']")!.click());
+    expect(getOpenTab()).not.toBe("t1");
+    expect(calls).not.toContain("close t1");
+    expect(litPage("t1")).toBeDefined();
   });
 
   it("shows an already lit page instead of opening it again", async () => {

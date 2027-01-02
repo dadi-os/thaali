@@ -36,8 +36,8 @@ describe("a tab's card", () => {
   });
 
   it("words a temporary tab's and an agent's countdown", () => {
-    expect(rows(draw({ pinned: false, pinned_url: undefined, created_by: "user", expires_at: new Date(NOW + 18 * HOUR).toISOString() }))).toContain("Closes: in 18 h");
-    expect(rows(draw({ pinned: false, pinned_url: undefined, ...agentTab(0, "finance"), driving: undefined, expires_at: new Date(NOW + 90 * MIN).toISOString() }))).toContain("Closes: in 1 h 30 min");
+    expect(rows(draw({ pinned: false, pinned_url: undefined, created_by: "user", expires_at: new Date(NOW + 18 * HOUR).toISOString() }))).toContain("Deletes: in 18 h");
+    expect(rows(draw({ pinned: false, pinned_url: undefined, ...agentTab(0, "finance"), driving: undefined, expires_at: new Date(NOW + 90 * MIN).toISOString() }))).toContain("Deletes: in 1 h 30 min");
     expect(ago(0)).toBeDefined();
   });
 });

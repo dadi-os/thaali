@@ -7,7 +7,9 @@ import { IconButton } from "../../../shared/ui/Button";
 import type { IconName } from "../../../shared/ui/Icon";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import type { FileTarget } from "../file/target";
+import { hideChord } from "../actions";
 import { getTabFullscreen, sendFullscreen, subscribeFullscreen } from "../local/fullscreen";
+import { leaveTab } from "../paging";
 import { CommandBar, type BarHandle } from "./CommandBar";
 import type { BarMode } from "./grammar";
 import { identityMark } from "./identity";
@@ -305,6 +307,8 @@ export function TabStage(props: TabStageProps) {
             <div ref={setLeft} className="cmd-side" />
             <div ref={slotEl} className="cmd-slot" />
             <div ref={setRight} className="cmd-side" data-end="" />
+            {/* The header's X is Hide, the same for every kind of tab. */}
+            {tab === null ? null : <IconButton icon="close" label="Hide tab" shortcut={hideChord(tab)} iconSize={16} className="flex-none" onClick={() => leaveTab(tab, tree, true)} />}
             {/* The way back from full screen is the same button at the end of every tab's header, there only while the sidebars are away. */}
             {full ? <IconButton icon="restore" label="Exit full screen" shortcut="mod+shift+f" iconSize={16} className="flex-none" onClick={() => sendFullscreen({ type: "exit" })} /> : null}
           </header>

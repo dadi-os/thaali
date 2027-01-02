@@ -28,7 +28,7 @@ describe("tab row close and delete", () => {
     const onClose = vi.fn();
     const onDelete = vi.fn();
     const { button, morph, mark } = render("live", onClose, onDelete);
-    expect(button.getAttribute("aria-label")).toBe("Close a.example");
+    expect(button.getAttribute("aria-label")).toBe("Unload a.example");
     expect(morph.hasAttribute("data-x")).toBe(false);
     expect(mark.hasAttribute("data-unloaded")).toBe(false);
     const img = mark.querySelector("img")!;
@@ -44,12 +44,12 @@ describe("tab row close and delete", () => {
 
   it("asks in the row before a delete that cannot be taken back; Escape lets go", () => {
     const onDelete = vi.fn();
-    const { button, host } = render("frozen", vi.fn(), onDelete, "Press again to end it");
+    const { button, host } = render("frozen", vi.fn(), onDelete, "Press again to delete");
     const row = host.querySelector<HTMLElement>("[role=listitem]")!;
     act(() => button.click());
     expect(onDelete).not.toHaveBeenCalled();
     expect(row.hasAttribute("data-armed")).toBe(true);
-    expect(row.textContent).toContain("Press again to end it");
+    expect(row.textContent).toContain("Press again to delete");
     act(() => void row.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
     expect(row.hasAttribute("data-armed")).toBe(false);
     act(() => button.click());
@@ -62,13 +62,13 @@ describe("tab row close and delete", () => {
     const tab = fixtureTab("t-shell", "w", 0, false, "npm", "", { kind: "terminal", terminal: { alive: true, busy: true, cwd: "/var/home/ankur", command: "npm run dev" } });
     const host = document.createElement("div");
     document.body.append(host);
-    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} onClose={onClose} onDelete={() => undefined} closeAsks="Press again to cancel it" onHome={() => undefined} onNudge={() => undefined} />));
+    act(() => createRoot(host).render(<TabRow tab={tab} tip={[]} actions={() => []} onClose={onClose} onDelete={() => undefined} closeAsks="Press again to unload" onHome={() => undefined} onNudge={() => undefined} />));
     const button = host.querySelector<HTMLButtonElement>(".web-close")!;
     const row = host.querySelector<HTMLElement>("[role=listitem]")!;
     act(() => button.click());
     expect(onClose).not.toHaveBeenCalled();
     expect(row.hasAttribute("data-armed")).toBe(true);
-    expect(row.textContent).toContain("Press again to cancel it");
+    expect(row.textContent).toContain("Press again to unload");
     act(() => button.click());
     expect(onClose).toHaveBeenCalledOnce();
     expect(row.hasAttribute("data-armed")).toBe(false);
@@ -140,8 +140,8 @@ describe("tab row states", () => {
   it("rests the dot at the far right and slides it left, with the gap opening, on hover or focus", () => {
     expect(rule(".web-live")).toMatch(/inset-inline-end:\s*13px/);
     expect(rule(".web-live")).toMatch(/transition:\s*inset-inline-end var\(--fast\)/);
-    expect(css).toMatch(/\.web-row:hover \.web-live,\s*\.web-row:focus-within \.web-live\s*\{[^}]*inset-inline-end:\s*39px/);
-    expect(css).toMatch(/\.web-row:hover \.web-live-gap,\s*\.web-row:focus-within \.web-live-gap\s*\{[^}]*width:\s*10px/);
+    expect(css).toMatch(/\.web-row:hover \.web-live,\s*\.web-row:is\(:focus-visible, :has\(:focus-visible\)\) \.web-live\s*\{[^}]*inset-inline-end:\s*39px/);
+    expect(css).toMatch(/\.web-row:hover \.web-live-gap,\s*\.web-row:is\(:focus-visible, :has\(:focus-visible\)\) \.web-live-gap\s*\{[^}]*width:\s*10px/);
   });
 
   it("colours only the unloaded tab's X as danger", () => {

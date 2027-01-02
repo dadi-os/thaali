@@ -77,13 +77,13 @@
   }
 
   .web-row:hover .web-live,
-  .web-row:focus-within .web-live {
+  .web-row:is(:focus-visible, :has(:focus-visible)) .web-live {
     inset-inline-end: 39px;
     opacity: 0.45;
   }
 
   .web-row:hover .web-live-gap,
-  .web-row:focus-within .web-live-gap {
+  .web-row:is(:focus-visible, :has(:focus-visible)) .web-live-gap {
     width: 10px;
     margin-inline-start: 0;
   }
@@ -233,7 +233,7 @@
     transition: background-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease);
   }
 
-  /* The close control of a tab row has a slot of its own at the row's end, so it never covers the title; it shows while the row is hovered or focused. */
+  /* The close control of a tab row has a slot of its own at the row's end, so it never covers the title; it shows while the row is hovered or holds the keyboard's focus. A press with the pointer leaves focus behind too, which is not that: the control goes when the pointer does. */
   .web-row .web-close {
     display: flex;
     flex: none;
@@ -287,7 +287,7 @@
   }
 
   .web-row:hover .web-close,
-  .web-row:focus-within .web-close,
+  .web-row:is(:focus-visible, :has(:focus-visible)) .web-close,
   .web-row .web-close[data-armed] {
     opacity: 1;
     pointer-events: auto;

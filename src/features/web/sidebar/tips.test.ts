@@ -21,13 +21,22 @@ describe("tooltip content", () => {
     expect(lines(tab("t7"))[0]).toBe("Page: Inbox");
   });
 
+  it("says a terminal is loaded or unloaded, and what a loaded one is running", () => {
+    const shell = { ...base, kind: "terminal" as const, title: "", terminal: { alive: true, busy: false, cwd: "/var/home/ankur" } };
+    expect(lines(shell)).toContain("State: Loaded");
+    expect(lines({ ...shell, terminal: { ...shell.terminal, busy: true, command: "npm run dev" } })).toEqual(expect.arrayContaining(["State: Loaded", "Running: npm run dev"]));
+    const unloaded = lines({ ...shell, state: "gone", terminal: { alive: false, busy: false } });
+    expect(unloaded).toContain("State: Unloaded");
+    expect(unloaded.some((line) => line.startsWith("Running"))).toBe(false);
+  });
+
   it("follows the rule table: state, then what keeps or closes it, then home, then when", () => {
-    expect(lines(base)).toEqual(["Page: Lab 4 handout (PDF)", "State: Loaded", "Closes: in 18 h", "Last used: 5 min ago"]);
-    expect(lines({ ...base, state: "frozen" })[1]).toBe("State: Not loaded");
+    expect(lines(base)).toEqual(["Page: Lab 4 handout (PDF)", "State: Loaded", "Deletes: in 18 h", "Last used: 5 min ago"]);
+    expect(lines({ ...base, state: "frozen" })[1]).toBe("State: Unloaded");
     expect(lines({ ...base, state: "crashed" })[1]).toBe("State: Crashed");
     expect(lines({ ...base, state: "waking" })[1]).toBe("State: Waking up");
     expect(lines({ ...base, expires_at: undefined })).toEqual(["Page: Lab 4 handout (PDF)", "State: Loaded", "Last used: 5 min ago"]);
-    expect(lines({ ...base, expires_at: new Date(now - 1).toISOString() })[2]).toBe("Closes: now");
+    expect(lines({ ...base, expires_at: new Date(now - 1).toISOString() })[2]).toBe("Deletes: now");
   });
 
   it("says Pinned, with its bookmark only when the tab has left it", () => {
@@ -38,7 +47,7 @@ describe("tooltip content", () => {
 
   it("says an agent's tab closes an hour after use, and that a helper is working while one is", () => {
     const agent = { ...base, created_by: "agent:finance", expires_at: new Date(now + 90 * 60_000).toISOString() };
-    expect(lines(agent)[2]).toBe("Closes: in 1 h 30 min");
+    expect(lines(agent)[2]).toBe("Deletes: in 1 h 30 min");
     expect(lines({ ...agent, driving: { task: "task/browser/r", since: "2026-12-01T00:00:00Z", instruction: "x" } })[2]).toBe("Helper: Working");
   });
 

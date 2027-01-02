@@ -5,7 +5,6 @@ import { crumbs } from "./model";
 import { AnchoredMenu } from "../../../../shared/overlay/AnchoredMenu";
 import { runMenuAction } from "../../../../shared/desktop/menu";
 import type { ActionList } from "../../../../shared/interaction/actions";
-import { CLOSE_TAB_CHORD } from "../../actions";
 import { shortcutLabel } from "../../../../shared/interaction/shortcuts";
 import { IconButton } from "../../../../shared/ui/Button";
 import type { NasFileEntry } from "../../../../types/nas";
@@ -52,7 +51,7 @@ export function branchWords(git: GitIndex): { short: string; tip: string } {
  * doing or the quiet facts of what is shown, the branch (a press shows what it stands for, `git/BranchPanel.tsx`), the ellipsis menu and, last, the X that closes the tab. In a narrow tab the facts give way first, then the branch.
  */
 export function Header({ path, entry, status, facts, extra = [], lead }: HeaderProps) {
-  const { session, close: closeTab, actionsFor, naming, git } = useIde();
+  const { session, actionsFor, naming, git } = useIde();
   useSyncExternalStore(session.subscribe, session.snapshot);
   const renaming = session.naming?.kind === "rename" && session.naming.at === "header" && session.naming.entry.path === path ? session.naming.entry : null;
   const [menu, setMenu] = useState<DOMRect | null>(null);
@@ -168,7 +167,6 @@ export function Header({ path, entry, status, facts, extra = [], lead }: HeaderP
           </button>
         )}
         <IconButton icon="dots" label="File menu" iconSize={20} className="more-btn" disabled={entry === null} onClick={(event) => setMenu(event.currentTarget.getBoundingClientRect())} />
-        <IconButton icon="close" label="Close tab" shortcut={CLOSE_TAB_CHORD} iconSize={16} className="ml-1" onClick={closeTab} />
       </StageRight>
       {git === null ? null : <BranchPanel git={git} anchor={branchAt} onOpen={(to) => session.look(to)} onClose={() => setBranchAt(null)} />}
       <AnchoredMenu actions={entry === null ? [] : actions} anchor={menu} onClose={() => setMenu(null)} width={250} />

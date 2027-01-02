@@ -57,8 +57,9 @@ export function withOp(tree: NasWebTree, op: OutboxOp): NasWebTree {
     }
     case "local": {
       const { url, title } = op.body;
-      const shows = (tab: NasWebTab) => (typeof url !== "string" || tab.url === url) && (typeof title !== "string" || tab.title === title);
-      return tree.tabs.some((tab) => tab.id === op.id && !shows(tab)) ? { ...tree, tabs: tree.tabs.map((tab) => (tab.id === op.id ? { ...tab, ...(typeof url === "string" ? { url } : {}), ...(typeof title === "string" ? { title } : {}) } : tab)) } : tree;
+      const scroll = op.body.scroll as NasWebTab["scroll"];
+      const shows = (tab: NasWebTab) => (typeof url !== "string" || tab.url === url) && (typeof title !== "string" || tab.title === title) && (scroll === undefined || (tab.scroll?.x === scroll.x && tab.scroll?.y === scroll.y));
+      return tree.tabs.some((tab) => tab.id === op.id && !shows(tab)) ? { ...tree, tabs: tree.tabs.map((tab) => (tab.id === op.id ? { ...tab, ...(typeof url === "string" ? { url } : {}), ...(typeof title === "string" ? { title } : {}), ...(scroll === undefined ? {} : { scroll }) } : tab)) } : tree;
     }
     case "patch": {
       const held = tree.tabs.find((tab) => tab.id === op.id);

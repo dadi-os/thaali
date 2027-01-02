@@ -147,7 +147,7 @@ describe("full screen", () => {
     expect(region()?.hasAttribute("data-fullscreen")).toBe(false);
     expect(bar().hidden).toBe(false);
     expect(bar().hasAttribute("data-shown")).toBe(false);
-    expect(bar().querySelector("[aria-label='Back to Dadi']")).not.toBeNull();
+    expect(host.querySelector("[aria-label='Hide tab']")).not.toBeNull();
     expect(bar().querySelector("[aria-label='Exit full screen']")).not.toBeNull();
     expect(host.querySelector<HTMLElement>("[data-local-page]")!.style.height).toBe("");
     expect(calls).toEqual([]);

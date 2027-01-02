@@ -178,7 +178,7 @@ CASES["toast.ok.open"] = () => <Toast kind="ok" title="Password copied" body="It
 CASES["toast.stack"] = () => (
   <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 10 }}>
     <Toast kind="info" title="Saved to Chaavi" />
-    <Toast kind="error" title="Couldn’t close the tab" body="timed out (web_outbox)" actions={[{ label: "Retry", fill: true, onRun: () => undefined }]} />
+    <Toast kind="error" title="Couldn’t unload the tab" body="timed out (web_outbox)" actions={[{ label: "Retry", fill: true, onRun: () => undefined }]} />
     <Toast kind="info" title="Deleted Example" actions={[{ label: "Undo", onRun: () => undefined }]} />
   </div>
 );

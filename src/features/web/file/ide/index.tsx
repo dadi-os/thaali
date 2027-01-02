@@ -190,7 +190,6 @@ export default function IdeTab({ tab }: { tab: NasWebTab }) {
     tab,
     session,
     hidden,
-    close,
     actionsFor,
     naming,
     saveView,

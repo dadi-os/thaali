@@ -157,7 +157,7 @@ describe("the blank page in the page region", () => {
     expect(["t-pinned", "t-file"]).toContain(getOpenTab());
   });
 
-  it("has nothing for Close Tab or Delete Tab to act on", async () => {
+  it("has nothing for Unload Tab or Delete Tab to act on", async () => {
     await blank();
     expect(await run("tab.close")).toBe(false);
     expect(await run("tab.delete")).toBe(false);

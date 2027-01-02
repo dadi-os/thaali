@@ -115,7 +115,7 @@ const title = await evaluate("document.title");
 if (title !== "Dadi") fail(`the UI document title is ${JSON.stringify(title)}, expected "Dadi"`);
 console.log(`ok: UI rendered, title ${title}`);
 
-// Hide Tab, Close Tab and Delete Tab are Cmd/Ctrl+W, with Shift and with Alt, and off a Mac the engine has closers of its own on the same keys and others: Close Tab
+// Hide Tab, Unload Tab and Delete Tab are Cmd/Ctrl+W, with Shift and with Alt, and off a Mac the engine has closers of its own on the same keys and others: Close Tab
 // (Ctrl+W, Ctrl+F4), Close Window (Ctrl+Shift+W, Alt+F4) and Exit (Ctrl+Shift+Q), which it runs before the page sees the key. None may act on a view of the app:
 // pressed with the keyboard in `target` (the UI, which a terminal is part of; an overlay; a page), the app keeps running, its window stays up, and the UI and that
 // view are still there. With no tab on show the app's own three have nothing to act on. Skipped where the window is not drawn to begin with (a locked or sleeping screen).
