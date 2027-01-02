@@ -27,6 +27,7 @@ import { withQueued } from "./useWebTree";
 import { withOp } from "./withOp";
 import { pendingWorkspace } from "./newWorkspace";
 import { isTransient, type OutboxOp } from "./outbox";
+import { composedActions } from "../composed/actions";
 
 /** Where a tab is made: last among the temporary tabs, right after the tab `after` (`""` is first), or last in `folder`. `id` is the id it is made under, for a caller that already shows it (the blank page); left out, one is made. */
 export type TabPlace = { after?: string; folder?: string | null; id?: string };
@@ -198,7 +199,7 @@ export function useWebActions() {
     }
   };
 
-  return {
+  const actions = {
     placeWorkspace: (id: string, index: number) => {
       const tree = held();
       const was = tree === undefined ? -1 : workspacesOf(tree).findIndex((workspace) => workspace.id === id);
@@ -587,6 +588,24 @@ export function useWebActions() {
         },
       });
     },
+  };
+  return {
+    ...actions,
+    ...composedActions({
+      held,
+      queued,
+      goHome: actions.goHome,
+      updatePinned: actions.updatePinned,
+      closeLocal: actions.closeTab,
+      forget: (tabs) => {
+        forgetSnapshots(tabs.map((tab) => tab.id));
+        for (const tab of tabs.filter((one) => one.where === "local" && litPage(one.id) !== undefined)) {
+          dropReport(tab.id);
+          markDim(tab.id);
+          void browserEngine().close(tab.id).catch(() => undefined);
+        }
+      },
+    }),
   };
 }
 

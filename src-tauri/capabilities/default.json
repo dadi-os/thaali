@@ -32,6 +32,7 @@
     "allow-net",
     "allow-shell",
     "allow-pty",
+    "allow-boxlink",
     "allow-device-get-battery",
     "allow-device-get-location",
     "allow-save-download",

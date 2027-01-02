@@ -30,6 +30,7 @@ export function infoOf(kind: Kind): KindInfo {
 const OTHERS: Record<Exclude<NasWebTabKind, "web" | "terminal">, { icon: IconName; name: string }> = {
   file: { icon: "doc", name: "File" },
   session: { icon: "pulse", name: "Helper session" },
+  composed: { icon: "layout", name: "Composed Tab" },
   unsupported: { icon: "alert", name: "Unsupported tab" },
 };
 

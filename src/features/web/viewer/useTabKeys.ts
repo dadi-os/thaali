@@ -5,7 +5,7 @@ import { openBlankPage, setOpenTab } from "../../../contexts/webTab";
 import { useMenuAction } from "../../../shared/desktop/menu";
 import { shortcutLabel } from "../../../shared/interaction/shortcuts";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { DELETE_TAB_CHORD, deleteAsks } from "../actions";
+import { DELETE_TAB_CHORD, UNLOAD_TAB_CHORD, deleteAsks } from "../actions";
 import { mintTabId } from "../data/newTab";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { places } from "../file/places";
@@ -13,6 +13,8 @@ import { takeClosed } from "../local/store";
 import { leaveBlank, leaveTab, placeAfterOpener, tabAtStep } from "../paging";
 import { isSystemOwned, visualTabs } from "../tree";
 import { useTabSelect } from "./useTabSelect";
+import { composedBusy, deleteComposed, unloadComposed } from "../composed/menu";
+import { isComposed } from "../composed/model";
 
 /** Ctrl+W is the shell's delete-word where Ctrl is the chord key, so off a Mac a terminal gives Hide Tab no key and no menu item: the press stays the shell's wherever it lands. */
 const isMac = navigator.platform.startsWith("Mac");
@@ -41,14 +43,31 @@ export function useTabKeys(tab: NasWebTab, tree: NasWebTree): void {
   useMenuAction("tab.prev", () => step(-1), siblings.length > 1);
   const hide = () => leaveTab(tab, tree, true);
   useMenuAction("tab.hide", hide, isMac || tab.kind !== "terminal");
-  useMenuAction("tab.close", hide);
+  const composed = isComposed(tab);
+  /** A second press, made while the note that asks for it stands, is what ends something that is running. */
+  const confirmed = (chord: string, running: string | undefined): boolean => {
+    const now = Date.now();
+    if (asked.current?.tab === `${chord}${tab.id}` && now - asked.current.at < NOTE_MS) {
+      asked.current = null;
+      return true;
+    }
+    asked.current = { tab: `${chord}${tab.id}`, at: now };
+    note(`${shortcutLabel(chord)} again to end ${running ?? "what is running"}`);
+    return false;
+  };
+  // A composed tab is unloaded and deleted whole, every pane with it; a shell running in one of them is ended only by a second press.
+  useMenuAction("tab.close", composed && !owned ? () => (composedBusy(tree, tab) && !confirmed(UNLOAD_TAB_CHORD, undefined) ? undefined : unloadComposed(tree, tab, web, true)) : hide);
+  useMenuAction("tab.pin", () => void web.placeTab(tab.id, tab.pinned ? "temporary" : "pinned", tab.pinned ? 0 : visualTabs(tree, tab.workspace_id).filter((other) => other.pinned && other.folder_id === undefined).length, null), composed && !owned);
   useMenuAction(
     "tab.delete",
     () => {
-      const now = Date.now();
-      if (deleteAsks(tab) !== undefined && !(asked.current?.tab === tab.id && now - asked.current.at < NOTE_MS)) {
-        asked.current = { tab: tab.id, at: now };
-        note(`${shortcutLabel(DELETE_TAB_CHORD)} again to end ${tab.terminal?.command ?? "what is running"}`);
+      if (composed) {
+        if (!composedBusy(tree, tab) || confirmed(DELETE_TAB_CHORD, undefined)) {
+          deleteComposed(tree, tab, web, true);
+        }
+        return;
+      }
+      if (deleteAsks(tab) !== undefined && !confirmed(DELETE_TAB_CHORD, tab.terminal?.command)) {
         return;
       }
       asked.current = null;

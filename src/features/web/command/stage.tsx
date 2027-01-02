@@ -109,6 +109,22 @@ export function useStageHost(host: StageHost): void {
   }, [stage]);
 }
 
+const unheard = () => () => undefined;
+const nothing = () => undefined;
+
+/**
+ * The stage as a pane without the focus has it: the header and the bar belong to the pane with the focus, so what this one would put there is not drawn and what it tells the bar is not heard.
+ * With `mute` false the stage is the real one.
+ */
+export function PaneStage({ mute, children }: { mute: boolean; children: ReactNode }) {
+  const stage = useStage();
+  const quiet = useMemo<Stage>(
+    () => ({ left: null, right: null, under: null, display: null, head: stage.head, host: { current: {} }, setBlocked: nothing, setLoading: nothing, setLoaded: nothing, setHold: nothing, focusBar: nothing, onArrived: unheard, arriving: () => false }),
+    [stage.head],
+  );
+  return <StageContext.Provider value={mute ? quiet : stage}>{children}</StageContext.Provider>;
+}
+
 const slot = (pick: (stage: Stage) => HTMLElement | null) =>
   function StageSlot({ children }: { children: ReactNode }) {
     const at = pick(useStage());
@@ -140,6 +156,8 @@ export type TabStageProps = {
   tree: NasWebTree;
   /** The tab's surface: what is under the header. It fills the header through {@link StageLeft}, {@link StageRight}, {@link StageUnder} and {@link StageDisplay}. */
   children: ReactNode;
+  /** The tab whose row the view is, when the tab on show is one of its panes (a composed tab): Hide acts on it. */
+  whole?: NasWebTab;
 } & (
   | { /** The tab on show. */ tab: NasWebTab }
   | {
@@ -159,7 +177,7 @@ export type TabStageProps = {
  * and pressed, the same field that made it. The stage keeps the bar across kinds, so nothing is rebuilt as a tab changes.
  */
 export function TabStage(props: TabStageProps) {
-  const { tab, tree, children } = props;
+  const { tab, tree, children, whole } = props;
   const id = props.tab === null ? props.id : props.tab.id;
   const workspace = props.tab === null ? props.workspace : props.tab.workspace_id;
   const after = props.tab === null ? props.after : undefined;
@@ -307,7 +325,7 @@ export function TabStage(props: TabStageProps) {
             <div ref={slotEl} className="cmd-slot" />
             <div ref={setRight} className="cmd-side" data-end="" />
             {/* The header's X is Hide, the same for every kind of tab. */}
-            {tab === null ? null : <IconButton icon="close" label="Hide tab" shortcut={hideChord(tab)} iconSize={16} className="flex-none" onClick={() => leaveTab(tab, tree, true)} />}
+            {tab === null ? null : <IconButton icon="close" label="Hide tab" shortcut={hideChord(whole ?? tab)} iconSize={16} className="flex-none" onClick={() => leaveTab(whole ?? tab, tree, true)} />}
             {/* The way back from full screen is the same button at the end of every tab's header, there only while the sidebars are away. */}
             {full ? <IconButton icon="restore" label="Exit full screen" shortcut="mod+shift+f" iconSize={16} className="flex-none" onClick={() => sendFullscreen({ type: "exit" })} /> : null}
           </header>

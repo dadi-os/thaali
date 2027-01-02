@@ -1,5 +1,6 @@
 import { tabOf } from "../../../shared/api/decode";
-import type { NasWebChanged, NasWebFolder, NasWebTab, NasWebTabPatch, NasWebTree, NasWebWorkspace } from "../../../types/nas";
+import type { LinkChange } from "../../../shared/api/nas/link";
+import type { NasWebFolder, NasWebTab, NasWebTabPatch, NasWebTree, NasWebWorkspace } from "../../../types/nas";
 
 /** The fields of a `tab_state` event that are not tab fields. */
 const ENVELOPE = ["type", "tab", "rev"];
@@ -20,75 +21,61 @@ export type WebEventResult = {
   refetch: boolean;
 };
 
-/** One part of a commit's patch events (`GET /events?v=4`): the entities it upserts or removes, numbered `part` of `parts` under the commit's `rev`. */
-export type NasWebPatch = { type: "tab_upsert" | "folder_upsert" | "workspace_upsert" | "tab_remove" | "folder_remove" | "workspace_remove"; rev: number; part: number; parts: number; tab?: unknown; folder?: NasWebFolder; workspace?: NasWebWorkspace; id?: string };
-
-const PATCH_TYPES = ["tab_upsert", "folder_upsert", "workspace_upsert", "tab_remove", "folder_remove", "workspace_remove"];
-
-/** Where a commit's patch events have got to: the next part expected and when the commit's revision is reached. Null between commits. */
-export type CommitProgress = { rev: number; next: number; parts: number } | null;
-
-/** Whether `event` is one of the browsing events the tree reduces. */
-export function isWebEvent(event: unknown): event is NasWebChanged | NasWebTabPatch | NasWebPatch {
-  const type = typeof event === "object" && event !== null ? (event as { type?: unknown }).type : undefined;
-  return type === "web_changed" || type === "tab_state" || (typeof type === "string" && PATCH_TYPES.includes(type));
-}
-
 const byOrder = <T extends { order: number }>(a: T, b: T) => a.order - b.order;
 
 /**
- * Apply one patch event. A patch is taken only as part 1 of the commit after the held revision or as the next part of the commit being applied; the tree's revision becomes the commit's after its last part.
- * Anything else means a patch was dropped, so the tree is read again. {@link CommitProgress} carries what the commit still owes.
+ * Apply one commit from the sync link: the entities it upserts and removes, in Nas's order, after which the tree is at the commit's `rev`. A commit the tree already holds is dropped. Null when the
+ * commit is not the one after the held revision or cannot be read, so the tree can no longer follow and must be had whole again.
  */
-export function applyPatchEvent(tree: NasWebTree, event: NasWebPatch, progress: CommitProgress): { tree: NasWebTree; progress: CommitProgress; refetch: boolean } {
-  const starts = progress === null && event.part === 1 && event.rev === tree.rev + 1;
-  const continues = progress !== null && event.rev === progress.rev && event.part === progress.next;
-  if (!starts && !continues) {
-    return { tree, progress: null, refetch: true };
+export function applyCommit(tree: NasWebTree, rev: number, changes: readonly LinkChange[]): NasWebTree | null {
+  if (rev <= tree.rev) {
+    return tree;
   }
-  let next = tree;
-  switch (event.type) {
-    case "tab_upsert": {
-      const tab = tabOf(event.tab);
-      if (tab === null) {
-        return { tree, progress: null, refetch: true };
+  if (rev !== tree.rev + 1) {
+    return null;
+  }
+  let { tabs, folders, workspaces } = tree;
+  for (const change of changes) {
+    switch (change.type) {
+      case "tab_upsert": {
+        const tab = tabOf(change.tab);
+        if (tab === null) {
+          return null;
+        }
+        tabs = tabs.some((held) => held.id === tab.id) ? tabs.map((held) => (held.id === tab.id ? tab : held)) : [...tabs, tab];
+        break;
       }
-      next = { ...tree, tabs: tree.tabs.some((held) => held.id === tab.id) ? tree.tabs.map((held) => (held.id === tab.id ? tab : held)) : [...tree.tabs, tab] };
-      break;
+      case "tab_remove":
+        tabs = tabs.filter((held) => held.id !== change.id);
+        break;
+      case "folder_upsert": {
+        const folder = change.folder as NasWebFolder;
+        folders = (folders.some((held) => held.id === folder.id) ? folders.map((held) => (held.id === folder.id ? folder : held)) : [...folders, folder]).sort(byOrder);
+        break;
+      }
+      case "folder_remove":
+        folders = folders.filter((held) => held.id !== change.id);
+        break;
+      case "workspace_upsert": {
+        const workspace = change.workspace as NasWebWorkspace;
+        workspaces = workspaces.some((held) => held.id === workspace.id) ? workspaces.map((held) => (held.id === workspace.id ? workspace : held)) : [...workspaces, workspace];
+        break;
+      }
+      case "workspace_remove":
+        workspaces = workspaces.filter((held) => held.id !== change.id);
+        break;
+      default:
+        return null;
     }
-    case "tab_remove":
-      next = { ...tree, tabs: tree.tabs.filter((held) => held.id !== event.id) };
-      break;
-    case "folder_upsert": {
-      const folder = event.folder!;
-      next = { ...tree, folders: (tree.folders.some((held) => held.id === folder.id) ? tree.folders.map((held) => (held.id === folder.id ? folder : held)) : [...tree.folders, folder]).sort(byOrder) };
-      break;
-    }
-    case "folder_remove":
-      next = { ...tree, folders: tree.folders.filter((held) => held.id !== event.id) };
-      break;
-    case "workspace_upsert": {
-      const workspace = event.workspace!;
-      next = { ...tree, workspaces: tree.workspaces.some((held) => held.id === workspace.id) ? tree.workspaces.map((held) => (held.id === workspace.id ? workspace : held)) : [...tree.workspaces, workspace] };
-      break;
-    }
-    case "workspace_remove":
-      next = { ...tree, workspaces: tree.workspaces.filter((held) => held.id !== event.id) };
-      break;
   }
-  const last = event.part >= event.parts;
-  return { tree: last ? { ...next, rev: event.rev } : next, progress: last ? null : { rev: event.rev, next: event.part + 1, parts: event.parts }, refetch: false };
+  return { ...tree, rev, tabs, folders, workspaces };
 }
 
 /**
- * Apply one Nas browsing event to the held tree. `web_changed` reads the tree again only when its `rev` is ahead of the one held. `tab_state`
- * patches one tab in place (it carries the current `rev` and does not move it); a patch from before the held tree is dropped, and one from
- * a revision the tree has not reached, or for a tab it does not hold, means an event was missed, so the tree is read again. There is no replay: a reconnect reads the tree without asking this.
+ * Apply one `tab_state` to the held tree: it patches one tab in place, carries the current `rev` and does not move it. One from before the held tree is dropped, and one from a revision the tree has
+ * not reached, or for a tab it does not hold, means something was missed, so the tree must be had whole again.
  */
-export function applyWebEvent(tree: NasWebTree, event: NasWebChanged | NasWebTabPatch): WebEventResult {
-  if (event.type === "web_changed") {
-    return { tree, refetch: event.rev > tree.rev };
-  }
+export function applyWebEvent(tree: NasWebTree, event: NasWebTabPatch): WebEventResult {
   if (event.rev < tree.rev) {
     return { tree, refetch: false };
   }

@@ -7,7 +7,7 @@ import type { ActionList } from "../../../../shared/interaction/actions";
 import { failureFacts } from "../../../../shared/states/failure";
 import { Button } from "../../../../shared/ui/Button";
 import { formatAge } from "../../../../shared/lib/ux/time";
-import type { NasFileEntry, NasFileView, NasFsChanged, NasGitHunk } from "../../../../types/nas";
+import type { NasCodePosition, NasCodeTarget, NasFileEntry, NasFileView, NasFsChanged, NasGitHunk } from "../../../../types/nas";
 import type { EditorHandle } from "../editor";
 import { byWords, comparisonOf, openDoc, type Change } from "../doc";
 import type { Surface } from "../dispatch";
@@ -19,7 +19,9 @@ import { Loading, Notice } from "../Notice";
 import { isFileConflict, readVersion } from "../read";
 import { GIT_KEY } from "../git/useGit";
 import { Peek, type Peeked } from "../git/Peek";
-import { hoverable, type HoverAnswer } from "../editor/hover";
+import type { HoverAnswer } from "../editor/hover";
+import { languageOf, serverOf, useCodeLanguages } from "../languages";
+import { useOpenFile } from "../useOpenFile";
 import { ApiError } from "../../../../shared/api/errors";
 import { logLine } from "../../../../shared/lib/log";
 import { chosenLines, hunkStaging, revertEdit } from "../git/patch";
@@ -83,6 +85,10 @@ export function TextDoc({ entry, surface, own }: TextDocProps) {
  */
 function Document({ entry, surface, own, text }: TextDocProps & { text: string }) {
   const { session, saveView, initialView, git } = useIde();
+  const openFile = useOpenFile();
+  const code = useCodeLanguages();
+  const language = code == null ? null : languageOf(code.languages, entry.path);
+  const server = code == null || language === null ? null : serverOf(code.servers, language.id, entry.path);
   useSyncExternalStore(session.subscribe, session.snapshot);
   const queryClient = useQueryClient();
   const path = entry.path;
@@ -285,9 +291,6 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
 
   /** What the box's language server says of a place in the file. It knows the file as it is saved, so edits are saved first and nothing is asked while they cannot be. */
   const hover = async (line: number, character: number): Promise<HoverAnswer> => {
-    if (session.hoverless) {
-      return null;
-    }
     if (session.doc(path)?.dirty) {
       await save();
       if (session.doc(path)?.dirty) {
@@ -295,14 +298,39 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
       }
     }
     try {
-      const answer = await nas.codeHover(path, line, character);
-      // A box from before hover has no such route: it is not asked again in this tab.
-      session.hoverless = answer === null;
-      return answer;
+      return await nas.codeHover(path, line, character);
     } catch (error) {
       logLine("warn", `code hover ${path}: ${String(error)}`, "code_hover_failed");
       // A server that did not start or answer is worth a quiet line where the answer would be; anything else (the file just went) is not.
       return error instanceof ApiError && (error.status === 503 || error.status === 504) ? { trouble: failureFacts(error).message } : null;
+    }
+  };
+
+  /** Goes where a symbol is defined: the place the hover already named, else what the box says of `place`. In this file the editor scrolls there; another file opens as a tab at that line. */
+  const define = async (place: NasCodePosition, known?: NasCodeTarget) => {
+    let target = known;
+    if (target === undefined) {
+      if (session.doc(path)?.dirty) {
+        await save();
+        if (session.doc(path)?.dirty) {
+          return;
+        }
+      }
+      try {
+        target = (await nas.codeDefinition(path, place.line, place.character)).targets[0];
+      } catch (error) {
+        logLine("warn", `code definition ${path}: ${String(error)}`, "code_definition_failed");
+        return;
+      }
+    }
+    if (target === undefined) {
+      return;
+    }
+    const line = target.range.start.line + 1;
+    if (target.path === path) {
+      session.look(path, { line, col: target.range.start.character + 1 });
+    } else {
+      void openFile(target.path, false, { line: { from: line, to: line } });
     }
   };
 
@@ -416,7 +444,9 @@ function Document({ entry, surface, own, text }: TextDocProps & { text: string }
               readOnly={diffing}
               compare={head !== null ? head : diffing ? comparison!.original : null}
               hunks={hunks.data ?? NONE}
-              onHover={hoverable(surface.ext) && !diffing ? hover : null}
+              onHover={language !== null && !diffing ? hover : null}
+              onDefine={language !== null && !diffing ? (place, known) => void define(place, known) : null}
+              server={language === null ? null : { name: language.name, state: server === null || server.state === "stopped" ? "idle" : server.state, ...(server?.reason === undefined ? {} : { reason: server.reason }) }}
               onPeek={(hunk, at, now, selection) => (setRefusal(null), setPeek(at === null ? null : { hunk, now, top: at.bottom, left: at.left, chosen: chosenLines(hunk, selection) }))}
               viewState={own ? initialView : undefined}
               reveal={session.reveal}

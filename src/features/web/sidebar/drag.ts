@@ -1,6 +1,8 @@
 import type { DropEdge } from "../../../shared/interaction/drag";
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
-import { folderIdOf, insertIndex, isSystemOwned, rootEntries, sectionOf, tierOf, workspacesOf, type Tier } from "../tree";
+import { folderIdOf, insertIndex, isPane, isSystemOwned, rootEntries, sectionOf, tierOf, workspacesOf, type Tier } from "../tree";
+import { leavesOf, MAX_PANES } from "../composed/layout";
+import { canBePane, isComposed } from "../composed/model";
 
 /**
  * The kinds of thing the sidebar drags and drops onto. A `zone` is a tier of the workspace's root tabs, `pinned` or `temporary`, which takes a thing at its
@@ -31,6 +33,8 @@ export type Place = { tier: Tier; folder: string | null; index: number };
 /** What releasing a drag over a target would do. */
 export type DropPlan =
   | ({ kind: "tab-place"; tab: string } & Place)
+  /** The tab is put beside `host` in one view, on its `side`: a composed tab is made of the two, or `host`, a composed tab already, takes one more pane. */
+  | { kind: "tab-beside"; tab: string; host: string; side: "left" | "right" }
   /** The tab goes to another workspace: to `place` there when it was carried to one, else last among the tabs of its tier. */
   | { kind: "tab-move"; tab: string; workspace: string; place: Place | null }
   /** A file or folder of the box opens as a tab of `workspace` at `place` (null is last among the temporary tabs). */
@@ -45,7 +49,7 @@ export type DropPlan =
  */
 export type DropMark =
   | { type: "insert"; edge: DropEdge; inside?: boolean; on?: string }
-  | { type: "into"; spring: "folder" | "workspace" | null }
+  | { type: "into"; spring: "folder" | "workspace" | "tab" | null }
   | { type: "refuse" };
 
 /** A plan and how it shows. */
@@ -56,6 +60,9 @@ export type Shown = { workspace: string | null; isOpen: (folder: string) => bool
 
 /** The part of a folder row, from its top, that takes a thing before the folder; the rest of the row takes it in. */
 const BEFORE_FOLDER = 0.28;
+
+/** The part of a tab row, from its top and from its bottom, that takes a tab before or after it; the middle puts the tab beside it in one view. */
+const BESIDE_EDGE = 0.28;
 
 const BLOCKED: Planned = { plan: { kind: "blocked" }, mark: { type: "refuse" } };
 const endOf = (tier: Tier): DropMark => ({ type: "insert", edge: "after", inside: true, on: dropKey("zone", tier) });
@@ -114,7 +121,7 @@ function placeOn(tree: NasWebTree, workspace: string, moving: string, target: Dr
  * A tab lands where it is dropped among the tabs listed, which are another workspace's once it has been carried there (a move, which reopens a page signed out; only a page can);
  * dropped on another workspace's row it lands last there. A folder takes another's place among the pinned. A file or folder of the box opens as a tab where it is dropped.
  */
-export function planDrop(tree: NasWebTree, held: Held, target: DropTarget, at: { edge: DropEdge; fy: number }, shown: Shown): Planned | null {
+export function planDrop(tree: NasWebTree, held: Held, target: DropTarget, at: { edge: DropEdge; fy: number; fx?: number }, shown: Shown): Planned | null {
   if (held.kind === "tab" || held.kind === "file") {
     const tab = held.kind === "tab" ? tree.tabs.find((candidate) => candidate.id === held.id) : undefined;
     if (held.kind === "tab" && tab === undefined) {
@@ -151,6 +158,16 @@ export function planDrop(tree: NasWebTree, held: Held, target: DropTarget, at: {
       return null;
     }
     const moving = tab?.id ?? "";
+    if (tab !== undefined && target.kind === "tab" && at.fy >= BESIDE_EDGE && at.fy <= 1 - BESIDE_EDGE) {
+      // The middle of a tab's row: the two share a view. What cannot be a pane falls through to being placed before or after the row.
+      const over = tree.tabs.find((candidate) => candidate.id === target.id);
+      if (over !== undefined && over.id !== tab.id && over.workspace_id === workspace && tab.workspace_id === workspace && tab.composed_in !== over.id && canBePane(tab) && (isComposed(over) || (canBePane(over) && !isPane(over)))) {
+        if (isComposed(over) && over.layout !== undefined && leavesOf(over.layout).length >= MAX_PANES) {
+          return BLOCKED;
+        }
+        return { plan: { kind: "tab-beside", tab: tab.id, host: over.id, side: (at.fx ?? 1) < 0.5 ? "left" : "right" }, mark: { type: "into", spring: "tab" } };
+      }
+    }
     const found = placeOn(tree, workspace, moving, target, at, shown);
     if (found === null) {
       return null;

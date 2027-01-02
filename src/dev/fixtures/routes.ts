@@ -72,7 +72,7 @@ export class Fixtures {
     this.devices = ghar.devices(scenario);
     this.tasks = nasTasks(scenario);
     this.web = new FixtureWeb(webTree(scenario));
-    this.files = scenario.startsWith("web-command") ? new FixtureFiles(COMMAND_PLACES) : new FixtureFiles();
+    this.files = scenario.startsWith("web-command") || scenario === "web-composed" ? new FixtureFiles(COMMAND_PLACES) : new FixtureFiles();
     this.git = new FixtureGit((path) => this.files.raw(path, "text") as string);
   }
 
@@ -220,15 +220,25 @@ export class Fixtures {
       const stage = body as { path: string; rev: string; patch: string; reverse?: boolean };
       return this.git.stage(stage.path, stage.rev, stage.patch, stage.reverse === true);
     }
-    if (route === "POST /code/hover") {
+    if (route === "GET /code/languages") {
+      return { languages: CODE_LANGUAGES, servers: [{ language: "typescript", root: GIT_ROOT, state: "ready" }] };
+    }
+    if (route === "POST /code/hover" || route === "POST /code/definition") {
       const { path, line, character } = body as { path: string; line: number; character: number };
       const text = (this.files.raw(path, "text") as string).split("\n")[line] ?? "";
       let from = character;
       let to = character;
       while (from > 0 && /\w/.test(text[from - 1]!)) from -= 1;
       while (to < text.length && /\w/.test(text[to]!)) to += 1;
-      const contents = CODE_HOVERS[text.slice(from, to)];
-      return contents === undefined ? { language: "typescript", contents: "" } : { language: "typescript", contents, range: { start: { line, character: from }, end: { line, character: to } } };
+      const known = CODE_HOVERS[text.slice(from, to)];
+      const place = known?.definition;
+      // As the box does: a definition is named unless the place asked about is the definition itself.
+      const target = place === undefined ? undefined : { path: place.file === null ? path : path.replace(/[^/]+$/, place.file), range: { start: { line: place.line, character: place.character }, end: { line: place.line, character: place.character + (to - from) } } };
+      const definition = target !== undefined && (target.path !== path || target.range.start.line !== line) ? target : undefined;
+      if (route === "POST /code/definition") {
+        return { language: "typescript", targets: definition === undefined ? [] : [definition], outside: 0 };
+      }
+      return known === undefined ? { language: "typescript", contents: "" } : { language: "typescript", contents: known.contents, range: { start: { line, character: from }, end: { line, character: to } }, ...(definition === undefined ? {} : { definition }) };
     }
     if (route === "GET /fs/list") return this.files.list(url.searchParams.get("path")!);
     if (route === "GET /fs/stat") return this.files.stat(url.searchParams.get("path")!);
@@ -427,12 +437,20 @@ export class Fixtures {
 
 /** The fixture repository: the project folder, with a changed, a new and a deleted file. */
 /** What the fixture's language server says of a few names of the fixture project, as the real ones say it: a fenced signature, then its documentation. */
-const CODE_HOVERS: Record<string, string> = {
-  load: "```typescript\nfunction load(name: string): Session[]\n```\nReads the sessions of a schedule file, in week order.\n\n*@param* `name` — the file, relative to the project's `data` folder",
-  Card: "```typescript\n(alias) function Card({ session }: { session: Session }): JSX.Element\nimport Card\n```\nOne session of the schedule as a card.",
-  sessions: "```typescript\nconst sessions: Session[]\n```",
-  App: "```typescript\nfunction App(): JSX.Element\n```",
+const CODE_HOVERS: Record<string, { contents: string; definition?: { file: string | null; line: number; character: number } }> = {
+  load: { contents: "```typescript\nfunction load(name: string): Session[]\n```\nReads the sessions of a schedule file, in week order.\n\n*@param* `name` — the file, relative to the project's `data` folder", definition: { file: "schedule.ts", line: 7, character: 16 } },
+  Card: { contents: "```typescript\n(alias) function Card({ session }: { session: Session }): JSX.Element\nimport Card\n```\nOne session of the schedule as a card." },
+  sessions: { contents: "```typescript\nconst sessions: Session[]\n```", definition: { file: null, line: 4, character: 8 } },
+  App: { contents: "```typescript\nfunction App(): JSX.Element\n```" },
 };
+
+/** The languages the fixture box has a server for: enough of the real list to show a file with one and a file without. */
+const CODE_LANGUAGES = [
+  { id: "typescript", name: "TypeScript", extensions: [".ts", ".mts", ".cts", ".tsx", ".js", ".mjs", ".cjs", ".jsx"], filenames: [] },
+  { id: "python", name: "Python", extensions: [".py", ".pyi"], filenames: [] },
+  { id: "go", name: "Go", extensions: [".go"], filenames: [] },
+  { id: "dockerfile", name: "Dockerfile", extensions: [".dockerfile"], filenames: ["Dockerfile", "Containerfile"] },
+];
 
 function gitStatusOf(path: string, git: FixtureGit): unknown {
   if (path !== GIT_ROOT && !path.startsWith(`${GIT_ROOT}/`)) {

@@ -29,7 +29,12 @@ import { isUnsupported, useWebTree } from "../data/useWebTree";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { tabCard, workspaceTip } from "./tips";
 import { TabCard } from "./tabCard";
-import { agentTabGroups, folderIdOf, isSystemOwned, folderTabs, foldersOf, rootEntries, type RootEntry, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
+import { agentTabGroups, folderIdOf, isPane, isSystemOwned, folderTabs, foldersOf, rootEntries, type RootEntry, tabName, tabsOf, uniqueName, workspacesOf, type Tier } from "../tree";
+import { previewFor } from "../composed/drop";
+import { layoutFor } from "../composed/layout";
+import { composedBusy, composedMenu, deleteComposed, unloadComposed } from "../composed/menu";
+import { isComposed, layoutAway, panesAway, panesOf } from "../composed/model";
+import { BED, focusedPane, getView, layoutOf, setFocusedPane, setRenaming as setComposedRenaming, subscribeView } from "../composed/view";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { Tree, type TreeRowData } from "../../../shared/components/Tree";
 import { dropKey, parseDrop, planDrop, type DropPlan, type DropTarget, type Held, type Shown } from "./drag";
@@ -141,6 +146,7 @@ export function WebSidebar() {
   useEffect(() => () => setPaneWidth("web", 0), []);
 
   const openId = useSyncExternalStore(subscribeOpenTab, getOpenTab);
+  const composedView = useSyncExternalStore(subscribeView, getView);
   const blank = useSyncExternalStore(subscribeOpenTab, getBlankPage);
   const baseTree = state.kind === "ready" ? state.data : NO_TREE;
   const naming = newRow.mode === "naming" ? newRow : null;
@@ -203,8 +209,27 @@ export function WebSidebar() {
     if (plan.kind === "blocked") {
       return undefined;
     }
+    if (plan.kind === "tab-beside") {
+      const host = tree.tabs.find((candidate) => candidate.id === plan.host);
+      const joining = tree.tabs.find((candidate) => candidate.id === plan.tab);
+      if (host === undefined || joining === undefined) {
+        return undefined;
+      }
+      // Beside a composed tab the new pane takes that whole side of its view.
+      void web
+        .join(host, { tab: joining }, isComposed(host) ? { kind: "edge", side: plan.side } : { kind: "beside", at: host.id, side: plan.side })
+        .then((joined) => (joined === null ? undefined : (setFocusedPane(joined.composed, joined.pane), setOpenTab(joined.composed))))
+        .catch(failed("Couldn’t compose the tabs"));
+      return { at: rowOf("tab", plan.host), whole: false };
+    }
     if (plan.kind === "tab-place") {
-      void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
+      const pane = tree.tabs.find((candidate) => candidate.id === plan.tab && isPane(candidate));
+      if (pane !== undefined) {
+        // A pane carried out of its view lands as the ordinary tab it always was.
+        void web.takeOut(pane, { tier: plan.tier, folder: plan.folder, index: plan.index }).catch(failed("Couldn’t take the pane out"));
+      } else {
+        void web.placeTab(plan.tab, plan.tier, plan.index, plan.folder);
+      }
       if (plan.folder !== null) openFolders.set(plan.folder, true);
       return { at: rowOf("tab", plan.tab), whole: true };
     }
@@ -232,7 +257,14 @@ export function WebSidebar() {
       if (planned === null) {
         return null;
       }
-      const { mark } = planned;
+      const { mark, plan } = planned;
+      if (plan.kind === "tab-beside") {
+        const host = tree.tabs.find((candidate) => candidate.id === plan.host);
+        const layout = host === undefined ? null : layoutFor(layoutOf(host), BED, isComposed(host) ? { kind: "edge", side: plan.side } : { kind: "beside", at: host.id, side: plan.side });
+        if (host !== undefined && layout !== null) {
+          previewFor(dropKey("tab", host.id), host.id, layout, undefined, { label: tabName(tree.tabs.find((candidate) => candidate.id === plan.tab) ?? host), tab: plan.tab });
+        }
+      }
       if (mark.type !== "into") {
         return mark;
       }
@@ -245,7 +277,9 @@ export function WebSidebar() {
                 sprang().workspace ??= shownRef.current;
                 choicesRef.current.choose(target.id);
               }
-            : undefined;
+            : mark.spring === "tab"
+              ? () => setOpenTab(target.id)
+              : undefined;
       return { type: "into", spring };
     },
     onDrop: (carried, target, _verdict, at) => {
@@ -305,14 +339,18 @@ export function WebSidebar() {
     rename: (target) => setRenaming({ kind: "workspace", id: target.id }),
     remove: (target) => void web.deleteWorkspace(target.id).catch(failed("Couldn’t delete the workspace")),
     closeTab: (tab) =>
-      tab.kind !== "web"
+      isComposed(tab)
+        ? unloadComposed(tree, tab, web, getOpenTab() === tab.id)
+        : tab.kind !== "web"
         ? (tab.kind === "terminal" && !isSystemOwned(tree, tab.workspace_id) ? void web.unloadTerminal(tab.id).catch(failed("Couldn’t unload the terminal")) : undefined, places.hide(tab.id), leave(tab))
         : (leave(tab), void web
         .closeTab(tab.id)
         .then((closed) => (closed ? undefined : pushToast({ key: `web-close:${tab.id}`, tone: "info", title: "The page asked to stay open", body: "Open the tab to answer it." })))
         .catch(failed("Couldn’t unload the tab"))),
     deleteTab: (tab) =>
-      (leave(tab, false), void web
+      isComposed(tab)
+        ? deleteComposed(tree, tab, web, getOpenTab() === tab.id)
+        : (leave(tab, false), void web
         .deleteTab(tab)
         .catch(failed(tab.kind === "terminal" ? "Couldn’t end the shell" : "Couldn’t delete the tab"))),
     placeWorkspace: (id, index) => void web.placeWorkspace(id, index),
@@ -321,7 +359,7 @@ export function WebSidebar() {
     deleteFolder: (folder) => void web.deleteFolder(folder.id).catch(failed("Couldn’t delete the folder")),
     placeFolder: (id, index) => void web.placeFolder(id, index),
     moveTab: (id, to, place) => void web.moveTab(id, to, follow, place).catch(failed("Couldn’t move the tab")),
-    returnHome: (tab) => void (setOpenTab(tab.id), web.goHome(tab)).catch(failed("Couldn’t go to the pinned page")),
+    returnHome: (tab) => void (setOpenTab(tab.id), isComposed(tab) ? web.returnComposedHome(tab) : web.goHome(tab)).catch(failed("Couldn’t go to the pinned page")),
     updatePinned: (tab) => void web.updatePinned(tab),
   };
 
@@ -384,6 +422,30 @@ export function WebSidebar() {
   }
 
   const tabRow = (tab: NasWebTab) => {
+    if (isComposed(tab)) {
+      const panes = panesOf(tree, tab);
+      const away = new Set(panesAway(tree, tab, placeOfFile).map((pane) => pane.id));
+      const moved = layoutAway(tab);
+      const busy = composedBusy(tree, tab);
+      const name = tabName(tab);
+      return (
+        <TabRow
+          key={tabFirst(tab.id)}
+          tab={tab}
+          tip={<TabCard tab={tab} card={tabCard(tab, { now, panes, away, moved })} />}
+          actions={() => composedMenu(tree, tab, { web, shown: tab.id === openId, rename: () => setComposedRenaming(tab.id) })}
+          whole={{ live: panes.some((pane) => (pane.kind === "web" ? pane.state === "live" || pane.state === "waking" : pane.kind === "terminal" ? pane.state !== "gone" : !places.isHidden(pane.id))), away: away.size > 0 || moved, focused: tab.id === openId ? focusedPane(tab, composedView) : null }}
+          label={composedView.renaming === tab.id ? <InlineName value={name} label="Tab name" maxLength={80} away={onPageDown} onSubmit={(next) => web.renameComposed(tab, next).then(() => setComposedRenaming(null))} onCancel={() => setComposedRenaming(null)} /> : undefined}
+          onRename={() => setComposedRenaming(tab.id)}
+          onClose={() => handlers.closeTab(tab)}
+          onDelete={() => handlers.deleteTab(tab)}
+          closeAsks={busy ? "Press again to unload" : undefined}
+          deleteAsks={busy ? "Press again to delete" : undefined}
+          onHome={() => handlers.returnHome(tab)}
+          onNudge={(way) => nudgeTab(tree, tab, handlers, way)}
+        />
+      );
+    }
     const list = () => tabActions(tree, tab, handlers, { file: placeOfFile(tab.id) }, tab.id === openId);
     return <TabRow key={tabFirst(tab.id)} tab={tab} here={{ file: placeOfFile(tab.id) }} tip={cardOf(tab)} actions={list} onClose={() => handlers.closeTab(tab)} onDelete={() => handlers.deleteTab(tab)} closeAsks={unloadAsks(tab)} deleteAsks={deleteAsks(tab)} onHome={() => handlers.returnHome(tab)} onNudge={(way) => nudgeTab(tree, tab, handlers, way)} />;
   };

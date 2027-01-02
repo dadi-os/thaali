@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { ApiError } from "../../../shared/api/errors";
+import { ApiError, NotSentError } from "../../../shared/api/errors";
 import type { NasWebFolder, NasWebTab } from "../../../types/nas";
 import { backoffMs, Outbox, type OutboxDeps, type OutboxOp } from "./outbox";
 
@@ -130,6 +130,7 @@ describe("the web outbox", () => {
   it("merges queued patches of one tab, and keeps the queue across a restart", async () => {
     const storage = memory();
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    stuck.reachable(false);
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { pinned: true } }, "pin the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { after: "x" } }, "move the tab");
@@ -146,6 +147,7 @@ describe("the web outbox", () => {
   it("sends a view state alone: it never merges with a pin, and a newer one replaces the older", async () => {
     const storage = memory();
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    stuck.reachable(false);
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
     stuck.enqueue({ kind: "patch", id: "t", body: { pinned: true } }, "pin the tab");
@@ -163,6 +165,7 @@ describe("the web outbox", () => {
   it("sends a home's view with its path as one bookmark, after the view state that was turned to before it", async () => {
     const storage = memory();
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    stuck.reachable(false);
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
     stuck.enqueue({ kind: "patch", id: "t", body: { pinned_path: "file:///a.md" } }, "update the pinned tab");
@@ -180,6 +183,7 @@ describe("the web outbox", () => {
   it("keeps a current path apart from a view state and from a pin", async () => {
     const storage = memory();
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage, reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    stuck.reachable(false);
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "patch", id: "t", body: { path: "file:///a/" } }, "follow");
     stuck.enqueue({ kind: "patch", id: "t", body: { view_state: { mode: "view" } } }, "remember the view");
@@ -196,6 +200,7 @@ describe("the web outbox", () => {
 
   it("makes a folder before the tabs put in it, merges its renames and moves, and shows it while it is unsent", async () => {
     const stuck = new Outbox({ send: () => new Promise(() => undefined), sleep: async () => undefined, storage: memory(), reconnecting: () => undefined, settled: () => undefined, dropped: () => undefined, failed: () => undefined });
+    stuck.reachable(false);
     const folder = { id: "f-0000000a", workspace_id: "w", name: "New folder", order: 0 } satisfies NasWebFolder;
     stuck.enqueue({ kind: "delete", id: "first" }, "delete the tab");
     stuck.enqueue({ kind: "newFolder", id: folder.id, workspace: "w", body: { id: folder.id, name: folder.name }, folder }, "create the folder");
@@ -235,7 +240,8 @@ describe("the web outbox", () => {
     const { box } = make(() => new Promise(() => undefined));
     box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
     const { box: quiet, deps } = make(async (op: OutboxOp) => void sent.push(op));
-    // Held behind a send that never finishes, so the create is still waiting.
+    // The box cannot be reached, so the create is still waiting.
+    box.reachable(false);
     box.enqueue(created("t-0000000b"), "open the tab");
     box.enqueue({ kind: "local", id: "t-0000000b", body: { url: "https://b.test/" } }, "update the tab");
     const done = vi.fn();
@@ -314,6 +320,7 @@ describe("the web outbox", () => {
   it("keeps a bookmark apart from a pin, so an unpin asked for after it does not undo both", () => {
     const { box } = make(() => new Promise(() => undefined));
     box.enqueue({ kind: "delete", id: "busy" }, "delete the tab");
+    box.reachable(false);
     box.enqueue({ kind: "patch", id: "t", body: { pinned_url: "https://a.example/" } }, "update the pinned tab");
     box.enqueue({ kind: "patch", id: "t", body: { pinned: false } }, "unpin the tab");
     box.enqueue({ kind: "patch", id: "t", body: { pinned_url: "https://b.example/" } }, "update the pinned tab");
@@ -361,5 +368,52 @@ describe("the web outbox", () => {
     expect(seen).toHaveBeenCalled();
     await flush();
     expect(deps.send).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends changes at once and in order without waiting for the answers, and again in order from one the box could not take", async () => {
+    const answers: Array<{ op: OutboxOp; resolve: () => void; reject: (error: unknown) => void }> = [];
+    const { deps, box } = make((op) => new Promise<void>((resolve, reject) => void answers.push({ op, resolve, reject })));
+    box.enqueue(created("t-0000000c"), "open the tab");
+    box.enqueue({ kind: "patch", id: "t-0000000c", body: { pinned: true } }, "pin the tab");
+    box.enqueue({ kind: "delete", id: "other" }, "delete the tab");
+    expect(answers.map((asked) => asked.op.kind)).toEqual(["create", "patch", "delete"]);
+    // The box could not take the first and applied nothing after it.
+    answers[0]!.reject(refused(502));
+    answers[1]!.reject(new NotSentError("behind"));
+    answers[2]!.reject(new NotSentError("behind"));
+    await flush();
+    expect(deps.reconnecting).toHaveBeenCalledOnce();
+    expect(answers.slice(3).map((asked) => asked.op.kind)).toEqual(["create", "patch", "delete"]);
+    answers.slice(3).forEach((asked) => asked.resolve());
+    await flush();
+    expect(box.pending).toBe(0);
+    expect(deps.failed).not.toHaveBeenCalled();
+    expect(deps.settled).toHaveBeenCalled();
+  });
+
+  it("waits for a new workspace's or a moved tab's answer before sending what follows, which may name the id it gives", async () => {
+    const answers: Array<{ op: OutboxOp; resolve: () => void }> = [];
+    const { box } = make((op) => new Promise<void>((resolve) => void answers.push({ op, resolve })));
+    box.enqueue({ kind: "move", id: "t", body: { workspace_id: "v", pinned: false } }, "move the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { after: "c" } }, "move the tab");
+    box.enqueue({ kind: "delete", id: "other" }, "delete the tab");
+    expect(answers.map((asked) => asked.op.kind)).toEqual(["move"]);
+    box.retarget("t", "t2");
+    answers[0]!.resolve();
+    await flush();
+    expect(answers.slice(1).map((asked) => [asked.op.kind, asked.op.id])).toEqual([["patch", "t2"], ["delete", "other"]]);
+  });
+
+  it("keeps changes while the box cannot be reached, and sends them when it can", async () => {
+    const sent: OutboxOp[] = [];
+    const { box } = make(async (op: OutboxOp) => void sent.push(op));
+    box.reachable(false);
+    box.enqueue({ kind: "patch", id: "t", body: { pinned: true } }, "pin the tab");
+    box.enqueue({ kind: "patch", id: "t", body: { after: "a" } }, "move the tab");
+    await flush();
+    expect(sent).toEqual([]);
+    box.reachable(true);
+    await flush();
+    expect(sent).toEqual([{ kind: "patch", id: "t", body: { pinned: true, after: "a" } }]);
   });
 });

@@ -17,7 +17,9 @@ export type BarAction =
   | { kind: "create"; path: string; folder: boolean }
   | { kind: "tab"; id: string }
   | { kind: "agent"; id: string }
-  | { kind: "mode"; mode: BarKind };
+  | { kind: "mode"; mode: BarKind }
+  /** `:split`: opens a new pane beside the one the bar is on, and the bar stays open for what goes in it. */
+  | { kind: "split" };
 
 /** One line of the bar's list. Everything in it is plain data, so the same row is drawn here and in the view above a running page. */
 export type BarRow = {

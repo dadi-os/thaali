@@ -5,6 +5,8 @@ import { noteKeyReleased, UNDO_CHORD } from "../../../shared/desktop/menu";
 export const PAGE_CHORDS = [
   "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+w", "mod+alt+w", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
   "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
+  // A composed tab's panes: fill the view with one, and move the focus between them.
+  "mod+alt+enter", "mod+alt+arrowleft", "mod+alt+arrowright", "mod+alt+arrowup", "mod+alt+arrowdown",
 ];
 
 /** What a page or an overlay sends when the key of a chord it sent comes up: the press is over (`noteKeyReleased`). */

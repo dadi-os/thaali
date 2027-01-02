@@ -1,0 +1,289 @@
+/* A composed tab (features/web/composed): panes side by side under one header, each with a cap that names it, the seams between them that are the dividers, and the bed a new pane lies in before it is there. */
+@layer components {
+  .panes {
+    position: relative;
+    min-height: 0;
+    flex: 1;
+    overflow: hidden;
+    background: var(--rule);
+  }
+
+  /* One pane has the whole view (any tab that is no composed tab): its ground is the surface's own. */
+  .panes:not([data-composed]) {
+    background: none;
+  }
+
+  .pane {
+    position: absolute;
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    flex-direction: column;
+    background: var(--paper);
+    transition:
+      left var(--cmd-move) var(--mech),
+      top var(--cmd-move) var(--mech),
+      width var(--cmd-move) var(--mech),
+      height var(--cmd-move) var(--mech);
+  }
+
+  /* A resize of the window, and a divider in the hand, are followed at once. */
+  .panes[data-still] > .pane,
+  .panes[data-still] > .pane-bed {
+    transition: none;
+  }
+
+  .pane__body {
+    position: relative;
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .pane-cap {
+    position: relative;
+    display: flex;
+    height: 26px;
+    flex: none;
+    align-items: center;
+    gap: 7px;
+    padding: 0 6px 0 10px;
+    border-bottom: 1px solid var(--rule);
+    background: var(--paper);
+    color: var(--ink-faint);
+    font-size: 12px;
+    user-select: none;
+    touch-action: none;
+    outline: none;
+  }
+
+  /* The pane with the focus: its name in ink and a line over its cap. */
+  .pane-cap::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    background: var(--sage-deep);
+    content: "";
+    opacity: 0;
+    transition: opacity var(--cmd-fade) var(--ease);
+  }
+
+  .pane-cap[data-focused] {
+    color: var(--ink);
+  }
+
+  .pane-cap[data-focused]::before {
+    opacity: 1;
+  }
+
+  .pane-cap:focus-visible {
+    box-shadow: inset 0 0 0 1.5px var(--sage-line);
+  }
+
+  .pane-cap[data-lifted] {
+    opacity: 0.45;
+  }
+
+  .pane-cap__mark {
+    display: flex;
+    flex: none;
+    opacity: 0.8;
+  }
+
+  .pane-cap[data-focused] .pane-cap__mark {
+    opacity: 1;
+  }
+
+  .pane-cap__name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* A pinned pane away from its pin. */
+  .pane-cap__away,
+  .layout-away {
+    width: 5px;
+    height: 5px;
+    flex: none;
+    border-radius: 50%;
+    background: var(--sage);
+  }
+
+  .pane-cap__fill {
+    flex: none;
+    opacity: 0;
+    transition: opacity var(--cmd-fade) var(--ease);
+  }
+
+  .pane-cap:hover .pane-cap__fill,
+  .pane-cap__fill:focus-visible,
+  .pane-cap__fill[aria-label="Show all panes"] {
+    opacity: 1;
+  }
+
+  /* The divider: nothing at rest, a short handle under the pointer and in the hand. */
+  .pane-seam {
+    position: absolute;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    outline: none;
+    touch-action: none;
+  }
+
+  .pane-seam[data-dir="row"] {
+    cursor: col-resize;
+  }
+
+  .pane-seam[data-dir="column"] {
+    cursor: row-resize;
+  }
+
+  .pane-seam > i {
+    border-radius: 1px;
+    background: var(--sage-deep);
+    opacity: 0;
+    transition: opacity var(--cmd-fade) var(--ease);
+  }
+
+  .pane-seam[data-dir="row"] > i {
+    width: 2px;
+    height: 36px;
+  }
+
+  .pane-seam[data-dir="column"] > i {
+    width: 36px;
+    height: 2px;
+  }
+
+  .pane-seam:hover > i,
+  .pane-seam:focus-visible > i,
+  .pane-seam[data-held] > i {
+    opacity: 1;
+  }
+
+  /* Caught at the half, a third or the pinned ratio: the handle runs the length of the seam. */
+  .pane-seam[data-snapped][data-dir="row"] > i {
+    height: 100%;
+  }
+
+  .pane-seam[data-snapped][data-dir="column"] > i {
+    width: 100%;
+  }
+
+  /* Where a pane is about to be: the ground washed sage, and a stem with a leaf along the edge it shares with what is there. */
+  .pane-bed {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    background: var(--paper);
+    transition:
+      left var(--cmd-move) var(--mech),
+      top var(--cmd-move) var(--mech),
+      width var(--cmd-move) var(--mech),
+      height var(--cmd-move) var(--mech);
+    animation: pane-bed-in var(--cmd-move) var(--ease) both;
+  }
+
+  /* The place a carried tab would take is drawn as the pane it will be: its cap, with the drag's leaf before its name. */
+  .pane-bed__leaf {
+    flex: none;
+    color: var(--sage-deep);
+  }
+
+  @keyframes pane-bed-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  /* The view marks a drop itself, with the bed: the mark a target that takes a thing whole would get is not drawn over its first cap. */
+  .panes[data-drop-hot],
+  .panes[data-drop-refuse],
+  .pane-bed[data-drop-hot] {
+    background: var(--rule);
+    box-shadow: none;
+  }
+
+  body:has(.panes[data-drop-hot]) .drag-layer > .drag-target {
+    display: none;
+  }
+
+  /* One pane at a time: which one, and the way to the others. */
+  .pane-pager {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    display: flex;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-top: 1px solid var(--rule);
+    background: var(--bone);
+    color: var(--ink-muted);
+    font-size: 12px;
+  }
+
+  .panes:has(> .pane-pager) > .pane {
+    padding-bottom: 28px;
+  }
+
+  /* The layout key: a small picture of the arrangement. */
+  .layout-key {
+    flex: none;
+  }
+
+  .layout-key > rect {
+    fill: color-mix(in srgb, var(--sage-deep) 34%, transparent);
+  }
+
+  .layout-key > rect[data-on] {
+    fill: var(--sage-deep);
+  }
+
+  .layout-key > rect[data-coming] {
+    fill: color-mix(in srgb, var(--sage) 30%, transparent);
+    stroke: var(--sage-deep);
+    stroke-width: 1;
+    stroke-dasharray: 2 1.5;
+  }
+
+  /* At the right end of the address bar it is the composed tab's own control. */
+  .cmd-layout {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    width: 34px;
+    height: 100%;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    opacity: 0.85;
+    transition: opacity var(--cmd-fade) var(--ease);
+  }
+
+  .cmd-layout:hover,
+  .cmd-layout:focus-visible,
+  .cmd-layout[aria-expanded="true"] {
+    opacity: 1;
+  }
+
+  .cmd-layout[data-pending] {
+    pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pane,
+    .pane-bed {
+      transition: none;
+      animation: none;
+    }
+  }
+}

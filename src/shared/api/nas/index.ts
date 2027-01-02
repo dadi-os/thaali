@@ -1,7 +1,7 @@
-import type { NasFileEntry, NasFileList, NasFilePath, NasCodeHover, NasFileWritten, NasGitBranches, NasGitHunk, NasGitStaging, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
+import type { NasFileEntry, NasFileList, NasFilePath, NasCodeDefinition, NasCodeHover, NasCodeLanguages, NasFileWritten, NasGitBranches, NasGitHunk, NasGitStaging, NasGitStatus, NasFindRequest, NasFolders, NasFound, NasGrep, NasUploaded } from "../../../types/nas";
 import { ApiError } from "../errors";
 import type { Transport } from "../transport";
-import { createWebClient } from "./web";
+import { createWebClient, type WebLink } from "./web";
 
 /**
  * One helper task as Nas GET /tasks lists it. A browser task is one atomic run on one agent tab: `working`, then `finished`. A terminal task keeps
@@ -122,10 +122,10 @@ async function orMissingRoute<T>(answer: Promise<T>): Promise<T | null> {
  * Nas HTTP client — status, logs, stack, provision.
  * Paths live here; callers pass only domain args.
  */
-export function createNasClient(transport: Transport, baseUrl: string) {
+export function createNasClient(transport: Transport, baseUrl: string, link: WebLink) {
   return {
     /** The browsing domain: `/web/*`. */
-    web: createWebClient(transport, baseUrl),
+    web: createWebClient(transport, baseUrl, link),
 
     /** GET /status — host + service health. */
     getStatus(): Promise<NasStatus> {
@@ -308,8 +308,18 @@ export function createNasClient(transport: Transport, baseUrl: string) {
       return transport.request({ baseUrl, path: "/git/stage", method: "POST", body: { path, rev, patch, ...(reverse ? { reverse } : {}) }, headers: { "X-Dadi-By": "user" } });
     },
 
+    /** GET /code/languages — the languages the box has a server for and the servers it runs now; null from a box that has no such route, which can then be asked nothing. */
+    codeLanguages(signal?: AbortSignal): Promise<NasCodeLanguages | null> {
+      return orMissingRoute(transport.request({ baseUrl, path: "/code/languages", method: "GET", headers: { "X-Dadi-By": "user" }, signal }));
+    },
+
+    /** POST /code/definition — where the symbol at a place of a saved file is defined, as places in the owner's home. Rejects as {@link codeHover} does. */
+    codeDefinition(path: string, line: number, character: number, signal?: AbortSignal): Promise<NasCodeDefinition> {
+      return transport.request({ baseUrl, path: "/code/definition", method: "POST", body: { path, line, character }, headers: { "X-Dadi-By": "user" }, signal });
+    },
+
     /**
-     * POST /code/hover — what the box's language server (TypeScript and JavaScript, Python, Go) says of the symbol at a place of a saved file. Null from a box that has no such route. Rejects 503
+     * POST /code/hover — what the box's language server says of the symbol at a place of a saved file, and where it is defined. Null from a box that has no such route. Rejects 503
      * `language_unavailable` or 504 `language_timeout` when the server did not start or answer.
      */
     codeHover(path: string, line: number, character: number, signal?: AbortSignal): Promise<NasCodeHover | null> {

@@ -8,20 +8,32 @@ import { paintPage } from "./mockPage";
  * capture shows what the page view covers (the sidebars it steps over) and not only the slot behind it.
  */
 export function installMockEngine(setEngine: (engine: BrowserEngine) => void): void {
-  const view = document.createElement("canvas");
-  view.setAttribute("data-mock-page-view", "");
-  view.setAttribute("aria-hidden", "true");
-  Object.assign(view.style, { position: "fixed", zIndex: "2147483000", pointerEvents: "none", display: "none" });
-  document.body.append(view);
   const listeners = new Set<(event: BrowserEvent) => void>();
   const titles = new Map<string, string>();
-  let rect: PageRect | null = null;
-  let visible: string | null = null;
+  /** One canvas a page on screen, as the engine has one native view a page. */
+  const views = new Map<string, HTMLCanvasElement>();
+  const rects = new Map<string, PageRect>();
+  let shown: string[] = [];
+  let focused: string | null = null;
 
+  const viewOf = (tab: string) => {
+    let view = views.get(tab);
+    if (view === undefined) {
+      view = document.createElement("canvas");
+      view.setAttribute("data-mock-page-view", tab);
+      view.setAttribute("aria-hidden", "true");
+      Object.assign(view.style, { position: "fixed", zIndex: "2147483000", pointerEvents: "none", display: "none" });
+      document.body.append(view);
+      views.set(tab, view);
+    }
+    return view;
+  };
   const paint = (tab: string) => {
-    if (rect === null) {
+    const rect = rects.get(tab);
+    if (rect === undefined) {
       return "";
     }
+    const view = viewOf(tab);
     const scale = window.devicePixelRatio || 1;
     view.width = Math.round(rect.width * scale);
     view.height = Math.round(rect.height * scale);
@@ -34,52 +46,61 @@ export function installMockEngine(setEngine: (engine: BrowserEngine) => void): v
     return view.toDataURL("image/png");
   };
   const place = () => {
-    if (visible === null || rect === null) {
-      view.style.display = "none";
-      return;
+    for (const [tab, view] of views) {
+      const rect = rects.get(tab);
+      if (!shown.includes(tab) || rect === undefined) {
+        view.style.display = "none";
+        continue;
+      }
+      Object.assign(view.style, { display: "block", left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      rememberSnapshot(tab, paint(tab));
     }
-    Object.assign(view.style, { display: "block", left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.width}px`, height: `${rect.height}px` });
-    rememberSnapshot(visible, paint(visible));
   };
   const put = (tab: string, next: PageRect | undefined) => {
-    rect = next ?? rect;
-    visible = tab;
+    if (next !== undefined) {
+      rects.set(tab, next);
+    }
+    viewOf(tab);
+    shown = [tab];
+    focused = tab;
     place();
   };
 
   setEngine({
-    open: async (tab, _workspace, url, next) => {
-      titles.set(tab, new URL(url).pathname.replace(/^\/|\.html$/g, "") || url);
-      put(tab, next);
+    open: async (tab, _workspace, url, next, beside) => {
+      titles.set(tab, new URL(url).pathname.replace(/^\/|\.html$/g, "") || new URL(url).hostname);
+      if (beside === true) {
+        rects.set(tab, rects.get(tab) ?? next);
+        viewOf(tab);
+        place();
+      } else {
+        put(tab, next);
+      }
       for (const listener of listeners) {
         listener({ kind: "state", tab, url, title: null, loading: false, can_back: false, can_forward: false, favicon: null });
       }
     },
     show: async (tab, _focus, next) => put(tab, next),
-    // The visual loop draws one page: of several placed together it shows the one given the keyboard, or the first.
-    place: async (views, focus) => {
-      const view = views.find((candidate) => candidate.tab === focus) ?? views[0];
-      if (view === undefined) {
-        visible = null;
-        place();
-      } else {
-        put(view.tab, view.rect);
-      }
+    place: async (placed, focus) => {
+      placed.forEach((view) => rects.set(view.tab, view.rect));
+      shown = placed.map((view) => view.tab);
+      focused = focus ?? (focused !== null && shown.includes(focused) ? focused : null);
+      place();
     },
-    placed: async () => ({ views: visible === null || rect === null ? [] : [{ tab: visible, rect }], focused: visible }),
-    setRects: async (views) => {
-      const moved = views.find((view) => view.tab === visible);
-      if (moved !== undefined) {
-        rect = moved.rect;
-        place();
-      }
+    placed: async () => ({ views: shown.flatMap((tab) => (rects.has(tab) ? [{ tab, rect: rects.get(tab)! }] : [])), focused }),
+    setRects: async (moved) => {
+      moved.forEach((view) => rects.set(view.tab, view.rect));
+      place();
     },
     hideAll: async () => {
-      visible = null;
+      shown = [];
+      focused = null;
       place();
     },
     setRect: async (next) => {
-      rect = next;
+      if (shown[0] !== undefined) {
+        rects.set(shown[0], next);
+      }
       place();
     },
     warm: async () => [],

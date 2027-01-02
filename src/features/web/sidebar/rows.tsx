@@ -1,5 +1,8 @@
 import { helperOf, isWorking } from "../terminal/helper";
 import { lazy, Suspense, useState, useSyncExternalStore, type ReactNode } from "react";
+import { LayoutKey } from "../composed/LayoutKey";
+import { hasLeaf } from "../composed/layout";
+import { BED, getView, subscribeView } from "../composed/view";
 import { AnimatePresence, motion } from "motion/react";
 import { useMountFlash } from "../../../shared/diagnostics/flash";
 import { getOpenTab, setOpenTab, subscribeOpenTab } from "../../../contexts/webTab";
@@ -86,7 +89,12 @@ const FileGlyph = lazy(() => import("./fileGlyphs"));
  * page's icon, served by Nas and never fetched from the site; a file's type glyph; a play sign for a shell running something) the play sign alone with the terminal badge at the bottom right, or the type glyph
  * alone at full size when nothing more specific is known. A tab that is only a pointer here, or whose shell is gone, is muted. A crashed page shows a warning.
  */
-export function TabMark({ tab, size = 16, parked = false }: { tab: NasWebTab; size?: number; parked?: boolean }) {
+export function TabMark(props: { tab: NasWebTab; size?: number; parked?: boolean }) {
+  // A composed tab's mark is its layout key.
+  return props.tab.kind === "composed" && props.tab.layout !== undefined ? <LayoutKey layout={props.tab.layout} size={props.size ?? 16} /> : <PlainMark {...props} />;
+}
+
+function PlainMark({ tab, size = 16, parked = false }: { tab: NasWebTab; size?: number; parked?: boolean }) {
   const [failed, setFailed] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<string | null>(null);
   const plan = markPlan(tab, parked, failed);
@@ -127,7 +135,7 @@ const busy = (tab: NasWebTab) => tab.loading || tab.state === "waking";
 /**
  * One tab of the chosen workspace: an icon and its name, which is what it shows ({@link tabName}). A click or Enter opens it in the page region; its close control, address and the rest are on hover, in its tooltip and its menu. It is carried to reorder, pin, file into a folder or move to another workspace, and onto a composer or an agent as a link.
  */
-export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeAsks, deleteAsks, onHome, onNudge }: { tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; onClose: () => void; onDelete: () => void; /** Closing cannot be taken back (a shell whose running command it cancels): the row's close asks this in the row on its first press. */ closeAsks?: string; /** The same for deleting (a shell with work running). */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
+export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeAsks, deleteAsks, onHome, onNudge, whole, label, onRename }: { /** What a composed tab's row says of all its panes: whether any is loaded, and whether it is away from its pins. */ whole?: { live: boolean; away: boolean; focused: string | null }; /** Drawn in place of the name (the name being edited). */ label?: ReactNode; /** F2 on the row. */ onRename?: () => void; tab: NasWebTab; here?: Here; tip: ReactNode; actions: () => ActionList; onClose: () => void; onDelete: () => void; /** Closing cannot be taken back (a shell whose running command it cancels): the row's close asks this in the row on its first press. */ closeAsks?: string; /** The same for deleting (a shell with work running). */ deleteAsks?: string; onHome: () => void; onNudge: Nudge }) {
   useMountFlash(`row:${tab.id}`);
   const { armed, arm, disarm } = useArm<"close" | "delete">();
   const context = useContextActions(actions);
@@ -135,13 +143,16 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeA
   const open = useOpenTabId() === tab.id;
   const toggle = () => setOpenTab(open ? null : tab.id);
   const unloaded = tab.state === "frozen";
-  const live = tab.state === "live";
+  const live = whole?.live ?? tab.state === "live";
   const page = tab.kind === "web";
-  const parked = page ? unloaded : tab.kind === "terminal" ? tab.state === "gone" : places.isHidden(tab.id);
+  const parked = whole !== undefined ? !whole.live : page ? unloaded : tab.kind === "terminal" ? tab.state === "gone" : places.isHidden(tab.id);
+  // A tab carried over this row's middle would be put beside it: the mark shows the arrangement to come.
+  const coming = useSyncExternalStore(subscribeView, () => getView().preview);
+  const preview = coming !== null && coming.host === tab.id && coming.layout !== null && hasLeaf(coming.layout, BED) ? coming.layout : null;
   const closes = !parked;
   /** What the row's control asks before it acts, when what it does cannot be taken back. */
   const asks = closes ? closeAsks : deleteAsks;
-  const away = isAway(tab, here);
+  const away = whole?.away ?? isAway(tab, here);
   return (
     <Tooltip content={tip} className="block w-full">
       <div
@@ -159,11 +170,16 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeA
         onPointerLeave={disarm}
         onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && disarm()}
         onClick={toggle}
-        onDoubleClick={() => tab.pinned && homeOf(tab) !== "" && onHome()}
+        onDoubleClick={() => tab.pinned && (whole !== undefined || homeOf(tab) !== "") && label === undefined && onHome()}
         onKeyDown={(event) => {
           if (event.key === "Escape" && armed !== null) {
             event.preventDefault();
             disarm();
+            return;
+          }
+          if (event.key === "F2" && onRename !== undefined && event.target === event.currentTarget) {
+            event.preventDefault();
+            onRename();
             return;
           }
           nudgeOnKey(onNudge)(event);
@@ -175,7 +191,7 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeA
         {...context}
       >
         <span data-drag-mark="" className={`relative flex flex-none items-center justify-center ${busy(tab) ? "dot-pulse" : ""}`}>
-          <TabMark tab={tab} parked={parked} />
+          {preview !== null ? <LayoutKey layout={preview} coming={BED} /> : whole !== undefined && tab.layout !== undefined ? <LayoutKey layout={tab.layout} focused={whole.focused} /> : <TabMark tab={tab} parked={parked} />}
         </span>
         <AnimatePresence>{armed === null ? null : <motion.span key="arm" aria-hidden {...ARM} className="pointer-events-none absolute inset-0 origin-right rounded-[inherit] bg-[var(--error-fill)]" />}</AnimatePresence>
         {armed !== null ? (
@@ -184,10 +200,13 @@ export function TabRow({ tab, here = {}, tip, actions, onClose, onDelete, closeA
               {asks}
             </motion.span>
           </span>
+        ) : label !== undefined ? (
+          <span className="web-title text-[13.5px] text-ink">{label}</span>
         ) : (
           <span dir="auto" data-drag-label="" className={`web-title text-[13.5px] ${(page ? tab.state === "frozen" : parked) || tab.kind === "unsupported" ? "text-ink-muted" : "text-ink"} ${open ? "font-medium" : ""}`}>{name}</span>
         )}
 
+        {whole?.away === true && armed === null ? <span className="layout-away" role="img" aria-label="Away from its pins" /> : null}
         {tab.audio === undefined ? null : (
           <IconButton
             icon={tab.audio === "muted" ? "volume-off" : "volume"}

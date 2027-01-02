@@ -844,7 +844,7 @@ pub(crate) async fn build_page(app: &AppHandle, workspace: &str, label: String, 
         });
     // BINDING: the page reaches this process through a DevTools binding, not the console, which CEF writes to its log.
     let binding = format!("__dadi{}", &uuid_like());
-    let chords = serde_json::to_string(&PAGE_CHORDS).map_err(|e| e.to_string())?;
+    let chords = serde_json::to_string(&PAGE_CHORDS[..]).map_err(|e| e.to_string())?;
     let nonce = format!("{}{}", uuid_like(), uuid_like());
     // Its own secret, not the chord nonce: it passes through the page's globals when sent, so a page that reads it can at most ask for an undo.
     let undo_event = format!("dadi-undo-{}{}", uuid_like(), uuid_like());
@@ -1094,29 +1094,55 @@ pub(crate) fn note_focus(app: &AppHandle, tab: &str, always: bool) {
     }
 }
 
-/// Tells every page but `keep` that it no longer has the keyboard. On Linux a page's view is a window of its own and the engine does not tell its document
-/// when the keyboard goes to another view, so several pages (and a page left for the app's own UI) each went on believing they had focus: no `blur`, and
-/// `document.hasFocus()` true in all of them. Elsewhere the window system says so itself and this does nothing.
+/// Makes the pages agree with the engine about who has the keyboard: every page but the one it names (none while the app's own view has it) is told it has
+/// lost it. On Linux a page's view is a window of its own, the engine has no way to take the keyboard from one (`SetFocus(false)` does nothing there), and a
+/// page that asked for the focus on being shown counts itself focused whether or not it got it, so several pages (and a page left for the app's own UI) each
+/// went on believing they had it: no `blur`, and `document.hasFocus()` true in all of them ([`crate::xfocus`]). Elsewhere the window system says so itself
+/// and this does nothing.
+///
+/// It is run after everything that can move the keyboard or make a page think it has it (a view taking it, the app taking it back, a page put on screen),
+/// and each page decides as its turn comes on the UI thread, after whatever was asked before it, from who holds the keyboard then: a request that is
+/// overtaken by a newer one never takes the keyboard from the page that has just been given it.
 #[cfg(target_os = "linux")]
-fn release_focus(app: &AppHandle, keep: Option<&str>) {
+fn settle_focus(app: &AppHandle) {
+    use tauri_runtime_cef::cef::{ImplBrowser, ImplBrowserHost};
     use tauri_runtime_cef::WebviewCefExt;
-    let others: Vec<String> = app.state::<BrowserState>().pages.lock().unwrap_or_else(|e| e.into_inner()).keys().filter(|tab| Some(tab.as_str()) != keep).cloned().collect();
-    for tab in others {
+    fn window(view: &tauri_runtime_cef::Webview) -> u64 {
+        view.browser().host().map(|host| host.window_handle() as u64).unwrap_or(0)
+    }
+    /// The label of the view that has the keyboard now: the focused page's, else the app's own.
+    fn holder(app: &AppHandle) -> (Option<String>, String) {
+        let state = app.state::<BrowserState>();
+        let tab = state.focused.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let label = tab.as_ref().and_then(|tab| state.pages.lock().unwrap_or_else(|e| e.into_inner()).get(tab).cloned());
+        (tab, label.unwrap_or_else(|| "main".to_string()))
+    }
+    let (_, first) = holder(app);
+    if let Some(view) = app.get_webview(&first) {
+        let label = first.clone();
+        let _ = view.with_cef_webview(move |w| crate::xfocus::know(&label, window(w)));
+    }
+    let pages: Vec<String> = app.state::<BrowserState>().pages.lock().unwrap_or_else(|e| e.into_inner()).keys().cloned().collect();
+    for tab in pages {
         let Some(view) = webview(app, &tab) else { continue };
-        let sent = view.with_cef_webview(|w| {
-            use tauri_runtime_cef::cef::{ImplBrowser, ImplBrowserHost};
-            if let Some(host) = w.browser().host() {
-                host.set_focus(0);
+        let handle = app.clone();
+        let sent = view.with_cef_webview(move |w| {
+            let (focused, label) = holder(&handle);
+            if focused.as_deref() == Some(tab.as_str()) {
+                return;
+            }
+            if let Err(e) = crate::xfocus::release(window(w), Some(&label)) {
+                logutil::emit("warn", format!("release the keyboard from tab {tab}: {e}"));
             }
         });
         if let Err(e) = sent {
-            logutil::emit("warn", format!("release the keyboard from tab {tab}: {e}"));
+            logutil::emit("warn", format!("release the keyboard: {e}"));
         }
     }
 }
 
 #[cfg(not(target_os = "linux"))]
-fn release_focus(_app: &AppHandle, _keep: Option<&str>) {}
+fn settle_focus(_app: &AppHandle) {}
 
 /// Hears from the runtime which view took the keyboard (vendor change 12): a page's is told to React, and the app's own ends the page's hold.
 pub fn watch_focus(app: &AppHandle) {
@@ -1125,13 +1151,13 @@ pub fn watch_focus(app: &AppHandle) {
         let state = handle.state::<BrowserState>();
         if view == "main" {
             *state.focused.lock().unwrap_or_else(|e| e.into_inner()) = None;
-            release_focus(&handle, None);
+            settle_focus(&handle);
             return;
         }
         let tab = tab_of_view(&state.pages.lock().unwrap_or_else(|e| e.into_inner()), view);
         if let Some(tab) = tab {
-            release_focus(&handle, Some(&tab));
             note_focus(&handle, &tab, true);
+            settle_focus(&handle);
         }
     });
 }
@@ -1156,7 +1182,10 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
             }
             if focus {
                 wv.set_focus().map_err(|e| e.to_string())?;
+                // Named at once, not when the view says it took the keyboard: what is settled next must not take it back from this page.
+                note_focus(app, tab, false);
             }
+            settle_focus(app);
             return Ok(());
         }
         flash("prepare", tab);
@@ -1198,7 +1227,10 @@ async fn present(app: &AppHandle, state: &BrowserState, tab: &str, focus: bool) 
     retire_unwanted(app, state);
     if focus {
         wv.set_focus().map_err(|e| e.to_string())?;
+        note_focus(app, tab, false);
     }
+    // A view put on screen may count itself focused for having asked: it is told who has the keyboard.
+    settle_focus(app);
     if let Some(l) = state.lit.lock().unwrap().get_mut(tab) {
         l.last_shown = Instant::now();
     }
@@ -1437,6 +1469,8 @@ pub async fn browser_close(app: AppHandle, state: State<'_, BrowserState>, tab: 
 /// Drops what is kept about a page that is going away: its listener, address, captured login and favicon record.
 fn forget_tab(app: &AppHandle, state: &BrowserState, tab: &str) {
     if let Some(label) = state.pages.lock().unwrap().remove(tab) {
+        #[cfg(target_os = "linux")]
+        crate::xfocus::forget(&label);
         crate::sync::forget_page(&label);
         state.undo_events.lock().unwrap().remove(&label);
     }
@@ -1649,10 +1683,11 @@ pub(crate) const UNDO_CHORD: &str = "mod+z";
 pub(crate) const KEY_UP: &str = "up";
 
 /// The combinations that are the browser's and not the page's (`mod` is Cmd on macOS and Ctrl elsewhere; `ctrl` is Ctrl itself): address, tabs, hide, close, delete, reload, find,
-/// back, forward, pin, tab full screen, the Chaavi fill, the address bar from anywhere, zoom and tab switching. The same list is `PAGE_CHORDS` in `pageKeys.ts`.
-pub(crate) const PAGE_CHORDS: [&str; 31] = [
+/// back, forward, pin, tab full screen, the Chaavi fill, the address bar from anywhere, zoom, tab switching, and a composed tab's panes (fill the view, move the focus). The same list is `PAGE_CHORDS` in `pageKeys.ts`.
+pub(crate) const PAGE_CHORDS: [&str; 36] = [
     "mod+l", "mod+t", "mod+w", "mod+r", "mod+f", "mod+[", "mod+]", "mod+d", "mod+p", "mod+shift+t", "mod+shift+w", "mod+alt+w", "mod+shift+c", "mod+shift+l", "mod+shift+f", "mod+shift+p", "mod+\\", "mod+=", "mod+-", "mod+0",
     "mod+1", "mod+2", "mod+3", "mod+4", "mod+5", "mod+6", "mod+7", "mod+8", "mod+9", "ctrl+tab", "ctrl+shift+tab",
+    "mod+alt+enter", "mod+alt+arrowleft", "mod+alt+arrowright", "mod+alt+arrowup", "mod+alt+arrowdown",
 ];
 
 /// Tells React a browser chord was pressed in a page.
@@ -1703,7 +1738,8 @@ pub(crate) fn emit_passkey_ended(app: &AppHandle, tab: &str) {
 pub async fn browser_focus_app(app: AppHandle) -> Result<(), String> {
     let _op = native();
     app.get_webview("main").ok_or("no main webview")?.set_focus().map_err(|e| e.to_string())?;
-    release_focus(&app, None);
+    *app.state::<BrowserState>().focused.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    settle_focus(&app);
     Ok(())
 }
 

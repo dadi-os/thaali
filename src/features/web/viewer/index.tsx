@@ -26,6 +26,9 @@ import { TabStage } from "../command/stage";
 import { useBlankKeys, useTabKeys } from "./useTabKeys";
 import { ErrorBoundary } from "../../../shared/states/ErrorBoundary";
 import { TerminalTab } from "../terminal";
+import { PaneField } from "../composed/PaneField";
+import { composedOf, composedProblem, isComposed, panesOf } from "../composed/model";
+import { focusedPane, getView, setFocusedPane, subscribeView } from "../composed/view";
 
 const ESCAPE = ["escape"];
 
@@ -44,11 +47,21 @@ export function PageRegion() {
   useLocalEngine();
   const { query } = useWebTree();
   const tree = query.data ?? null;
-  const tab = id === null || tree === null ? null : (tree.tabs.find((candidate) => candidate.id === id) ?? null);
+  const asked = id === null || tree === null ? null : (tree.tabs.find((candidate) => candidate.id === id) ?? null);
+  // A pane has no view of its own: asked for (a link to it, a row of the bar's list), the composed tab it is in is shown, with the focus on it.
+  const within = asked === null || tree === null ? undefined : composedOf(tree, asked);
+  const tab = within ?? asked;
+  useEffect(() => {
+    if (within !== undefined && asked !== null) {
+      setFocusedPane(within.id, asked.id);
+      setOpenTab(within.id);
+    }
+  }, [within, asked]);
   const { pathname } = useLocation();
   useEffect(() => {
     // A box tab on its way to another workspace is reopened under a new id, and its old one can leave the tree before the answer names the new one: it is not closed.
-    if (id !== null && tree !== null && tab === null && !webOutbox.shown().some((op) => op.kind === "move" && op.id === id)) {
+    // Nor is a composed tab that ended when its last pane but one was taken out: the tab left is shown in its place.
+    if (id !== null && tree !== null && tab === null && !webOutbox.shown().some((op) => (op.kind === "move" || op.kind === "removePane") && op.id === id)) {
       setOpenTab(null);
       pushToast({ key: "web-tab-gone", tone: "info", title: "That tab was closed" });
     }
@@ -64,7 +77,7 @@ export function PageRegion() {
   const agent = shown !== null && held !== null && isSystemOwned(held, shown.workspace);
   // Full screen is the region's, whatever it shows (`useFullscreen`); only a page showing an element of its own full screen covers the app, which stays mounted under it.
   const fullscreen = useFullscreen(id, page !== null);
-  const taken = shownTab !== null && shownTab.where === "local" && coversWindow(fullscreen, shownTab.id);
+  const taken = shownTab !== null && held !== null && (isComposed(shownTab) ? panesOf(held, shownTab) : [shownTab]).some((one) => one.where === "local" && coversWindow(fullscreen, one.id));
   return (
     <AnimatePresence>
       {page === null || tree === null || shown === null || held === null ? null : (
@@ -88,7 +101,21 @@ const regionWords = (tab: NasWebTab) => {
  */
 function PageSurface({ page, tree }: { page: Page; tree: NasWebTree }) {
   const tab = page.tab;
-  if (tab !== null && (tab.where === "unsupported" || tab.state === "unsupported" || !["file", "terminal", "web"].includes(tab.kind))) {
+  const view = useSyncExternalStore(subscribeView, getView);
+  const composed = tab !== null && isComposed(tab);
+  // A composed tab's header and bar are those of the pane with the focus.
+  const on = tab === null || !composed ? tab : composedProblem(tree, tab) !== null ? undefined : panesOf(tree, tab).find((pane) => pane.id === focusedPane(tab, view));
+  if (tab !== null && on === undefined) {
+    return (
+      <>
+        <TabKeys tab={tab} tree={tree} />
+        <p role="alert" className="flex min-h-0 flex-1 items-center justify-center p-6 text-center text-[14px] text-ink-muted">
+          This composed tab could not be read
+        </p>
+      </>
+    );
+  }
+  if (tab !== null && !composed && (tab.where === "unsupported" || tab.state === "unsupported" || !["file", "terminal", "web"].includes(tab.kind))) {
     return (
       <>
         <TabKeys tab={tab} tree={tree} />
@@ -98,26 +125,23 @@ function PageSurface({ page, tree }: { page: Page; tree: NasWebTree }) {
   }
   return (
     <ErrorBoundary label={tab === null ? "The blank page" : "This tab"}>
-      <TabStage {...(tab === null ? { tab, id: page.id, workspace: page.workspace, after: page.after } : { tab })} tree={tree}>
+      <TabStage {...(tab === null || on === null || on === undefined ? { tab: null, id: page.id, workspace: page.workspace, after: page.after } : composed ? { tab: on, whole: tab } : { tab })} tree={tree}>
         {tab === null ? (
           <BlankSurface page={page} tree={tree} />
         ) : (
           <>
             <TabKeys tab={tab} tree={tree} />
-            {tab.kind === "file" ? (
-              <FileTab tab={tab} />
-            ) : tab.kind === "terminal" ? (
-              <TerminalTab key={tab.id} tab={tab} tree={tree} />
-            ) : tab.where === "local" ? (
-              <LocalViewer tab={tab} tree={tree} />
-            ) : (
-              <Viewer tab={tab} tree={tree} />
-            )}
+            <PaneField host={tab} tree={tree} surface={(pane) => surfaceOf(pane, tree)} />
           </>
         )}
       </TabStage>
     </ErrorBoundary>
   );
+}
+
+/** The surface of one tab: a file, a shell, a page of this device or a page on the box. */
+function surfaceOf(tab: NasWebTab, tree: NasWebTree) {
+  return tab.kind === "file" ? <FileTab tab={tab} /> : tab.kind === "terminal" ? <TerminalTab key={tab.id} tab={tab} tree={tree} /> : tab.where === "local" ? <LocalViewer tab={tab} tree={tree} /> : <Viewer tab={tab} tree={tree} />;
 }
 
 /** The menu items every kind of tab answers alike (see {@link useTabKeys}). */

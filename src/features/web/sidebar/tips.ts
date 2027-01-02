@@ -49,6 +49,8 @@ function tabSubject(tab: NasWebTab): string {
       return "Terminal";
     case "session":
       return tab.task_kind === undefined ? "Helper session" : `${tab.task_kind} helper session`;
+    case "composed":
+      return "Composed tab";
     case "unsupported":
       return "From a newer version of Dadi";
   }
@@ -77,9 +79,15 @@ export type CardLine = { label: string; value: string };
 export type TabCardModel = { title: string; host: string; lines: CardLine[] };
 
 /** The card of one tab for a tooltip: {@link TabCardModel}. */
-export function tabCard(tab: NasWebTab, context: { now: number; here?: Here }): TabCardModel {
+export function tabCard(tab: NasWebTab, context: { now: number; here?: Here; /** A composed tab's panes, in reading order, and which of them are away from their pins. */ panes?: readonly NasWebTab[]; away?: ReadonlySet<string>; /** Its arrangement differs from the pinned one. */ moved?: boolean }): TabCardModel {
   const lines: CardLine[] = [];
-  if (tab.kind === "web") {
+  if (tab.kind === "composed") {
+    // One line a pane, in reading order: what it is and, for a pinned one that has drifted, that it is away.
+    (context.panes ?? []).forEach((pane, index) => lines.push({ label: `${index + 1}`, value: `${tabName(pane)}${context.away?.has(pane.id) === true ? " · away" : ""}` }));
+    if (context.moved === true) {
+      lines.push({ label: "Layout", value: "Away from the pinned one" });
+    }
+  } else if (tab.kind === "web") {
     if (tab.title.trim() !== "" && tab.title.trim() !== tabName(tab)) {
       lines.push({ label: "Page", value: tab.title.trim() });
     }

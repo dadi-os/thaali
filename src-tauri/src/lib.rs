@@ -18,10 +18,13 @@ mod download;
 mod radio;
 mod layering;
 mod views;
+#[cfg(target_os = "linux")]
+mod xfocus;
 mod owner_auth;
 mod power;
 mod menu;
 mod shell;
+mod boxlink;
 mod pty;
 
 #[cfg(windows)]
@@ -147,6 +150,7 @@ pub fn run() {
         .manage(HideCycle::default())
         .manage(shell::ShellState::default())
         .manage(pty::PtyState::default())
+        .manage(boxlink::BoxLinkState::default())
         .manage(browser::BrowserState::default())
         .manage(sync::SyncState::default())
         .manage(overlay::OverlayState::default())
@@ -165,6 +169,9 @@ pub fn run() {
             pty::pty_input,
             pty::pty_resize,
             pty::pty_close,
+            boxlink::boxlink_open,
+            boxlink::boxlink_send,
+            boxlink::boxlink_close,
             device::device_get_battery,
             device::device_get_location,
             download::save_download,

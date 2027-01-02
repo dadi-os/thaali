@@ -60,6 +60,7 @@ import {
 import { consumeSseBuffer, joinUrl } from "./shared/api/sse";
 import { createChaaviClient } from "./shared/api/chaavi";
 import { createNasClient } from "./shared/api/nas";
+import { NasLink, type LinkDeps } from "./shared/api/nas/link";
 import { YAAD, HATH, NAS, CHAAVI, CHAAVI_VAULT, GHAR } from "./shared/api/constants";
 import type { Transport } from "./shared/api/transport";
 import type { AgentTask } from "./types/hath";
@@ -834,7 +835,7 @@ describe("nas log services", () => {
         return { services: ["chaavi", "nas"] };
       },
     } as unknown as Transport;
-    const client = createNasClient(transport, NAS);
+    const client = createNasClient(transport, NAS, new NasLink({} as LinkDeps));
     const got = await client.listLogServices();
     expect(got.services).toEqual(["chaavi", "nas"]);
     expect(calls).toEqual([{ path: "/logs/services", method: "GET" }]);

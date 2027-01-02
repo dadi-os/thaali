@@ -87,14 +87,37 @@ export type NasGitStaging = { path: string; rev: string; unstaged: string; stage
 /** A place in a file as the Language Server Protocol counts it: line and character from 0, character in UTF-16 code units (an editor's own). */
 export type NasCodePosition = { line: number; character: number };
 
+/** A stretch of a file, as the Language Server Protocol counts it. */
+export type NasCodeRange = { start: NasCodePosition; end: NasCodePosition };
+
+/** A place a symbol is defined: a file of the owner's home and the name there. */
+export type NasCodeTarget = { path: string; range: NasCodeRange };
+
 /** Nas POST /code/hover: what the box's language server says of the symbol at a place. `contents` is Markdown (a signature, then its documentation), empty when there is nothing there. */
 export type NasCodeHover = {
-  /** The server that answered: typescript, python or go. */
+  /** The id of the language whose server answered, as GET /code/languages lists it. */
   language: string;
   contents: string;
   /** The stretch of the file the answer is about, when the server named one. */
-  range?: { start: NasCodePosition; end: NasCodePosition };
+  range?: NasCodeRange;
+  /** Where the symbol is defined, when that is a file of the owner's home other than the place asked about. */
+  definition?: NasCodeTarget;
 };
+
+/** Nas POST /code/definition: where the symbol at a place is defined. `targets` are the places in the owner's home, those in the asked file first; `outside` counts the ones that are not and are never named. */
+export type NasCodeDefinition = { language: string; targets: NasCodeTarget[]; outside: number };
+
+/** A language the box has a server for: the files it is asked about, by extension (lower case, with the dot) or by whole name. */
+export type NasCodeLanguage = { id: string; name: string; extensions: string[]; filenames: string[] };
+
+/** One language server of a project on the box, as GET /code/languages lists it and the `code_language` event says it changed. `stopped` arrives only as an event: the server is no longer listed. */
+export type NasCodeServer = { language: string; root: string; state: "starting" | "ready" | "failed" | "stopped"; reason?: string };
+
+/** Nas GET /code/languages: what the box can be asked about, and the servers it runs now. */
+export type NasCodeLanguages = { languages: NasCodeLanguage[]; servers: NasCodeServer[] };
+
+/** Nas `code_language` event: a language server changed state. Not replayed; GET /code/languages is read again when the stream reopens. */
+export type NasCodeLanguageEvent = NasCodeServer & { type: "code_language" };
 
 /** One line of Nas POST /fs/grep that matched. */
 export type NasGrepMatch = { path: string; line: number; text: string };
@@ -154,8 +177,11 @@ export type NasWebDriving = {
   instruction: string;
 };
 
-/** What a tab is: a page (`web`), a pointer to a box file, a box terminal, or a helper's session. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
-export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "unsupported";
+/** What a tab is: a page (`web`), a pointer to a box file, a box terminal, a helper's session, or a composed tab, which shows two to four of the others at once. `unsupported` is set by this app, never by Nas, for a kind it does not know (see `shared/api/decode.ts`). */
+export type NasWebTabKind = "web" | "file" | "terminal" | "session" | "composed" | "unsupported";
+
+/** How a composed tab arranges its panes: a pane by its tab's id, or a split whose children share it by `sizes`, fractions that sum to 1. A row runs left to right and a column top to bottom. */
+export type NasWebLayout = { pane: string } | { split: "row" | "column"; sizes: number[]; children: NasWebLayout[] };
 
 /** A folder of a user workspace (`/web/folders`): a flat, ordered group of tabs. Folders never nest and agent workspaces have none. */
 export type NasWebFolder = {
@@ -215,6 +241,14 @@ export type NasWebTab = {
   /** `session`: the helper task kind and id the tab follows. */
   task_kind?: string;
   task_id?: string;
+  /** `composed`: what it is called, "Composed Tab" until renamed. */
+  name?: string;
+  /** `composed`: the arrangement on screen; its leaves are exactly the tabs whose `composed_in` is this tab. */
+  layout?: NasWebLayout;
+  /** `composed`: the arrangement a double-click returns to; present exactly while the tab is pinned. */
+  pinned_layout?: NasWebLayout;
+  /** The composed tab this tab is a pane of. A pane has no seat of its own: its workspace, folder and tier are the composed tab's, and `order` is its place in the layout's reading order. */
+  composed_in?: string;
   /** Who wrote the live place last, a device id; set by a `tab_state` event, never by the tree. */
   by?: string;
   pinned: boolean;
@@ -312,9 +346,14 @@ export type NasWebTabPatch = {
   path?: string;
   view_state?: NasWebViewState;
   pinned_view?: NasFileView;
-  /** The device that wrote the place or view this event carries, when one did. */
+  /** A composed tab: its arrangement, which every one of its events carries. */
+  layout?: NasWebLayout;
+  /** The device that wrote the place, view or arrangement this event carries, when one did. */
   by?: string;
 };
+
+/** Nas's answer to a compose, a pane joining and a pane leaving: the composed tab unless it ended, its panes in reading order, the tab taken out, and the one left when it ended. */
+export type NasWebComposition = { composed?: NasWebTab; panes: NasWebTab[]; removed?: NasWebTab; survivor?: NasWebTab };
 
 /** Nas PATCH /web/tabs/:id: the tab after the change. With a `workspace_id` it was closed in its profile and reopened in the destination's under a new id (`reopened`, with the old id as `previous_id`). */
 export type NasWebTabPatched = {

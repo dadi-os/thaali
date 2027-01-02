@@ -1,19 +1,20 @@
-import { ApiError } from "../../../shared/api/errors";
-import type { NasWebTabTarget } from "../../../shared/api/nas/web";
-import type { NasWebFolder, NasWebTab, NasWebWorkspace } from "../../../types/nas";
+import { ApiError, NotSentError } from "../../../shared/api/errors";
+import type { NasWebCompose, NasWebPaneTab, NasWebSeat, NasWebTabTarget } from "../../../shared/api/nas/web";
+import type { NasWebFolder, NasWebLayout, NasWebTab, NasWebWorkspace } from "../../../types/nas";
 
 /**
  * The part of a tab a patch is about when it is sent apart from the tab's other changes, merging only with a newer patch of the same part: a file tab's view state or current path, each of which Nas takes alone,
  * or a pinned tab's bookmark, which Nas refuses in one request with an unpin that was asked for after it.
  */
-function apartKey(op: OutboxOp): "view_state" | "path" | "bookmark" | null {
-  return op.kind !== "patch" ? null : "view_state" in op.body ? "view_state" : "path" in op.body ? "path" : "pinned_url" in op.body || "pinned_path" in op.body || "pinned_cwd" in op.body || "pinned_view" in op.body ? "bookmark" : null;
+function apartKey(op: OutboxOp): "view_state" | "path" | "layout" | "bookmark" | null {
+  return op.kind !== "patch" ? null : "view_state" in op.body ? "view_state" : "layout" in op.body ? "layout" : "path" in op.body ? "path" : "pinned_url" in op.body || "pinned_path" in op.body || "pinned_cwd" in op.body || "pinned_view" in op.body ? "bookmark" : null;
 }
 
 /** Whether a patch is the app's own note of where a file tab was left, which the next one replaces and nobody is told about. */
 function isPlaceNote(op: OutboxOp): boolean {
   const key = apartKey(op);
-  return key === "view_state" || key === "path";
+  // A composed tab's arrangement is sent the same way: the newest replaces the one before, and one the box refuses (its panes changed meanwhile) is dropped for the box's own tree.
+  return key === "view_state" || key === "path" || key === "layout";
 }
 
 /** A change to the box that was already applied on screen and still has to reach Nas. Every kind is safe to send twice. */
@@ -28,6 +29,14 @@ export type OutboxOp =
   /** Turns a tab into the page, file or terminal the device already shows it as (`tab`), in place. It never ends what a shell is running (see {@link unforced}). */
   | { kind: "become"; id: string; body: NasWebTabTarget; tab: NasWebTab }
   | { kind: "opened"; id: string }
+  /** Makes the composed tab `id` of the tabs `body` names, in one request; `made` is what the device shows for the ones the request makes. */
+  | { kind: "compose"; id: string; body: NasWebCompose; made: NasWebTab[] }
+  /** A tab joins the composed tab `id`; `made` is what the device shows for a tab the request makes. */
+  | { kind: "addPane"; id: string; body: { tab: NasWebPaneTab; layout: NasWebLayout; pinned_layout?: NasWebLayout }; made?: NasWebTab }
+  /** The pane `tab` is taken out of the composed tab `id`, which ends when one pane is left. */
+  | { kind: "removePane"; id: string; tab: string; body: { layout?: NasWebLayout; to?: NasWebSeat } }
+  /** Unloads a composed tab: every pane as its kind. */
+  | { kind: "unloadComposed"; id: string }
   /** Makes a workspace the device already shows under a temporary id (`workspace`, until the box answers with its own). */
   | { kind: "newWorkspace"; id: string; body: { name: string }; workspace: NasWebWorkspace }
   /** Makes a folder the device already shows, under the id the device made for it (`f-` and 8 hex digits). `folder` is what the device shows meanwhile. */
@@ -47,6 +56,7 @@ type Entry = { op: OutboxOp; label: string; attempts: number; failed: string | n
 
 /** What the queue needs from its surroundings; the app's own are in {@link webOutbox}. */
 export type OutboxDeps = {
+  /** Asks the box for `op`. Changes are handed over in order without waiting for earlier answers, and the box applies them in that order. */
   send: (op: OutboxOp) => Promise<unknown>;
   sleep: (ms: number) => Promise<void>;
   storage: Pick<Storage, "getItem" | "setItem">;
@@ -77,21 +87,32 @@ export function backoffMs(attempt: number): number {
   return Math.min(1000 * 2 ** (attempt - 1), 15_000);
 }
 
+/** Whether an answer to this change is needed before any later one can be sent: it gives something a new id, which the later ones are turned to. */
+function renames(op: OutboxOp): boolean {
+  return op.kind === "newWorkspace" || op.kind === "move";
+}
+
 /** Whether a failure is the box or the tunnel being unreachable, which retrying can cure. A refusal (a 4xx other than 408 and 429) is final. */
 export function isTransient(error: unknown): boolean {
   return !(error instanceof ApiError) || error.status >= 500 || error.status === 408 || error.status === 429;
 }
 
 /**
- * The persistent retry queue behind the browser sidebar's changes. A change is applied on screen first and queued here; it is sent in order with bounded
- * backoff, survives a restart, and a 404 counts as sent (the tab it was about is gone, which is what was wanted). While anything waits there is one
- * `reconnecting` notice; only a change that runs out of attempts or is refused is reported, with a way to try again.
+ * The persistent retry queue behind the browser sidebar's changes. A change is applied on screen first and queued here; it is sent at once, in order and without waiting for the answers to the ones
+ * before it, survives a restart, and a 404 counts as sent (the tab it was about is gone, which is what was wanted). A change the box could not take is sent again, and everything after it with it, with
+ * bounded backoff. While that goes on there is one `reconnecting` notice; only a change that runs out of attempts or is refused is reported, with a way to try again.
  */
 export class Outbox {
   private entries: Entry[] = [];
-  private running = false;
-  /** The entry Nas is being asked for now: its request has left, so nothing more can be merged into it. */
-  private sending: Entry | null = null;
+  /**
+   * The entries Nas has been asked for, each with its answer once that has come: an entry that has left takes no more merges. Answers are taken in the order the changes were asked, so one that
+   * comes early waits for those before it, and what is on screen never shows a later change settled over an earlier one that is not.
+   */
+  private flying = new Map<Entry, { error?: unknown } | null>();
+  /** Nothing is sent while the queue backs off from a failure. */
+  private paused = false;
+  private noticed = false;
+  private up = true;
   private listeners = new Set<() => void>();
   private version = 0;
 
@@ -102,9 +123,7 @@ export class Outbox {
     } catch {
       this.entries = [];
     }
-    if (this.entries.length > 0) {
-      void this.run();
-    }
+    this.pump();
   }
 
   /**
@@ -117,7 +136,7 @@ export class Outbox {
       this.changed();
       return;
     }
-    const same = this.entries.filter((entry) => entry !== this.sending && entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close" && apartKey(entry.op) === apartKey(op)).pop();
+    const same = this.entries.filter((entry) => !this.flying.has(entry) && entry.failed === null && entry.attempts === 0 && entry.op.kind === op.kind && entry.op.id === op.id && op.kind !== "delete" && op.kind !== "close" && apartKey(entry.op) === apartKey(op)).pop();
     // Merged into a change queued before a move or a bookmark of the same tab, it would be sent ahead of them: a place in the workspace the tab has not reached yet, or an unpin that leaves the bookmark refused.
     const moved = same !== undefined && this.entries.slice(this.entries.indexOf(same) + 1).some((entry) => entry.op.id === op.id && (entry.op.kind === "move" || apartKey(entry.op) === "bookmark"));
     if (same !== undefined && !moved && (op.kind === "patch" || op.kind === "local" || op.kind === "workspace" || op.kind === "folder") && (same.op.kind === "patch" || same.op.kind === "local" || same.op.kind === "workspace" || same.op.kind === "folder")) {
@@ -127,7 +146,7 @@ export class Outbox {
       this.entries.push({ op, label, attempts: 0, failed: null, done: done === undefined ? [] : [done], fail });
     }
     this.changed();
-    void this.run();
+    this.pump();
   }
 
   /**
@@ -136,7 +155,7 @@ export class Outbox {
    */
   private dropUnsent(id: string): boolean {
     const creating = this.entries.findIndex((entry) => entry.op.kind === "create" && entry.op.id === id);
-    if (creating < 0 || (this.running && creating === this.entries.findIndex((e) => e.failed === null))) {
+    if (creating < 0 || this.flying.has(this.entries[creating]!)) {
       return false;
     }
     this.entries = this.entries.filter((entry) => entry.op.id !== id);
@@ -183,7 +202,7 @@ export class Outbox {
   /** Takes a queued delete back before it was sent (Undo). True when it was still waiting. */
   cancelDelete(id: string): boolean {
     const at = this.entries.findIndex((entry) => entry.op.kind === "delete" && entry.op.id === id && entry.attempts === 0);
-    if (at < 0 || this.running && at === 0) {
+    if (at < 0 || this.flying.has(this.entries[at]!)) {
       return false;
     }
     this.entries.splice(at, 1);
@@ -198,7 +217,7 @@ export class Outbox {
       entry.attempts = 0;
     });
     this.changed();
-    void this.run();
+    this.pump();
   }
 
   subscribe(listener: () => void): () => void {
@@ -221,56 +240,120 @@ export class Outbox {
     this.listeners.forEach((listener) => listener());
   }
 
-  private async run(): Promise<void> {
-    if (this.running) {
+  /**
+   * Says whether the box can be reached. While it cannot, changes are kept here, where a newer one can still merge with or undo an older one, and they are sent when it can again. Changes that had
+   * already left are the sender's to deliver.
+   */
+  reachable(up: boolean): void {
+    this.up = up;
+    if (up) {
+      this.pump();
+    }
+  }
+
+  /** Sends every change that can go now: all that wait, in order, up to one that must wait for the answer to an earlier one (see {@link renames}). */
+  private pump(): void {
+    if (this.paused || !this.up) {
       return;
     }
-    this.running = true;
-    let noticed = false;
-    try {
-      for (let entry = this.entries.find((e) => e.failed === null); entry !== undefined; entry = this.entries.find((e) => e.failed === null)) {
-        this.sending = entry;
-        try {
-          await this.deps.send(entry.op);
-        } catch (error) {
-          this.sending = null;
-          if (!(error instanceof ApiError && error.status === 404)) {
-            entry.attempts += 1;
-            if (!isTransient(error) || entry.attempts >= MAX_ATTEMPTS) {
-              this.entries = this.entries.filter((e) => e !== entry);
-              if (isPlaceNote(entry.op)) {
-                // Where a file tab was left is the app's own note, which the next one replaces: nothing for a person to retry.
-                this.changed();
-                this.deps.dropped(entry.label, error);
-                entry.fail?.(error);
-                continue;
-              }
-              entry.failed = error instanceof Error ? error.message : String(error);
-              this.entries.push(entry);
-              this.changed();
-              if (entry.fail?.(error) !== true) {
-                this.deps.failed(entry.label, error, () => this.retry());
-              }
-              continue;
-            }
-            if (!noticed) {
-              noticed = true;
-              this.deps.reconnecting();
-            }
-            await this.deps.sleep(backoffMs(entry.attempts));
-            continue;
-          }
-        }
-        this.sending = null;
-        this.entries = this.entries.filter((e) => e !== entry);
-        this.changed();
-        entry.done.forEach((done) => done());
+    for (const entry of this.entries) {
+      if (entry.failed !== null) {
+        continue;
       }
-    } finally {
-      this.running = false;
+      if (this.flying.has(entry)) {
+        if (renames(entry.op)) {
+          return;
+        }
+        continue;
+      }
+      this.flying.set(entry, null);
+      let asked: Promise<unknown>;
+      try {
+        asked = Promise.resolve(this.deps.send(entry.op));
+      } catch (error) {
+        asked = Promise.reject(error);
+      }
+      void asked.then(
+        () => this.answered(entry, {}),
+        (error: unknown) => this.answered(entry, error instanceof ApiError && error.status === 404 ? {} : { error }),
+      );
+      if (renames(entry.op)) {
+        return;
+      }
+    }
+    if (this.flying.size === 0) {
+      this.noticed = false;
       if (this.entries.every((entry) => entry.failed === null)) {
         this.deps.settled();
       }
     }
+  }
+
+  private answered(entry: Entry, answer: { error?: unknown }): void {
+    if (!this.flying.has(entry)) {
+      return;
+    }
+    this.flying.set(entry, answer);
+    for (const [next, got] of [...this.flying]) {
+      if (got === null) {
+        return;
+      }
+      if ("error" in got) {
+        this.unsent(next, got.error);
+      } else {
+        this.sent(next);
+      }
+    }
+  }
+
+  private sent(entry: Entry): void {
+    this.flying.delete(entry);
+    this.entries = this.entries.filter((e) => e !== entry);
+    this.changed();
+    entry.done.forEach((done) => done());
+    this.pump();
+  }
+
+  private unsent(entry: Entry, error: unknown): void {
+    this.flying.delete(entry);
+    if (!this.entries.includes(entry)) {
+      this.pump();
+      return;
+    }
+    if (error instanceof NotSentError) {
+      // The box applied nothing after a change it has to be sent again: this one waits its turn behind it.
+      this.pump();
+      return;
+    }
+    entry.attempts += 1;
+    if (isTransient(error) && entry.attempts < MAX_ATTEMPTS) {
+      if (!this.noticed) {
+        this.noticed = true;
+        this.deps.reconnecting();
+      }
+      if (!this.paused) {
+        this.paused = true;
+        void this.deps.sleep(backoffMs(entry.attempts)).then(() => {
+          this.paused = false;
+          this.pump();
+        });
+      }
+      return;
+    }
+    this.entries = this.entries.filter((e) => e !== entry);
+    if (isPlaceNote(entry.op)) {
+      // Where a file tab was left is the app's own note, which the next one replaces: nothing for a person to retry.
+      this.changed();
+      this.deps.dropped(entry.label, error);
+      entry.fail?.(error);
+    } else {
+      entry.failed = error instanceof Error ? error.message : String(error);
+      this.entries.push(entry);
+      this.changed();
+      if (entry.fail?.(error) !== true) {
+        this.deps.failed(entry.label, error, () => this.retry());
+      }
+    }
+    this.pump();
   }
 }

@@ -5,7 +5,7 @@
  * same handler, so the menu and the keyboard cannot disagree. Native items (update, disconnect, reload, logs, quit) are not here: they run in Rust.
  */
 
-import { useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useRef } from "react";
 import table from "./menu.json";
 import { isTauriRuntime } from "./runtime";
 import { logLine } from "../lib/log";
@@ -114,10 +114,22 @@ function report(): void {
 }
 
 /**
- * Registers what the menu item `id` does while the calling component is mounted. The newest enabled registration wins, so a nested
- * view (a thread inside the page) answers Find before the one behind it. `enabled` false leaves the item dark in the menu.
+ * Which menu items what is drawn inside answers: nothing while `active` is false, and never the ones in `yields`. A view that shows several surfaces at once (a composed tab's panes) wraps each in one, so
+ * the items go to the surface with the focus and the items that are the whole view's stay the view's.
  */
-export function useMenuAction(id: string, run: (arg?: string) => void, enabled = true): void {
+export type MenuScope = { active: boolean; yields: ReadonlySet<string> };
+
+/** The scope the menu items of a subtree are bound in (see {@link MenuScope}); without a provider everything answers. */
+export const MenuScopeContext = createContext<MenuScope | null>(null);
+
+const inScope = (scope: MenuScope | null, id: string) => scope === null || (scope.active && !scope.yields.has(id));
+
+/**
+ * Registers what the menu item `id` does while the calling component is mounted. The newest enabled registration wins, so a nested
+ * view (a thread inside the page) answers Find before the one behind it. `asked` false leaves the item dark in the menu.
+ */
+export function useMenuAction(id: string, run: (arg?: string) => void, asked = true): void {
+  const enabled = inScope(useContext(MenuScopeContext), id) && asked;
   const latest = useRef(run);
   latest.current = run;
   useEffect(() => {
@@ -137,7 +149,9 @@ export function useMenuAction(id: string, run: (arg?: string) => void, enabled =
 }
 
 /** {@link useMenuAction} for a fixed list of ids that share one handler (Select Tab 1 to 8 and Last); `run` hears which one. The list must not change between renders. */
-export function useMenuActions(ids: readonly string[], run: (id: string) => void, enabled = true): void {
+export function useMenuActions(ids: readonly string[], run: (id: string) => void, asked = true): void {
+  const scope = useContext(MenuScopeContext);
+  const enabled = asked && (scope === null || scope.active);
   const latest = useRef(run);
   latest.current = run;
   useEffect(() => {

@@ -60,6 +60,7 @@ export const SCENARIOS = [
   "nas-live",
   "web-command",
   "web-command-far",
+  "web-composed",
   "find-slow",
   "find-indexing",
 ] as const;

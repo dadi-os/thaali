@@ -1,15 +1,17 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { openAgent } from "../../../contexts/chat";
 import { pushToast } from "../../../contexts/toasts";
-import { setOpenTab } from "../../../contexts/webTab";
+import { note } from "../../../contexts/note";
+import { getOpenTab, setOpenTab } from "../../../contexts/webTab";
 import { isMeshOnline, nas } from "../../../shared/api";
 import { ApiError } from "../../../shared/api/errors";
 import { webErrorType } from "../../../shared/api/nas/web";
 import { useFoundFiles } from "../../../shared/components/Files";
-import { focusApp } from "../../../shared/desktop/browser";
+import { focusApp, localEngineAvailable } from "../../../shared/desktop/browser";
 import { useMenuAction } from "../../../shared/desktop/menu";
-import { tilde } from "../../../shared/lib/content/fileLink";
+import { baseName, tilde } from "../../../shared/lib/content/fileLink";
+import { AnchoredMenu } from "../../../shared/overlay/AnchoredMenu";
 import { startSwitch } from "../../../shared/diagnostics/flash";
 import { useConnection } from "../../../shared/hooks/useConnection";
 import { agentsQueryOptions } from "../../../shared/hooks/useEvents";
@@ -19,13 +21,20 @@ import { classifyAddress, useSearchEngine } from "../address";
 import { folderMirror, useFolders } from "../data/useFolders";
 import { failureWords, useWebActions } from "../data/useWebActions";
 import { placeFileTab } from "../file/open";
-import type { FileTarget } from "../file/target";
+import { tabPathOf, type FileTarget } from "../file/target";
+import type { Joining } from "../composed/actions";
+import { fits, layoutFor, leavesOf } from "../composed/layout";
+import { LayoutKey } from "../composed/LayoutKey";
+import { composedMenu } from "../composed/menu";
+import { canBePane, isComposed, layoutAway, panesAway } from "../composed/model";
+import { BED, getView, hostOf, layoutOf, setFocusedPane, setPending, setRenaming, splitPlan, spotOf, subscribeView, type PendingPane } from "../composed/view";
+import { places } from "../file/places";
 import { onPageDown } from "../local/store";
 import { SELECTED_KEY, selectedWorkspace } from "../sidebar/state";
 import { fetchSuggestions } from "./suggest";
 import { leaveBlank } from "../paging";
-import { isSystemOwned, visualTabs, workspacesOf } from "../tree";
-import { ANY_PLACEHOLDER, BAR_KINDS, addressOf, barKind, blankHere, endWords, hereOf, kindsBegun, planFor, takeVerb, type BarKind, type BarMode } from "./grammar";
+import { isSystemOwned, tabName, visualTabs, workspacesOf } from "../tree";
+import { ANY_PLACEHOLDER, BAR_KINDS, addressOf, barKind, blankHere, endWords, hereOf, kindsBegun, planFor, takeSplit, takeVerb, type BarKind, type BarMode } from "./grammar";
 import { ROOM, askFor, barRows, mergeRows, noneWords, type BarAction, type BarRow } from "./rows";
 import { ProgressLine, useProgress } from "./progress";
 import { Sheet, type SheetModel } from "./Sheet";
@@ -186,9 +195,36 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setArmed(null);
   }
 
+  // `:split` opens a new pane beside the one the bar is on; until something is chosen for it, it is this bar's alone.
+  const panes = useSyncExternalStore(subscribeView, getView);
+  const whole = useMemo(() => (tab === null ? null : hostOf(tree, tab)), [tree, tab]);
+  const canSplit = tab !== null && whole !== null && mine && own !== null && blocked === null && !hero;
+  const pending = whole !== null && panes.pending !== null && panes.pending.host === whole.id ? panes.pending : null;
+  const splitting = pending !== null;
+  const pendingNow = useRef(pending);
+  pendingNow.current = pending;
+  const [layoutMenu, setLayoutMenu] = useState<DOMRect | null>(null);
+  /** Opens the new pane on `side` (null: where there is more room); says why when the view has no room for one. */
+  const openSplit = (side: PendingPane["side"] | null): PendingPane | null => {
+    if (tab === null || whole === null || !canSplit) {
+      return null;
+    }
+    const field = root.current?.closest(".cmd-stage")?.querySelector(".panes");
+    const box = { x: 0, y: 0, width: field?.clientWidth ?? 0, height: field?.clientHeight ?? 0 };
+    const plan = splitPlan(whole, tab.id, side, box, (layout) => box.width === 0 || fits(layout, box));
+    if (typeof plan === "string") {
+      note(plan);
+      return null;
+    }
+    setPending(plan);
+    return plan;
+  };
+  const closeSplit = () => (pendingNow.current === null ? undefined : setPending(null));
+  useEffect(() => () => closeSplit(), []);
+
   const listed: BarMode = text.trimStart().startsWith(":") ? null : mode;
   const request = useMemo(() => {
-    const ask = focus && (hero || touched) ? askFor(listed, text) : null;
+    const ask = focus && (hero || touched || splitting) ? askFor(listed, text) : null;
     return ask === null || host.current?.near === undefined || listed !== "file" ? ask : { ...ask, near: host.current.near };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus, hero, touched, listed, text]);
@@ -222,16 +258,18 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   const spaces = useMemo(() => new Map(tree.workspaces.map((space) => [space.id, space.name])), [tree]);
   const boxSettled = request === null || (files.settled && files.status === "ready" && !files.indexing);
   const next = useMemo(() => {
-    if (!focus || (!hero && !touched)) {
+    if (!focus || (!hero && !touched && !splitting)) {
       return [];
     }
     const recent = host.current?.recent ?? [];
     const folders = new Set(mirror.folders);
-    return barRows(listed, text, {
-      here,
+    // For a new pane the list is the blank page's, and the tabs in it are the ones that can lie beside this one.
+    const beside = splitting && whole !== null ? siblings.filter((one) => one.workspace_id === whole.workspace_id && one.id !== whole.id && canBePane(one)) : null;
+    const found = barRows(listed, text, {
+      here: beside === null ? here : blankHere(id),
       running: tab?.terminal?.command,
-      tabs: siblings,
-      away,
+      tabs: beside ?? siblings,
+      away: beside === null ? away : [],
       workspace,
       spaces,
       agents: agents.data ?? [],
@@ -241,11 +279,18 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       box: files.settled ? files.entries : [],
       boxSettled,
       suggestions,
-      peek,
+      peek: peek || (splitting && text.trim() === ""),
       room,
     });
+    if (beside !== null) {
+      return found.filter((one) => one.action.kind !== "agent").map((one) => (one.action.kind === "tab" ? { ...one, trail: undefined, enter: `Show ${one.label} in the new pane` } : one));
+    }
+    const typedCommand = /^:(\S*)$/.exec(text.trimStart())?.[1]?.toLowerCase();
+    return canSplit && listed === null && typedCommand !== undefined && typedCommand !== "" && "split".startsWith(typedCommand)
+      ? [...found, { key: "cmd:split", group: "Commands", mark: { kind: "command" as const, icon: "layout" as const }, label: ":split", labelMono: true, at: Array.from({ length: typedCommand.length + 1 }, (_, index) => index), detail: "a new pane beside this one", complete: ":split ", enter: "Open a new pane beside this one", action: { kind: "split" as const } }]
+      : found;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [focus, hero, touched, listed, text, here, tab?.terminal?.command, siblings, away, workspace, spaces, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek, room]);
+  }, [focus, hero, touched, splitting, canSplit, whole, listed, text, here, tab?.terminal?.command, siblings, away, workspace, spaces, agents.data, engine, mirror, files.settled, files.entries, boxSettled, suggestions, peek, room]);
 
   // The same text answered again (the box landed, the mirror moved): rows down to the cursor stay where they are.
   // What is at hand, shown for ArrowDown on the empty bar, is another list than the empty bar's none: putting it away keeps no row of it.
@@ -294,7 +339,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   /** The kinds a command typed so far leaves out, which fade in the key. */
   const dim: BarMode[] = command === null || command === "" ? [] : KEY_KINDS.map((one) => one.mode).filter((one) => one === null || !kindsBegun(command).includes(one));
   const hovered = spread && hot !== undefined ? KEY_KINDS.find((one) => one.mode === hot) : undefined;
-  const says = hovered === undefined ? null : { name: hovered.verb === "" ? hovered.name : `${hovered.name} (${hovered.verb})`, takes: hovered.takes };
+  const says = hovered !== undefined ? { name: hovered.verb === "" ? hovered.name : `${hovered.name} (${hovered.verb})`, takes: hovered.takes } : null;
   const model: SheetModel = {
     rows,
     active: at,
@@ -302,7 +347,7 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     none,
     ...(says === null ? {} : { says }),
     enter: creating !== null ? `Creating ${creating}…` : row !== undefined && armed === armKey(row.key) ? endWords(tab?.terminal?.command) : (row?.enter ?? null),
-    hints: { complete: row?.complete !== undefined, beside: row !== undefined && row.action.kind !== "mode" && row.action.kind !== "agent" && row.action.kind !== "tab" },
+    hints: { complete: row?.complete !== undefined, beside: !splitting && row !== undefined && row.action.kind !== "mode" && row.action.kind !== "split" && row.action.kind !== "agent" && row.action.kind !== "tab" },
     status:
       request !== null && files.status === "failed" ? "Your files didn’t load. This Mac’s own list"
       : unreachable ? "dadi is unreachable. This Mac’s own list"
@@ -314,7 +359,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
   // A page the engine counts as all there has no more of the line to fill, though what it still fetches keeps it loading.
   const arriving = loading && (loaded ?? 0) < 1;
   const progress = useProgress(asking || indexing || arriving, indexing && !asking ? files.read : arriving && !asking ? loaded : null);
-  const open = focus && (rows.length > 0 || none !== null);
+  // A new pane just opened shows the panes, not a list over them: the list comes with the first thing typed, or an arrow.
+  const open = focus && (peek || !(splitting && !typed && mode === null)) && (rows.length > 0 || none !== null);
   // The bar rises to make room for its list when the keyboard asks for one (something typed, ArrowDown on the empty bar), and stays up until it is cleared with Escape or left empty.
   // The kind selector is in the bar itself, here as on any tab: unfolding it and picking from it change nothing under the bar, so neither moves the bar or its list.
   const [risen, setRisen] = useState(false);
@@ -346,6 +392,8 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     setUnfolded(false);
     setPeek(false);
     setArmed(null);
+    // The new pane was the bar's: left without a choice, it closes and nothing was saved.
+    closeSplit();
     if (!hero) {
       setText("");
       setMode(own);
@@ -378,6 +426,23 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       );
   };
   useImperativeHandle(handle, () => ({ focus: () => take() }));
+  /** Split Tab from the menu or its key: the new pane opens and the bar is empty for what goes in it. */
+  const splitAsked = useRef(false);
+  const startSplit = () => {
+    if (openSplit(null) === null) {
+      return;
+    }
+    if (focus) {
+      setText("");
+      setMode(null);
+      setTouched(true);
+      setActive(0);
+    } else {
+      splitAsked.current = true;
+      take();
+    }
+  };
+  useMenuAction("pane.split", startSplit, canSplit);
   // A press on the resting address opens the bar. What rests there is drawn by the tab's surface through a portal, and React hands a portal's events to the surface, not to this field: the press is heard on the element itself.
   const shown = useRef<HTMLDivElement | null>(null);
   const pressShown = useRef<(event: MouseEvent) => void>(() => undefined);
@@ -474,12 +539,79 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         return;
       }
       case "mode":
+      case "split":
         return;
     }
   };
-  const choose = (index: number, keep: boolean) => {
+  /** Puts what a row names in the new pane: a tab there is joins as it is, and anything else is made as it joins, in the one request. */
+  const runSplit = async (action: BarAction, plan: PendingPane) => {
+    if (whole === null || action.kind === "mode" || action.kind === "split") {
+      return;
+    }
+    if (action.kind === "agent") {
+      openAgent(action.id);
+      return;
+    }
+    let joining: Joining;
+    if (action.kind === "tab") {
+      const joined = tree.tabs.find((one) => one.id === action.id);
+      if (joined === undefined) {
+        return;
+      }
+      joining = { tab: joined };
+    } else if (action.kind === "web") {
+      joining = { make: { kind: "web", url: action.url, ...(localEngineAvailable() ? { where: "local" as const } : {}) } };
+    } else if (action.kind === "shell") {
+      joining = { make: { kind: "terminal", ...(action.cwd === undefined ? {} : { cwd: action.cwd }) } };
+    } else {
+      let target: FileTarget = { path: action.path, folder: action.folder };
+      if (action.kind === "create") {
+        creatingNow.current = true;
+        setCreating(`${tilde(action.path)}${action.folder ? "/" : ""}`);
+        try {
+          target = await createAt(action.path, action.folder);
+        } finally {
+          creatingNow.current = false;
+          setCreating(null);
+        }
+      }
+      const there = placeFileTab(tree, whole.workspace_id, target, null).tab;
+      joining = there !== null && there.id !== whole.id && there.composed_in !== whole.id && canBePane(there) ? { tab: there } : { make: { kind: "file", path: tabPathOf(target), title: baseName(target.path) } };
+    }
+    const joined = await web.join(whole, joining, spotOf(plan));
+    if (joined !== null) {
+      setFocusedPane(joined.composed, joined.pane);
+      if (getOpenTab() === whole.id) {
+        setOpenTab(joined.composed);
+      }
+    }
+  };
+  const choose = (index: number, keep: boolean, besideNow = false) => {
     const chosen = rows[index];
     if (chosen === undefined || blocked !== null || (chosen.action.kind === "create" && creatingNow.current)) {
+      return;
+    }
+    if (chosen.action.kind === "split") {
+      change(":split ");
+      take();
+      return;
+    }
+    // Option+Enter puts the row in a new pane in one step; in a pane that is open already, Enter does.
+    const plan = chosen.action.kind === "mode" ? null : (pending ?? (besideNow ? openSplit(null) : null));
+    if (plan !== null) {
+      const failed = (error: unknown) => pushToast({ key: "command-open", tone: "error", title: "Couldn’t do that", body: failureWords(error) });
+      const done = runSplit(chosen.action, plan);
+      if (chosen.action.kind === "create") {
+        void done.then(() => rest(true), failed);
+      } else {
+        // The pane's own close is spent first, so leaving the bar does not take back what was just chosen.
+        pendingNow.current = null;
+        rest(true);
+        void done.catch(failed).finally(() => setPending(null));
+      }
+      return;
+    }
+    if (besideNow) {
       return;
     }
     if (chosen.action.kind === "mode") {
@@ -546,7 +678,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
 
   // A tab's bar rests on its own address, read as the tab's kind. Once the field is changed it is the blank page's bar: what is typed is read as anything, with the same rows, until a kind is typed or picked.
   const atRest = !hero && !touched;
-  const change = (value: string) => {
+  const change = (asked: string) => {
+    // `:split` is spent as its space is typed: the pane opens, and the bar holds what follows, read as ever.
+    const split = canSplit ? takeSplit(asked) : null;
+    const opened = split !== null && openSplit(split.side) !== null;
+    const value = split === null ? asked : opened ? split.rest : "";
     const verb = takeVerb(value);
     setMode(verb !== null ? verb.mode : atRest ? null : mode);
     setText(verb === null ? value : verb.rest);
@@ -564,6 +700,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         setMode(null);
       }
       setTouched(true);
+      return;
+    }
+    if (!open) {
+      // A new pane's list is not over the panes until it is asked for.
+      setPeek(true);
       return;
     }
     setActive((at + by + rows.length) % rows.length);
@@ -602,7 +743,9 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
         return;
       }
       const keep = event.metaKey || event.ctrlKey;
-      if (!hero && !touched) {
+      if (event.altKey && !keep && canSplit && (touched || splitting)) {
+        choose(at, false, true);
+      } else if (!hero && !touched && !splitting) {
         // The address as it stands: a page loads it again, and the bar is put back. Any other tab is where it says already.
         if (!keep) {
           const again = own === "web" && blocked === null ? classifyAddress(text.trim(), engine) : null;
@@ -619,6 +762,9 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
     } else if (ctrl && key === "u") {
       event.preventDefault();
       change("");
+    } else if (key === "Backspace" && mode === null && splitting && field.value === "") {
+      event.preventDefault();
+      rest(false);
     } else if (key === "Backspace" && mode !== null && field.selectionStart === 0 && field.selectionEnd === 0) {
       event.preventDefault();
       setMode(null);
@@ -628,6 +774,9 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
       event.stopPropagation();
       if (unfolded) {
         setUnfolded(false);
+      } else if (splitting) {
+        // The new pane closes, and the bar with it: nothing was saved.
+        rest(false);
       } else if (armed !== null) {
         setArmed(null);
       } else if (hero && (typed || peek || risen)) {
@@ -788,10 +937,11 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
               folderMirror.wanted();
               if (!hero) {
                 // A tab's bar opens on its address, all of it selected: typing replaces it.
-                const address = host.current?.address ?? (tab === null ? "" : addressOf(tab));
+                const address = splitAsked.current ? "" : (host.current?.address ?? (tab === null ? "" : addressOf(tab)));
                 setText(address);
-                setMode(own);
-                setTouched(false);
+                setMode(splitAsked.current ? null : own);
+                setTouched(splitAsked.current);
+                splitAsked.current = false;
                 const field = event.currentTarget;
                 requestAnimationFrame(() => field.select());
               }
@@ -807,6 +957,30 @@ export const CommandBar = forwardRef<BarHandle, CommandBarProps>(function Comman
           }}
         />
       </div>
+      {whole !== null && (isComposed(whole) || splitting) ? (
+        <button
+          type="button"
+          className="cmd-layout"
+          aria-label={isComposed(whole) ? `${tabName(whole)}, ${leavesOf(layoutOf(whole)).length} panes` : "New pane"}
+          aria-haspopup="menu"
+          aria-expanded={layoutMenu !== null}
+          data-pending={isComposed(whole) ? undefined : ""}
+          tabIndex={isComposed(whole) ? 0 : -1}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={(event) => setLayoutMenu(event.currentTarget.getBoundingClientRect())}
+        >
+          <LayoutKey layout={pending === null ? layoutOf(whole) : (layoutFor(layoutOf(whole), BED, spotOf(pending)) ?? layoutOf(whole))} focused={tab?.id} coming={BED} size={17} />
+          {isComposed(whole) && (layoutAway(whole) || panesAway(tree, whole, places.get).length > 0) ? <span className="layout-away cmd-layout__away" role="img" aria-label="Away from its pins" /> : null}
+        </button>
+      ) : null}
+      {whole !== null && isComposed(whole) ? (
+        <AnchoredMenu
+          actions={layoutMenu === null ? [] : composedMenu(tree, whole, { web, shown: true, rename: () => setRenaming(whole.id) })}
+          anchor={layoutMenu}
+          onClose={() => setLayoutMenu(null)}
+          width={250}
+        />
+      ) : null}
       {over !== null ? null : (
         <Sheet model={model} open={open} id="command-list" place={place} onHover={hover} onChoose={choose} onNearEnd={more} />
       )}

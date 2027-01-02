@@ -18,7 +18,7 @@ const held = (key: string): Held => {
   return kind === "file" ? { kind: "file", path: id, folder: false } : { kind: kind as "tab" | "folder" | "workspace", id };
 };
 /** The plan and its mark for `key` over `target`: on a folder row `fy` is how far down the row the pointer is. */
-const drop = (key: string, target: DropTarget, edge: "before" | "after" = "after", fy = 0.6, where: Shown = shown()) => planDrop(tree, held(key), target, { edge, fy }, where);
+const drop = (key: string, target: DropTarget, edge: "before" | "after" = "after", fy = target.kind === "tab" ? (edge === "before" ? 0.2 : 0.8) : 0.6, where: Shown = shown(), fx = 0.7) => planDrop(tree, held(key), target, { edge, fy, fx }, where);
 const plan = (...args: Parameters<typeof drop>) => drop(...args)?.plan ?? null;
 
 describe("planDrop", () => {
@@ -110,3 +110,21 @@ describe("planDrop", () => {
     expect(plan("file:/home/notes.md", { kind: "workspace", id: "x" })).toMatchObject({ kind: "blocked" });
   });
 });
+
+describe("planDrop beside", () => {
+  it("puts a tab beside the one whose row's middle it is over, on the side the pointer is", () => {
+    expect(drop("tab:t1", { kind: "tab", id: "t2" }, "after", 0.5)).toEqual({ plan: { kind: "tab-beside", tab: "t1", host: "t2", side: "right" }, mark: { type: "into", spring: "tab" } });
+    expect(drop("tab:t1", { kind: "tab", id: "p1" }, "before", 0.4, shown(), 0.2)?.plan).toEqual({ kind: "tab-beside", tab: "t1", host: "p1", side: "left" });
+  });
+
+  it("keeps the top and the bottom of a row for placing before and after it", () => {
+    expect(plan("tab:t2", { kind: "tab", id: "t1" }, "before", 0.27)).toMatchObject({ kind: "tab-place" });
+    expect(plan("tab:p1", { kind: "tab", id: "t2" }, "after", 0.73)).toMatchObject({ kind: "tab-place" });
+  });
+
+  it("places what cannot be a pane as before: a helper session, an agent's tab", () => {
+    expect(plan("tab:s1", { kind: "tab", id: "c1" }, "after", 0.5)).toMatchObject({ kind: "tab-place" });
+    expect(plan("tab:g1", { kind: "tab", id: "t1" }, "after", 0.5)).toEqual({ kind: "blocked" });
+  });
+});
+

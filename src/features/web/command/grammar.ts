@@ -64,6 +64,19 @@ export function takeVerb(text: string): { mode: BarKind; rest: string } | null {
   return mode === null ? null : { mode, rest: command[2]! };
 }
 
+/** The commands that open a new pane beside the one the bar is on, and the side each names (null: the side with more room). */
+const SPLIT_VERBS: Readonly<Record<string, "left" | "right" | "up" | "down" | null>> = { split: null, sp: null, beside: null, left: "left", right: "right", up: "up", down: "down" };
+
+/**
+ * `:split` at the start of the field, once it is followed by a space: the command opens a new pane and is spent, and what follows it is what the bar holds, read as ever (`:split :shell ~/x` leaves `:shell ~/x`).
+ * `:left`, `:right`, `:up` and `:down` open it on that side. Null for anything else.
+ */
+export function takeSplit(text: string): { side: "left" | "right" | "up" | "down" | null; rest: string } | null {
+  const command = /^:(\S+)\s(.*)$/s.exec(text);
+  const verb = command?.[1]?.toLowerCase();
+  return command === null || verb === undefined || !(verb in SPLIT_VERBS) ? null : { side: SPLIT_VERBS[verb]!, rest: command[2]! };
+}
+
 /** Whether the text is written as a path. */
 export function isPath(text: string): boolean {
   return /^(~|\/)/.test(text.trim());

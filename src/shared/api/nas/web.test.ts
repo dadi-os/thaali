@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Transport } from "../transport";
-import { createWebClient } from "./web";
+import { createWebClient, type WebLink } from "./web";
 
 /** A client over a transport that records each request and the stream it opens. */
 function recording() {
@@ -17,7 +17,14 @@ function recording() {
     },
     mediaUrl: (request: { path: string }) => request.path,
   } as unknown as Transport;
-  return { client: createWebClient(transport, "http://nas.dadi"), requests, streams };
+  const ops: Array<{ kind: string; fields: unknown }> = [];
+  const link = {
+    op: async (kind: string, fields: unknown) => {
+      ops.push({ kind, fields });
+      return undefined;
+    },
+  } as unknown as WebLink;
+  return { client: createWebClient(transport, "http://nas.dadi", link), requests, streams, ops };
 }
 
 describe("interrupt", () => {
@@ -44,13 +51,19 @@ describe("stream", () => {
   });
 });
 
-describe("become", () => {
-  it("posts the target, and asks for a running shell to be ended only when told to", async () => {
-    const { client, requests } = recording();
+describe("changes to the tree", () => {
+  it("go up the link as ops and make no request, a running shell ended only when told to", async () => {
+    const { client, requests, ops } = recording();
     await client.become("t 1", { kind: "web", url: "https://docs.fernway.example/" });
     await client.become("t2", { kind: "terminal", cwd: "/var/home/ankur" }, true);
-    expect(requests.map((request) => [request.method, request.path])).toEqual([["POST", "/web/tabs/t%201/become"], ["POST", "/web/tabs/t2/become"]]);
-    expect(requests[0]!.body).toEqual({ kind: "web", url: "https://docs.fernway.example/" });
-    expect(requests[1]!.body).toEqual({ kind: "terminal", cwd: "/var/home/ankur", end_running: true });
+    await client.createTab("w-1", { id: "t-000000a1", url: "https://a.example/" });
+    await client.unloadTerminal("t3");
+    expect(requests).toEqual([]);
+    expect(ops).toEqual([
+      { kind: "become", fields: { target: "t 1", body: { kind: "web", url: "https://docs.fernway.example/" } } },
+      { kind: "become", fields: { target: "t2", body: { kind: "terminal", cwd: "/var/home/ankur", end_running: true } } },
+      { kind: "create", fields: { workspace: "w-1", body: { id: "t-000000a1", url: "https://a.example/" } } },
+      { kind: "unload", fields: { target: "t3" } },
+    ]);
   });
 });

@@ -48,6 +48,14 @@ const send = (op: OutboxOp): Promise<unknown> => {
       return nas.web.become(op.id, op.body);
     case "opened":
       return nas.web.opened(op.id);
+    case "compose":
+      return nas.web.compose(op.body);
+    case "addPane":
+      return nas.web.addPane(op.id, op.body);
+    case "removePane":
+      return nas.web.removePane(op.id, op.tab, op.body);
+    case "unloadComposed":
+      return nas.web.unloadComposed(op.id);
     case "newWorkspace":
       return nas.web.createWorkspace(op.body).then((made) => void createdWorkspaces.set(op.id, made.workspace));
     case "newFolder":

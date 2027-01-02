@@ -29,3 +29,14 @@ export class ApiError extends Error {
     this.at = new Date().toISOString();
   }
 }
+
+/**
+ * A change was not applied because one asked before it has to be sent again first (the sync link, `nas/link.ts`). Nothing is wrong with the change itself: whoever asked for it asks again, after the
+ * earlier one.
+ */
+export class NotSentError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "NotSentError";
+  }
+}

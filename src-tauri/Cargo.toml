@@ -74,5 +74,9 @@ time = { version = "0.3", default-features = false, features = [
 # The vendored copy differs from the published crate by the cef / cef-dll-sys pins
 # (=156.7.0, CEF 156.0.31) and the changes listed in vendor/README.md (the held blank popup is number 7). Delete this patch and vendor/ once an upstream release pins >= 156.7.0
 # or the codec build is rebuilt on the pinned version. See vendor/README.md.
+[target.'cfg(target_os = "linux")'.dependencies]
+# Focus among several page views on X11 (src/xfocus.rs); already in the tree through the runtime's own dependencies.
+x11rb = "0.13"
+
 [patch.crates-io]
 tauri-runtime-cef = { path = "vendor/tauri-runtime-cef" }

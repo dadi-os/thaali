@@ -23,7 +23,7 @@ import { leaveTab } from "../paging";
 import { Loading, Notice } from "../file/Notice";
 import { useInterrupt } from "../viewer/interrupt";
 import { tilde } from "../../../shared/lib/content/fileLink";
-import { tabName, isSystemOwned } from "../tree";
+import { isPane, tabName, isSystemOwned } from "../tree";
 import { Attachment, RECONNECT_MS } from "./attachment";
 import { clampSize } from "./frames";
 import { HELPER_WORD, helperOf, helperTask } from "./helper";
@@ -144,8 +144,8 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
       { id: "find", label: "Find in scrollback", icon: "search" as const, quick: true, shortcut: "mod+f", run: () => void runMenuAction("find.open") },
       { id: "clear", label: "Clear screen", icon: "eraser", detail: "The shell and its history are untouched", shortcut: "mod+alt+k", run: () => controls.current?.clear() },
       { id: "copy-link", label: "Copy tab link", icon: "link" as const, quick: true, shortcut: "mod+shift+l", run: () => void copyTabLink(tab.id) },
-      "separator" as const,
-      { id: "end", label: mine ? "Delete tab" : "End shell", icon: mine ? "trash" : "power", detail: helper === null ? undefined : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? (mine ? "Press again to delete" : "Press again to end it") : undefined, ...(mine ? { shortcut: DELETE_TAB_CHORD } : {}), run: close },
+      // A pane has no end of its own: the composed tab it is in is unloaded and deleted whole.
+      ...(isPane(tab) ? [] : (["separator", { id: "end", label: mine ? "Delete tab" : "End shell", icon: mine ? "trash" : "power", detail: helper === null ? undefined : "The helper starts a new shell at its next step", destructive: true, confirm: phase.phase === "live" ? (mine ? "Press again to delete" : "Press again to end it") : undefined, ...(mine ? { shortcut: DELETE_TAB_CHORD } : {}), run: close }] satisfies ActionList)),
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [helper, task, tab.id, phase.phase],
@@ -250,9 +250,11 @@ export function TerminalTab({ tab, tree }: TerminalTabProps) {
                   Load
                 </Button>
               ) : null}
-              <Button tone="quiet" size="md" onClick={close}>
-                Delete tab
-              </Button>
+              {isPane(tab) ? null : (
+                <Button tone="quiet" size="md" onClick={close}>
+                  Delete tab
+                </Button>
+              )}
             </Notice>
           </div>
         ) : phase.phase === "unsupported" ? (

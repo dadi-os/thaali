@@ -24,6 +24,7 @@ import { ensureServer, ensureTool, ORIGIN } from "./harness.mjs";
 import { inPlaceJobs } from "./inplace.mjs";
 import { completionJobs, dragJobs, linkMenuJobs, tabRow } from "./links.mjs";
 import { commandJobs } from "./command.mjs";
+import { composedJobs } from "./composed.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -1027,6 +1028,10 @@ function fileTabJobs() {
   const press = (selector) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, clientX: el.getBoundingClientRect().left + 3, clientY: el.getBoundingClientRect().top + 4 })); })(); 0` });
   // Rests the pointer on the first place the editor shows `text`, as a hand does: the editor asks about the word there.
   const hoverWord = (text) => ({ eval: `(() => { const line = [...document.querySelectorAll(".cm-content .cm-line")].find((l) => l.textContent.includes(${JSON.stringify(text)})); const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let at = line.textContent.indexOf(${JSON.stringify(text)}) + 1; let node = walker.nextNode(); while (node && at > node.textContent.length) { at -= node.textContent.length; node = walker.nextNode(); } const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at); const box = range.getBoundingClientRect(); for (const type of ["mousemove", "mousemove"]) document.querySelector(".cm-content").dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: box.left + 1, clientY: box.top + box.height / 2 })); })(); 0` });
+  // A Cmd-click on the first place the editor shows `text`, which goes to the definition of the word there.
+  const commandClick = (text) => ({ eval: `(() => { const line = [...document.querySelectorAll(".cm-content .cm-line")].find((l) => l.textContent.includes(${JSON.stringify(text)})); const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT); let at = line.textContent.indexOf(${JSON.stringify(text)}) + 1; let node = walker.nextNode(); while (node && at > node.textContent.length) { at -= node.textContent.length; node = walker.nextNode(); } const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at); const box = range.getBoundingClientRect(); document.querySelector(".cm-content").dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0, metaKey: true, clientX: box.left + 1, clientY: box.top + box.height / 2 })); })(); 0` });
+  // The box says the project's TypeScript server changed state.
+  const languageSays = (state, reason) => ({ eval: `window.__fixtures.emit("nas", "/events?v=4", ${JSON.stringify({ type: "code_language", language: "typescript", root: "/var/home/ankur/projects/thaali", state, ...(reason === undefined ? {} : { reason }) })}); 0` });
   const save = key("s", { metaKey: true });
   const field = (selector, value) => ({ eval: `(() => { const el = document.querySelector(${JSON.stringify(selector)}); Object.getOwnPropertyDescriptor(el.constructor.prototype, "value").set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event("input", { bubbles: true })); })(); 0` });
   const helper = (path, text) => ({ eval: `window.__fixtures.writeAs(${JSON.stringify(path)}, ${JSON.stringify(text)}, "helper:b-1"); 0` });
@@ -1050,6 +1055,12 @@ function fileTabJobs() {
     job("git-peek-added", [...inSrc, go("/src/App.tsx"), wait, press(".cm-git-gutter .cm-gutterElement:has(.cm-git-added)"), { wait: 700 }]),
     job("hover", [...inSrc, go("/src/App.tsx"), wait, hoverWord("load("), { wait: 1500 }]),
     job("hover-short", [...inSrc, go("/src/App.tsx"), wait, hoverWord("sessions ="), { wait: 1500 }]),
+    job("hover-same-file", [...inSrc, go("/src/App.tsx"), wait, hoverWord("sessions.map"), { wait: 1500 }]),
+    job("definition-other-file", [...inSrc, go("/src/App.tsx"), wait, hoverWord("load("), { wait: 1500 }, { eval: `document.querySelector(".cm-code-hover button.menu-item")?.click(); 0` }, { wait: 2500 }]),
+    job("definition-click", [...inSrc, go("/src/App.tsx"), wait, commandClick("load("), { wait: 2500 }]),
+    job("language-starting", [...inSrc, go("/src/App.tsx"), wait, languageSays("starting"), { wait: 600 }]),
+    job("language-failed", [...inSrc, go("/src/App.tsx"), wait, languageSays("failed", "it ended; it starts again when next asked"), { wait: 600 }, { hover: "[data-language-server]" }, { wait: 900 }]),
+    job("status-narrow", [...inSrc, go("/src/App.tsx"), wait, { eval: `document.querySelector(".cm-content").focus(); document.execCommand("selectAll"); 0` }, { wait: 400 }], { width: 820, height: 700 }),
     job("git-ghost", [...inSrc, go("/src/legacy.ts"), wait]),
     job("file", [open("schedule.ts"), wait]),
     job("project-file", inSrc),
@@ -1870,7 +1881,7 @@ function plan(opts, outDir) {
       }
     }
   }
-  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...commandJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs()); }
+  if (opts.flows || opts["flows-only"] || typeof opts.flow === "string") { for (const scenario of ["normal", "asking", "long"]) jobs.push(...flowJobs(scenario)); jobs.push(...presenceJobs(), ...pillJobs(), ...pillStackJobs(), ...plannerWidgetJobs(), ...nowJobs(), ...threadSearchJobs(), ...threadRhythmJobs(), ...tooltipJobs(), ...disclosureJobs(), ...helperStopJobs(), ...agentMenuJobs(), ...remindersJobs(), ...messageMenuJobs(), ...linksJobs(), ...fileDividerJobs(), ...yaadFilterJobs(), ...newestJobs(), ...bottomFadeJobs(), ...pillStatesJobs(), ...emptyThreadJobs(), ...threadWorkJobs(), ...threadHistoryJobs(), ...hathSortJobs(), ...gharJobs(), ...plusJobs(), ...webJobs(), ...fileTabJobs(), ...terminalTabJobs(), ...webLookJobs(), ...tabsJobs(), ...fullscreenJobs(), ...fillJobs(), ...viewerJobs(), ...joinJobs(), ...rsvpJobs(), ...wakeJobs(), ...systemNodesJobs(), ...yaadKindJobs(), ...commandJobs(), ...linkMenuJobs(), ...completionJobs(), ...dragJobs(), ...inPlaceJobs(), ...composedJobs()); }
   if (typeof opts.flow === "string") {
     return { outDir: join(outDir, "shots"), hookScript: join(here, "hook.js"), checksScript: join(here, "checks.js"), jobs: jobs.filter((job) => job.name.startsWith(`flow-${opts.flow}`)) };
   }

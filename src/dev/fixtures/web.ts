@@ -1,4 +1,4 @@
-import type { NasWebTab, NasWebTabState, NasWebTree, NasWebWorkspace } from "../../types/nas";
+import type { NasWebLayout, NasWebTab, NasWebTabState, NasWebTree, NasWebWorkspace } from "../../types/nas";
 import type { Scenario } from "../scenario";
 import { ago, DAY, HOUR, MIN } from "./time";
 
@@ -138,6 +138,51 @@ function command(): NasWebTree {
       { ...fixtureTab("k3", here, 2, false, "App.tsx", "", { state: "frozen", where: "box" }), kind: "file", path: `file://${home}/Projects/lumen/src/App.tsx` },
       shell("k4", 3, `${home}/Projects/lumen`, "npm run dev"),
       shell("k5", 4, `${home}/Projects/tidepool`),
+    ],
+  };
+}
+
+/**
+ * The Desk of the command bar's scenarios with composed tabs in it: a pinned one of three panes (a page, a file and a shell) that is away from its pinned arrangement, a temporary one of two pages, a full one
+ * of four, and the ordinary tabs a drag or `:split` puts beside them.
+ */
+function composed(): NasWebTree {
+  const base = command();
+  const here = "w-desk";
+  const home = "/var/home/ankur";
+  const pane = (tab: NasWebTab, within: string, order: number, pinned: boolean): NasWebTab => {
+    const { expires_at: _expires, ...rest } = tab;
+    return { ...rest, composed_in: within, order, pinned, ...(pinned ? (tab.kind === "file" ? { pinned_path: tab.path, pinned_view: "edit" as const } : tab.kind === "terminal" ? { pinned_cwd: tab.terminal?.cwd } : { pinned_url: tab.url }) : {}) };
+  };
+  const whole = (id: string, order: number, pinned: boolean, name: string, layout: NasWebLayout, pinnedLayout?: NasWebLayout): NasWebTab => ({
+    ...fixtureTab(id, here, order, pinned, "", "", { where: "box", state: "frozen" }),
+    kind: "composed",
+    name,
+    layout,
+    ...(pinned ? { pinned_layout: pinnedLayout ?? layout } : {}),
+    ...(pinned ? { expires_at: undefined } : {}),
+  });
+  const page = (id: string, title: string, url: string) => fixtureTab(id, here, 0, false, title, url, { where: "local", state: "live" });
+  const file = (id: string, path: string, title: string): NasWebTab => ({ ...fixtureTab(id, here, 0, false, title, "", { state: "frozen", where: "box" }), kind: "file", path: `file://${home}/${path}` });
+  const shell = (id: string, cwd: string, command?: string): NasWebTab => ({ ...fixtureTab(id, here, 0, false, "", "", { where: "box" }), kind: "terminal", terminal_id: `${id}-tmux`, expires_at: undefined, terminal: { alive: true, busy: command !== undefined, cwd, ...(command === undefined ? {} : { command }) } });
+  const three: NasWebLayout = { split: "row", sizes: [0.56, 0.44], children: [{ pane: "cp1" }, { split: "column", sizes: [0.5, 0.5], children: [{ pane: "cp2" }, { pane: "cp3" }] }] };
+  return {
+    ...base,
+    rev: 5,
+    tabs: [
+      whole("cw1", 0, true, "Lumen", three, { split: "row", sizes: [0.5, 0.5], children: [{ pane: "cp1" }, { split: "column", sizes: [0.5, 0.5], children: [{ pane: "cp2" }, { pane: "cp3" }] }] }),
+      pane(page("cp1", "Install · Fernway docs", "https://docs.fernway.example/guide/install"), "cw1", 0, true),
+      pane(file("cp2", "Projects/lumen/src/App.tsx", "App.tsx"), "cw1", 1, true),
+      pane(shell("cp3", `${home}/Projects/lumen`, "npm run dev"), "cw1", 2, true),
+      ...base.tabs.map((tab) => (tab.kind === "web" ? { ...tab, where: "local" as const } : tab)),
+      whole("cw2", 5, false, "Composed Tab", { split: "row", sizes: [0.5, 0.5], children: [{ pane: "cq1" }, { pane: "cq2" }] }),
+      pane(page("cq1", "Tide tables · Harbor", "https://tides.harbor.example/today"), "cw2", 0, false),
+      pane(page("cq2", "Inbox · Harborpost", "https://mail.harborpost.example/inbox"), "cw2", 1, false),
+      whole("cw3", 6, false, "Four", { split: "row", sizes: [0.5, 0.5], children: [{ split: "column", sizes: [0.5, 0.5], children: [{ pane: "cr1" }, { pane: "cr2" }] }, { split: "column", sizes: [0.5, 0.5], children: [{ pane: "cr3" }, { pane: "cr4" }] }] }),
+      pane(page("cr1", "Fernway docs", "https://docs.fernway.example/"), "cw3", 0, false),
+      pane(shell("cr2", `${home}/Projects/tidepool`), "cw3", 1, false),
+      pane(file("cr3", "Projects/lumen/README.md", "README.md"), "cw3", 2, false),
+      pane(page("cr4", "Harborpost", "https://harborpost.example/"), "cw3", 3, false),
     ],
   };
 }
@@ -299,6 +344,8 @@ export function webTree(scenario: Scenario): NasWebTree {
       return command();
     case "web-terminals":
       return terminals();
+    case "web-composed":
+      return composed();
     default:
       return standard();
   }

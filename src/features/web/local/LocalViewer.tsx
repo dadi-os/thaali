@@ -22,7 +22,7 @@ import { StageUnder, useStage, useStageHost, type SheetOver } from "../command/s
 import { WebHead } from "../command/WebHead";
 import { overlaysAvailable } from "../../../shared/desktop/overlay";
 import { menuActions, pageRows, type ViewerActionDeps } from "../viewer/viewerActions";
-import { folderIdOf, isSystemOwned, tabName, siblingsOf } from "../tree";
+import { folderIdOf, isPane, isSystemOwned, tabName, siblingsOf } from "../tree";
 import { describeActions, useOverlay } from "./useOverlay";
 import { useFill } from "./useFill";
 import { countScript, FindBar } from "./bars";
@@ -36,6 +36,7 @@ import { permissionKey, permissionPrompt } from "./notices";
 import { useChaaviLogins } from "./useChaaviLogins";
 import { coversWindow, getFullscreen, subscribeFullscreen } from "./fullscreen";
 import { restoreScript } from "./scroll";
+import { pageViews } from "./pageViews";
 import { askOf, clearAsk, clearPageMenu, pageMenuAsk, localDownloads, clearDisplay, displayAsk, litPage, localVersion, markDim, markLit, openFailure, markShutting, shuttingOf, stepZoom, zoomOf, warmOf, subscribeLocal, withLocalState } from "./store";
 
 /** The page region of the window in logical pixels, measured from the element that holds it. */
@@ -139,7 +140,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]")) {
       void focusApp().catch(() => undefined);
     } else if (!isPageCovered(pointer.id) && litPage(pointer.id) !== undefined) {
-      void engine.show(pointer.id, true).catch(() => undefined);
+      void pageViews.show(pointer.id, true).catch(() => undefined);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [typing]);
@@ -183,8 +184,8 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       const open = () => {
         markLit(pointer.id, start);
         openedIn.set(pointer.id, pointer.workspace_id);
-        return engine
-          .open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect)
+        return pageViews
+          .open(pointer.id, pointer.workspace_id, start === "" ? "about:blank" : start, rect, true)
           .then(() => (scrolled === null ? undefined : void engine.evaluate(pointer.id, restoreScript(start, scrolled)).catch(() => undefined)))
           .catch((error) => {
             markDim(pointer.id);
@@ -195,7 +196,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       const leaving = shuttingOf(pointer.id);
       light = leaving === undefined ? open() : leaving.then(() => (cancelled ? Promise.reject(new Error("The tab was left before its page opened.")) : open()));
     } else {
-      light = engine.show(pointer.id, true, rect);
+      light = pageViews.show(pointer.id, true, rect);
     }
     setPageLayer(pointer.id, rect);
     setReady(false);
@@ -239,10 +240,11 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         sent = next;
         flash("page_rect", `${next.width}x${next.height} at ${next.x},${next.y}`);
         setPageLayer(pointer.id, next);
-        void engine.setRect(next).catch(() => undefined);
+        void pageViews.move(pointer.id, next).catch(() => undefined);
       });
     };
     reportNow.current = report;
+    const unmeasure = pageViews.onMeasure(report);
     const observer = new ResizeObserver(report);
     observer.observe(element);
     observer.observe(document.body);
@@ -251,6 +253,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       cancelled = true;
       cancelAnimationFrame(seen);
       observer.disconnect();
+      unmeasure();
       window.removeEventListener("resize", report);
       reportNow.current = () => undefined;
       setPageLayer(pointer.id, null);
@@ -265,7 +268,9 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
   }, [taken]);
 
   // When the viewer itself goes (a box tab or no tab takes the region), the page on screen goes with it.
-  useEffect(() => () => void engine.hideAll().catch(() => undefined), [engine]);
+  const shownId = useRef(pointer.id);
+  shownId.current = pointer.id;
+  useEffect(() => () => void pageViews.hide(shownId.current).catch(() => undefined), [engine]);
 
   // Leaving: the page is pictured, its view hidden, and only then does the fade play out.
   useEffect(() => {
@@ -281,14 +286,14 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (kept !== undefined) {
       // The picture kept while the page showed stands in on this very frame: nothing is asked of the engine first.
       setStandIn(kept);
-      void engine.hideAll().catch(() => undefined).finally(done);
+      void pageViews.hide(pointer.id).catch(() => undefined).finally(done);
       return;
     }
     engine
       .snapshot(pointer.id)
       .then((picture) => {
         setStandIn(picture);
-        return engine.hideAll();
+        return pageViews.hide(pointer.id);
       })
       .catch(() => undefined)
       .finally(done);
@@ -339,7 +344,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     if (kept !== undefined) {
       // The picture kept while the page showed stands in at once, so the layer is never drawn under the page while the engine is asked for one.
       setStandIn(kept);
-      void engine.hideAll().then(() => logLine("info", `modal_cover ${Math.round(performance.now() - requested)} ms (kept picture)`, "tab_timing"), () => undefined);
+      void pageViews.hide(pointer.id).then(() => logLine("info", `modal_cover ${Math.round(performance.now() - requested)} ms (kept picture)`, "tab_timing"), () => undefined);
     } else {
       engine
         .snapshot(pointer.id)
@@ -347,7 +352,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
           if (current) {
             rememberSnapshot(pointer.id, picture);
             setStandIn(picture);
-            return engine.hideAll().then(() => logLine("info", `modal_cover ${Math.round(performance.now() - requested)} ms (captured)`, "tab_timing"));
+            return pageViews.hide(pointer.id).then(() => logLine("info", `modal_cover ${Math.round(performance.now() - requested)} ms (captured)`, "tab_timing"));
           }
           return undefined;
         })
@@ -360,7 +365,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
       // The page takes the keyboard back only if nothing of the app is being typed in (an address with suggestions open, a field in a dialog).
       const typing = document.activeElement instanceof HTMLElement && document.activeElement.matches("input,textarea,select,[contenteditable]");
       const closed = performance.now();
-      void engine.show(pointer.id, !typing).then(() => logLine("info", `modal_restore ${Math.round(performance.now() - closed)} ms`, "tab_timing"), () => undefined);
+      void pageViews.show(pointer.id, !typing).then(() => logLine("info", `modal_restore ${Math.round(performance.now() - closed)} ms`, "tab_timing"), () => undefined);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [covered, pointer.id]);
@@ -416,7 +421,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
     zoomIn: () => zoomBy(1),
     zoomOut: () => zoomBy(-1),
     fit: () => zoomBy(0),
-    ...(owned ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
+    ...(owned || isPane(pointer) ? {} : { pin: (pinned: boolean) => void actions.placeTab(tab.id, pinned ? "pinned" : "temporary", siblingsOf(tree, tab)[pinned ? "pinned" : "temporary"].length), close: () => void closeTab() }),
   };
   useMenuAction("find.open", () => setFinding(true));
   useMenuAction("tab.reload", () => step("reload"));
@@ -575,7 +580,7 @@ export function LocalViewer({ tab: pointer, tree }: { tab: NasWebTab; tree: NasW
         if (typing) {
           void focusApp().catch(() => undefined);
         } else if (!isPageCovered(pointer.id) && litPage(pointer.id) !== undefined) {
-          void engine.show(pointer.id, true).catch(() => undefined);
+          void pageViews.show(pointer.id, true).catch(() => undefined);
         }
       }
     }
@@ -626,7 +631,7 @@ function PageSlot({ picture, ready, tab }: { picture: string | undefined; ready:
     <AnimatePresence>
       <motion.div key={tab.id} data-page-slot="" className="pointer-events-none absolute inset-0" style={{ background: "var(--bone)" }} {...SLOT_IN}>
         {picture !== undefined ? (
-          <img src={picture} alt="" draggable={false} data-page-picture="" className="absolute inset-0 size-full" style={{ objectFit: "fill" }} />
+          <img src={picture} alt="" draggable={false} data-page-picture="" className="absolute inset-0 size-full" style={{ objectFit: "cover", objectPosition: "left top" }} />
         ) : ready ? null : (
           <motion.div data-page-picture="" data-waiting="" className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-ink-muted" aria-hidden initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: SLOW_S, ease: EASE }}>
             <TabMark tab={tab} size={28} />

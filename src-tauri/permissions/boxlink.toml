@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-boxlink"
+description = "Allows the app to hold its one link to the box: open it, send frames and close it."
+commands.allow = ["boxlink_open", "boxlink_send", "boxlink_close"]

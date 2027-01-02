@@ -7,13 +7,13 @@ import { gotoLine, highlightSelectionMatches, openSearchPanel, search, searchKey
 import { Compartment, EditorState, Text, Transaction, type Extension } from "@codemirror/state";
 import { crosshairCursor, Decoration, drawSelection, dropCursor, EditorView, highlightActiveLine, highlightActiveLineGutter, keymap, lineNumbers, rectangularSelection, ViewPlugin, type DecorationSet, type ViewUpdate } from "@codemirror/view";
 import { useMenuAction } from "../../../../shared/desktop/menu";
-import type { NasGitHunk, NasWebViewState } from "../../../../types/nas";
+import type { NasCodePosition, NasCodeTarget, NasGitHunk, NasWebViewState } from "../../../../types/nas";
 import type { Reveal } from "../ide/session";
 import { completion } from "../completion";
 import { listFolder } from "../completion/listing";
 import { createPortal } from "react-dom";
 import { gitGutter, setHunks } from "./gitGutter";
-import { codeHover, type HoverAnswer, type HoverCard } from "./hover";
+import { codeHover, definitionClick, type HoverAnswer, type HoverCard } from "./hover";
 import { HoverCardView } from "./HoverCard";
 import { languageFor, languageLabel } from "./languages";
 import { selectionLink } from "./selectionLink";
@@ -70,7 +70,19 @@ export type EditorProps = {
   onPeek: (hunk: NasGitHunk, at: { top: number; left: number; bottom: number } | null, now: string[], selection: { from: number; to: number } | null) => void;
   /** Asked what the box's language server says of a place the pointer rests on (line and character from 0); null for a file nothing can be asked about. */
   onHover: ((line: number, character: number) => Promise<HoverAnswer>) | null;
+  /** Asked to go where a symbol is defined: by a Cmd-click (Ctrl elsewhere) on it, with the place alone, or from the hover card, with the place the box already named. Null for a file nothing can be asked about. */
+  onDefine: ((place: NasCodePosition, known?: NasCodeTarget) => void) | null;
+  /** The file's language on the box and its server there, said at the end of the status line; null when the box has no server for the file. */
+  server: { name: string; state: "idle" | "starting" | "ready" | "failed"; reason?: string } | null;
   handle: Ref<EditorHandle>;
+};
+
+/** What the status line's language says on hover of its server on the box. */
+const SERVER_WORDS: Record<NonNullable<EditorProps["server"]>["state"], (name: string, reason?: string) => string> = {
+  idle: (name) => `${name} language server starts when asked`,
+  starting: (name) => `${name} language server is starting`,
+  ready: (name) => `${name} language server is ready`,
+  failed: (name, reason) => `${name} language server failed${reason === undefined ? "" : `: ${reason}`}`,
 };
 
 const PROSE = new Set(["", "md", "markdown", "txt", "text", "rst", "csv", "tsv", "log"]);
@@ -149,12 +161,12 @@ function placeOf(state: EditorState): Place {
  */
 const makers = new WeakMap<EditorState, object>();
 
-export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, hunks, onPeek, onHover, handle }: EditorProps) {
+export default function Editor({ path, text, ext, held, unsaved, base, readOnly, compare, viewState, reveal, onDirty, onEdit, onBlur, onView, hunks, onPeek, onHover, onDefine, server, handle }: EditorProps) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const baseDoc = useRef(Text.of(base.split("\n")));
-  const latest = useRef({ onDirty, onEdit, onBlur, onView, onPeek, onHover });
-  latest.current = { onDirty, onEdit, onBlur, onView, onPeek, onHover };
+  const latest = useRef({ onDirty, onEdit, onBlur, onView, onPeek, onHover, onDefine });
+  latest.current = { onDirty, onEdit, onBlur, onView, onPeek, onHover, onDefine };
   // The hover tooltip's element is the editor's; what is in it is drawn from here, inside the app's tree.
   const [card, setCard] = useState<HoverCard | null>(null);
   const shown = useRef(path);
@@ -199,13 +211,15 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
     syntaxTheme,
     foldGutter({ markerDOM: (open) => Object.assign(document.createElement("span"), { textContent: open ? "▾" : "▸", className: "cm-fold-mark" }) }),
     gitGutter((hunk, at, now, selection) => latest.current.onPeek(hunk, at, now, selection)),
-    codeHover((line, character) => latest.current.onHover?.(line, character) ?? Promise.resolve(null), setCard),
+    codeHover((line, character) => latest.current.onHover?.(line, character) ?? Promise.resolve(null), () => latest.current.onHover != null, setCard),
+    definitionClick((place, known) => latest.current.onDefine?.(place, known), () => latest.current.onDefine !== null),
     lineNumbers(),
     highlightActiveLineGutter(),
     drawSelection(),
     dropCursor(),
     EditorState.allowMultipleSelections.of(true),
-    rectangularSelection(),
+    // Alt drags a rectangle; Alt with Cmd (Ctrl elsewhere) is left to the click that adds a cursor, which a plain Cmd-click on a symbol no longer is where it goes to the definition.
+    rectangularSelection({ eventFilter: (event) => event.altKey && !event.metaKey && !event.ctrlKey && event.button === 0 }),
     crosshairCursor(),
     highlightActiveLine(),
     highlightSelectionMatches(),
@@ -342,19 +356,28 @@ export default function Editor({ path, text, ext, held, unsaved, base, readOnly,
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div ref={host} className="min-h-0 flex-1" data-selectable data-testid="file-editor" />
-      {card === null ? null : createPortal(<HoverCardView contents={card.contents} ext={ext} trouble={card.trouble} />, card.dom)}
-      <footer className="flex h-7 flex-none items-center gap-4 border-t border-rule px-4 text-[11.5px] text-ink-faint">
-        <button type="button" onClick={() => view.current !== null && (view.current.focus(), gotoLine(view.current))} className="ui-trans font-numeric hover:text-ink-muted focus-visible:text-ink-muted" aria-label="Go to line">
+      {card === null
+        ? null
+        : createPortal(<HoverCardView contents={card.contents} ext={ext} trouble={card.trouble} path={path} definition={onDefine === null ? null : card.definition} onGo={(target) => onDefine?.(target.range.start, target)} />, card.dom)}
+      <footer className="@container flex h-7 flex-none items-center gap-4 overflow-hidden whitespace-nowrap border-t border-rule px-4 text-[11.5px] text-ink-faint">
+        <button type="button" onClick={() => view.current !== null && (view.current.focus(), gotoLine(view.current))} className="ui-trans flex-none font-numeric hover:text-ink-muted focus-visible:text-ink-muted" aria-label="Go to line">
           {place === null ? "" : `Ln ${place.line}, Col ${place.col}`}
         </button>
-        {place === null || place.selected === 0 ? null : <span className="font-numeric">{place.selected} selected</span>}
-        {place === null || place.carets < 2 ? null : <span className="font-numeric">{place.carets} cursors</span>}
-        <span className="flex-1" />
-        {place === null ? null : <span className="font-numeric">{place.lines.toLocaleString()} lines</span>}
-        <button type="button" aria-pressed={wrap} onClick={() => setWrapped(!wrap)} className="ui-trans hover:text-ink-muted focus-visible:text-ink-muted aria-pressed:text-ink-muted">
+        {place === null || place.selected === 0 ? null : <span className="flex-none font-numeric @max-[26rem]:hidden">{place.selected} selected</span>}
+        {place === null || place.carets < 2 ? null : <span className="flex-none font-numeric @max-[26rem]:hidden">{place.carets} cursors</span>}
+        <span className="min-w-0 flex-1" />
+        {place === null ? null : <span className="flex-none font-numeric @max-[20rem]:hidden">{place.lines.toLocaleString()} lines</span>}
+        <button type="button" aria-pressed={wrap} onClick={() => setWrapped(!wrap)} className="ui-trans flex-none hover:text-ink-muted focus-visible:text-ink-muted aria-pressed:text-ink-muted @max-[14rem]:hidden">
           Wrap
         </button>
-        <span>{languageLabel(ext)}</span>
+        {server === null ? (
+          <span className="flex-none">{languageLabel(ext)}</span>
+        ) : (
+          <span className="flex flex-none items-center gap-1.5" data-language-server={server.state} title={SERVER_WORDS[server.state](server.name, server.reason)}>
+            {server.state === "starting" || server.state === "failed" ? <span aria-hidden className={`size-1.5 rounded-full ${server.state === "failed" ? "bg-clay" : "bg-ink-faint motion-safe:animate-pulse"}`} /> : null}
+            {server.name}
+          </span>
+        )}
       </footer>
     </div>
   );

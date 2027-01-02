@@ -34,6 +34,8 @@ export const editorTheme = EditorView.theme({
   // The hover card is the menu's sheet (`.menu-panel`); what is in it is `.code-hover__*` in shell.css.
   ".cm-tooltip.cm-tooltip-hover": { backgroundColor: "var(--menu-ground)", border: "1px solid var(--glass-border)", borderRadius: "10px", boxShadow: "var(--shadow-card), 0 6px 18px -8px rgb(44 48 42 / 0.14)", overflow: "hidden" },
   ".cm-code-hover": { maxWidth: "min(520px, 70vw)", maxHeight: "260px", overflow: "auto", overscrollBehavior: "contain", padding: "5px 0", fontFamily: "var(--font-sans)", color: "var(--ink)" },
+  // With Cmd (Ctrl elsewhere) held in a file the box can be asked about, a press on a symbol goes to its definition.
+  "&.cm-leading .cm-content": { cursor: "pointer" },
   ".cm-matchingBracket": { backgroundColor: "var(--sage-fill)", outline: "1px solid var(--sage-line)" },
 });
 

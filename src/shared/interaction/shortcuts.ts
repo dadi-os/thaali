@@ -83,6 +83,16 @@ export function shortcutLabel(shortcut: string): string {
           return mac ? "⇧" : "Shift";
         case "alt":
           return mac ? "⌥" : "Alt";
+        case "arrowleft":
+          return "←";
+        case "arrowright":
+          return "→";
+        case "arrowup":
+          return "↑";
+        case "arrowdown":
+          return "↓";
+        case "enter":
+          return "↵";
         default:
           return part.length === 1 ? part.toUpperCase() : part;
       }

@@ -1,9 +1,21 @@
 import { useEffect, useState } from "react";
 import { MarkdownBody } from "../../../../shared/components/Markdown";
+import { baseName } from "../../../../shared/lib/content/fileLink";
+import type { NasCodeTarget } from "../../../../types/nas";
 import { highlightLines, plainLines, type CodeRun } from "./highlight";
 
 /** The grammar a fenced block of a hover is colored with, by the name the language server fenced it with; anything else by the file's own. */
-const FENCED: Record<string, string> = { typescript: "ts", typescriptreact: "tsx", javascript: "js", javascriptreact: "jsx", ts: "ts", tsx: "tsx", js: "js", jsx: "jsx", python: "py", py: "py", go: "go" };
+const FENCED: Record<string, string> = {
+  typescript: "ts", typescriptreact: "tsx", javascript: "js", javascriptreact: "jsx", ts: "ts", tsx: "tsx", js: "js", jsx: "jsx", python: "py", py: "py", go: "go", rust: "rs", rs: "rs", c: "c", cpp: "cpp",
+  "c++": "cpp", java: "java", swift: "swift", ruby: "rb", rb: "rb", php: "php", lua: "lua", sh: "sh", bash: "sh", shell: "sh", shellscript: "sh", json: "json", jsonc: "json", yaml: "yaml", yml: "yaml",
+  toml: "toml", html: "html", css: "css", xml: "xml", sql: "sql", markdown: "md", md: "md", dockerfile: "dockerfile",
+};
+
+const LEAF = (
+  <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M21 3C10 4 4 10.5 4 20c9.5 0 16-5.5 17-17z" fill="currentColor" />
+  </svg>
+);
 
 /** A hover's Markdown as it is drawn: code (a signature) apart from the words about it. */
 export type HoverPart = { kind: "code"; text: string; ext: string } | { kind: "words"; text: string };
@@ -53,13 +65,14 @@ function Code({ text, ext }: { text: string; ext: string }) {
 }
 
 /**
- * What the box's language server says of a symbol, in the editor's hover tooltip: its signature as the editor would draw it, then its documentation as the app draws Markdown. `trouble` is a quiet
- * line in its place when the server could not be asked.
+ * What the box's language server says of a symbol, in the editor's hover tooltip: its signature as the editor would draw it, then its documentation as the app draws Markdown, then a row that goes to
+ * where it is defined (`definition`, named by its file and line when that is another file than `path`). `trouble` is a quiet line in its place when the server could not be asked.
  */
-export function HoverCardView({ contents, ext, trouble }: { contents: string; ext: string; trouble: boolean }) {
+export function HoverCardView({ contents, ext, trouble, path, definition, onGo }: { contents: string; ext: string; trouble: boolean; path: string; definition: NasCodeTarget | null; onGo: (target: NasCodeTarget) => void }) {
   if (trouble) {
     return <div className="code-hover__say">{contents}</div>;
   }
+  const line = definition === null ? 0 : definition.range.start.line + 1;
   return (
     <>
       {hoverParts(contents, ext).map((part, index) =>
@@ -70,6 +83,17 @@ export function HoverCardView({ contents, ext, trouble }: { contents: string; ex
             <MarkdownBody content={part.text} compact />
           </div>
         ),
+      )}
+      {definition === null ? null : (
+        <div className="code-hover__go">
+          <button type="button" className="menu-item" title={definition.path} data-tip-side="beside" onClick={() => onGo(definition)}>
+            <span className="menu-leaf">{LEAF}</span>
+            <span className="menu-label">
+              <span className="menu-text">Go to definition</span>
+            </span>
+            <span className="menu-count">{definition.path === path ? `Line ${line}` : `${baseName(definition.path)}:${line}`}</span>
+          </button>
+        </div>
       )}
     </>
   );

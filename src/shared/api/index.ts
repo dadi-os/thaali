@@ -2,8 +2,12 @@ import { createChaaviClient, type ChaaviClient } from "./chaavi";
 import { createHathClient, type HathClient } from "./hath";
 import { createGharClient, type GharClient } from "./ghar";
 import { createNasClient, type NasClient } from "./nas";
+import { NasLink, type LinkDial } from "./nas/link";
 import { CHAAVI, HATH, GHAR, NAS, YAAD } from "./constants";
 import { isTauriRuntime } from "../desktop/runtime";
+import { APP_VERSION } from "../desktop/deviceCommands";
+import { logLine } from "../lib/log";
+import { deviceId } from "../../features/web/file/sync";
 import type { Transport } from "./transport";
 import { createPlannerClient, type PlannerClient } from "./planner";
 import { createYaadClient, type YaadClient } from "./yaad";
@@ -42,6 +46,9 @@ export let planner!: PlannerClient;
 /** Shared Nas client bound to {@link NAS} and {@link transport}. */
 export let nas!: NasClient;
 
+/** This device's sync link to Nas (`GET /sync`): what it mirrors of the box comes down it and its changes go up it. `useLiveQueries` keeps it up while the mesh is online. */
+export let nasLink!: NasLink;
+
 /** Shared Chaavi client bound to {@link CHAAVI} and {@link transport}. */
 export let chaavi!: ChaaviClient;
 
@@ -59,6 +66,7 @@ export async function initApi(): Promise<void> {
     import.meta.env.DEV && typeof window !== "undefined"
       ? (await import("../../dev/scenario")).readScenario(window.location.search)
       : null;
+  let dial: LinkDial;
   if (fixtures !== null) {
     (await import("../../dev/clock")).installClock(window.location.search);
     const { FixtureTransport } = await import("../../dev/fixtureTransport");
@@ -68,13 +76,15 @@ export async function initApi(): Promise<void> {
       (await import("../../dev/mockPty")).installMockPty();
     }
     // In the desktop app the real engine draws these pages (scripts/smoke/bench.mjs serves them); only a plain browser needs the stand-in.
-    if (fixtures === "web-local" && !isTauriRuntime()) {
+    if ((fixtures === "web-local" || fixtures === "web-composed") && !isTauriRuntime()) {
       (await import("../../dev/mockEngine")).installMockEngine((await import("../desktop/browser")).setBrowserEngine);
     }
+    dial = (await import("../../dev/fixtureLink")).fixtureLinkDial(transport, NAS);
     usingMesh = false;
   } else if (isTauriRuntime()) {
     const { MeshTransport } = await import("./mesh-transport");
     transport = new MeshTransport();
+    dial = (await import("../desktop/boxLink")).nativeLinkDial(new URL(NAS).hostname);
     usingMesh = true;
   } else {
     throw new Error("Thaali runs in the dadi desktop app; for development open the dev server with ?fixtures=<scenario>");
@@ -82,7 +92,18 @@ export async function initApi(): Promise<void> {
   hath = createHathClient(transport, HATH);
   yaad = createYaadClient(transport, YAAD);
   planner = createPlannerClient(transport, YAAD);
-  nas = createNasClient(transport, NAS);
+  nasLink = new NasLink({
+    dial,
+    client: deviceId(),
+    version: APP_VERSION,
+    baseUrl: NAS,
+    now: () => Date.now(),
+    setTimeout: (run, ms) => setTimeout(run, ms),
+    clearTimeout: (timer) => clearTimeout(timer as ReturnType<typeof setTimeout>),
+    random: Math.random,
+    log: logLine,
+  });
+  nas = createNasClient(transport, NAS, nasLink);
   chaavi = createChaaviClient(transport, CHAAVI);
   ghar = createGharClient(transport, GHAR);
 }

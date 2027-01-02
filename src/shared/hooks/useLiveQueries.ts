@@ -1,13 +1,11 @@
 import { useEffect } from "react";
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { CHAAVI_URL, GHAR_URL, NAS_URL, YAAD_URL, isMeshOnline, transport } from "../api";
+import { CHAAVI_URL, GHAR_URL, YAAD_URL, isMeshOnline, nasLink, transport } from "../api";
 import { logLine } from "../lib/log";
 import { clearWarning, setWarning } from "../../contexts/health";
 import type { ToastModule } from "../../contexts/toasts";
 import { useConnection } from "./useConnection";
-import { WEB_TREE_KEY } from "../../features/web/data/keys";
-import { reduceWebEvent } from "../../features/web/data/events";
-import { folderMirror } from "../../features/web/data/useFolders";
+import { followLink } from "../../features/web/data/linkFeed";
 
 const INITIAL_BACKOFF_MS = 1000;
 const MAX_BACKOFF_MS = 30_000;
@@ -38,7 +36,6 @@ const LIVE_SOURCES: readonly LiveSource[] = [
   { name: "yaad", baseUrl: YAAD_URL, path: "/events", keys: [["yaad"]] },
   { name: "chaavi", baseUrl: CHAAVI_URL, path: "/v1/events", keys: [["chaavi"]] },
   { name: "ghar", baseUrl: GHAR_URL, path: "/changes", keys: [["ghar"]] },
-  { name: "nas", baseUrl: NAS_URL, path: "/events?v=4", keys: [["nas", "tasks"]], openKeys: [WEB_TREE_KEY, ["nas", "web", "prompts"], ["nas", "files"], ["nas", "git"]], handle: reduceWebEvent, onOpen: () => void folderMirror.sync() },
 ];
 
 /**
@@ -137,10 +134,11 @@ export function follow(source: LiveSource, queryClient: QueryClient): () => void
 }
 
 /**
- * Keep service data fresh from the services' event streams instead of polling: while the
- * mesh is online, each source in LIVE_SOURCES refetches its queries when its service reports
- * a change. Nas announces only its browser and terminal lists; its status, clients and logs
- * are live readings the System page polls while it is open.
+ * Keep service data fresh from the services instead of polling: while the mesh is online, each
+ * source in LIVE_SOURCES refetches its queries when its service reports a change, and Nas is
+ * followed over this device's sync link (`followLink`), which is checked at once whenever the
+ * window is shown or focused again or the network returns. Nas's status, clients and logs are
+ * live readings the System page polls while it is open.
  */
 export function useLiveQueries(): void {
   const queryClient = useQueryClient();
@@ -152,7 +150,20 @@ export function useLiveQueries(): void {
       return;
     }
     const stops = LIVE_SOURCES.map((source) => follow(source, queryClient));
+    stops.push(followLink(nasLink, queryClient, () => transport.connectionState() === "connected"));
+    nasLink.start();
+    const check = () => (document.visibilityState === "visible" ? nasLink.check() : undefined);
+    const leave = () => nasLink.stop(true);
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    window.addEventListener("online", check);
+    window.addEventListener("pagehide", leave);
     return () => {
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+      window.removeEventListener("online", check);
+      window.removeEventListener("pagehide", leave);
+      nasLink.stop(false);
       for (const stop of stops) {
         stop();
       }

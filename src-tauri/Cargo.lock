@@ -5066,6 +5066,7 @@ dependencies = [
  "tokio-tungstenite",
  "uuid",
  "windows 0.61.3",
+ "x11rb 0.13.2",
 ]
 
 [[package]]

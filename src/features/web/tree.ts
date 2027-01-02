@@ -33,6 +33,11 @@ export function isSystemOwned(tree: NasWebTree, id: string): boolean {
   return found !== undefined && isAgentWorkspace(found);
 }
 
+/** Whether a tab is a pane of a composed tab: it has no row and no seat of its own, and is listed only through the composed tab it is in. */
+export function isPane(tab: Pick<NasWebTab, "composed_in">): boolean {
+  return tab.composed_in !== undefined && tab.composed_in !== "";
+}
+
 /** The folders of a user workspace, in order. */
 export function foldersOf(tree: NasWebTree, workspaceId: string): NasWebFolder[] {
   return tree.folders.filter((folder) => folder.workspace_id === workspaceId).sort(byOrder);
@@ -45,7 +50,7 @@ export function folderIdOf(tab: NasWebTab): string | null {
 
 /** The tabs of one place in a workspace, `folder` null being its root, in order: the pinned ones above the divider and the temporary ones below. A folder holds pinned tabs only. */
 export function tabsOf(tree: NasWebTree, workspaceId: string, folder: string | null = null): { pinned: NasWebTab[]; temporary: NasWebTab[] } {
-  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder).sort(byOrder);
+  const tabs = tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder && !isPane(tab)).sort(byOrder);
   return { pinned: tabs.filter((tab) => tab.pinned), temporary: tabs.filter((tab) => !tab.pinned) };
 }
 
@@ -59,13 +64,13 @@ export type RootEntry = { kind: "tab"; tab: NasWebTab } | { kind: "folder"; fold
 
 /** The tabs of a folder in order; each is pinned. */
 export function folderTabs(tree: NasWebTree, workspaceId: string, folder: string): NasWebTab[] {
-  return tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder).sort(byOrder);
+  return tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === folder && !isPane(tab)).sort(byOrder);
 }
 
 /** The top of a workspace: the pinned tier is its pinned root tabs and every folder in one ordered list, the temporary tier its temporary root tabs. */
 export function rootEntries(tree: NasWebTree, workspaceId: string): { pinned: RootEntry[]; temporary: RootEntry[] } {
   const entries: RootEntry[] = [
-    ...tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === null).map((tab): RootEntry => ({ kind: "tab", tab })),
+    ...tree.tabs.filter((tab) => tab.workspace_id === workspaceId && folderIdOf(tab) === null && !isPane(tab)).map((tab): RootEntry => ({ kind: "tab", tab })),
     ...foldersOf(tree, workspaceId).map((folder): RootEntry => ({ kind: "folder", folder })),
   ];
   const orderOf = (entry: RootEntry) => (entry.kind === "tab" ? entry.tab.order : entry.folder.order);
@@ -210,6 +215,8 @@ export function tabName(tab: NasWebTab, here: Here = {}): string {
       const { busy, command, cwd } = tab.terminal ?? {};
       return busy === true && command !== undefined && command !== "" ? command : cwd !== undefined && cwd !== "" ? directoryName(cwd) : plainOf(tab).name;
     }
+    case "composed":
+      return tab.name !== undefined && tab.name !== "" ? tab.name : plainOf(tab).name;
     default:
       return tab.title !== "" ? tab.title : plainOf(tab).name;
   }

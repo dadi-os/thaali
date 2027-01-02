@@ -78,6 +78,13 @@
         { "id": "view.fullscreen", "text": "Enter Full Screen", "accel": { "macos": "Ctrl+Cmd+F", "other": "F11" }, "native": true },
         { "id": "tab.fullscreen", "text": "Enter Tab Full Screen", "accel": "CmdOrCtrl+Shift+F" },
         { "separator": true },
+        { "id": "pane.split", "text": "Split Tab", "accel": "Ctrl+Shift+=" },
+        { "id": "pane.fill", "text": "Fill View", "accel": "CmdOrCtrl+Alt+Enter" },
+        { "id": "pane.left", "text": "Focus Pane Left", "accel": "CmdOrCtrl+Alt+ArrowLeft" },
+        { "id": "pane.right", "text": "Focus Pane Right", "accel": "CmdOrCtrl+Alt+ArrowRight" },
+        { "id": "pane.up", "text": "Focus Pane Above", "accel": "CmdOrCtrl+Alt+ArrowUp" },
+        { "id": "pane.down", "text": "Focus Pane Below", "accel": "CmdOrCtrl+Alt+ArrowDown" },
+        { "separator": true },
         { "id": "app.reload", "text": "Reload Dadi", "accel": "CmdOrCtrl+Alt+R", "native": true }
       ]
     },

@@ -1,5 +1,7 @@
 import type { NasWebTab, NasWebTree } from "../../../types/nas";
 import { folderIdOf, sectionOf, tierOf, withFolderIn, withTabIn, withWorkspaceAt, workspacesOf, type Tier } from "../tree";
+import { withComposed, withoutComposed, withPaneAdded, withPaneRemoved, withPanesFollowing } from "../composed/model";
+import { sameLayout } from "../composed/layout";
 import { withMadeTab } from "./newTab";
 import type { OutboxOp } from "./outbox";
 
@@ -24,7 +26,16 @@ export function withOp(tree: NasWebTree, op: OutboxOp): NasWebTree {
   switch (op.kind) {
     case "delete":
     case "close":
-      return tree.tabs.some((tab) => tab.id === op.id) ? { ...tree, tabs: tree.tabs.filter((tab) => tab.id !== op.id) } : tree;
+      // A composed tab goes with its panes.
+      return tree.tabs.some((tab) => tab.id === op.id) ? withoutComposed(tree, op.id) : tree;
+    case "compose":
+      return withComposed(tree, op.body, op.made);
+    case "addPane":
+      return withPaneAdded(tree, op.id, op.body.tab, op.body.layout, op.body.pinned_layout, op.made);
+    case "removePane":
+      return withPaneRemoved(tree, op.id, op.tab, op.body);
+    case "unloadComposed":
+      return tree;
     case "create":
       return tree.tabs.some((tab) => tab.id === op.id) ? tree : withMadeTab(tree, op.tab, typeof op.body.after === "string" ? op.body.after : undefined, typeof op.body.folder_id === "string" ? op.body.folder_id : null).tree;
     case "become":
@@ -74,8 +85,16 @@ export function withOp(tree: NasWebTree, op: OutboxOp): NasWebTree {
       const stays = after === undefined && pinned === held.pinned && folder === folderIdOf(held);
       const known = folder === null || tree.folders.some((other) => other.id === folder && other.workspace_id === held.workspace_id);
       const placed = stays || !known ? tree : withTabAfter(tree, held, pinned ? "pinned" : "temporary", folder, after);
-      const marks = Object.fromEntries((["pinned_url", "pinned_path", "pinned_cwd", "pinned_view"] as const).flatMap((field) => (typeof body[field] === "string" && held[field] !== body[field] ? [[field, body[field]]] : [])));
-      return Object.keys(marks).length === 0 ? placed : { ...placed, tabs: placed.tabs.map((tab) => (tab.id === op.id ? { ...tab, ...marks } : tab)) };
+      const marks: Record<string, unknown> = Object.fromEntries((["pinned_url", "pinned_path", "pinned_cwd", "pinned_view", "name"] as const).flatMap((field) => (typeof body[field] === "string" && held[field] !== body[field] ? [[field, body[field]]] : [])));
+      // A composed tab's arrangement and its pinned one are shown as asked, whole.
+      for (const field of ["layout", "pinned_layout"] as const) {
+        const asked = body[field] as NasWebTab["layout"];
+        if (held.kind === "composed" && asked !== undefined && (held[field] === undefined || !sameLayout(held[field], asked, 0))) {
+          marks[field] = asked;
+        }
+      }
+      const marked = Object.keys(marks).length === 0 ? placed : { ...placed, tabs: placed.tabs.map((tab) => (tab.id === op.id ? { ...tab, ...marks } : tab)) };
+      return held.kind === "composed" ? withPanesFollowing(marked, op.id) : marked;
     }
     case "move": {
       const held = tree.tabs.find((tab) => tab.id === op.id);
